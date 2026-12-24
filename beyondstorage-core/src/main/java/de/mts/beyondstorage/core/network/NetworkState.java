@@ -427,6 +427,35 @@ public final class NetworkState {
         return this.anchorRackId;
     }
 
+    /**
+     * Restores or explicitly sets the anchor rack ID if the rack is present (or {@code 0L} when empty).
+     */
+    public boolean setAnchorRackId(long rackId) {
+        if (rackId == 0L && this.rackCount == 0) {
+            if (this.anchorRackId != 0L) {
+                this.anchorRackId = 0L;
+                this.revision++;
+            }
+            return true;
+        }
+        if (rackId != 0L && getRack(rackId) != null) {
+            if (this.anchorRackId != rackId) {
+                this.anchorRackId = rackId;
+                this.revision++;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Immediately recomputes topology aggregates (UPS capacity, bandwidth, ports, compute/RAM pool)
+     * outside the tick loop, e.g. prior to restoring persisted UPS charge or loaded kernels.
+     */
+    public void forceRefreshTopology() {
+        refreshTopologyIfNeeded();
+    }
+
     public StoragePool getStoragePool() {
         return this.storagePool;
     }

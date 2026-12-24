@@ -1,6 +1,11 @@
 package de.mts.beyondstorage.neoforge.datagen;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.block.CoolingTowerBlock;
+import de.mts.beyondstorage.neoforge.block.CoolingTowerMode;
+import de.mts.beyondstorage.neoforge.block.NetworkCableBlock;
 import de.mts.beyondstorage.neoforge.block.RackStackPart;
 import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
 import de.mts.beyondstorage.neoforge.block.SiliconStalactiteBlock;
@@ -11,13 +16,13 @@ import net.minecraft.client.data.models.BlockModelGenerators;
 import net.minecraft.client.data.models.ItemModelGenerators;
 import net.minecraft.client.data.models.ModelProvider;
 import net.minecraft.client.data.models.MultiVariant;
+import net.minecraft.client.data.models.blockstates.MultiPartGenerator;
 import net.minecraft.client.data.models.blockstates.MultiVariantGenerator;
 import net.minecraft.client.data.models.blockstates.PropertyDispatch;
 import net.minecraft.client.data.models.model.ModelTemplates;
 import net.minecraft.client.data.models.model.TextureMapping;
 import net.minecraft.client.data.models.model.TextureSlot;
 import net.minecraft.client.resources.model.sprite.Material;
-import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
@@ -31,7 +36,8 @@ import java.util.stream.Stream;
 /**
  * Minecraft {@code 26.1.2} {@link ModelProvider} generating blockstates, block models,
  * {@code assets/beyondstorage/items/*.json} client items, and item models for all 15 gameplay
- * blocks, 3 fluid {@code LiquidBlock}s, and 165 items.
+ * blocks (including {@code server_rack}, {@code cooling_tower}, and multipart {@code network_cable}),
+ * 3 fluid {@code LiquidBlock}s, and 165 items.
  */
 public final class ModModelProvider extends ModelProvider {
     private static final Material WATER_STILL = new Material(Identifier.withDefaultNamespace("block/water_still"));
@@ -45,24 +51,33 @@ public final class ModModelProvider extends ModelProvider {
         // 1. Server Rack (facing x stack_part)
         registerServerRack(blockModels);
 
-        // 2. Silicon Stalactite (age = 0..2, no BlockItem)
+        // 2. Cooling Tower (facing x stack_part x cooling_mode)
+        registerCoolingTower(blockModels);
+
+        // 3. Network Cable (6-way multipart cuboid models)
+        registerNetworkCable(blockModels);
+
+        // 4. Silicon Stalactite (age = 0..2, no BlockItem)
         registerSiliconStalactite(blockModels);
 
-        // 3. Remaining 13 trivial cube gameplay blocks
+        // 5. Remaining 11 trivial cube gameplay blocks
         for (DeferredHolder<Block, ? extends Block> entry : ModBlocks.BLOCKS.getEntries()) {
             Block block = entry.get();
-            if (block == ModBlocks.SERVER_RACK.get() || block == ModBlocks.SILICON_STALACTITE.get()) {
+            if (block == ModBlocks.SERVER_RACK.get()
+                    || block == ModBlocks.COOLING_TOWER.get()
+                    || block == ModBlocks.NETWORK_CABLE.get()
+                    || block == ModBlocks.SILICON_STALACTITE.get()) {
                 continue;
             }
             blockModels.createTrivialCube(block);
         }
 
-        // 4. 3 Fluid LiquidBlocks (particle-only air-like model; rendered via FluidStateModelSet)
+        // 6. 3 Fluid LiquidBlocks (particle-only air-like model; rendered via FluidStateModelSet)
         blockModels.createAirLikeBlock(ModFluids.LIQUID_MONOSILICON_BLOCK.get(), WATER_STILL);
         blockModels.createAirLikeBlock(ModFluids.DOPED_PHOTONIC_FLUID_BLOCK.get(), WATER_STILL);
         blockModels.createAirLikeBlock(ModFluids.DIELECTRIC_COOLANT_BLOCK.get(), WATER_STILL);
 
-        // 5. All 151 non-BlockItem items (the 14 BlockItems auto-bind via createTrivialCube/registerSimpleItemModel)
+        // 7. All 151 non-BlockItem items (the 14 BlockItems auto-bind via block registration)
         for (DeferredHolder<Item, ? extends Item> entry : ModItems.ITEMS.getEntries()) {
             Item item = entry.get();
             if (item instanceof BlockItem) {
@@ -82,18 +97,13 @@ public final class ModModelProvider extends ModelProvider {
         Identifier middleModel = createRackModel(blockModels, rack, "middle", side, top);
         Identifier topModel = createRackModel(blockModels, rack, "top", side, top);
 
-        MultiVariant singleVar = BlockModelGenerators.plainVariant(singleModel);
-        MultiVariant bottomVar = BlockModelGenerators.plainVariant(bottomModel);
-        MultiVariant middleVar = BlockModelGenerators.plainVariant(middleModel);
-        MultiVariant topVar = BlockModelGenerators.plainVariant(topModel);
-
         blockModels.blockStateOutput.accept(
                 MultiVariantGenerator.dispatch(rack)
                         .with(PropertyDispatch.initial(ServerRackBlock.STACK_PART)
-                                .select(RackStackPart.SINGLE, singleVar)
-                                .select(RackStackPart.BOTTOM, bottomVar)
-                                .select(RackStackPart.MIDDLE, middleVar)
-                                .select(RackStackPart.TOP, topVar))
+                                .select(RackStackPart.SINGLE, BlockModelGenerators.plainVariant(singleModel))
+                                .select(RackStackPart.BOTTOM, BlockModelGenerators.plainVariant(bottomModel))
+                                .select(RackStackPart.MIDDLE, BlockModelGenerators.plainVariant(middleModel))
+                                .select(RackStackPart.TOP, BlockModelGenerators.plainVariant(topModel)))
                         .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
         );
         blockModels.registerSimpleItemModel(rack, singleModel);
@@ -111,6 +121,133 @@ public final class ModModelProvider extends ModelProvider {
                 .put(TextureSlot.TOP, top)
                 .put(TextureSlot.FRONT, new Material(id("block/server_rack_front_" + partSuffix)));
         return ModelTemplates.CUBE_ORIENTABLE.createWithSuffix(rack, "_" + partSuffix, mapping, blockModels.modelOutput);
+    }
+
+    private void registerCoolingTower(BlockModelGenerators blockModels) {
+        Block tower = ModBlocks.COOLING_TOWER.get();
+        Material side = new Material(id("block/cooling_tower_side"));
+        Material top = new Material(id("block/cooling_tower_top"));
+
+        Identifier offModel = createTowerModel(blockModels, tower, "off", side, top);
+        Identifier airModel = createTowerModel(blockModels, tower, "air", side, top);
+        Identifier fluidModel = createTowerModel(blockModels, tower, "fluid", side, top);
+
+        MultiVariant offVar = BlockModelGenerators.plainVariant(offModel);
+        MultiVariant airVar = BlockModelGenerators.plainVariant(airModel);
+        MultiVariant fluidVar = BlockModelGenerators.plainVariant(fluidModel);
+
+        PropertyDispatch.C2<MultiVariant, CoolingTowerMode, RackStackPart> modeDispatch =
+                PropertyDispatch.initial(CoolingTowerBlock.COOLING_MODE, CoolingTowerBlock.STACK_PART);
+        for (RackStackPart part : RackStackPart.values()) {
+            modeDispatch.select(CoolingTowerMode.OFF, part, offVar);
+            modeDispatch.select(CoolingTowerMode.AIR, part, airVar);
+            modeDispatch.select(CoolingTowerMode.FLUID, part, fluidVar);
+        }
+
+        blockModels.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(tower)
+                        .with(modeDispatch)
+                        .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
+        );
+        blockModels.registerSimpleItemModel(tower, offModel);
+    }
+
+    private static Identifier createTowerModel(
+            BlockModelGenerators blockModels,
+            Block tower,
+            String modeSuffix,
+            Material side,
+            Material top
+    ) {
+        TextureMapping mapping = new TextureMapping()
+                .put(TextureSlot.SIDE, side)
+                .put(TextureSlot.TOP, top)
+                .put(TextureSlot.FRONT, new Material(id("block/cooling_tower_front_" + modeSuffix)));
+        return ModelTemplates.CUBE_ORIENTABLE.createWithSuffix(tower, "_" + modeSuffix, mapping, blockModels.modelOutput);
+    }
+
+    private void registerNetworkCable(BlockModelGenerators blockModels) {
+        Block cable = ModBlocks.NETWORK_CABLE.get();
+        Identifier coreId = id("block/network_cable_core");
+        Identifier armId = id("block/network_cable_arm");
+        Identifier invId = id("block/network_cable_inventory");
+
+        String tex = id("block/network_cable").toString();
+        blockModels.modelOutput.accept(coreId, () -> buildCableElementModel(tex, 6, 6, 6, 10, 10, 10));
+        // Base arm points NORTH (z: 0..6)
+        blockModels.modelOutput.accept(armId, () -> buildCableElementModel(tex, 6, 6, 0, 10, 10, 6));
+        blockModels.modelOutput.accept(invId, () -> buildCableInventoryModel(tex));
+
+        MultiVariant coreVar = BlockModelGenerators.plainVariant(coreId);
+        MultiVariant armVar = BlockModelGenerators.plainVariant(armId);
+
+        blockModels.blockStateOutput.accept(
+                MultiPartGenerator.multiPart(cable)
+                        .with(coreVar)
+                        .with(BlockModelGenerators.condition().term(NetworkCableBlock.NORTH, true), armVar)
+                        .with(BlockModelGenerators.condition().term(NetworkCableBlock.EAST, true),
+                                armVar.with(BlockModelGenerators.Y_ROT_90))
+                        .with(BlockModelGenerators.condition().term(NetworkCableBlock.SOUTH, true),
+                                armVar.with(BlockModelGenerators.Y_ROT_180))
+                        .with(BlockModelGenerators.condition().term(NetworkCableBlock.WEST, true),
+                                armVar.with(BlockModelGenerators.Y_ROT_270))
+                        .with(BlockModelGenerators.condition().term(NetworkCableBlock.UP, true),
+                                armVar.with(BlockModelGenerators.X_ROT_270))
+                        .with(BlockModelGenerators.condition().term(NetworkCableBlock.DOWN, true),
+                                armVar.with(BlockModelGenerators.X_ROT_90))
+        );
+        blockModels.registerSimpleItemModel(cable, invId);
+    }
+
+    private static JsonObject buildCableElementModel(String texture, int x0, int y0, int z0, int x1, int y1, int z1) {
+        JsonObject root = new JsonObject();
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", texture);
+        textures.addProperty("cable", texture);
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        elements.add(cuboid(x0, y0, z0, x1, y1, z1, "#cable"));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private static JsonObject buildCableInventoryModel(String texture) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", texture);
+        textures.addProperty("cable", texture);
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        elements.add(cuboid(6, 6, 0, 10, 10, 16, "#cable"));
+        elements.add(cuboid(5, 5, 5, 11, 11, 11, "#cable"));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private static JsonObject cuboid(int x0, int y0, int z0, int x1, int y1, int z1, String texRef) {
+        JsonObject elem = new JsonObject();
+        JsonArray from = new JsonArray();
+        from.add(x0);
+        from.add(y0);
+        from.add(z0);
+        JsonArray to = new JsonArray();
+        to.add(x1);
+        to.add(y1);
+        to.add(z1);
+        elem.add("from", from);
+        elem.add("to", to);
+
+        JsonObject faces = new JsonObject();
+        for (String faceName : new String[]{"north", "east", "south", "west", "up", "down"}) {
+            JsonObject face = new JsonObject();
+            face.addProperty("texture", texRef);
+            faces.add(faceName, face);
+        }
+        elem.add("faces", faces);
+        return elem;
     }
 
     private void registerSiliconStalactite(BlockModelGenerators blockModels) {

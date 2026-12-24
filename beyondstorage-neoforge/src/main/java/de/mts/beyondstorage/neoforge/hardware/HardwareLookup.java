@@ -1,6 +1,8 @@
 package de.mts.beyondstorage.neoforge.hardware;
 
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import net.minecraft.core.Registry;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.Identifier;
 
 import java.util.Collection;
@@ -29,6 +31,21 @@ public interface HardwareLookup {
             if (def != null) {
                 map.put(def.item(), def);
             }
+        }
+        return ofMap(map);
+    }
+
+    static HardwareLookup fromRegistry(RegistryAccess registryAccess) {
+        Objects.requireNonNull(registryAccess, "registryAccess");
+        Optional<Registry<HardwareDefinition>> registryOpt =
+                registryAccess.lookup(HardwareDefinition.HARDWARE_REGISTRY_KEY);
+        if (registryOpt.isEmpty()) {
+            return itemId -> Optional.empty();
+        }
+        Registry<HardwareDefinition> registry = registryOpt.get();
+        Map<Identifier, HardwareDefinition> map = new HashMap<>();
+        for (HardwareDefinition def : registry) {
+            map.put(def.item(), def);
         }
         return ofMap(map);
     }

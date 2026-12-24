@@ -1,6 +1,6 @@
 package de.mts.beyondstorage.neoforge.datagen;
 
-import com.google.common.hash.Hashing;
+import com.google.common.hash.HashCode;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModItems;
@@ -16,6 +16,8 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -71,6 +73,14 @@ public final class ModTextureProvider implements DataProvider {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_front_bottom.png"), drawRackFront(false, true)));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_front_middle.png"), drawRackFront(false, false)));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_front_top.png"), drawRackFront(true, false)));
+            } else if ("cooling_tower".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_side.png"), drawCoolingTowerSide()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_top.png"), drawCoolingTowerTop()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_front_off.png"), drawCoolingTowerFront(0)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_front_air.png"), drawCoolingTowerFront(1)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_front_fluid.png"), drawCoolingTowerFront(2)));
+            } else if ("network_cable".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/network_cable.png"), drawNetworkCable()));
             } else if ("silicon_stalactite".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_age0.png"), drawStalactite(0)));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_age1.png"), drawStalactite(1)));
@@ -108,8 +118,9 @@ public final class ModTextureProvider implements DataProvider {
                 ByteArrayOutputStream baos = new ByteArrayOutputStream(512);
                 ImageIO.write(image, "PNG", baos);
                 byte[] bytes = baos.toByteArray();
-                cache.writeIfNeeded(path, bytes, Hashing.sha1().hashBytes(bytes));
-            } catch (IOException e) {
+                MessageDigest sha1 = MessageDigest.getInstance("SHA-1");
+                cache.writeIfNeeded(path, bytes, HashCode.fromBytes(sha1.digest(bytes)));
+            } catch (IOException | NoSuchAlgorithmException e) {
                 throw new RuntimeException("Failed to write texture " + path, e);
             }
         });
@@ -170,6 +181,54 @@ public final class ModTextureProvider implements DataProvider {
             fillRect(img, 3, y, 1, 1, COOLANT);
             fillRect(img, 5, y, 1, 1, 0xFF22C55E);
         }
+        return img;
+    }
+
+    private static BufferedImage drawCoolingTowerSide() {
+        BufferedImage img = blank();
+        drawBevelBox(img, ANTHRACITE, STEEL, STEEL_LIGHT);
+        for (int y = 3; y <= 11; y += 2) {
+            fillRect(img, 3, y, 10, 1, ANTHRACITE);
+        }
+        return img;
+    }
+
+    private static BufferedImage drawCoolingTowerTop() {
+        BufferedImage img = blank();
+        drawBevelBox(img, ANTHRACITE, STEEL, COOLANT);
+        fillRect(img, 3, 3, 10, 10, ANTHRACITE);
+        fillRect(img, 4, 4, 8, 8, STEEL);
+        fillRect(img, 6, 6, 4, 4, ANTHRACITE);
+        return img;
+    }
+
+    private static BufferedImage drawCoolingTowerFront(int mode) {
+        BufferedImage img = blank();
+        int led = switch (mode) {
+            case 2 -> COOLANT;
+            case 1 -> 0xFF22C55E;
+            default -> 0xFF64748B;
+        };
+        int grille = (mode == 2) ? 0xFF0E4A5A : (mode == 1 ? 0xFF263830 : ANTHRACITE);
+        drawBevelBox(img, ANTHRACITE, STEEL, led);
+        fillRect(img, 3, 3, 10, 8, grille);
+        for (int y = 4; y <= 10; y += 2) {
+            fillRect(img, 4, y, 8, 1, (mode == 2) ? COOLANT : STEEL_LIGHT);
+        }
+        fillRect(img, 12, 13, 2, 1, led);
+        return img;
+    }
+
+    private static BufferedImage drawNetworkCable() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, ANTHRACITE);
+        fillRect(img, 1, 1, 14, 14, STEEL);
+        fillRect(img, 3, 3, 10, 10, STEEL_LIGHT);
+        fillRect(img, 6, 0, 4, 16, ANTHRACITE);
+        fillRect(img, 7, 0, 2, 16, COOLANT);
+        fillRect(img, 0, 6, 16, 4, ANTHRACITE);
+        fillRect(img, 0, 7, 16, 2, COPPER);
+        fillRect(img, 6, 6, 4, 4, COOLANT);
         return img;
     }
 

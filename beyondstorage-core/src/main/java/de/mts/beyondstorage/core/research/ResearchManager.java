@@ -340,6 +340,82 @@ public final class ResearchManager {
         return this.revision;
     }
 
+    @FunctionalInterface
+    public interface KernelStateConsumer {
+        void accept(short kernelId, boolean researched, byte status, int[] unlockedRecipeIds);
+    }
+
+    /**
+     * Exports all persisted kernel research states in ascending {@code kernelId} order.
+     */
+    public void exportKernelStates(KernelStateConsumer consumer) {
+        Objects.requireNonNull(consumer, "consumer");
+        int maxLen = this.statusById.length;
+        for (int id = 1; id < maxLen; id++) {
+            boolean researched = this.researchedById[id];
+            byte status = this.statusById[id];
+            IntOpenSet unlocked = this.unlockedRecipesById[id];
+            int[] recipeIds = (unlocked != null && unlocked.size() > 0) ? unlocked.toSortedArray() : EMPTY_INT_ARRAY;
+            if (researched || status != KernelStatus.UNRESEARCHED || recipeIds.length > 0) {
+                consumer.accept((short) id, researched, status, recipeIds);
+            }
+        }
+    }
+
+    /**
+     * Restores a single persisted kernel research state, reserving resident RAM when restoring
+     * a {@link KernelStatus#LOADED} kernel and falling back to {@link KernelStatus#UNLOADED} if
+     * the kernel is not registered, disallowed, or insufficient RAM is available.
+     */
+    public void restoreKernelState(
+            short kernelId,
+            boolean researched,
+            byte status,
+            int[] unlockedRecipeIds,
+            ComputePoolState computePool
+    ) {
+        if (kernelId <= 0) {
+            throw new IllegalArgumentException("kernelId must be > 0: " + kernelId);
+        }
+        int id = kernelId;
+        ensureKernelCapacity(id);
+
+        EmulationKernelSpec spec = this.specsById[id];
+        if (this.statusById[id] == KernelStatus.LOADED && spec != null && computePool != null) {
+            computePool.releaseKernelRam(spec.getResidentRamMb());
+        }
+
+        this.researchedById[id] = researched;
+        if (unlockedRecipeIds != null && unlockedRecipeIds.length > 0) {
+            IntOpenSet set = this.unlockedRecipesById[id];
+            if (set == null) {
+                set = new IntOpenSet(Math.max(16, unlockedRecipeIds.length * 2));
+                this.unlockedRecipesById[id] = set;
+            }
+            for (int recipeId : unlockedRecipeIds) {
+                set.add(recipeId);
+            }
+        }
+
+        if (!researched) {
+            this.statusById[id] = KernelStatus.UNRESEARCHED;
+        } else if (status == KernelStatus.LOADED) {
+            if (spec != null && spec.isAllowedToVirtualize() && computePool != null
+                    && computePool.tryReserveKernelRam(spec.getResidentRamMb())) {
+                this.statusById[id] = KernelStatus.LOADED;
+            } else {
+                this.statusById[id] = KernelStatus.UNLOADED;
+            }
+        } else if (status == KernelStatus.SUSPENDED) {
+            this.statusById[id] = KernelStatus.SUSPENDED;
+        } else {
+            this.statusById[id] = KernelStatus.UNLOADED;
+        }
+        this.revision++;
+    }
+
+    private static final int[] EMPTY_INT_ARRAY = new int[0];
+
     private void ensureKernelCapacity(int kernelId) {
         if (kernelId < this.specsById.length) {
             return;
@@ -439,6 +515,29 @@ public final class ResearchManager {
                 }
                 slot = (slot + 1) & m;
             }
+        }
+
+        int size() {
+            return this.size + (this.hasZero ? 1 : 0);
+        }
+
+        int[] toSortedArray() {
+            int count = size();
+            if (count == 0) {
+                return EMPTY_INT_ARRAY;
+            }
+            int[] out = new int[count];
+            int idx = 0;
+            if (this.hasZero) {
+                out[idx++] = 0;
+            }
+            for (int v : this.values) {
+                if (v != 0) {
+                    out[idx++] = v;
+                }
+            }
+            Arrays.sort(out);
+            return out;
         }
 
         private void rehash(int newSize) {

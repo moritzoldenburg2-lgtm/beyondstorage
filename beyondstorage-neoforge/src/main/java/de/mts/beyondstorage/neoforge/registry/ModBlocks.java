@@ -1,6 +1,8 @@
 package de.mts.beyondstorage.neoforge.registry;
 
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.block.CoolingTowerBlock;
+import de.mts.beyondstorage.neoforge.block.NetworkCableBlock;
 import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.bus.api.IEventBus;
@@ -19,11 +21,11 @@ public final class ModBlocks {
     public static final DeferredBlock<ServerRackBlock> SERVER_RACK =
             BLOCKS.registerBlock("server_rack", ServerRackBlock::new,
                     p -> p.strength(3.0f).requiresCorrectToolForDrops());
-    public static final DeferredBlock<Block> COOLING_TOWER =
-            BLOCKS.registerSimpleBlock("cooling_tower",
+    public static final DeferredBlock<CoolingTowerBlock> COOLING_TOWER =
+            BLOCKS.registerBlock("cooling_tower", CoolingTowerBlock::new,
                     p -> p.strength(3.5f).requiresCorrectToolForDrops());
-    public static final DeferredBlock<Block> NETWORK_CABLE =
-            BLOCKS.registerSimpleBlock("network_cable",
+    public static final DeferredBlock<NetworkCableBlock> NETWORK_CABLE =
+            BLOCKS.registerBlock("network_cable", NetworkCableBlock::new,
                     p -> p.strength(1.0f).noOcclusion());
     public static final DeferredBlock<Block> MACHINE_GATE =
             BLOCKS.registerSimpleBlock("machine_gate",

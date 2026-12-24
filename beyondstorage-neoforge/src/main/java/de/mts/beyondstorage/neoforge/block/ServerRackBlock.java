@@ -1,19 +1,37 @@
 package de.mts.beyondstorage.neoforge.block;
 
+import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
+import de.mts.beyondstorage.neoforge.registry.ModTags;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.phys.BlockHitResult;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Phase 2.1 placeholder block for {@code server_rack} declaring {@code facing} and {@code stack_part}
- * blockstate properties. Full BlockEntity/multiblock logic arrives in Phase 2.3.
+ * 16U physical {@code server_rack} block with vertical stacking visuals, exact front-face
+ * raycast module insert/extract, and live telemetry readout. Uses <strong>zero BlockEntity ticks</strong>
+ * (no {@code getTicker} override).
  */
-public class ServerRackBlock extends Block {
+public class ServerRackBlock extends Block implements EntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<RackStackPart> STACK_PART = EnumProperty.create("stack_part", RackStackPart.class);
 
@@ -25,8 +43,128 @@ public class ServerRackBlock extends Block {
     }
 
     @Override
+    public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new ServerRackBlockEntity(pos, state);
+    }
+
+    @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+        Direction facing = context.getHorizontalDirection().getOpposite();
+        RackStackPart part = computeStackPart(context.getLevel(), context.getClickedPos(), facing);
+        return defaultBlockState()
+                .setValue(FACING, facing)
+                .setValue(STACK_PART, part);
+    }
+
+    @Override
+    protected BlockState updateShape(
+            BlockState state,
+            LevelReader level,
+            ScheduledTickAccess scheduledTickAccess,
+            BlockPos pos,
+            Direction direction,
+            BlockPos neighborPos,
+            BlockState neighborState,
+            RandomSource random
+    ) {
+        if (direction == Direction.UP || direction == Direction.DOWN) {
+            return state.setValue(STACK_PART, computeStackPart(level, pos, state.getValue(FACING)));
+        }
+        return state;
+    }
+
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (level instanceof ServerLevel serverLevel) {
+            if (serverLevel.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe) {
+                rackBe.registerWithRuntime(serverLevel);
+            }
+            // Align any existing cooling_tower directly behind this rack to face the same direction.
+            Direction facing = state.getValue(FACING);
+            BlockPos backPos = pos.relative(facing.getOpposite());
+            BlockState backState = serverLevel.getBlockState(backPos);
+            if (backState.getBlock() instanceof CoolingTowerBlock && backState.getValue(CoolingTowerBlock.FACING) != facing) {
+                serverLevel.setBlock(backPos, backState.setValue(CoolingTowerBlock.FACING, facing), Block.UPDATE_ALL);
+            }
+        }
+    }
+
+    @Override
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        if (level.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe) {
+            rackBe.prepareForBlockBreak(level);
+        }
+        super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
+    }
+
+    @Override
+    protected InteractionResult useItemOn(
+            ItemStack stack,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            InteractionHand hand,
+            BlockHitResult hit
+    ) {
+        if (stack.isEmpty()) {
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
+        }
+        if (!stack.is(ModTags.Items.RACK_MODULES)) {
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
+        }
+
+        RackRaycastHelper.RaycastHit rh = RackRaycastHelper.compute(state.getValue(FACING), pos, hit);
+        if (!rh.frontFace() || rh.isRail()) {
+            return InteractionResult.PASS;
+        }
+
+        if (level instanceof ServerLevel serverLevel
+                && serverLevel.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe) {
+            rackBe.tryInsertModule(serverLevel, player, stack, rh.targetU());
+        }
+        return InteractionResult.SUCCESS;
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            BlockHitResult hit
+    ) {
+        if (!(level instanceof ServerLevel serverLevel)
+                || !(serverLevel.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe)) {
+            return InteractionResult.SUCCESS;
+        }
+
+        RackRaycastHelper.RaycastHit rh = RackRaycastHelper.compute(state.getValue(FACING), pos, hit);
+        if (player.isShiftKeyDown() && rh.frontFace() && !rh.isRail() && rackBe.hasModuleAt(rh.targetU())) {
+            rackBe.tryExtractModuleAt(serverLevel, player, rh.targetU());
+            return InteractionResult.SUCCESS_SERVER;
+        }
+
+        rackBe.sendTelemetryToPlayer(serverLevel, player);
+        return InteractionResult.SUCCESS_SERVER;
+    }
+
+    private RackStackPart computeStackPart(LevelReader level, BlockPos pos, Direction facing) {
+        BlockState above = level.getBlockState(pos.above());
+        BlockState below = level.getBlockState(pos.below());
+        boolean sameAbove = above.is(this) && above.getValue(FACING) == facing;
+        boolean sameBelow = below.is(this) && below.getValue(FACING) == facing;
+        if (sameAbove && sameBelow) {
+            return RackStackPart.MIDDLE;
+        }
+        if (sameAbove) {
+            return RackStackPart.BOTTOM;
+        }
+        if (sameBelow) {
+            return RackStackPart.TOP;
+        }
+        return RackStackPart.SINGLE;
     }
 
     @Override

@@ -1,0 +1,630 @@
+package de.mts.beyondstorage.neoforge.runtime;
+
+import de.mts.beyondstorage.core.CoreConstants;
+import de.mts.beyondstorage.core.concurrency.BridgeCommandRingBuffer;
+import de.mts.beyondstorage.core.concurrency.BridgeOpCode;
+import de.mts.beyondstorage.core.network.NetworkState;
+import de.mts.beyondstorage.core.rack.RackState;
+import de.mts.beyondstorage.core.resource.ResourceKeyInterner;
+import de.mts.beyondstorage.core.resource.ResourceKind;
+import de.mts.beyondstorage.core.storage.StoragePartition;
+import de.mts.beyondstorage.core.storage.StoragePool;
+import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.block.CoolingTowerBlock;
+import de.mts.beyondstorage.neoforge.block.CoolingTowerMode;
+import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
+import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
+import de.mts.beyondstorage.neoforge.registry.ModBlocks;
+import de.mts.beyondstorage.neoforge.registry.ModTags;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.LockSupport;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+/**
+ * Per-{@link MinecraftServer} off-thread simulation bridge managing:
+ * <ul>
+ *     <li>Overworld {@link BeyondStorageSavedData} loading and flushing</li>
+ *     <li>Global {@link ResourceKeyInterner} and offloaded {@link StoragePartition} registry</li>
+ *     <li>{@link NetworkTopologyService} merge/split/failover graph operations</li>
+ *     <li>Dedicated {@code BeyondStorage-Worker} daemon thread coupled via lock-free
+ *         {@link BridgeCommandRingBuffer}s with zero {@code join()} during normal server ticks</li>
+ * </ul>
+ */
+public final class BeyondStorageRuntimeManager {
+    public static final int RING_BUFFER_CAPACITY = 4096;
+    private static final long BARRIER_TIMEOUT_MS = 2_000L;
+    private static final long SHUTDOWN_JOIN_MS = 3_000L;
+    private static final String COOLANT_CANONICAL_ID = "beyondstorage:dielectric_coolant";
+
+    private static volatile @Nullable BeyondStorageRuntimeManager ACTIVE;
+
+    private final MinecraftServer server;
+    private final BeyondStorageSavedData savedData;
+    private final ResourceKeyInterner interner = new ResourceKeyInterner();
+    private final NetworkTopologyService topology = new NetworkTopologyService();
+    private final BridgeCommandRingBuffer mainToWorker = new BridgeCommandRingBuffer(RING_BUFFER_CAPACITY);
+    private final BridgeCommandRingBuffer workerToMain = new BridgeCommandRingBuffer(RING_BUFFER_CAPACITY);
+    private final ReentrantLock simulationLock = new ReentrantLock();
+    private final AtomicBoolean running = new AtomicBoolean(false);
+    private final ServerTopologyAccess worldAccess;
+
+    private volatile long serverTickCounter;
+    private volatile long dielectricCoolantKey;
+    private volatile @Nullable ManagedNetwork[] tickSnapshotNetworks = new ManagedNetwork[0];
+    private @Nullable Thread workerThread;
+
+    private BeyondStorageRuntimeManager(MinecraftServer server, BeyondStorageSavedData savedData) {
+        this.server = server;
+        this.savedData = savedData;
+        this.worldAccess = new ServerTopologyAccess(server, this.topology);
+        this.topology.setRackBindingCallback(this::syncRackBlockEntityBinding);
+    }
+
+    @Nullable
+    public static BeyondStorageRuntimeManager getActive() {
+        return ACTIVE;
+    }
+
+    public static void onServerStarting(ServerStartingEvent event) {
+        MinecraftServer server = event.getServer();
+        BeyondStorageSavedData savedData = server.overworld()
+                .getDataStorage()
+                .computeIfAbsent(BeyondStorageSavedData.TYPE);
+
+        BeyondStorageRuntimeManager manager = new BeyondStorageRuntimeManager(server, savedData);
+        manager.loadFromSavedData();
+        manager.startWorker();
+        ACTIVE = manager;
+        BeyondStorageMod.LOGGER.info(
+                "Beyond Storage runtime started ({} network(s), {} partition(s), {} interned key(s)).",
+                manager.topology.getAllNetworks().size(),
+                manager.topology.getGlobalPartitions().size(),
+                manager.interner.size()
+        );
+    }
+
+    public static void onServerTickPost(ServerTickEvent.Post event) {
+        BeyondStorageRuntimeManager manager = ACTIVE;
+        if (manager == null) {
+            return;
+        }
+        manager.tickMainThread();
+    }
+
+    public static void onLevelSave(LevelEvent.Save event) {
+        BeyondStorageRuntimeManager manager = ACTIVE;
+        if (manager == null) {
+            return;
+        }
+        if (event.getLevel() == manager.server.overworld()) {
+            manager.flushToSavedData();
+        }
+    }
+
+    public static void onServerStopping(ServerStoppingEvent event) {
+        BeyondStorageRuntimeManager manager = ACTIVE;
+        if (manager == null) {
+            return;
+        }
+        ACTIVE = null;
+        manager.shutdown();
+    }
+
+    private void loadFromSavedData() {
+        this.savedData.restoreInterner(this.interner);
+        this.dielectricCoolantKey = this.interner.intern(ResourceKind.FLUID, COOLANT_CANONICAL_ID);
+        this.topology.setDielectricCoolantKey(this.dielectricCoolantKey);
+
+        this.topology.restoreIdGenerators(
+                this.savedData.getNextNetworkId(),
+                this.savedData.getNextRackId(),
+                this.savedData.getNextPartitionId(),
+                this.savedData.getNextModuleId()
+        );
+
+        Map<Long, StoragePartition> restoredPartitions = this.savedData.restorePartitions();
+        for (StoragePartition p : restoredPartitions.values()) {
+            this.topology.registerPartition(p);
+        }
+
+        for (BeyondStorageSavedData.NetworkRecord rec : this.savedData.getNetworks()) {
+            this.topology.restoreNetwork(rec);
+        }
+        rebuildTickSnapshot();
+    }
+
+    private void startWorker() {
+        if (!this.running.compareAndSet(false, true)) {
+            return;
+        }
+        Thread thread = new Thread(this::workerLoop, "BeyondStorage-Worker");
+        thread.setDaemon(true);
+        this.workerThread = thread;
+        thread.start();
+    }
+
+    private void shutdown() {
+        this.running.set(false);
+        Thread worker = this.workerThread;
+        if (worker != null) {
+            LockSupport.unpark(worker);
+            try {
+                worker.join(SHUTDOWN_JOIN_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        flushToSavedData();
+        this.workerThread = null;
+        BeyondStorageMod.LOGGER.info("Beyond Storage runtime stopped and flushed.");
+    }
+
+    /**
+     * Non-blocking main-thread tick bridge: enqueues light FE/tick signals, wakes the worker,
+     * and drains ready outbound events without ever waiting/joining on the worker thread.
+     */
+    private void tickMainThread() {
+        long tick = ++this.serverTickCounter;
+        ManagedNetwork[] snapshot = this.tickSnapshotNetworks;
+        boolean offeredAny = false;
+        for (ManagedNetwork net : snapshot) {
+            long fe = net.harvestPendingExternalFe();
+            if (this.mainToWorker.tryOffer(BridgeOpCode.SET_POWER_INPUT, net.getNetworkId(), fe, tick, 0L, 1)) {
+                offeredAny = true;
+            } else {
+                // Preserve FE if ring buffer is momentarily full.
+                net.addPendingExternalFe(fe);
+            }
+        }
+        if (offeredAny) {
+            Thread worker = this.workerThread;
+            if (worker != null) {
+                LockSupport.unpark(worker);
+            }
+        }
+
+        this.workerToMain.drain(this::handleOutboundEvent, 256);
+    }
+
+    private void handleOutboundEvent(byte opCode, long networkId, long arg0, long arg1, long arg2, int flags) {
+        if (opCode == BridgeOpCode.NETWORK_SNAPSHOT_DIRTY) {
+            this.savedData.setDirty();
+            if (flags == 1) {
+                updateCoolingTowerBlockState(arg0, (byte) arg1);
+            }
+        }
+    }
+
+    private void updateCoolingTowerBlockState(long rackId, byte coreCoolingMode) {
+        NodePos rackPos = this.topology.getRackPos(rackId);
+        if (rackPos == null) {
+            return;
+        }
+        ServerLevel level = this.server.getLevel(rackPos.toDimensionKey());
+        if (level == null || !level.isLoaded(rackPos.toBlockPos())) {
+            return;
+        }
+        BlockState rackState = level.getBlockState(rackPos.toBlockPos());
+        if (!(rackState.getBlock() instanceof ServerRackBlock)) {
+            return;
+        }
+        Direction facing = rackState.getValue(ServerRackBlock.FACING);
+        BlockPos towerPos = rackPos.toBlockPos().relative(facing.getOpposite());
+        if (!level.isLoaded(towerPos)) {
+            return;
+        }
+        BlockState towerState = level.getBlockState(towerPos);
+        if (!(towerState.getBlock() instanceof CoolingTowerBlock)) {
+            return;
+        }
+        CoolingTowerMode desired = CoolingTowerMode.fromCoreMode(coreCoolingMode);
+        if (towerState.getValue(CoolingTowerBlock.COOLING_MODE) != desired) {
+            level.setBlock(towerPos, towerState.setValue(CoolingTowerBlock.COOLING_MODE, desired), Block.UPDATE_CLIENTS);
+        }
+    }
+
+    private void workerLoop() {
+        while (this.running.get() || !this.mainToWorker.isEmpty()) {
+            if (this.mainToWorker.isEmpty()) {
+                LockSupport.parkNanos(10_000_000L);
+                continue;
+            }
+            if (!this.simulationLock.tryLock()) {
+                LockSupport.parkNanos(250_000L);
+                continue;
+            }
+            try {
+                drainInboundCommandsOnWorker();
+            } catch (Throwable t) {
+                BeyondStorageMod.LOGGER.error("Error in BeyondStorage-Worker tick loop", t);
+            } finally {
+                this.simulationLock.unlock();
+            }
+        }
+    }
+
+    private void drainInboundCommandsOnWorker() {
+        this.mainToWorker.drain(this::executeWorkerCommand, 512);
+    }
+
+    private void executeWorkerCommand(byte opCode, long networkId, long arg0, long arg1, long arg2, int flags) {
+        if (opCode != BridgeOpCode.SET_POWER_INPUT || flags != 1) {
+            return;
+        }
+        ManagedNetwork managed = this.topology.getNetwork(networkId);
+        if (managed == null) {
+            return;
+        }
+        NetworkState state = managed.getState();
+        int rCount = state.getRackCount();
+        if (managed.prevCoolingModes.length < rCount) {
+            managed.prevCoolingModes = Arrays.copyOf(managed.prevCoolingModes, Math.max(8, rCount * 2));
+        }
+        byte[] prevModes = managed.prevCoolingModes;
+        for (int i = 0; i < rCount; i++) {
+            prevModes[i] = state.getRackAt(i).getActiveCoolingMode();
+        }
+
+        long prevRev = state.getRevision();
+        state.tick(arg0, arg1, this.workerToMain);
+        managed.refreshCachedPowerHints();
+
+        boolean anyCoolingChange = false;
+        for (int i = 0; i < rCount; i++) {
+            RackState rack = state.getRackAt(i);
+            byte nowMode = rack.getActiveCoolingMode();
+            if (nowMode != prevModes[i]) {
+                anyCoolingChange = true;
+                this.workerToMain.tryOffer(
+                        BridgeOpCode.NETWORK_SNAPSHOT_DIRTY,
+                        networkId,
+                        rack.getRackId(),
+                        nowMode,
+                        0L,
+                        1
+                );
+            }
+        }
+        if (!anyCoolingChange && state.getRevision() != prevRev) {
+            this.workerToMain.tryOffer(BridgeOpCode.NETWORK_SNAPSHOT_DIRTY, networkId, 0L, 0L, 0L, 0);
+        }
+    }
+
+    public <T> @Nullable T withExclusiveBarrier(Function<NetworkTopologyService, T> action) {
+        boolean locked = false;
+        try {
+            locked = this.simulationLock.tryLock(BARRIER_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            BeyondStorageMod.LOGGER.warn("Interrupted waiting for BeyondStorage simulation barrier");
+            return null;
+        }
+        if (!locked) {
+            BeyondStorageMod.LOGGER.warn("Timed out after {} ms waiting for BeyondStorage simulation barrier", BARRIER_TIMEOUT_MS);
+            return null;
+        }
+        try {
+            drainInboundCommandsOnWorker();
+            T result = action.apply(this.topology);
+            rebuildTickSnapshot();
+            this.savedData.setDirty();
+            return result;
+        } finally {
+            this.simulationLock.unlock();
+        }
+    }
+
+    public void runExclusiveBarrier(Consumer<NetworkTopologyService> action) {
+        withExclusiveBarrier(topo -> {
+            action.accept(topo);
+            return Boolean.TRUE;
+        });
+    }
+
+    public void addExternalFe(long networkId, long amountFe) {
+        if (networkId <= 0L || amountFe <= 0L) {
+            return;
+        }
+        ManagedNetwork managed = findNetworkVolatile(networkId);
+        if (managed != null) {
+            managed.addPendingExternalFe(amountFe);
+        }
+    }
+
+    public long getCachedStoredFe(long networkId) {
+        ManagedNetwork managed = findNetworkVolatile(networkId);
+        return (managed == null) ? 0L : managed.getCachedStoredFe();
+    }
+
+    public long getCachedUpsCapacityFe(long networkId) {
+        ManagedNetwork managed = findNetworkVolatile(networkId);
+        return (managed == null) ? 0L : managed.getCachedUpsCapacityFe();
+    }
+
+    @Nullable
+    private ManagedNetwork findNetworkVolatile(long networkId) {
+        for (ManagedNetwork net : this.tickSnapshotNetworks) {
+            if (net.getNetworkId() == networkId) {
+                return net;
+            }
+        }
+        return null;
+    }
+
+    public long getDielectricCoolantKey() {
+        return this.dielectricCoolantKey;
+    }
+
+    public ResourceKeyInterner getInterner() {
+        return this.interner;
+    }
+
+    public ServerTopologyAccess getWorldAccess() {
+        return this.worldAccess;
+    }
+
+    public long allocatePartitionId() {
+        Long id = withExclusiveBarrier(NetworkTopologyService::allocatePartitionId);
+        return (id == null) ? 0L : id;
+    }
+
+    public long allocateModuleId() {
+        Long id = withExclusiveBarrier(NetworkTopologyService::allocateModuleId);
+        return (id == null) ? 0L : id;
+    }
+
+    public void flushToSavedData() {
+        boolean locked = false;
+        try {
+            locked = this.simulationLock.tryLock(BARRIER_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            BeyondStorageMod.LOGGER.warn("Interrupted during BeyondStorage flushToSavedData");
+            return;
+        }
+        if (!locked) {
+            BeyondStorageMod.LOGGER.warn("Timed out during BeyondStorage flushToSavedData");
+            return;
+        }
+        try {
+            drainInboundCommandsOnWorker();
+            List<BeyondStorageSavedData.InternedKeyRecord> keys = BeyondStorageSavedData.exportInterner(this.interner);
+            List<BeyondStorageSavedData.PartitionRecord> partitions =
+                    BeyondStorageSavedData.exportPartitions(this.topology.getGlobalPartitions());
+
+            List<ManagedNetwork> sortedNets = new ArrayList<>(this.topology.getAllNetworks());
+            sortedNets.sort(Comparator.comparingLong(ManagedNetwork::getNetworkId));
+
+            List<BeyondStorageSavedData.NetworkRecord> netRecords = new ArrayList<>(sortedNets.size());
+            for (ManagedNetwork managed : sortedNets) {
+                NetworkState state = managed.getState();
+                List<BeyondStorageSavedData.PersistedRackRecord> racks = new ArrayList<>(state.getRackCount());
+                for (int i = 0; i < state.getRackCount(); i++) {
+                    RackState rack = state.getRackAt(i);
+                    NodePos pos = this.topology.getRackPos(rack.getRackId());
+                    if (pos != null) {
+                        racks.add(BeyondStorageSavedData.exportRack(rack, pos));
+                    }
+                }
+                List<BeyondStorageSavedData.KernelProgressRecord> research = new ArrayList<>();
+                state.getResearchManager().exportKernelStates((kernelId, researched, status, unlockedRecipes) -> {
+                    List<Integer> list = new ArrayList<>(unlockedRecipes.length);
+                    for (int rid : unlockedRecipes) {
+                        list.add(rid);
+                    }
+                    research.add(new BeyondStorageSavedData.KernelProgressRecord(kernelId, researched, status, list));
+                });
+
+                netRecords.add(new BeyondStorageSavedData.NetworkRecord(
+                        state.getNetworkId(),
+                        state.getAnchorRackId(),
+                        state.getPowerGrid().getStoredFe(),
+                        managed.getMemberRacks(),
+                        managed.getMemberNodes(),
+                        racks,
+                        research
+                ));
+            }
+
+            this.savedData.replaceSnapshot(
+                    this.topology.getNextNetworkId(),
+                    this.topology.getNextRackId(),
+                    this.topology.getNextPartitionId(),
+                    this.topology.getNextModuleId(),
+                    keys,
+                    partitions,
+                    netRecords
+            );
+        } finally {
+            this.simulationLock.unlock();
+        }
+    }
+
+    @Nullable
+    public NetworkTelemetrySnapshot snapshotNetworkAt(NodePos pos) {
+        return withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetworkAt(pos);
+            return (net == null) ? null : buildTelemetrySnapshot(topo, net);
+        });
+    }
+
+    @Nullable
+    public NetworkTelemetrySnapshot snapshotNetworkById(long networkId) {
+        return withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            return (net == null) ? null : buildTelemetrySnapshot(topo, net);
+        });
+    }
+
+    public List<NetworkTelemetrySnapshot> snapshotAllNetworks() {
+        List<NetworkTelemetrySnapshot> result = withExclusiveBarrier(topo -> {
+            List<ManagedNetwork> sorted = new ArrayList<>(topo.getAllNetworks());
+            sorted.sort(Comparator.comparingLong(ManagedNetwork::getNetworkId));
+            List<NetworkTelemetrySnapshot> out = new ArrayList<>(sorted.size());
+            for (ManagedNetwork net : sorted) {
+                out.add(buildTelemetrySnapshot(topo, net));
+            }
+            return out;
+        });
+        return (result == null) ? List.of() : result;
+    }
+
+    private static NetworkTelemetrySnapshot buildTelemetrySnapshot(NetworkTopologyService topo, ManagedNetwork managed) {
+        NetworkState state = managed.getState();
+        state.forceRefreshTopology();
+        StoragePool pool = state.getStoragePool();
+        boolean powered = state.getPowerGrid().isPowered();
+
+        List<RackTelemetrySnapshot> rackSnapshots = new ArrayList<>(state.getRackCount());
+        for (int i = 0; i < state.getRackCount(); i++) {
+            RackState rack = state.getRackAt(i);
+            NodePos pos = topo.getRackPos(rack.getRackId());
+            int idleHeat = rack.getIdleHeatHu(pool);
+            int maxHeat = rack.getMaxHeatHu(pool);
+            int currentHeat = rack.getCurrentHeatHu(pool, rack.getExtraComputeHeatHu());
+            int coolingCap = rack.getTotalCoolingCapacityHu(powered);
+            double efficiency = rack.getThermalEfficiency(powered, currentHeat);
+            int occupiedMask = rack.getOccupiedMask();
+            rackSnapshots.add(new RackTelemetrySnapshot(
+                    rack.getRackId(),
+                    pos,
+                    rack.getRackId() == state.getAnchorRackId(),
+                    occupiedMask,
+                    Integer.bitCount(occupiedMask),
+                    rack.getModuleCount(),
+                    idleHeat,
+                    currentHeat,
+                    maxHeat,
+                    coolingCap,
+                    efficiency,
+                    rack.getActiveCoolingMode(),
+                    rack.hasCoolingTower()
+            ));
+        }
+
+        return new NetworkTelemetrySnapshot(
+                state.getNetworkId(),
+                state.getAnchorRackId(),
+                state.getRackCount(),
+                managed.getMemberNodes().size(),
+                state.getTotalPortsUsed(),
+                state.getTotalPortsProvided(),
+                state.getTotalBwPerTick(),
+                state.getTotalFeDemand(),
+                state.getPowerGrid().getStoredFe(),
+                state.getTotalUpsCapacityFe(),
+                powered,
+                pool.getTotalUsed(ResourceKind.ITEM),
+                pool.getTotalCapacity(ResourceKind.ITEM),
+                pool.getTotalUsed(ResourceKind.FLUID),
+                pool.getTotalCapacity(ResourceKind.FLUID),
+                rackSnapshots
+        );
+    }
+
+    private void rebuildTickSnapshot() {
+        List<ManagedNetwork> list = new ArrayList<>(this.topology.getAllNetworks());
+        list.sort(Comparator.comparingLong(ManagedNetwork::getNetworkId));
+        this.tickSnapshotNetworks = list.toArray(new ManagedNetwork[0]);
+    }
+
+    private void syncRackBlockEntityBinding(NodePos pos, long rackId, long networkId, boolean anchorHost) {
+        ServerLevel level = this.server.getLevel(pos.toDimensionKey());
+        if (level == null || !level.isLoaded(pos.toBlockPos())) {
+            return;
+        }
+        BlockEntity be = level.getBlockEntity(pos.toBlockPos());
+        if (be instanceof ServerRackBlockEntity rackBe) {
+            rackBe.applyNetworkBinding(networkId, rackId, anchorHost);
+        }
+    }
+
+    /**
+     * {@link TopologyGraphAccess} backed by live {@link ServerLevel} chunks with seamless fallback
+     * to persisted {@link NetworkTopologyService} state for unloaded chunks.
+     */
+    public static final class ServerTopologyAccess implements TopologyGraphAccess {
+        private final MinecraftServer server;
+        private final NetworkTopologyService topology;
+
+        ServerTopologyAccess(MinecraftServer server, NetworkTopologyService topology) {
+            this.server = server;
+            this.topology = topology;
+        }
+
+        @Override
+        public boolean isNetworkNode(NodePos pos) {
+            ServerLevel level = this.server.getLevel(pos.toDimensionKey());
+            if (level == null || !level.isLoaded(pos.toBlockPos())) {
+                return this.topology.getNetworkAt(pos) != null;
+            }
+            return level.getBlockState(pos.toBlockPos()).is(ModTags.Blocks.NETWORK_NODES);
+        }
+
+        @Override
+        public boolean isServerRack(NodePos pos) {
+            ServerLevel level = this.server.getLevel(pos.toDimensionKey());
+            if (level == null || !level.isLoaded(pos.toBlockPos())) {
+                return this.topology.getRackIdAt(pos) != null;
+            }
+            return level.getBlockState(pos.toBlockPos()).is(ModBlocks.SERVER_RACK.get());
+        }
+
+        @Override
+        public @Nullable Direction getRackFacing(NodePos pos) {
+            ServerLevel level = this.server.getLevel(pos.toDimensionKey());
+            if (level == null || !level.isLoaded(pos.toBlockPos())) {
+                return null;
+            }
+            BlockState state = level.getBlockState(pos.toBlockPos());
+            return (state.getBlock() instanceof ServerRackBlock) ? state.getValue(ServerRackBlock.FACING) : null;
+        }
+
+        @Override
+        public boolean rackHasCoolingTower(NodePos pos) {
+            ServerLevel level = this.server.getLevel(pos.toDimensionKey());
+            if (level != null && level.isLoaded(pos.toBlockPos())) {
+                BlockState rackState = level.getBlockState(pos.toBlockPos());
+                if (rackState.getBlock() instanceof ServerRackBlock) {
+                    Direction backDir = rackState.getValue(ServerRackBlock.FACING).getOpposite();
+                    BlockPos backPos = pos.toBlockPos().relative(backDir);
+                    if (level.isLoaded(backPos)) {
+                        BlockState backState = level.getBlockState(backPos);
+                        if (backState.is(ModBlocks.COOLING_TOWER.get())) {
+                            return true;
+                        }
+                        return false;
+                    }
+                }
+            }
+            ManagedNetwork net = this.topology.getNetworkAt(pos);
+            Long rackId = this.topology.getRackIdAt(pos);
+            if (net != null && rackId != null) {
+                RackState rack = net.getState().getRack(rackId);
+                return rack != null && rack.hasCoolingTower();
+            }
+            return false;
+        }
+    }
+}

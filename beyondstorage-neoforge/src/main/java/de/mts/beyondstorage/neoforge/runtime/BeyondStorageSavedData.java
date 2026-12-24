@@ -1,0 +1,485 @@
+package de.mts.beyondstorage.neoforge.runtime;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import de.mts.beyondstorage.core.CoreConstants;
+import de.mts.beyondstorage.core.compute.ComputeProfile;
+import de.mts.beyondstorage.core.rack.RackModuleSpec;
+import de.mts.beyondstorage.core.rack.RackState;
+import de.mts.beyondstorage.core.resource.ResourceKeyInterner;
+import de.mts.beyondstorage.core.storage.StoragePartition;
+import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Overworld-attached, chunk-independent {@link SavedData} storing all Beyond Storage networks,
+ * stable {@link ResourceKeyInterner} bindings, offloaded {@link StoragePartition} inventories,
+ * monotonic ID generators, UPS charge, topology membership, and GPU research progress.
+ *
+ * <p>Uses NeoForge/Minecraft {@code 26.1.2} codec-based {@link SavedDataType} with an
+ * {@link Identifier} key ({@code beyondstorage:beyondstorage_networks}).
+ */
+public final class BeyondStorageSavedData extends SavedData {
+    public static final Identifier DATA_ID =
+            Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "beyondstorage_networks");
+
+    public static final Codec<BeyondStorageSavedData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            Codec.LONG.optionalFieldOf("next_network_id", 1L).forGetter(BeyondStorageSavedData::getNextNetworkId),
+            Codec.LONG.optionalFieldOf("next_rack_id", 1L).forGetter(BeyondStorageSavedData::getNextRackId),
+            Codec.LONG.optionalFieldOf("next_partition_id", 1L).forGetter(BeyondStorageSavedData::getNextPartitionId),
+            Codec.LONG.optionalFieldOf("next_module_id", 1L).forGetter(BeyondStorageSavedData::getNextModuleId),
+            InternedKeyRecord.CODEC.listOf().optionalFieldOf("interned_keys", List.of())
+                    .forGetter(BeyondStorageSavedData::getInternedKeys),
+            PartitionRecord.CODEC.listOf().optionalFieldOf("partitions", List.of())
+                    .forGetter(BeyondStorageSavedData::getPartitions),
+            NetworkRecord.CODEC.listOf().optionalFieldOf("networks", List.of())
+                    .forGetter(BeyondStorageSavedData::getNetworks)
+    ).apply(instance, BeyondStorageSavedData::new));
+
+    public static final SavedDataType<BeyondStorageSavedData> TYPE = new SavedDataType<>(
+            DATA_ID,
+            BeyondStorageSavedData::new,
+            CODEC
+    );
+
+    private long nextNetworkId = 1L;
+    private long nextRackId = 1L;
+    private long nextPartitionId = 1L;
+    private long nextModuleId = 1L;
+    private List<InternedKeyRecord> internedKeys = List.of();
+    private List<PartitionRecord> partitions = List.of();
+    private List<NetworkRecord> networks = List.of();
+
+    public BeyondStorageSavedData() {
+    }
+
+    public BeyondStorageSavedData(
+            long nextNetworkId,
+            long nextRackId,
+            long nextPartitionId,
+            long nextModuleId,
+            List<InternedKeyRecord> internedKeys,
+            List<PartitionRecord> partitions,
+            List<NetworkRecord> networks
+    ) {
+        this.nextNetworkId = Math.max(1L, nextNetworkId);
+        this.nextRackId = Math.max(1L, nextRackId);
+        this.nextPartitionId = Math.max(1L, nextPartitionId);
+        this.nextModuleId = Math.max(1L, nextModuleId);
+        this.internedKeys = List.copyOf(internedKeys);
+        this.partitions = List.copyOf(partitions);
+        this.networks = List.copyOf(networks);
+    }
+
+    public void replaceSnapshot(
+            long nextNetworkId,
+            long nextRackId,
+            long nextPartitionId,
+            long nextModuleId,
+            List<InternedKeyRecord> internedKeys,
+            List<PartitionRecord> partitions,
+            List<NetworkRecord> networks
+    ) {
+        this.nextNetworkId = Math.max(1L, nextNetworkId);
+        this.nextRackId = Math.max(1L, nextRackId);
+        this.nextPartitionId = Math.max(1L, nextPartitionId);
+        this.nextModuleId = Math.max(1L, nextModuleId);
+        this.internedKeys = List.copyOf(internedKeys);
+        this.partitions = List.copyOf(partitions);
+        this.networks = List.copyOf(networks);
+        setDirty();
+    }
+
+    public void restoreInterner(ResourceKeyInterner interner) {
+        interner.clear();
+        for (InternedKeyRecord entry : this.internedKeys) {
+            interner.restore(entry.key(), entry.canonicalId());
+        }
+    }
+
+    public Map<Long, StoragePartition> restorePartitions() {
+        Map<Long, StoragePartition> map = new LinkedHashMap<>();
+        for (PartitionRecord rec : this.partitions) {
+            int initialTable = Math.max(64, rec.entries().size() * 2);
+            StoragePartition partition = new StoragePartition(
+                    rec.partitionId(),
+                    rec.resourceKind(),
+                    rec.capacity(),
+                    rec.idleHeatHu(),
+                    rec.maxHeatHu(),
+                    initialTable
+            );
+            for (PartitionEntryRecord entry : rec.entries()) {
+                partition.restoreEntry(entry.key(), entry.amount());
+            }
+            map.put(rec.partitionId(), partition);
+        }
+        return map;
+    }
+
+    public static List<InternedKeyRecord> exportInterner(ResourceKeyInterner interner) {
+        List<InternedKeyRecord> out = new ArrayList<>(Math.max(8, interner.size()));
+        interner.exportAll((key, canonicalId) -> out.add(new InternedKeyRecord(key, canonicalId)));
+        return out;
+    }
+
+    public static List<PartitionRecord> exportPartitions(Map<Long, StoragePartition> partitions) {
+        List<StoragePartition> sorted = new ArrayList<>(partitions.values());
+        sorted.sort(Comparator.comparingLong(StoragePartition::getPartitionId));
+        List<PartitionRecord> out = new ArrayList<>(sorted.size());
+        for (StoragePartition p : sorted) {
+            List<PartitionEntryRecord> entries = new ArrayList<>(Math.max(0, p.getEntryCount()));
+            p.forEach((key, amount) -> entries.add(new PartitionEntryRecord(key, amount)));
+            entries.sort(Comparator.comparingLong(PartitionEntryRecord::key));
+            out.add(new PartitionRecord(
+                    p.getPartitionId(),
+                    p.getResourceKind(),
+                    p.getCapacity(),
+                    p.getIdleHeatHu(),
+                    p.getMaxHeatHu(),
+                    entries
+            ));
+        }
+        return out;
+    }
+
+    public static PersistedRackRecord exportRack(RackState rack, NodePos pos) {
+        List<PersistedModuleSpecRecord> modules = new ArrayList<>();
+        for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
+            RackModuleSpec spec = rack.getModuleAtBaseU(u);
+            if (spec != null) {
+                modules.add(PersistedModuleSpecRecord.fromSpec(u, spec));
+            }
+        }
+        return new PersistedRackRecord(
+                rack.getRackId(),
+                pos,
+                rack.hasCoolingTower(),
+                rack.isCoolantModeRequested(),
+                modules
+        );
+    }
+
+    public long getNextNetworkId() {
+        return this.nextNetworkId;
+    }
+
+    public long getNextRackId() {
+        return this.nextRackId;
+    }
+
+    public long getNextPartitionId() {
+        return this.nextPartitionId;
+    }
+
+    public long getNextModuleId() {
+        return this.nextModuleId;
+    }
+
+    public List<InternedKeyRecord> getInternedKeys() {
+        return this.internedKeys;
+    }
+
+    public List<PartitionRecord> getPartitions() {
+        return this.partitions;
+    }
+
+    public List<NetworkRecord> getNetworks() {
+        return this.networks;
+    }
+
+    public record InternedKeyRecord(long key, String canonicalId) {
+        public static final Codec<InternedKeyRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.LONG.fieldOf("key").forGetter(InternedKeyRecord::key),
+                Codec.STRING.fieldOf("id").forGetter(InternedKeyRecord::canonicalId)
+        ).apply(instance, InternedKeyRecord::new));
+    }
+
+    public record PartitionEntryRecord(long key, long amount) {
+        public static final Codec<PartitionEntryRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.LONG.fieldOf("key").forGetter(PartitionEntryRecord::key),
+                Codec.LONG.fieldOf("amount").forGetter(PartitionEntryRecord::amount)
+        ).apply(instance, PartitionEntryRecord::new));
+    }
+
+    public record PartitionRecord(
+            long partitionId,
+            byte resourceKind,
+            long capacity,
+            int idleHeatHu,
+            int maxHeatHu,
+            List<PartitionEntryRecord> entries
+    ) {
+        public static final Codec<PartitionRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.LONG.fieldOf("partition_id").forGetter(PartitionRecord::partitionId),
+                Codec.BYTE.fieldOf("resource_kind").forGetter(PartitionRecord::resourceKind),
+                Codec.LONG.fieldOf("capacity").forGetter(PartitionRecord::capacity),
+                Codec.INT.fieldOf("idle_heat_hu").forGetter(PartitionRecord::idleHeatHu),
+                Codec.INT.fieldOf("max_heat_hu").forGetter(PartitionRecord::maxHeatHu),
+                PartitionEntryRecord.CODEC.listOf().optionalFieldOf("entries", List.of())
+                        .forGetter(PartitionRecord::entries)
+        ).apply(instance, PartitionRecord::new));
+
+        public PartitionRecord {
+            entries = List.copyOf(entries);
+        }
+    }
+
+    public record PersistedComputeProfileRecord(
+            int highClockCores,
+            int highClockStepTicks,
+            int manyCoreCores,
+            int manyCoreStepTicks,
+            long ramMb,
+            int gpuBatchFactor,
+            long gpuGcuPerSec,
+            long gpuMaxGraphNodes,
+            int researchSpeedBonusBps
+    ) {
+        public static final PersistedComputeProfileRecord NONE =
+                new PersistedComputeProfileRecord(0, 0, 0, 0, 0L, 0, 0L, 0L, 0);
+
+        public static final Codec<PersistedComputeProfileRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.INT.optionalFieldOf("hc_cores", 0).forGetter(PersistedComputeProfileRecord::highClockCores),
+                Codec.INT.optionalFieldOf("hc_step_ticks", 0).forGetter(PersistedComputeProfileRecord::highClockStepTicks),
+                Codec.INT.optionalFieldOf("mc_cores", 0).forGetter(PersistedComputeProfileRecord::manyCoreCores),
+                Codec.INT.optionalFieldOf("mc_step_ticks", 0).forGetter(PersistedComputeProfileRecord::manyCoreStepTicks),
+                Codec.LONG.optionalFieldOf("ram_mb", 0L).forGetter(PersistedComputeProfileRecord::ramMb),
+                Codec.INT.optionalFieldOf("gpu_batch", 0).forGetter(PersistedComputeProfileRecord::gpuBatchFactor),
+                Codec.LONG.optionalFieldOf("gpu_gcu", 0L).forGetter(PersistedComputeProfileRecord::gpuGcuPerSec),
+                Codec.LONG.optionalFieldOf("gpu_nodes", 0L).forGetter(PersistedComputeProfileRecord::gpuMaxGraphNodes),
+                Codec.INT.optionalFieldOf("research_bps", 0).forGetter(PersistedComputeProfileRecord::researchSpeedBonusBps)
+        ).apply(instance, PersistedComputeProfileRecord::new));
+
+        public static PersistedComputeProfileRecord fromCore(ComputeProfile p) {
+            if (p == null || p == ComputeProfile.NONE) {
+                return NONE;
+            }
+            return new PersistedComputeProfileRecord(
+                    p.getHighClockCores(),
+                    p.getHighClockStepTicks(),
+                    p.getManyCoreCores(),
+                    p.getManyCoreStepTicks(),
+                    p.getRamMb(),
+                    p.getGpuBatchFactor(),
+                    p.getGpuGcuPerSec(),
+                    p.getGpuMaxGraphNodes(),
+                    p.getResearchSpeedBonusBps()
+            );
+        }
+
+        public ComputeProfile toCore() {
+            if (this.highClockCores == 0 && this.manyCoreCores == 0 && this.ramMb == 0L
+                    && this.gpuBatchFactor == 0 && this.gpuGcuPerSec == 0L
+                    && this.gpuMaxGraphNodes == 0L && this.researchSpeedBonusBps == 0) {
+                return ComputeProfile.NONE;
+            }
+            return new ComputeProfile(
+                    this.highClockCores,
+                    this.highClockStepTicks,
+                    this.manyCoreCores,
+                    this.manyCoreStepTicks,
+                    this.ramMb,
+                    this.gpuBatchFactor,
+                    this.gpuGcuPerSec,
+                    this.gpuMaxGraphNodes,
+                    this.researchSpeedBonusBps
+            );
+        }
+    }
+
+    public record PersistedModuleSpecRecord(
+            int baseU,
+            long moduleId,
+            byte kind,
+            byte frontVariant,
+            int heightU,
+            int portsProvided,
+            int portsConsumed,
+            int bandwidthPerTick,
+            int idleHeatHu,
+            int maxHeatHu,
+            int coolingCapacityHu,
+            int fePerTick,
+            long energyCapacityFe,
+            long energyIoPerTick,
+            List<Long> partitionIds,
+            PersistedComputeProfileRecord computeProfile
+    ) {
+        public static final Codec<PersistedModuleSpecRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.INT.fieldOf("base_u").forGetter(PersistedModuleSpecRecord::baseU),
+                Codec.LONG.fieldOf("module_id").forGetter(PersistedModuleSpecRecord::moduleId),
+                Codec.BYTE.fieldOf("kind").forGetter(PersistedModuleSpecRecord::kind),
+                Codec.BYTE.optionalFieldOf("front_variant", (byte) 0).forGetter(PersistedModuleSpecRecord::frontVariant),
+                Codec.INT.fieldOf("height_u").forGetter(PersistedModuleSpecRecord::heightU),
+                Codec.INT.optionalFieldOf("ports_provided", 0).forGetter(PersistedModuleSpecRecord::portsProvided),
+                Codec.INT.optionalFieldOf("ports_consumed", 0).forGetter(PersistedModuleSpecRecord::portsConsumed),
+                Codec.INT.optionalFieldOf("bw_per_tick", 0).forGetter(PersistedModuleSpecRecord::bandwidthPerTick),
+                Codec.INT.optionalFieldOf("idle_heat_hu", 0).forGetter(PersistedModuleSpecRecord::idleHeatHu),
+                Codec.INT.optionalFieldOf("max_heat_hu", 0).forGetter(PersistedModuleSpecRecord::maxHeatHu),
+                Codec.INT.optionalFieldOf("cooling_hu", 0).forGetter(PersistedModuleSpecRecord::coolingCapacityHu),
+                Codec.INT.optionalFieldOf("fe_per_tick", 0).forGetter(PersistedModuleSpecRecord::fePerTick),
+                Codec.LONG.optionalFieldOf("energy_cap", 0L).forGetter(PersistedModuleSpecRecord::energyCapacityFe),
+                Codec.LONG.optionalFieldOf("energy_io", 0L).forGetter(PersistedModuleSpecRecord::energyIoPerTick),
+                Codec.LONG.listOf().optionalFieldOf("partition_ids", List.of()).forGetter(PersistedModuleSpecRecord::partitionIds),
+                PersistedComputeProfileRecord.CODEC.optionalFieldOf("compute", PersistedComputeProfileRecord.NONE)
+                        .forGetter(PersistedModuleSpecRecord::computeProfile)
+        ).apply(instance, PersistedModuleSpecRecord::new));
+
+        public PersistedModuleSpecRecord {
+            partitionIds = List.copyOf(partitionIds);
+            computeProfile = (computeProfile == null) ? PersistedComputeProfileRecord.NONE : computeProfile;
+        }
+
+        public static PersistedModuleSpecRecord fromSpec(int baseU, RackModuleSpec spec) {
+            long[] rawIds = spec.getPartitionIds();
+            List<Long> partList = new ArrayList<>(rawIds.length);
+            for (long id : rawIds) {
+                partList.add(id);
+            }
+            return new PersistedModuleSpecRecord(
+                    baseU,
+                    spec.getModuleId(),
+                    spec.getKind(),
+                    spec.getFrontVariant(),
+                    spec.getHeightU(),
+                    spec.getPortsProvided(),
+                    spec.getPortsConsumed(),
+                    spec.getBandwidthPerTick(),
+                    spec.getIdleHeatHu(),
+                    spec.getMaxHeatHu(),
+                    spec.getCoolingCapacityHu(),
+                    spec.getFePerTick(),
+                    spec.getEnergyCapacityFe(),
+                    spec.getEnergyIoPerTick(),
+                    partList,
+                    PersistedComputeProfileRecord.fromCore(spec.getComputeProfile())
+            );
+        }
+
+        public RackModuleSpec toCoreSpec() {
+            long[] partIds = new long[this.partitionIds.size()];
+            for (int i = 0; i < this.partitionIds.size(); i++) {
+                partIds[i] = this.partitionIds.get(i);
+            }
+            return new RackModuleSpec(
+                    this.moduleId,
+                    this.kind,
+                    this.frontVariant,
+                    this.heightU,
+                    this.portsProvided,
+                    this.portsConsumed,
+                    this.bandwidthPerTick,
+                    this.idleHeatHu,
+                    this.maxHeatHu,
+                    this.coolingCapacityHu,
+                    this.fePerTick,
+                    this.energyCapacityFe,
+                    this.energyIoPerTick,
+                    partIds,
+                    this.computeProfile.toCore()
+            );
+        }
+    }
+
+    public record PersistedRackRecord(
+            long rackId,
+            NodePos pos,
+            boolean hasCoolingTower,
+            boolean coolantModeRequested,
+            List<PersistedModuleSpecRecord> modules
+    ) {
+        public static final Codec<PersistedRackRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.LONG.fieldOf("rack_id").forGetter(PersistedRackRecord::rackId),
+                NodePos.CODEC.fieldOf("pos").forGetter(PersistedRackRecord::pos),
+                Codec.BOOL.optionalFieldOf("has_cooling_tower", false).forGetter(PersistedRackRecord::hasCoolingTower),
+                Codec.BOOL.optionalFieldOf("coolant_mode_requested", false).forGetter(PersistedRackRecord::coolantModeRequested),
+                PersistedModuleSpecRecord.CODEC.listOf().optionalFieldOf("modules", List.of())
+                        .forGetter(PersistedRackRecord::modules)
+        ).apply(instance, PersistedRackRecord::new));
+
+        public PersistedRackRecord {
+            modules = List.copyOf(modules);
+        }
+
+        public RackState toCoreRackState() {
+            RackState rack = new RackState(this.rackId);
+            rack.setHasCoolingTower(this.hasCoolingTower);
+            rack.setCoolantModeRequested(this.coolantModeRequested);
+            for (PersistedModuleSpecRecord mod : this.modules) {
+                rack.place(mod.baseU(), mod.toCoreSpec());
+            }
+            return rack;
+        }
+    }
+
+    public record KernelProgressRecord(
+            short kernelId,
+            boolean researched,
+            byte status,
+            List<Integer> unlockedRecipeIds
+    ) {
+        public static final Codec<KernelProgressRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.SHORT.fieldOf("kernel_id").forGetter(KernelProgressRecord::kernelId),
+                Codec.BOOL.fieldOf("researched").forGetter(KernelProgressRecord::researched),
+                Codec.BYTE.fieldOf("status").forGetter(KernelProgressRecord::status),
+                Codec.INT.listOf().optionalFieldOf("unlocked_recipes", List.of())
+                        .forGetter(KernelProgressRecord::unlockedRecipeIds)
+        ).apply(instance, KernelProgressRecord::new));
+
+        public KernelProgressRecord {
+            unlockedRecipeIds = List.copyOf(unlockedRecipeIds);
+        }
+
+        public int[] unlockedRecipeArray() {
+            int[] arr = new int[this.unlockedRecipeIds.size()];
+            for (int i = 0; i < this.unlockedRecipeIds.size(); i++) {
+                arr[i] = this.unlockedRecipeIds.get(i);
+            }
+            return arr;
+        }
+    }
+
+    public record NetworkRecord(
+            long networkId,
+            long anchorRackId,
+            long storedFe,
+            Set<NodePos> memberRacks,
+            Set<NodePos> memberNodes,
+            List<PersistedRackRecord> rackStates,
+            List<KernelProgressRecord> research
+    ) {
+        public static final Codec<NetworkRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.LONG.fieldOf("network_id").forGetter(NetworkRecord::networkId),
+                Codec.LONG.optionalFieldOf("anchor_rack_id", 0L).forGetter(NetworkRecord::anchorRackId),
+                Codec.LONG.optionalFieldOf("stored_fe", 0L).forGetter(NetworkRecord::storedFe),
+                NodePos.CODEC.listOf().optionalFieldOf("member_racks", List.of())
+                        .xmap(list -> (Set<NodePos>) new LinkedHashSet<>(list), ArrayList::new)
+                        .forGetter(NetworkRecord::memberRacks),
+                NodePos.CODEC.listOf().optionalFieldOf("member_nodes", List.of())
+                        .xmap(list -> (Set<NodePos>) new LinkedHashSet<>(list), ArrayList::new)
+                        .forGetter(NetworkRecord::memberNodes),
+                PersistedRackRecord.CODEC.listOf().optionalFieldOf("rack_states", List.of())
+                        .forGetter(NetworkRecord::rackStates),
+                KernelProgressRecord.CODEC.listOf().optionalFieldOf("research", List.of())
+                        .forGetter(NetworkRecord::research)
+        ).apply(instance, NetworkRecord::new));
+
+        public NetworkRecord {
+            memberRacks = Set.copyOf(memberRacks);
+            memberNodes = Set.copyOf(memberNodes);
+            rackStates = List.copyOf(rackStates);
+            research = List.copyOf(research);
+        }
+    }
+}

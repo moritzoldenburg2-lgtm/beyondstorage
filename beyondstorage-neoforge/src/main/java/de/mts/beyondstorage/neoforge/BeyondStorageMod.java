@@ -2,7 +2,9 @@ package de.mts.beyondstorage.neoforge;
 
 import com.mojang.logging.LogUtils;
 import de.mts.beyondstorage.core.BeyondStorageCore;
+import de.mts.beyondstorage.neoforge.command.BeyondStorageCommands;
 import de.mts.beyondstorage.neoforge.config.BeyondStorageConfig;
+import de.mts.beyondstorage.neoforge.registry.ModBlockEntities;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModCreativeTabs;
 import de.mts.beyondstorage.neoforge.registry.ModDataComponents;
@@ -12,10 +14,12 @@ import de.mts.beyondstorage.neoforge.registry.ModItems;
 import de.mts.beyondstorage.neoforge.registry.ModPlacementModifiers;
 import de.mts.beyondstorage.neoforge.registry.ModRecipeSerializers;
 import de.mts.beyondstorage.neoforge.registry.ModRecipeTypes;
+import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 
 /**
@@ -32,6 +36,7 @@ public class BeyondStorageMod {
         ModDataComponents.register(modEventBus);
         ModFluids.register(modEventBus);
         ModBlocks.register(modEventBus);
+        ModBlockEntities.register(modEventBus);
         ModItems.register(modEventBus);
         ModCreativeTabs.register(modEventBus);
         ModDatapackRegistries.register(modEventBus);
@@ -39,6 +44,12 @@ public class BeyondStorageMod {
         ModRecipeSerializers.register(modEventBus);
         ModPlacementModifiers.register(modEventBus);
         modEventBus.addListener(de.mts.beyondstorage.neoforge.datagen.ModDataGenerators::registerServerProviders);
+
+        NeoForge.EVENT_BUS.addListener(BeyondStorageRuntimeManager::onServerStarting);
+        NeoForge.EVENT_BUS.addListener(BeyondStorageRuntimeManager::onServerTickPost);
+        NeoForge.EVENT_BUS.addListener(BeyondStorageRuntimeManager::onLevelSave);
+        NeoForge.EVENT_BUS.addListener(BeyondStorageRuntimeManager::onServerStopping);
+        NeoForge.EVENT_BUS.addListener(BeyondStorageCommands::register);
 
         modContainer.registerConfig(ModConfig.Type.SERVER, BeyondStorageConfig.SPEC);
     }

@@ -200,6 +200,51 @@ public final class StoragePartition {
         this.entryCount = 0;
     }
 
+    /**
+     * Restores a persisted {@code (key, amount)} entry without clamping against {@link #getCapacity()},
+     * preventing data loss if server config multipliers were reduced between restarts.
+     */
+    public void restoreEntry(long key, long amount) {
+        if (key == ResourceKey.EMPTY || amount <= 0L || ResourceKey.kindOf(key) != this.resourceKind) {
+            throw new IllegalArgumentException("Invalid entry restore: key=" + key
+                    + ", amount=" + amount + ", expectedKind=" + this.resourceKind);
+        }
+        long[] k = this.keys;
+        long[] a = this.amounts;
+        int m = this.mask;
+        int slot = mixSlot(key, m);
+
+        while (true) {
+            long existing = k[slot];
+            if (existing == key) {
+                long sum = a[slot] + amount;
+                a[slot] = (sum < 0L) ? Long.MAX_VALUE : sum;
+                long total = this.usedAmount + amount;
+                this.usedAmount = (total < 0L) ? Long.MAX_VALUE : total;
+                return;
+            }
+            if (existing == ResourceKey.EMPTY) {
+                if (this.entryCount + 1 > this.maxFill) {
+                    rehash(growTableSize(k.length));
+                    k = this.keys;
+                    a = this.amounts;
+                    m = this.mask;
+                    slot = mixSlot(key, m);
+                    while (k[slot] != ResourceKey.EMPTY) {
+                        slot = (slot + 1) & m;
+                    }
+                }
+                k[slot] = key;
+                a[slot] = amount;
+                this.entryCount++;
+                long total = this.usedAmount + amount;
+                this.usedAmount = (total < 0L) ? Long.MAX_VALUE : total;
+                return;
+            }
+            slot = (slot + 1) & m;
+        }
+    }
+
     public long getPartitionId() {
         return this.partitionId;
     }
