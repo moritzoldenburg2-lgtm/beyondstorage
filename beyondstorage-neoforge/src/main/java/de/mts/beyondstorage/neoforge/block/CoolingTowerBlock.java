@@ -133,9 +133,21 @@ public class CoolingTowerBlock extends Block {
     private static BlockPos findCoupledRackPos(Level level, BlockPos towerPos, Direction towerFacing) {
         BlockPos candidate = towerPos.relative(towerFacing);
         BlockState candidateState = level.getBlockState(candidate);
-        if (candidateState.getBlock() instanceof ServerRackBlock
-                && candidateState.getValue(ServerRackBlock.FACING) == towerFacing) {
-            return candidate;
+        if (candidateState.getBlock() instanceof ServerRackBlock) {
+            Direction rackFacing = candidateState.getValue(ServerRackBlock.FACING);
+            if (rackFacing == towerFacing || candidate.relative(rackFacing.getOpposite()).equals(towerPos)) {
+                return candidate;
+            }
+        }
+        for (Direction dir : Direction.Plane.HORIZONTAL) {
+            BlockPos neighborPos = towerPos.relative(dir);
+            BlockState neighborState = level.getBlockState(neighborPos);
+            if (neighborState.getBlock() instanceof ServerRackBlock) {
+                Direction rackFacing = neighborState.getValue(ServerRackBlock.FACING);
+                if (neighborPos.relative(rackFacing.getOpposite()).equals(towerPos)) {
+                    return neighborPos;
+                }
+            }
         }
         return null;
     }

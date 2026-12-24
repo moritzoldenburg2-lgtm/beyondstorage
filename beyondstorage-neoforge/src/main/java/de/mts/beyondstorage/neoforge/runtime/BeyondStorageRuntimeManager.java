@@ -189,12 +189,15 @@ public final class BeyondStorageRuntimeManager {
         ManagedNetwork[] snapshot = this.tickSnapshotNetworks;
         boolean offeredAny = false;
         for (ManagedNetwork net : snapshot) {
-            long fe = net.harvestPendingExternalFe();
-            if (this.mainToWorker.tryOffer(BridgeOpCode.SET_POWER_INPUT, net.getNetworkId(), fe, tick, 0L, 1)) {
+            long pulse = net.harvestPendingExternalFe();
+            long rate = net.getDebugFeRatePerTick();
+            long sum = pulse + rate;
+            long totalFe = (sum < 0L) ? Long.MAX_VALUE : sum;
+            if (this.mainToWorker.tryOffer(BridgeOpCode.SET_POWER_INPUT, net.getNetworkId(), totalFe, tick, 0L, 1)) {
                 offeredAny = true;
             } else {
-                // Preserve FE if ring buffer is momentarily full.
-                net.addPendingExternalFe(fe);
+                // Preserve only the one-shot pulse FE if ring buffer is momentarily full.
+                net.addPendingExternalFe(pulse);
             }
         }
         if (offeredAny) {

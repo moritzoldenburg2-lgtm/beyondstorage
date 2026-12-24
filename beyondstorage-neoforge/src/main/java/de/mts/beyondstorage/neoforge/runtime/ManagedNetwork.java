@@ -15,6 +15,7 @@ public final class ManagedNetwork {
     private final Set<NodePos> memberRacks = new LinkedHashSet<>();
     private final Set<NodePos> memberNodes = new LinkedHashSet<>();
     private final AtomicLong pendingExternalFe = new AtomicLong();
+    private volatile long debugFeRatePerTick;
 
     // Cached telemetry hints safely readable from any thread (e.g., EnergyHandler queries).
     private volatile long cachedStoredFe;
@@ -57,6 +58,45 @@ public final class ManagedNetwork {
 
     public long harvestPendingExternalFe() {
         return this.pendingExternalFe.getAndSet(0L);
+    }
+
+    public void setDebugFeRatePerTick(long fePerTick) {
+        this.debugFeRatePerTick = Math.max(0L, fePerTick);
+    }
+
+    public long getDebugFeRatePerTick() {
+        return this.debugFeRatePerTick;
+    }
+
+    /**
+     * Harvests any queued 1-tick external FE pulse and adds the configured constant debug FE rate.
+     */
+    public long harvestTotalExternalFeForTick() {
+        long pulse = harvestPendingExternalFe();
+        long rate = this.debugFeRatePerTick;
+        long sum = pulse + rate;
+        return (sum < 0L) ? Long.MAX_VALUE : sum;
+    }
+
+    /**
+     * Directly charges the aggregated UPS up to {@code totalCapacityFe} (bypassing per-tick IO
+     * clamping for QA testing) and also queues the pulse for 1-tick external demand coverage.
+     *
+     * @return the FE delta actually added to the UPS buffer
+     */
+    public long injectFeAndChargeUps(long amount) {
+        if (amount <= 0L) {
+            return 0L;
+        }
+        this.state.forceRefreshTopology();
+        var pg = this.state.getPowerGrid();
+        long before = pg.getStoredFe();
+        long sum = before + amount;
+        pg.setStoredFe(sum < 0L ? Long.MAX_VALUE : sum);
+        long chargedDelta = pg.getStoredFe() - before;
+        addPendingExternalFe(amount);
+        refreshCachedPowerHints();
+        return chargedDelta;
     }
 
     public long peekPendingExternalFe() {

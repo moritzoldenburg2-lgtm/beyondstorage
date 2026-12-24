@@ -2,6 +2,8 @@ package de.mts.beyondstorage.neoforge.block;
 
 import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
 import de.mts.beyondstorage.neoforge.registry.ModTags;
+import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
+import de.mts.beyondstorage.neoforge.runtime.NodePos;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -30,6 +32,13 @@ import org.jspecify.annotations.Nullable;
  * 16U physical {@code server_rack} block with vertical stacking visuals, exact front-face
  * raycast module insert/extract, and live telemetry readout. Uses <strong>zero BlockEntity ticks</strong>
  * (no {@code getTicker} override).
+ *
+ * <p>On real block removal in Minecraft {@code 26.1.2}, {@code LevelChunk#setBlockState} invokes
+ * {@code BlockEntity#preRemoveSideEffects} before removing the BlockEntity from the chunk, and
+ * then {@link #affectNeighborsAfterRemoval} (when {@code level.getBlockEntity(pos)} is already
+ * {@code null}). This block runs an idempotent topology removal fallback in
+ * {@link #affectNeighborsAfterRemoval} and resets any coupled {@link CoolingTowerBlock} to
+ * {@link CoolingTowerMode#OFF}.
  */
 public class ServerRackBlock extends Block implements EntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
@@ -92,8 +101,20 @@ public class ServerRackBlock extends Block implements EntityBlock {
 
     @Override
     protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
-        if (level.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe) {
-            rackBe.prepareForBlockBreak(level);
+        // Idempotent fallback: in 26.1.2, LevelChunk#removeBlockEntity already ran before this hook.
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime != null) {
+            NodePos gPos = NodePos.of(level.dimension(), pos);
+            runtime.runExclusiveBarrier(topo -> topo.onRackRemoved(gPos, runtime.getWorldAccess()));
+        }
+        // Reset any coupled cooling_tower behind this removed rack back to OFF.
+        BlockPos backPos = pos.relative(state.getValue(FACING).getOpposite());
+        if (level.isLoaded(backPos)) {
+            BlockState backState = level.getBlockState(backPos);
+            if (backState.getBlock() instanceof CoolingTowerBlock
+                    && backState.getValue(CoolingTowerBlock.COOLING_MODE) != CoolingTowerMode.OFF) {
+                level.setBlock(backPos, backState.setValue(CoolingTowerBlock.COOLING_MODE, CoolingTowerMode.OFF), Block.UPDATE_CLIENTS);
+            }
         }
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
     }
@@ -108,19 +129,28 @@ public class ServerRackBlock extends Block implements EntityBlock {
             InteractionHand hand,
             BlockHitResult hit
     ) {
+        if (hand != InteractionHand.MAIN_HAND) {
+            return InteractionResult.PASS;
+        }
         if (stack.isEmpty()) {
             return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
         if (!stack.is(ModTags.Items.RACK_MODULES)) {
-            return InteractionResult.TRY_WITH_EMPTY_HAND;
+            return InteractionResult.PASS;
         }
 
         RackRaycastHelper.RaycastHit rh = RackRaycastHelper.compute(state.getValue(FACING), pos, hit);
         if (!rh.frontFace() || rh.isRail()) {
-            return InteractionResult.PASS;
+            if (!level.isClientSide()
+                    && level instanceof ServerLevel serverLevel
+                    && serverLevel.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe) {
+                rackBe.sendTelemetryToPlayer(serverLevel, player);
+            }
+            return InteractionResult.SUCCESS;
         }
 
-        if (level instanceof ServerLevel serverLevel
+        if (!level.isClientSide()
+                && level instanceof ServerLevel serverLevel
                 && serverLevel.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe) {
             rackBe.tryInsertModule(serverLevel, player, stack, rh.targetU());
         }
@@ -135,19 +165,22 @@ public class ServerRackBlock extends Block implements EntityBlock {
             Player player,
             BlockHitResult hit
     ) {
+        if (level.isClientSide()) {
+            return InteractionResult.SUCCESS;
+        }
         if (!(level instanceof ServerLevel serverLevel)
                 || !(serverLevel.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe)) {
-            return InteractionResult.SUCCESS;
+            return InteractionResult.PASS;
         }
 
         RackRaycastHelper.RaycastHit rh = RackRaycastHelper.compute(state.getValue(FACING), pos, hit);
         if (player.isShiftKeyDown() && rh.frontFace() && !rh.isRail() && rackBe.hasModuleAt(rh.targetU())) {
             rackBe.tryExtractModuleAt(serverLevel, player, rh.targetU());
-            return InteractionResult.SUCCESS_SERVER;
+            return InteractionResult.SUCCESS;
         }
 
         rackBe.sendTelemetryToPlayer(serverLevel, player);
-        return InteractionResult.SUCCESS_SERVER;
+        return InteractionResult.SUCCESS;
     }
 
     private RackStackPart computeStackPart(LevelReader level, BlockPos pos, Direction facing) {

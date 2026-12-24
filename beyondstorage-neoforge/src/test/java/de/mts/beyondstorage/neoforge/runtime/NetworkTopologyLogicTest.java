@@ -1,5 +1,6 @@
 package de.mts.beyondstorage.neoforge.runtime;
 
+import de.mts.beyondstorage.core.rack.CoolingMode;
 import de.mts.beyondstorage.core.rack.RackModuleSpec;
 import de.mts.beyondstorage.core.rack.RackState;
 import de.mts.beyondstorage.core.rack.ServerFrontVariant;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -186,5 +188,129 @@ class NetworkTopologyLogicTest {
         // Critical: offloaded partition data survives in globalPartitions even after rack break!
         assertTrue(topo.getPartition(10L) != null);
         assertEquals(777L, topo.getPartition(10L).getAmount(itemKey));
+    }
+
+    @Test
+    void onRackRemovedTriggersAnchorFailoverHostCallbackSplitAndSavedDataCleanup() {
+        InMemoryGraph graph = new InMemoryGraph();
+        NetworkTopologyService topo = new NetworkTopologyService();
+
+        Map<NodePos, Boolean> hostFlags = new HashMap<>();
+        topo.setRackBindingCallback((pos, rackId, netId, anchorHost) -> {
+            if (netId == 0L) {
+                hostFlags.remove(pos);
+            } else {
+                hostFlags.put(pos, anchorHost);
+            }
+        });
+
+        long itemKey = ResourceKey.pack(ResourceKind.ITEM, 9L);
+        StoragePartition p1 = new StoragePartition(42L, ResourceKind.ITEM, 4_000L, 1, 2);
+        p1.insert(itemKey, 512L, false);
+        topo.registerPartition(p1);
+
+        // Topology: Rack2 (west) - Cable - Rack1 (HOST, center) - Rack3 (east)
+        NodePos rackPos2 = np(-2, 64, 0);
+        NodePos cablePos = np(-1, 64, 0);
+        NodePos rackPos1 = np(0, 64, 0);
+        NodePos rackPos3 = np(1, 64, 0);
+
+        RackState r1 = new RackState(topo.allocateRackId());
+        r1.place(0, RackModuleSpec.server(topo.allocateModuleId(), ServerFrontVariant.STORAGE, 1, 1, 10, 20, 40, 42L));
+        RackState r2 = new RackState(topo.allocateRackId());
+        RackState r3 = new RackState(topo.allocateRackId());
+
+        graph.addRack(rackPos1, Direction.NORTH);
+        ManagedNetwork net = topo.onNodePlaced(rackPos1, true, r1, graph);
+        long originalNetId = net.getNetworkId();
+
+        graph.addCable(cablePos);
+        topo.onNodePlaced(cablePos, false, null, graph);
+        graph.addRack(rackPos2, Direction.NORTH);
+        topo.onNodePlaced(rackPos2, true, r2, graph);
+        graph.addRack(rackPos3, Direction.NORTH);
+        topo.onNodePlaced(rackPos3, true, r3, graph);
+
+        assertEquals(3, net.getState().getRackCount());
+        assertEquals(r1.getRackId(), net.getState().getAnchorRackId());
+        assertTrue(hostFlags.get(rackPos1));
+        assertFalse(hostFlags.get(rackPos2));
+        assertFalse(hostFlags.get(rackPos3));
+        assertTrue(topo.isPartitionAssignedToAnyRack(42L));
+
+        // Remove HOST Rack1 (simulate both preRemoveSideEffects and affectNeighborsAfterRemoval calling onRackRemoved)
+        graph.removeNode(rackPos1);
+        topo.onRackRemoved(rackPos1, graph);
+        topo.onRackRemoved(rackPos1, graph); // idempotent second call
+
+        // Rack1 is completely gone from topology and saved-data export (0 ghost racks)
+        assertNull(topo.getNetworkAt(rackPos1));
+        assertNull(topo.getRackIdAt(rackPos1));
+        assertNull(hostFlags.get(rackPos1));
+        assertFalse(topo.isPartitionAssignedToAnyRack(42L));
+        assertEquals(512L, topo.getPartition(42L).getAmount(itemKey));
+
+        // Rack2 and Rack3 split into 2 independent networks, each with its own promoted HOST anchor
+        ManagedNetwork net2 = topo.getNetworkAt(rackPos2);
+        ManagedNetwork net3 = topo.getNetworkAt(rackPos3);
+        assertNotNull(net2);
+        assertNotNull(net3);
+        assertNotEquals(net2.getNetworkId(), net3.getNetworkId());
+        assertTrue(net2.getNetworkId() == originalNetId || net3.getNetworkId() == originalNetId);
+        assertEquals(1, net2.getState().getRackCount());
+        assertEquals(1, net3.getState().getRackCount());
+        assertEquals(r2.getRackId(), net2.getState().getAnchorRackId());
+        assertEquals(r3.getRackId(), net3.getState().getAnchorRackId());
+        assertTrue(hostFlags.get(rackPos2));
+        assertTrue(hostFlags.get(rackPos3));
+    }
+
+    @Test
+    void injectFeChargesUpsDirectlyAndSetFeRateSustainsCoolingTowerAcrossBatches() {
+        InMemoryGraph graph = new InMemoryGraph();
+        NetworkTopologyService topo = new NetworkTopologyService();
+
+        long coolantKey = ResourceKey.pack(ResourceKind.FLUID, 99L);
+        topo.setDielectricCoolantKey(coolantKey);
+        StoragePartition fluidPart = new StoragePartition(77L, ResourceKind.FLUID, 16_000L, 1, 3);
+        fluidPart.insert(coolantKey, 1_000L, false);
+        topo.registerPartition(fluidPart);
+
+        NodePos rackPos = np(0, 64, 0);
+        RackState rack = new RackState(topo.allocateRackId());
+        rack.setHasCoolingTower(true);
+        rack.setCoolantModeRequested(true);
+        rack.place(0, RackModuleSpec.server(topo.allocateModuleId(), ServerFrontVariant.STORAGE, 2, 1, 20, 40, 100, 77L));
+        // power_module_2u: 2,000,000 FE cap, 4,000 FE/t IO
+        rack.place(2, RackModuleSpec.power(topo.allocateModuleId(), 2, 2_000_000L, 4_000L, 10, 20));
+        graph.addRack(rackPos, Direction.NORTH);
+        ManagedNetwork managed = topo.onNodePlaced(rackPos, true, rack, graph);
+
+        // Direct UPS charge bypasses the 4,000 FE/t IO cap immediately
+        long charged = managed.injectFeAndChargeUps(1_500_000L);
+        assertEquals(1_500_000L, charged);
+        assertEquals(1_500_000L, managed.getState().getPowerGrid().getStoredFe());
+        assertEquals(1_500_000L, managed.getCachedStoredFe());
+        assertEquals(1_500_000L, managed.harvestPendingExternalFe());
+
+        // Constant debug FE rate sustains CoolingMode.FLUID across multiple 20-tick batches (demand = 100 + 160 = 260 FE/t)
+        managed.setDebugFeRatePerTick(500L);
+        for (long t = 0L; t <= 40L; t++) {
+            long fe = managed.harvestTotalExternalFeForTick();
+            assertEquals(500L, fe);
+            managed.getState().tick(fe, t);
+        }
+        assertTrue(managed.getState().getPowerGrid().isPowered());
+        assertEquals(CoolingMode.FLUID, rack.getActiveCoolingMode());
+        // Batches at t=0, t=20, t=40 -> 3 * 200 mB = 600 mB consumed, 400 mB remaining
+        assertEquals(400L, managed.getState().getStoragePool().getAmount(coolantKey));
+
+        // Disabling debug FE rate stops external feed cleanly
+        managed.setDebugFeRatePerTick(0L);
+        assertEquals(0L, managed.harvestTotalExternalFeForTick());
+        long storedBefore = managed.getState().getPowerGrid().getStoredFe();
+        managed.getState().tick(0L, 41L);
+        assertTrue(managed.getState().getPowerGrid().getStoredFe() < storedBefore);
+        assertTrue(managed.getState().getPowerGrid().isPowered()); // UPS seamlessly takes over
     }
 }

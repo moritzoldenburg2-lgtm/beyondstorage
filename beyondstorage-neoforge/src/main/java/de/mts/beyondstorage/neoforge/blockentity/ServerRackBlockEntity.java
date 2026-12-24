@@ -59,8 +59,11 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * Passive BlockEntity for {@link ServerRackBlock} with <strong>zero main-thread ticks</strong>
@@ -79,6 +82,9 @@ public class ServerRackBlockEntity extends BlockEntity {
     private final int[] heightByBaseU = new int[CoreConstants.RACK_UNITS];
     private final long[] moduleIdsByBaseU = new long[CoreConstants.RACK_UNITS];
     private int occupiedMask;
+
+    private long lastTelemetryTick = Long.MIN_VALUE;
+    private @Nullable UUID lastTelemetryPlayer;
 
     private final RackEnergyHandler energyHandler = new RackEnergyHandler();
 
@@ -209,6 +215,7 @@ public class ServerRackBlockEntity extends BlockEntity {
             NetworkTopologyService topo
     ) {
         long restoredUpsFe = 0L;
+        Set<Long> claimedInCurrentRack = new HashSet<>();
         for (int baseU = 0; baseU < CoreConstants.RACK_UNITS; baseU++) {
             ItemStack stack = this.modulesByBaseU[baseU];
             if (stack.isEmpty()) {
@@ -220,7 +227,7 @@ public class ServerRackBlockEntity extends BlockEntity {
             this.moduleIdsByBaseU[baseU] = moduleId;
 
             RackModuleSpec spec = buildSpecAndEnsurePartitions(
-                    stack, moduleId, lookup, scaling, topo, null
+                    stack, moduleId, lookup, scaling, topo, claimedInCurrentRack, null
             );
             if (spec != null) {
                 rackState.place(baseU, spec);
@@ -296,7 +303,9 @@ public class ServerRackBlockEntity extends BlockEntity {
             }
 
             long moduleId = topo.allocateModuleId();
-            RackModuleSpec spec = buildSpecAndEnsurePartitions(moduleCopy, moduleId, lookup, scaling, topo, failMessage);
+            RackModuleSpec spec = buildSpecAndEnsurePartitions(
+                    moduleCopy, moduleId, lookup, scaling, topo, new HashSet<>(), failMessage
+            );
             if (spec == null) {
                 return false;
             }
@@ -423,6 +432,14 @@ public class ServerRackBlockEntity extends BlockEntity {
         return extracted;
     }
 
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        super.preRemoveSideEffects(pos, state);
+        if (this.level instanceof ServerLevel serverLevel) {
+            prepareForBlockBreak(serverLevel);
+        }
+    }
+
     /**
      * Snapshots proportional UPS charge onto installed {@code power_module_*} stacks (while leaving
      * {@link #modulesByBaseU} intact for {@link #collectImplicitComponents}) and detaches the rack
@@ -463,11 +480,18 @@ public class ServerRackBlockEntity extends BlockEntity {
                     }
                 }
             }
-            topo.onNodeRemoved(gPos, runtime.getWorldAccess());
+            topo.onRackRemoved(gPos, runtime.getWorldAccess());
         });
     }
 
     public void sendTelemetryToPlayer(ServerLevel serverLevel, Player player) {
+        long gameTime = serverLevel.getGameTime();
+        if (gameTime == this.lastTelemetryTick && player.getUUID().equals(this.lastTelemetryPlayer)) {
+            return;
+        }
+        this.lastTelemetryTick = gameTime;
+        this.lastTelemetryPlayer = player.getUUID();
+
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
             player.sendOverlayMessage(Component.literal("Beyond Storage Runtime nicht aktiv").withStyle(ChatFormatting.RED));
@@ -520,21 +544,25 @@ public class ServerRackBlockEntity extends BlockEntity {
             HardwareLookup lookup,
             ScalingSnapshot scaling,
             NetworkTopologyService topo,
+            Set<Long> claimedInCurrentRack,
             String @Nullable [] failMessageOut
     ) {
         Identifier itemId = BuiltInRegistries.ITEM.getKey(moduleStack.getItem());
         ServerHardwareComponent hw = moduleStack.get(ModDataComponents.SERVER_HARDWARE.get());
         if (hw != null) {
-            // Allocate persistent partition IDs for any new (partitionId <= 0) drives.
+            // Allocate persistent partition IDs for new drives or Creative-cloned duplicate IDs.
             boolean updatedDrives = false;
             List<ServerHardwareComponent.DriveRef> nextDrives = new ArrayList<>(hw.drives().size());
             for (ServerHardwareComponent.DriveRef ref : hw.drives()) {
                 long pid = ref.partitionId();
-                boolean needsNew = (pid <= 0L);
+                boolean needsNew = (pid <= 0L)
+                        || topo.isPartitionAssignedToAnyRack(pid)
+                        || claimedInCurrentRack.contains(pid);
                 if (needsNew) {
                     pid = topo.allocatePartitionId();
                     updatedDrives = true;
                 }
+                claimedInCurrentRack.add(pid);
                 if (topo.getPartition(pid) == null) {
                     HardwareDefinition driveDef = lookup.findByItem(ref.driveItemId()).orElse(null);
                     byte kind = ResourceKind.ITEM;

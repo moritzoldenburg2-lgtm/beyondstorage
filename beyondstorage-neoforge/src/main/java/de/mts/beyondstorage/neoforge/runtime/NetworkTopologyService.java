@@ -267,6 +267,44 @@ public final class NetworkTopologyService {
     }
 
     /**
+     * Explicit idempotent rack removal entry point (safe to invoke from both
+     * {@code BlockEntity#preRemoveSideEffects} and {@code BlockBehaviour#affectNeighborsAfterRemoval}).
+     */
+    public void onRackRemoved(NodePos pos, TopologyGraphAccess world) {
+        onNodeRemoved(pos, world);
+    }
+
+    /**
+     * Checks whether the given {@code partitionId} is currently referenced by any module in any
+     * active rack across all networks (used to prevent Creative hotbar duplication from sharing
+     * the same live partition ID).
+     */
+    public boolean isPartitionAssignedToAnyRack(long partitionId) {
+        if (partitionId <= 0L) {
+            return false;
+        }
+        for (ManagedNetwork net : this.networksById.values()) {
+            NetworkState state = net.getState();
+            int rCount = state.getRackCount();
+            for (int i = 0; i < rCount; i++) {
+                RackState rack = state.getRackAt(i);
+                for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
+                    RackModuleSpec spec = rack.getModuleAtBaseU(u);
+                    if (spec == null) {
+                        continue;
+                    }
+                    for (long pid : spec.getPartitionIds()) {
+                        if (pid == partitionId) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * Handles removing a network node at {@code pos}. Performs partition unmount without deleting
      * offloaded {@link StoragePartition} data, atomic anchor failover, and BFS split detection.
      */

@@ -68,6 +68,9 @@ public final class BeyondStorageCommands {
                         .then(Commands.literal("inject_fe")
                                 .then(Commands.argument("amount", LongArgumentType.longArg(1L))
                                         .executes(BeyondStorageCommands::injectFe)))
+                        .then(Commands.literal("set_fe_rate")
+                                .then(Commands.argument("fePerTick", LongArgumentType.longArg(0L))
+                                        .executes(BeyondStorageCommands::setFeRate)))
                         .then(Commands.literal("inject_coolant")
                                 .then(Commands.argument("amountMb", LongArgumentType.longArg(1L))
                                         .executes(BeyondStorageCommands::injectCoolant)))
@@ -235,12 +238,15 @@ public final class BeyondStorageCommands {
         }
         NodePos rackPos = requireLookedAtRack(ctx.getSource());
         long amount = LongArgumentType.getLong(ctx, "amount");
+        long[] upsStats = new long[3]; // [upsDelta, storedFe, totalCapacityFe]
         Long netId = runtime.withExclusiveBarrier(topo -> {
             ManagedNetwork net = topo.getNetworkAt(rackPos);
             if (net == null) {
                 return null;
             }
-            net.addPendingExternalFe(amount);
+            upsStats[0] = net.injectFeAndChargeUps(amount);
+            upsStats[1] = net.getState().getPowerGrid().getStoredFe();
+            upsStats[2] = net.getState().getTotalUpsCapacityFe();
             return net.getNetworkId();
         });
         if (netId == null) {
@@ -248,7 +254,41 @@ public final class BeyondStorageCommands {
             return 0;
         }
         ctx.getSource().sendSuccess(() -> Component.literal(
-                "§aEingespeist: §b" + amount + " FE §ain Netz #" + netId), true);
+                "§aEingespeist: §b" + amount + " FE §ain Netz #" + netId
+                        + " §7(USV: §b" + upsStats[1] + "/" + upsStats[2] + " FE§7, +" + upsStats[0] + " FE)"
+        ), true);
+        return 1;
+    }
+
+    private static int setFeRate(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
+            ctx.getSource().sendFailure(Component.literal("Beyond Storage Runtime ist nicht aktiv."));
+            return 0;
+        }
+        NodePos rackPos = requireLookedAtRack(ctx.getSource());
+        long rate = LongArgumentType.getLong(ctx, "fePerTick");
+        Long netId = runtime.withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetworkAt(rackPos);
+            if (net == null) {
+                return null;
+            }
+            net.setDebugFeRatePerTick(rate);
+            return net.getNetworkId();
+        });
+        if (netId == null) {
+            ctx.getSource().sendFailure(Component.literal("Anvisiertes Rack hat kein aktives Netzwerk."));
+            return 0;
+        }
+        if (rate == 0L) {
+            ctx.getSource().sendSuccess(() -> Component.literal(
+                    "§7Konstante Debug-Einspeisung deaktiviert für Netz #" + netId
+            ), true);
+        } else {
+            ctx.getSource().sendSuccess(() -> Component.literal(
+                    "§aKonstante Debug-Einspeisung gesetzt: §b" + rate + " FE/t §afür Netz #" + netId
+            ), true);
+        }
         return 1;
     }
 
