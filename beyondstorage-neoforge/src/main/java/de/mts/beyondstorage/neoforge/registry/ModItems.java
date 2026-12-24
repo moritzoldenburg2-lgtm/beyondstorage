@@ -1,0 +1,331 @@
+package de.mts.beyondstorage.neoforge.registry;
+
+import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluid;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.registries.DeferredItem;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+import java.util.List;
+import java.util.function.Supplier;
+
+/**
+ * Registers all Beyond Storage items:
+ * <ul>
+ *     <li>14 {@link BlockItem}s (every block in {@link ModBlocks} except {@code silicon_stalactite})</li>
+ *     <li>3 fluid {@link BucketItem}s</li>
+ *     <li>8 raw chassis + 4 assembled servers + 15 boards/blades + 20 CPUs + 5 RAM + 15 GPUs
+ *     + 7 PCIe cards + 12 drives + 17 rack infrastructure modules + 8 peripherals/upgrades
+ *     + 37 explicitly named industrial intermediates = 148 standalone items</li>
+ * </ul>
+ * Total registered items: 165.
+ */
+public final class ModItems {
+    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(BeyondStorageMod.MOD_ID);
+
+    // -------------------------------------------------------------------------
+    // BlockItems (14) — silicon_stalactite intentionally has NO BlockItem
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<BlockItem> SERVER_RACK = ITEMS.registerSimpleBlockItem(ModBlocks.SERVER_RACK);
+    public static final DeferredItem<BlockItem> COOLING_TOWER = ITEMS.registerSimpleBlockItem(ModBlocks.COOLING_TOWER);
+    public static final DeferredItem<BlockItem> NETWORK_CABLE = ITEMS.registerSimpleBlockItem(ModBlocks.NETWORK_CABLE);
+    public static final DeferredItem<BlockItem> MACHINE_GATE = ITEMS.registerSimpleBlockItem(ModBlocks.MACHINE_GATE);
+    public static final DeferredItem<BlockItem> TERMINAL = ITEMS.registerSimpleBlockItem(ModBlocks.TERMINAL);
+    public static final DeferredItem<BlockItem> ACCESS_POINT = ITEMS.registerSimpleBlockItem(ModBlocks.ACCESS_POINT);
+    public static final DeferredItem<BlockItem> SERVER_BENCH = ITEMS.registerSimpleBlockItem(ModBlocks.SERVER_BENCH);
+    public static final DeferredItem<BlockItem> RESEARCH_BAY = ITEMS.registerSimpleBlockItem(ModBlocks.RESEARCH_BAY);
+    public static final DeferredItem<BlockItem> WAFER_PRESS = ITEMS.registerSimpleBlockItem(ModBlocks.WAFER_PRESS);
+    public static final DeferredItem<BlockItem> CONDENSATE_EXTRACTOR = ITEMS.registerSimpleBlockItem(ModBlocks.CONDENSATE_EXTRACTOR);
+
+    public static final DeferredItem<BlockItem> SILICA_MATRIX = ITEMS.registerSimpleBlockItem(ModBlocks.SILICA_MATRIX);
+    public static final DeferredItem<BlockItem> CONDENSATE_BASIN = ITEMS.registerSimpleBlockItem(ModBlocks.CONDENSATE_BASIN);
+    public static final DeferredItem<BlockItem> SILICATE_ORE = ITEMS.registerSimpleBlockItem(ModBlocks.SILICATE_ORE);
+    public static final DeferredItem<BlockItem> DEEPSLATE_SILICATE_ORE = ITEMS.registerSimpleBlockItem(ModBlocks.DEEPSLATE_SILICATE_ORE);
+
+    // -------------------------------------------------------------------------
+    // Fluid Buckets (3)
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<BucketItem> LIQUID_MONOSILICON_BUCKET =
+            bucket("liquid_monosilicon_bucket", ModFluids.LIQUID_MONOSILICON_SOURCE);
+    public static final DeferredItem<BucketItem> DOPED_PHOTONIC_FLUID_BUCKET =
+            bucket("doped_photonic_fluid_bucket", ModFluids.DOPED_PHOTONIC_FLUID_SOURCE);
+    public static final DeferredItem<BucketItem> DIELECTRIC_COOLANT_BUCKET =
+            bucket("dielectric_coolant_bucket", ModFluids.DIELECTRIC_COOLANT_SOURCE);
+
+    // -------------------------------------------------------------------------
+    // Raw Chassis (8)
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> CHASSIS_1U = simple("chassis_1u");
+    public static final DeferredItem<Item> CHASSIS_2U = simple("chassis_2u");
+    public static final DeferredItem<Item> CHASSIS_3U = simple("chassis_3u");
+    public static final DeferredItem<Item> CHASSIS_4U = simple("chassis_4u");
+    public static final DeferredItem<Item> CHASSIS_2U_SXM = simple("chassis_2u_sxm");
+    public static final DeferredItem<Item> CHASSIS_3U_SXM = simple("chassis_3u_sxm");
+    public static final DeferredItem<Item> CHASSIS_4U_SXM = simple("chassis_4u_sxm");
+    public static final DeferredItem<Item> CHASSIS_4U_BLADE = simple("chassis_4u_blade");
+
+    // -------------------------------------------------------------------------
+    // Assembled Servers (4, stacksTo(1)) — excluded from Creative Tabs when empty
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> SERVER_1U = single("server_1u");
+    public static final DeferredItem<Item> SERVER_2U = single("server_2u");
+    public static final DeferredItem<Item> SERVER_3U = single("server_3u");
+    public static final DeferredItem<Item> SERVER_4U = single("server_4u");
+
+    // -------------------------------------------------------------------------
+    // Motherboards & Blade Nodes (15)
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> BOARD_E1_ENTRY = simple("board_e1_entry");
+    public static final DeferredItem<Item> BOARD_M1_ENTRY = simple("board_m1_entry");
+    public static final DeferredItem<Item> BOARD_E2_STD = simple("board_e2_std");
+    public static final DeferredItem<Item> BOARD_M2_STD = simple("board_m2_std");
+    public static final DeferredItem<Item> BOARD_E3_DUAL = simple("board_e3_dual");
+    public static final DeferredItem<Item> BOARD_M3_DUAL = simple("board_m3_dual");
+    public static final DeferredItem<Item> BOARD_E4_ENT = simple("board_e4_ent");
+    public static final DeferredItem<Item> BOARD_M4_ENT = simple("board_m4_ent");
+    public static final DeferredItem<Item> BOARD_E5_HYPER = simple("board_e5_hyper");
+    public static final DeferredItem<Item> BOARD_M5_HYPER = simple("board_m5_hyper");
+    public static final DeferredItem<Item> BOARD_SXM2_QUAD = simple("board_sxm2_quad");
+    public static final DeferredItem<Item> BOARD_SXM5_OCTA = simple("board_sxm5_octa");
+    public static final DeferredItem<Item> BOARD_BLADE_BACKPLANE = simple("board_blade_backplane");
+    public static final DeferredItem<Item> BLADE_NODE_E5 = single("blade_node_e5");
+    public static final DeferredItem<Item> BLADE_NODE_M5 = single("blade_node_m5");
+
+    // -------------------------------------------------------------------------
+    // CPUs (20)
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> CPU_EXON_5160 = simple("cpu_exon_5160");
+    public static final DeferredItem<Item> CPU_MBC_OPTRA_2356 = simple("cpu_mbc_optra_2356");
+    public static final DeferredItem<Item> CPU_EXON_X5460 = simple("cpu_exon_x5460");
+    public static final DeferredItem<Item> CPU_MBC_OPTRA_2435 = simple("cpu_mbc_optra_2435");
+    public static final DeferredItem<Item> CPU_EXON_E5_2680 = simple("cpu_exon_e5_2680");
+    public static final DeferredItem<Item> CPU_EXON_E5_2697_V2 = simple("cpu_exon_e5_2697_v2");
+    public static final DeferredItem<Item> CPU_MBC_OPTRA_6276 = simple("cpu_mbc_optra_6276");
+    public static final DeferredItem<Item> CPU_EXON_GOLD_6248R = simple("cpu_exon_gold_6248r");
+    public static final DeferredItem<Item> CPU_EXON_PLAT_8280 = simple("cpu_exon_plat_8280");
+    public static final DeferredItem<Item> CPU_MBC_EPYK_7543 = simple("cpu_mbc_epyk_7543");
+    public static final DeferredItem<Item> CPU_MBC_EPYK_7763 = simple("cpu_mbc_epyk_7763");
+    public static final DeferredItem<Item> CPU_EXON_PLAT_8592 = simple("cpu_exon_plat_8592");
+    public static final DeferredItem<Item> CPU_MBC_EPYK_9654 = simple("cpu_mbc_epyk_9654");
+    public static final DeferredItem<Item> CPU_MBC_EPYK_9754 = simple("cpu_mbc_epyk_9754");
+    public static final DeferredItem<Item> CPU_EXON_E3_1290 = simple("cpu_exon_e3_1290");
+    public static final DeferredItem<Item> CPU_EXON_E5_2643_V3 = simple("cpu_exon_e5_2643_v3");
+    public static final DeferredItem<Item> CPU_MBC_EPYK_72F3 = simple("cpu_mbc_epyk_72f3");
+    public static final DeferredItem<Item> CPU_EXON_GOLD_6244 = simple("cpu_exon_gold_6244");
+    public static final DeferredItem<Item> CPU_MBC_EPYK_9174F = simple("cpu_mbc_epyk_9174f");
+    public static final DeferredItem<Item> CPU_MBC_EPYK_4364P = simple("cpu_mbc_epyk_4364p");
+
+    // -------------------------------------------------------------------------
+    // RAM (5)
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> RAM_DDR1 = simple("ram_ddr1");
+    public static final DeferredItem<Item> RAM_DDR2 = simple("ram_ddr2");
+    public static final DeferredItem<Item> RAM_DDR3 = simple("ram_ddr3");
+    public static final DeferredItem<Item> RAM_DDR4 = simple("ram_ddr4");
+    public static final DeferredItem<Item> RAM_DDR5 = simple("ram_ddr5");
+
+    // -------------------------------------------------------------------------
+    // GPUs (15)
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> GPU_VIDIA_T4 = simple("gpu_vidia_t4");
+    public static final DeferredItem<Item> GPU_VIDIA_K80 = simple("gpu_vidia_k80");
+    public static final DeferredItem<Item> GPU_MBC_MI50 = simple("gpu_mbc_mi50");
+    public static final DeferredItem<Item> GPU_VIDIA_P40 = simple("gpu_vidia_p40");
+    public static final DeferredItem<Item> GPU_MBC_MI100 = simple("gpu_mbc_mi100");
+    public static final DeferredItem<Item> GPU_VIDIA_V100 = simple("gpu_vidia_v100");
+    public static final DeferredItem<Item> GPU_MBC_MI210 = simple("gpu_mbc_mi210");
+    public static final DeferredItem<Item> GPU_VIDIA_A100 = simple("gpu_vidia_a100");
+    public static final DeferredItem<Item> GPU_VIDIA_H100 = simple("gpu_vidia_h100");
+    public static final DeferredItem<Item> GPU_MBC_MI300X = simple("gpu_mbc_mi300x");
+    public static final DeferredItem<Item> GPU_VIDIA_B200 = simple("gpu_vidia_b200");
+    public static final DeferredItem<Item> GPU_VIDIA_V100_SXM2 = simple("gpu_vidia_v100_sxm2");
+    public static final DeferredItem<Item> GPU_VIDIA_A100_SXM = simple("gpu_vidia_a100_sxm");
+    public static final DeferredItem<Item> GPU_VIDIA_H100_SXM = simple("gpu_vidia_h100_sxm");
+    public static final DeferredItem<Item> GPU_VIDIA_B200_SXM = simple("gpu_vidia_b200_sxm");
+
+    // -------------------------------------------------------------------------
+    // PCIe Expansion Cards (7)
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> CARD_HBA_8 = simple("card_hba_8");
+    public static final DeferredItem<Item> CARD_HBA_16 = simple("card_hba_16");
+    public static final DeferredItem<Item> CARD_HBA_24 = simple("card_hba_24");
+    public static final DeferredItem<Item> CARD_CLOCK_OVERDRIVE = simple("card_clock_overdrive");
+    public static final DeferredItem<Item> CARD_NIC_OFFLOAD = simple("card_nic_offload");
+    public static final DeferredItem<Item> CARD_ECO_CONTROLLER = simple("card_eco_controller");
+    public static final DeferredItem<Item> CARD_RESEARCH_COPROC = simple("card_research_coproc");
+
+    // -------------------------------------------------------------------------
+    // Storage Drives (12, stacksTo(1))
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> ITEM_DRIVE_T1 = single("item_drive_t1");
+    public static final DeferredItem<Item> ITEM_DRIVE_T2 = single("item_drive_t2");
+    public static final DeferredItem<Item> ITEM_DRIVE_T3 = single("item_drive_t3");
+    public static final DeferredItem<Item> ITEM_DRIVE_T4 = single("item_drive_t4");
+    public static final DeferredItem<Item> ITEM_DRIVE_T5 = single("item_drive_t5");
+    public static final DeferredItem<Item> ITEM_DRIVE_T6 = single("item_drive_t6");
+    public static final DeferredItem<Item> FLUID_DRIVE_T1 = single("fluid_drive_t1");
+    public static final DeferredItem<Item> FLUID_DRIVE_T2 = single("fluid_drive_t2");
+    public static final DeferredItem<Item> FLUID_DRIVE_T3 = single("fluid_drive_t3");
+    public static final DeferredItem<Item> FLUID_DRIVE_T4 = single("fluid_drive_t4");
+    public static final DeferredItem<Item> FLUID_DRIVE_T5 = single("fluid_drive_t5");
+    public static final DeferredItem<Item> FLUID_DRIVE_T6 = single("fluid_drive_t6");
+
+    // -------------------------------------------------------------------------
+    // Rack Infrastructure (17, stacksTo(1))
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> SWITCH_A_T1 = single("switch_a_t1");
+    public static final DeferredItem<Item> SWITCH_A_T2 = single("switch_a_t2");
+    public static final DeferredItem<Item> SWITCH_A_T3 = single("switch_a_t3");
+    public static final DeferredItem<Item> SWITCH_A_T4 = single("switch_a_t4");
+    public static final DeferredItem<Item> SWITCH_A_T5 = single("switch_a_t5");
+    public static final DeferredItem<Item> SWITCH_A_T6 = single("switch_a_t6");
+    public static final DeferredItem<Item> SWITCH_B_T1 = single("switch_b_t1");
+    public static final DeferredItem<Item> SWITCH_B_T2 = single("switch_b_t2");
+    public static final DeferredItem<Item> SWITCH_B_T3 = single("switch_b_t3");
+    public static final DeferredItem<Item> SWITCH_B_T4 = single("switch_b_t4");
+    public static final DeferredItem<Item> SWITCH_B_T5 = single("switch_b_t5");
+    public static final DeferredItem<Item> SWITCH_B_T6 = single("switch_b_t6");
+    public static final DeferredItem<Item> ROUTER_MODULE = single("router_module");
+    public static final DeferredItem<Item> COOLING_MODULE_2U = single("cooling_module_2u");
+    public static final DeferredItem<Item> POWER_MODULE_2U = single("power_module_2u");
+    public static final DeferredItem<Item> POWER_MODULE_4U = single("power_module_4u");
+    public static final DeferredItem<Item> POWER_MODULE_8U = single("power_module_8u");
+
+    // -------------------------------------------------------------------------
+    // Peripherals & Upgrades (8)
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> AP_TRANSCEIVER_T2 = simple("ap_transceiver_t2");
+    public static final DeferredItem<Item> AP_TRANSCEIVER_T3 = simple("ap_transceiver_t3");
+    public static final DeferredItem<Item> AP_TRANSCEIVER_T4 = simple("ap_transceiver_t4");
+    public static final DeferredItem<Item> EXTRACTOR_CORE_T3 = simple("extractor_core_t3");
+    public static final DeferredItem<Item> EXTRACTOR_CORE_T4 = simple("extractor_core_t4");
+    public static final DeferredItem<Item> EXTRACTOR_CORE_T5 = simple("extractor_core_t5");
+    public static final DeferredItem<Item> EXTRACTOR_CORE_T6 = simple("extractor_core_t6");
+    public static final DeferredItem<Item> NETWORK_TABLET = single("network_tablet");
+
+    // -------------------------------------------------------------------------
+    // Industrial Intermediates (37 explicitly listed IDs)
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> RAW_SILICATE = simple("raw_silicate");
+    public static final DeferredItem<Item> MONOSILICON_BOULE = simple("monosilicon_boule");
+    public static final DeferredItem<Item> SILICON_WAFER = simple("silicon_wafer");
+    public static final DeferredItem<Item> CERAMIC_SUBSTRATE = simple("ceramic_substrate");
+    public static final DeferredItem<Item> GRAPHITE_HEATSPREADER = simple("graphite_heatspreader");
+    public static final DeferredItem<Item> THERMAL_COMPOUND = simple("thermal_compound");
+    public static final DeferredItem<Item> COPPER_TRACE = simple("copper_trace");
+    public static final DeferredItem<Item> GOLD_TRACE = simple("gold_trace");
+    public static final DeferredItem<Item> PIEZO_OSCILLATOR = simple("piezo_oscillator");
+    public static final DeferredItem<Item> OPTIC_BUS = simple("optic_bus");
+    public static final DeferredItem<Item> INTERPOSER_3D = simple("interposer_3d");
+    public static final DeferredItem<Item> DIE_MASK_LOGIC = simple("die_mask_logic");
+    public static final DeferredItem<Item> DIE_MASK_MEMORY = simple("die_mask_memory");
+    public static final DeferredItem<Item> DIE_MASK_COMPUTE = simple("die_mask_compute");
+    public static final DeferredItem<Item> DIE_MASK_OPTIC = simple("die_mask_optic");
+    public static final DeferredItem<Item> LOGIC_DIE = simple("logic_die");
+    public static final DeferredItem<Item> MEMORY_DIE = simple("memory_die");
+    public static final DeferredItem<Item> COMPUTE_DIE = simple("compute_die");
+    public static final DeferredItem<Item> OPTIC_DIE = simple("optic_die");
+    public static final DeferredItem<Item> PROCESSOR_T1 = simple("processor_t1");
+    public static final DeferredItem<Item> PROCESSOR_T2 = simple("processor_t2");
+    public static final DeferredItem<Item> PROCESSOR_T3 = simple("processor_t3");
+    public static final DeferredItem<Item> PROCESSOR_T4 = simple("processor_t4");
+    public static final DeferredItem<Item> PROCESSOR_T5 = simple("processor_t5");
+    public static final DeferredItem<Item> PROCESSOR_T6 = simple("processor_t6");
+    public static final DeferredItem<Item> STORAGE_CELL_T1 = simple("storage_cell_t1");
+    public static final DeferredItem<Item> STORAGE_CELL_T2 = simple("storage_cell_t2");
+    public static final DeferredItem<Item> STORAGE_CELL_T3 = simple("storage_cell_t3");
+    public static final DeferredItem<Item> STORAGE_CELL_T4 = simple("storage_cell_t4");
+    public static final DeferredItem<Item> STORAGE_CELL_T5 = simple("storage_cell_t5");
+    public static final DeferredItem<Item> STORAGE_CELL_T6 = simple("storage_cell_t6");
+    public static final DeferredItem<Item> SWITCH_FABRIC_T1 = simple("switch_fabric_t1");
+    public static final DeferredItem<Item> SWITCH_FABRIC_T2 = simple("switch_fabric_t2");
+    public static final DeferredItem<Item> SWITCH_FABRIC_T3 = simple("switch_fabric_t3");
+    public static final DeferredItem<Item> SWITCH_FABRIC_T4 = simple("switch_fabric_t4");
+    public static final DeferredItem<Item> SWITCH_FABRIC_T5 = simple("switch_fabric_t5");
+    public static final DeferredItem<Item> SWITCH_FABRIC_T6 = simple("switch_fabric_t6");
+
+    // Ordered display lists for CreativeModeTabs (excluding silicon_stalactite and empty server_1u..4u).
+    public static final List<DeferredItem<? extends Item>> HARDWARE_TAB_ITEMS = List.of(
+            // Network, Rack & Workstations
+            SERVER_RACK, COOLING_TOWER, NETWORK_CABLE, MACHINE_GATE, TERMINAL, ACCESS_POINT,
+            SERVER_BENCH, RESEARCH_BAY, WAFER_PRESS, CONDENSATE_EXTRACTOR,
+            // Rack Infrastructure
+            SWITCH_A_T1, SWITCH_A_T2, SWITCH_A_T3, SWITCH_A_T4, SWITCH_A_T5, SWITCH_A_T6,
+            SWITCH_B_T1, SWITCH_B_T2, SWITCH_B_T3, SWITCH_B_T4, SWITCH_B_T5, SWITCH_B_T6,
+            ROUTER_MODULE, COOLING_MODULE_2U, POWER_MODULE_2U, POWER_MODULE_4U, POWER_MODULE_8U,
+            // Raw Chassis
+            CHASSIS_1U, CHASSIS_2U, CHASSIS_3U, CHASSIS_4U,
+            CHASSIS_2U_SXM, CHASSIS_3U_SXM, CHASSIS_4U_SXM, CHASSIS_4U_BLADE,
+            // Motherboards & Blade Nodes
+            BOARD_E1_ENTRY, BOARD_M1_ENTRY, BOARD_E2_STD, BOARD_M2_STD,
+            BOARD_E3_DUAL, BOARD_M3_DUAL, BOARD_E4_ENT, BOARD_M4_ENT,
+            BOARD_E5_HYPER, BOARD_M5_HYPER, BOARD_SXM2_QUAD, BOARD_SXM5_OCTA,
+            BOARD_BLADE_BACKPLANE, BLADE_NODE_E5, BLADE_NODE_M5,
+            // CPUs
+            CPU_EXON_5160, CPU_MBC_OPTRA_2356, CPU_EXON_X5460, CPU_MBC_OPTRA_2435,
+            CPU_EXON_E5_2680, CPU_EXON_E5_2697_V2, CPU_MBC_OPTRA_6276,
+            CPU_EXON_GOLD_6248R, CPU_EXON_PLAT_8280, CPU_MBC_EPYK_7543, CPU_MBC_EPYK_7763,
+            CPU_EXON_PLAT_8592, CPU_MBC_EPYK_9654, CPU_MBC_EPYK_9754,
+            CPU_EXON_E3_1290, CPU_EXON_E5_2643_V3, CPU_MBC_EPYK_72F3,
+            CPU_EXON_GOLD_6244, CPU_MBC_EPYK_9174F, CPU_MBC_EPYK_4364P,
+            // RAM
+            RAM_DDR1, RAM_DDR2, RAM_DDR3, RAM_DDR4, RAM_DDR5,
+            // GPUs
+            GPU_VIDIA_T4, GPU_VIDIA_K80, GPU_MBC_MI50, GPU_VIDIA_P40, GPU_MBC_MI100,
+            GPU_VIDIA_V100, GPU_MBC_MI210, GPU_VIDIA_A100, GPU_VIDIA_H100, GPU_MBC_MI300X,
+            GPU_VIDIA_B200, GPU_VIDIA_V100_SXM2, GPU_VIDIA_A100_SXM, GPU_VIDIA_H100_SXM, GPU_VIDIA_B200_SXM,
+            // PCIe Cards
+            CARD_HBA_8, CARD_HBA_16, CARD_HBA_24, CARD_CLOCK_OVERDRIVE,
+            CARD_NIC_OFFLOAD, CARD_ECO_CONTROLLER, CARD_RESEARCH_COPROC,
+            // Storage Drives
+            ITEM_DRIVE_T1, ITEM_DRIVE_T2, ITEM_DRIVE_T3, ITEM_DRIVE_T4, ITEM_DRIVE_T5, ITEM_DRIVE_T6,
+            FLUID_DRIVE_T1, FLUID_DRIVE_T2, FLUID_DRIVE_T3, FLUID_DRIVE_T4, FLUID_DRIVE_T5, FLUID_DRIVE_T6,
+            // Peripherals & Upgrades
+            AP_TRANSCEIVER_T2, AP_TRANSCEIVER_T3, AP_TRANSCEIVER_T4,
+            EXTRACTOR_CORE_T3, EXTRACTOR_CORE_T4, EXTRACTOR_CORE_T5, EXTRACTOR_CORE_T6,
+            NETWORK_TABLET
+    );
+
+    public static final List<DeferredItem<? extends Item>> MATERIALS_TAB_ITEMS = List.of(
+            // Early-Game & Ores
+            SILICA_MATRIX, CONDENSATE_BASIN, SILICATE_ORE, DEEPSLATE_SILICATE_ORE,
+            // Fluid Buckets
+            LIQUID_MONOSILICON_BUCKET, DOPED_PHOTONIC_FLUID_BUCKET, DIELECTRIC_COOLANT_BUCKET,
+            // Industrial Intermediates
+            RAW_SILICATE, MONOSILICON_BOULE, SILICON_WAFER, CERAMIC_SUBSTRATE,
+            GRAPHITE_HEATSPREADER, THERMAL_COMPOUND, COPPER_TRACE, GOLD_TRACE,
+            PIEZO_OSCILLATOR, OPTIC_BUS, INTERPOSER_3D,
+            DIE_MASK_LOGIC, DIE_MASK_MEMORY, DIE_MASK_COMPUTE, DIE_MASK_OPTIC,
+            LOGIC_DIE, MEMORY_DIE, COMPUTE_DIE, OPTIC_DIE,
+            PROCESSOR_T1, PROCESSOR_T2, PROCESSOR_T3, PROCESSOR_T4, PROCESSOR_T5, PROCESSOR_T6,
+            STORAGE_CELL_T1, STORAGE_CELL_T2, STORAGE_CELL_T3, STORAGE_CELL_T4, STORAGE_CELL_T5, STORAGE_CELL_T6,
+            SWITCH_FABRIC_T1, SWITCH_FABRIC_T2, SWITCH_FABRIC_T3, SWITCH_FABRIC_T4, SWITCH_FABRIC_T5, SWITCH_FABRIC_T6
+    );
+
+    private ModItems() {
+    }
+
+    private static DeferredItem<Item> simple(String name) {
+        return ITEMS.registerSimpleItem(name);
+    }
+
+    private static DeferredItem<Item> single(String name) {
+        return ITEMS.registerSimpleItem(name, p -> p.stacksTo(1));
+    }
+
+    private static DeferredItem<BucketItem> bucket(String name, Supplier<? extends Fluid> fluid) {
+        return ITEMS.registerItem(
+                name,
+                props -> new BucketItem(fluid.get(), props),
+                p -> p.craftRemainder(Items.BUCKET).stacksTo(1)
+        );
+    }
+
+    public static void register(IEventBus modEventBus) {
+        ITEMS.register(modEventBus);
+    }
+}

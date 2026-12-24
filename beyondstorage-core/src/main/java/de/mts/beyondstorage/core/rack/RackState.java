@@ -1,0 +1,366 @@
+package de.mts.beyondstorage.core.rack;
+
+import de.mts.beyondstorage.core.CoreConstants;
+import de.mts.beyondstorage.core.storage.StoragePartition;
+import de.mts.beyondstorage.core.storage.StoragePool;
+
+import java.util.Arrays;
+import java.util.Objects;
+
+/**
+ * 16U physical rack state with O(1) bitmask slot placement and allocation-free thermal evaluation.
+ *
+ * <p>Slot indices run from {@code U = 0} (bottom) to {@code U = 15} (top).
+ */
+public final class RackState {
+    public static final int FULL_MASK = CoreConstants.RACK_FULL_MASK;
+
+    private final long rackId;
+    private int occupiedMask;
+    private final RackModuleSpec[] slotsByBaseU = new RackModuleSpec[CoreConstants.RACK_UNITS];
+    private final byte[] ownerBaseUBySlot = new byte[CoreConstants.RACK_UNITS];
+    private int moduleCount;
+    private boolean hasComputeOrGpuModules;
+
+    private boolean hasCoolingTower;
+    private boolean coolantModeRequested;
+    private byte activeCoolingMode = CoolingMode.OFF;
+    private int activeExternalCoolingHu;
+
+    private int extraComputeHeatHu;
+    private int lastCurrentHeatHu;
+    private int lastCoolingCapacityHu;
+    private double lastEfficiency = 1.0;
+
+    private long revision;
+    private long topologyRevision;
+
+    public RackState(long rackId) {
+        this.rackId = rackId;
+        Arrays.fill(this.ownerBaseUBySlot, (byte) -1);
+    }
+
+    public static int spanMask(int baseU, int heightU) {
+        if (baseU < 0 || heightU < 1 || baseU + heightU > CoreConstants.RACK_UNITS) {
+            throw new IllegalArgumentException("Invalid rack span: baseU=" + baseU + ", heightU=" + heightU);
+        }
+        return ((1 << heightU) - 1) << baseU;
+    }
+
+    public boolean canPlace(int baseU, int heightU) {
+        if (baseU < 0 || heightU < 1 || baseU + heightU > CoreConstants.RACK_UNITS) {
+            return false;
+        }
+        return (this.occupiedMask & spanMask(baseU, heightU)) == 0;
+    }
+
+    public int findFirstFit(int heightU) {
+        if (heightU < 1 || heightU > CoreConstants.RACK_UNITS) {
+            return -1;
+        }
+        int maxBase = CoreConstants.RACK_UNITS - heightU;
+        int pattern = (1 << heightU) - 1;
+        for (int baseU = 0; baseU <= maxBase; baseU++) {
+            if ((this.occupiedMask & (pattern << baseU)) == 0) {
+                return baseU;
+            }
+        }
+        return -1;
+    }
+
+    public boolean place(int baseU, RackModuleSpec module) {
+        Objects.requireNonNull(module, "module");
+        int heightU = module.getHeightU();
+        if (!canPlace(baseU, heightU)) {
+            return false;
+        }
+        long moduleId = module.getModuleId();
+        for (int i = 0; i < CoreConstants.RACK_UNITS; i++) {
+            RackModuleSpec existing = this.slotsByBaseU[i];
+            if (existing != null && existing.getModuleId() == moduleId) {
+                return false;
+            }
+        }
+
+        int mask = spanMask(baseU, heightU);
+        this.occupiedMask |= mask;
+        this.slotsByBaseU[baseU] = module;
+        for (int u = baseU; u < baseU + heightU; u++) {
+            this.ownerBaseUBySlot[u] = (byte) baseU;
+        }
+        this.moduleCount++;
+        if (module.getComputeProfile().hasComputeOrGpu()) {
+            this.hasComputeOrGpuModules = true;
+        }
+        this.revision++;
+        this.topologyRevision++;
+        return true;
+    }
+
+    public RackModuleSpec removeAt(int u) {
+        if (u < 0 || u >= CoreConstants.RACK_UNITS) {
+            return null;
+        }
+        int baseU = this.ownerBaseUBySlot[u];
+        if (baseU < 0) {
+            return null;
+        }
+        RackModuleSpec removed = this.slotsByBaseU[baseU];
+        if (removed == null) {
+            return null;
+        }
+        int heightU = removed.getHeightU();
+        this.occupiedMask &= ~spanMask(baseU, heightU);
+        this.slotsByBaseU[baseU] = null;
+        for (int slot = baseU; slot < baseU + heightU; slot++) {
+            this.ownerBaseUBySlot[slot] = (byte) -1;
+        }
+        this.moduleCount--;
+        if (removed.getComputeProfile().hasComputeOrGpu()) {
+            boolean found = false;
+            for (int i = 0; i < CoreConstants.RACK_UNITS; i++) {
+                RackModuleSpec s = this.slotsByBaseU[i];
+                if (s != null && s.getComputeProfile().hasComputeOrGpu()) {
+                    found = true;
+                    break;
+                }
+            }
+            this.hasComputeOrGpuModules = found;
+        }
+        this.revision++;
+        this.topologyRevision++;
+        return removed;
+    }
+
+    public boolean hasComputeOrGpuModules() {
+        return this.hasComputeOrGpuModules;
+    }
+
+    public RackModuleSpec getModuleAt(int u) {
+        if (u < 0 || u >= CoreConstants.RACK_UNITS) {
+            return null;
+        }
+        int baseU = this.ownerBaseUBySlot[u];
+        return baseU < 0 ? null : this.slotsByBaseU[baseU];
+    }
+
+    public RackModuleSpec getModuleAtBaseU(int baseU) {
+        return (baseU >= 0 && baseU < CoreConstants.RACK_UNITS) ? this.slotsByBaseU[baseU] : null;
+    }
+
+    public int getBaseUAt(int u) {
+        return (u >= 0 && u < CoreConstants.RACK_UNITS) ? this.ownerBaseUBySlot[u] : -1;
+    }
+
+    public int getIdleHeatHu(StoragePool pool) {
+        int total = 0;
+        final RackModuleSpec[] slots = this.slotsByBaseU;
+        for (int i = 0; i < CoreConstants.RACK_UNITS; i++) {
+            RackModuleSpec mod = slots[i];
+            if (mod == null) {
+                continue;
+            }
+            total = saturatingAddInt(total, mod.getIdleHeatHu());
+            if (pool != null) {
+                long[] partIds = mod.rawPartitionIds();
+                for (int p = 0; p < partIds.length; p++) {
+                    StoragePartition part = pool.getPartition(partIds[p]);
+                    if (part != null) {
+                        total = saturatingAddInt(total, part.getIdleHeatHu());
+                    }
+                }
+            }
+        }
+        return total;
+    }
+
+    public int getMaxHeatHu(StoragePool pool) {
+        int total = 0;
+        final RackModuleSpec[] slots = this.slotsByBaseU;
+        for (int i = 0; i < CoreConstants.RACK_UNITS; i++) {
+            RackModuleSpec mod = slots[i];
+            if (mod == null) {
+                continue;
+            }
+            total = saturatingAddInt(total, mod.getMaxHeatHu());
+            if (pool != null) {
+                long[] partIds = mod.rawPartitionIds();
+                for (int p = 0; p < partIds.length; p++) {
+                    StoragePartition part = pool.getPartition(partIds[p]);
+                    if (part != null) {
+                        total = saturatingAddInt(total, part.getMaxHeatHu());
+                    }
+                }
+            }
+        }
+        return total;
+    }
+
+    public int getCurrentHeatHu(StoragePool pool, int extraComputeHeatHu) {
+        int total = Math.max(0, extraComputeHeatHu);
+        final RackModuleSpec[] slots = this.slotsByBaseU;
+        for (int i = 0; i < CoreConstants.RACK_UNITS; i++) {
+            RackModuleSpec mod = slots[i];
+            if (mod == null) {
+                continue;
+            }
+            total = saturatingAddInt(total, mod.getIdleHeatHu());
+            if (pool != null) {
+                long[] partIds = mod.rawPartitionIds();
+                for (int p = 0; p < partIds.length; p++) {
+                    StoragePartition part = pool.getPartition(partIds[p]);
+                    if (part != null) {
+                        total = saturatingAddInt(total, part.getCurrentHeatHu());
+                    }
+                }
+            }
+        }
+        return total;
+    }
+
+    public int getTotalCoolingCapacityHu(boolean powered) {
+        if (!powered) {
+            return 0;
+        }
+        int total = this.hasCoolingTower ? Math.max(0, this.activeExternalCoolingHu) : 0;
+        final RackModuleSpec[] slots = this.slotsByBaseU;
+        for (int i = 0; i < CoreConstants.RACK_UNITS; i++) {
+            RackModuleSpec mod = slots[i];
+            if (mod != null && mod.getKind() == RackModuleKind.COOLING) {
+                total = saturatingAddInt(total, mod.getCoolingCapacityHu());
+            }
+        }
+        return total;
+    }
+
+    public double getThermalEfficiency(boolean powered, int currentHeatHu) {
+        if (currentHeatHu <= 0) {
+            return 1.0;
+        }
+        if (!powered) {
+            return CoreConstants.MIN_THERMAL_EFFICIENCY;
+        }
+        int coolingCap = getTotalCoolingCapacityHu(true);
+        double ratio = (double) coolingCap / (double) currentHeatHu;
+        return Math.min(1.0, Math.max(CoreConstants.MIN_THERMAL_EFFICIENCY, ratio));
+    }
+
+    public boolean updateExternalCoolingState(byte coolingMode, int externalCoolingHu) {
+        int clampedHu = Math.max(0, externalCoolingHu);
+        if (this.activeCoolingMode == coolingMode && this.activeExternalCoolingHu == clampedHu) {
+            return false;
+        }
+        this.activeCoolingMode = coolingMode;
+        this.activeExternalCoolingHu = clampedHu;
+        this.revision++;
+        return true;
+    }
+
+    public boolean updateThermalSnapshot(StoragePool pool, boolean powered, int extraComputeHeatHu) {
+        int heat = getCurrentHeatHu(pool, extraComputeHeatHu);
+        int cooling = getTotalCoolingCapacityHu(powered);
+        double eff = getThermalEfficiency(powered, heat);
+
+        boolean changed = (heat != this.lastCurrentHeatHu)
+                || (cooling != this.lastCoolingCapacityHu)
+                || (Double.compare(eff, this.lastEfficiency) != 0);
+        if (changed) {
+            this.lastCurrentHeatHu = heat;
+            this.lastCoolingCapacityHu = cooling;
+            this.lastEfficiency = eff;
+            this.revision++;
+        }
+        return changed;
+    }
+
+    public long getRackId() {
+        return this.rackId;
+    }
+
+    public int getOccupiedMask() {
+        return this.occupiedMask;
+    }
+
+    public boolean isFull() {
+        return this.occupiedMask == FULL_MASK;
+    }
+
+    public int getModuleCount() {
+        return this.moduleCount;
+    }
+
+    public boolean hasCoolingTower() {
+        return this.hasCoolingTower;
+    }
+
+    public void setHasCoolingTower(boolean hasCoolingTower) {
+        if (this.hasCoolingTower == hasCoolingTower) {
+            return;
+        }
+        this.hasCoolingTower = hasCoolingTower;
+        if (!hasCoolingTower) {
+            this.activeCoolingMode = CoolingMode.OFF;
+            this.activeExternalCoolingHu = 0;
+        }
+        this.revision++;
+        this.topologyRevision++;
+    }
+
+    public boolean isCoolantModeRequested() {
+        return this.coolantModeRequested;
+    }
+
+    public void setCoolantModeRequested(boolean coolantModeRequested) {
+        if (this.coolantModeRequested == coolantModeRequested) {
+            return;
+        }
+        this.coolantModeRequested = coolantModeRequested;
+        this.revision++;
+    }
+
+    public byte getActiveCoolingMode() {
+        return this.activeCoolingMode;
+    }
+
+    public int getActiveExternalCoolingHu() {
+        return this.activeExternalCoolingHu;
+    }
+
+    public int getExtraComputeHeatHu() {
+        return this.extraComputeHeatHu;
+    }
+
+    public void setExtraComputeHeatHu(int extraComputeHeatHu) {
+        int clamped = Math.max(0, extraComputeHeatHu);
+        if (this.extraComputeHeatHu == clamped) {
+            return;
+        }
+        this.extraComputeHeatHu = clamped;
+        this.revision++;
+    }
+
+    public int getLastCurrentHeatHu() {
+        return this.lastCurrentHeatHu;
+    }
+
+    public int getLastCoolingCapacityHu() {
+        return this.lastCoolingCapacityHu;
+    }
+
+    public double getLastEfficiency() {
+        return this.lastEfficiency;
+    }
+
+    public long getRevision() {
+        return this.revision;
+    }
+
+    public long getTopologyRevision() {
+        return this.topologyRevision;
+    }
+
+    private static int saturatingAddInt(int a, int b) {
+        long sum = (long) a + (long) b;
+        return (sum > Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) sum;
+    }
+}

@@ -1,0 +1,50 @@
+package de.mts.beyondstorage.neoforge.component;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.Identifier;
+
+import java.util.List;
+
+/**
+ * Persistent configuration for {@code machine_gate} items/blocks (no {@code networkId}).
+ */
+public record GateConfigComponent(
+        byte mode,
+        int priority,
+        List<Identifier> filterIds
+) {
+    public static final int MIN_PRIORITY = -99;
+    public static final int MAX_PRIORITY = 99;
+    public static final int MAX_FILTERS = 9;
+
+    public static final GateConfigComponent DEFAULT = new GateConfigComponent((byte) 0, 0, List.of());
+
+    public static final Codec<GateConfigComponent> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            Codec.BYTE.fieldOf("mode").forGetter(GateConfigComponent::mode),
+            Codec.intRange(MIN_PRIORITY, MAX_PRIORITY).fieldOf("priority").forGetter(GateConfigComponent::priority),
+            Identifier.CODEC.listOf(0, MAX_FILTERS).optionalFieldOf("filter_ids", List.of()).forGetter(GateConfigComponent::filterIds)
+    ).apply(instance, GateConfigComponent::new));
+
+    public static final StreamCodec<ByteBuf, GateConfigComponent> STREAM_CODEC = StreamCodec.composite(
+            ByteBufCodecs.BYTE, GateConfigComponent::mode,
+            ByteBufCodecs.VAR_INT, GateConfigComponent::priority,
+            Identifier.STREAM_CODEC.apply(ByteBufCodecs.list(MAX_FILTERS)), GateConfigComponent::filterIds,
+            GateConfigComponent::new
+    );
+
+    public GateConfigComponent {
+        if (priority < MIN_PRIORITY || priority > MAX_PRIORITY) {
+            throw new IllegalArgumentException(
+                    "priority must be in [" + MIN_PRIORITY + ", " + MAX_PRIORITY + "]: " + priority
+            );
+        }
+        filterIds = List.copyOf(filterIds);
+        if (filterIds.size() > MAX_FILTERS) {
+            throw new IllegalArgumentException("filterIds cannot exceed " + MAX_FILTERS + " entries");
+        }
+    }
+}

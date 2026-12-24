@@ -1,0 +1,206 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+
+import java.nio.charset.StandardCharsets
+
+plugins {
+    id 'java-library'
+}
+
+base {
+    archivesName = 'beyondstorage-core'
+}
+
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes(
+                'Automatic-Module-Name': 'de.mts.beyondstorage.core'
+        )
+    }
+}
+
+dependencies {
+    testImplementation platform("org.junit:junit-bom:${junit_version}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+abstract class VerifyCoreIsolationTask extends DefaultTask {
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract ConfigurableFileCollection getSourceFiles()
+
+    @Input
+    abstract ListProperty<String> getResolvedDependencies()
+
+    @Input
+    abstract ListProperty<String> getForbiddenPackagePrefixes()
+
+    @Input
+    abstract ListProperty<String> getForbiddenDependencyPrefixes()
+
+    @TaskAction
+    void verify() {
+        List<String> violations = []
+
+        List<String> depPrefixes = forbiddenDependencyPrefixes.get()
+        for (String depId : resolvedDependencies.get()) {
+            for (String prefix : depPrefixes) {
+                if (depId.contains(prefix)) {
+                    violations.add("Forbidden dependency detected: ${depId} (matches '${prefix}')")
+                }
+            }
+        }
+
+        List<String> pkgPrefixes = forbiddenPackagePrefixes.get()
+        for (File file : sourceFiles.files.sort()) {
+            String raw = file.getText(StandardCharsets.UTF_8.name())
+            String stripped = stripJavaComments(raw)
+            String[] lines = stripped.split('\\r?\\n', -1)
+            for (int i = 0; i < lines.length; i++) {
+                String line = lines[i]
+                for (String prefix : pkgPrefixes) {
+                    if (line.contains(prefix)) {
+                        violations.add("Forbidden reference in ${file.name}:${i + 1}: '${prefix}' -> ${line.trim()}")
+                    }
+                }
+            }
+        }
+
+        if (!violations.isEmpty()) {
+            throw new GradleException(
+                    "Core isolation gate FAILED for beyondstorage-core:\n - " + violations.join("\n - ")
+            )
+        }
+    }
+
+    private static String stripJavaComments(String source) {
+        StringBuilder out = new StringBuilder(source.length())
+        int n = source.length()
+        int i = 0
+        boolean inString = false
+        boolean inChar = false
+        boolean inLineComment = false
+        boolean inBlockComment = false
+
+        while (i < n) {
+            char c = source.charAt(i)
+            char next = (i + 1 < n) ? source.charAt(i + 1) : '\0'
+
+            if (inLineComment) {
+                if (c == '\n') {
+                    inLineComment = false
+                    out.append('\n')
+                }
+                i++
+            } else if (inBlockComment) {
+                if (c == '*' && next == '/') {
+                    inBlockComment = false
+                    i += 2
+                } else {
+                    if (c == '\n') {
+                        out.append('\n')
+                    }
+                    i++
+                }
+            } else if (inString) {
+                out.append(c)
+                if (c == '\\' && i + 1 < n) {
+                    out.append(next)
+                    i += 2
+                } else {
+                    if (c == '"') {
+                        inString = false
+                    }
+                    i++
+                }
+            } else if (inChar) {
+                out.append(c)
+                if (c == '\\' && i + 1 < n) {
+                    out.append(next)
+                    i += 2
+                } else {
+                    if (c == '\'') {
+                        inChar = false
+                    }
+                    i++
+                }
+            } else {
+                if (c == '/' && next == '/') {
+                    inLineComment = true
+                    i += 2
+                } else if (c == '/' && next == '*') {
+                    inBlockComment = true
+                    i += 2
+                } else if (c == '"') {
+                    inString = true
+                    out.append(c)
+                    i++
+                } else if (c == '\'') {
+                    inChar = true
+                    out.append(c)
+                    i++
+                } else {
+                    out.append(c)
+                    i++
+                }
+            }
+        }
+        return out.toString()
+    }
+}
+
+def verifyCoreIsolation = tasks.register('verifyCoreIsolation', VerifyCoreIsolationTask) {
+    group = 'verification'
+    description = 'Verifies that beyondstorage-core has no Minecraft, NeoForge, Mojang, FML, or neoforge module dependencies or references.'
+    sourceFiles.from(fileTree('src') {
+        include '**/*.java'
+    })
+    resolvedDependencies.set(
+            configurations.compileClasspath.incoming.resolutionResult.rootComponent
+                    .zip(configurations.runtimeClasspath.incoming.resolutionResult.rootComponent) { compileRoot, runtimeRoot ->
+                        Set<String> ids = new TreeSet<>()
+                        Deque<org.gradle.api.artifacts.result.ResolvedComponentResult> queue = new ArrayDeque<>()
+                        Set<Object> visited = new HashSet<>()
+                        queue.add(compileRoot)
+                        queue.add(runtimeRoot)
+                        while (!queue.isEmpty()) {
+                            def comp = queue.removeFirst()
+                            if (visited.add(comp.id)) {
+                                ids.add(comp.id.displayName)
+                                for (def dep : comp.dependencies) {
+                                    if (dep instanceof org.gradle.api.artifacts.result.ResolvedDependencyResult) {
+                                        queue.add(dep.selected)
+                                    }
+                                }
+                            }
+                        }
+                        return new ArrayList<>(ids)
+                    }
+    )
+    forbiddenDependencyPrefixes.set([
+            'net.minecraft',
+            'net.neoforged',
+            'com.mojang',
+            'cpw.mods',
+            'beyondstorage-neoforge'
+    ])
+    forbiddenPackagePrefixes.set([
+            'net.minecraft.',
+            'net.neoforged.',
+            'com.mojang.',
+            'cpw.mods.',
+            'de.mts.beyondstorage.neoforge.'
+    ])
+}
+
+tasks.named('check').configure {
+    dependsOn verifyCoreIsolation
+}

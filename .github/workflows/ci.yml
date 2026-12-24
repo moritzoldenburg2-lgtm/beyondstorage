@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21 (required by ModDevGradle NFRT)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Java 25 (project toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify Core Isolation, Test, and Build
+        run: ./gradlew :beyondstorage-core:verifyCoreIsolation :beyondstorage-core:test check build --stacktrace
+
+      - name: Upload built mod JARs
+        uses: actions/upload-artifact@v4
+        with:
+          name: beyondstorage-neoforge-jars
+          path: beyondstorage-neoforge/build/libs/*.jar
+          if-no-files-found: error
