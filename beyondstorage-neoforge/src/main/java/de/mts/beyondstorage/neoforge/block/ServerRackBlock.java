@@ -144,7 +144,7 @@ public class ServerRackBlock extends Block implements EntityBlock {
             if (!level.isClientSide()
                     && level instanceof ServerLevel serverLevel
                     && serverLevel.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe) {
-                rackBe.sendTelemetryToPlayer(serverLevel, player);
+                player.openMenu(rackBe, pos);
             }
             return InteractionResult.SUCCESS;
         }
@@ -179,7 +179,7 @@ public class ServerRackBlock extends Block implements EntityBlock {
             return InteractionResult.SUCCESS;
         }
 
-        rackBe.sendTelemetryToPlayer(serverLevel, player);
+        player.openMenu(rackBe, pos);
         return InteractionResult.SUCCESS;
     }
 

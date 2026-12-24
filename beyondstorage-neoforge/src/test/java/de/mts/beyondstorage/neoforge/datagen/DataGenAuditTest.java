@@ -109,6 +109,63 @@ class DataGenAuditTest {
             "beyondstorage.exotic.substitute_fluid"
     );
 
+    private static final List<String> UI_KEYS = List.of(
+            "beyondstorage.ui.rack.title",
+            "beyondstorage.ui.rack.status_offline",
+            "beyondstorage.ui.rack.badge_host",
+            "beyondstorage.ui.rack.badge_follower",
+            "beyondstorage.ui.rack.badge_unpowered",
+            "beyondstorage.ui.rack.badge_throttled",
+            "beyondstorage.ui.rack.badge_port_deficit",
+            "beyondstorage.ui.rack.badge_ups_discharge",
+            "beyondstorage.ui.rack.section_16u",
+            "beyondstorage.ui.rack.section_thermals",
+            "beyondstorage.ui.rack.section_inspector",
+            "beyondstorage.ui.rack.throttling_pct",
+            "beyondstorage.ui.rack.cooling_none",
+            "beyondstorage.ui.rack.cooling_air",
+            "beyondstorage.ui.rack.cooling_fluid",
+            "beyondstorage.ui.rack.cooling_unpowered",
+            "beyondstorage.ui.rack.summary_units",
+            "beyondstorage.ui.rack.summary_modules",
+            "beyondstorage.ui.rack.inspector_hint",
+            "beyondstorage.ui.rack.insp_role",
+            "beyondstorage.ui.rack.insp_cpu",
+            "beyondstorage.ui.rack.insp_ram",
+            "beyondstorage.ui.rack.insp_gpu",
+            "beyondstorage.ui.rack.insp_drives",
+            "beyondstorage.ui.rack.insp_power_heat",
+            "beyondstorage.ui.rack.insp_ports",
+            "beyondstorage.ui.rack.insp_bw_pool",
+            "beyondstorage.ui.rack.insp_power",
+            "beyondstorage.ui.rack.insp_heat",
+            "beyondstorage.ui.rack.insp_ups_charge",
+            "beyondstorage.ui.rack.insp_ups_io",
+            "beyondstorage.ui.rack.insp_autonomy",
+            "beyondstorage.ui.rack.insp_cooling",
+            "beyondstorage.ui.rack.insp_subnet",
+            "beyondstorage.ui.rack.insp_router_active",
+            "beyondstorage.ui.rack.router_phase3_hint",
+            "beyondstorage.ui.rack.btn_network_overview",
+            "beyondstorage.ui.rack.btn_close",
+            "beyondstorage.ui.rack.overview_title",
+            "beyondstorage.ui.rack.ov_network",
+            "beyondstorage.ui.rack.ov_racks",
+            "beyondstorage.ui.rack.ov_anchor",
+            "beyondstorage.ui.rack.ov_ports",
+            "beyondstorage.ui.rack.ov_port_breakdown",
+            "beyondstorage.ui.rack.ov_bandwidth",
+            "beyondstorage.ui.rack.ov_energy",
+            "beyondstorage.ui.rack.ov_ups",
+            "beyondstorage.ui.rack.ov_autonomy",
+            "beyondstorage.ui.rack.ov_items",
+            "beyondstorage.ui.rack.ov_fluids",
+            "beyondstorage.ui.rack.msg_offline",
+            "beyondstorage.ui.rack.msg_no_space",
+            "beyondstorage.ui.rack.msg_installed",
+            "beyondstorage.ui.rack.msg_extracted"
+    );
+
     private static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath("beyondstorage", path);
     }
@@ -439,6 +496,7 @@ class DataGenAuditTest {
         }
         requiredKeys.addAll(VALIDATION_KEYS);
         requiredKeys.addAll(EXOTIC_KEYS);
+        requiredKeys.addAll(UI_KEYS);
 
         List<String> missingEn = requiredKeys.stream().filter(k -> !enUs.has(k) || enUs.get(k).getAsString().isBlank()).toList();
         List<String> missingDe = requiredKeys.stream().filter(k -> !deDe.has(k) || deDe.get(k).getAsString().isBlank()).toList();

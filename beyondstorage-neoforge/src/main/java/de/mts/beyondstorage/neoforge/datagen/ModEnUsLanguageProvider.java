@@ -84,6 +84,62 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.exotic.fe_conversion", "%s FE (exotic conversion)");
         add("beyondstorage.exotic.substitute_item", "%sx %s + %s FE");
         add("beyondstorage.exotic.substitute_fluid", "%s mB %s + %s FE");
+
+        // Server Rack UI & diegetic messages
+        add("beyondstorage.ui.rack.title", "SERVER RACK");
+        add("beyondstorage.ui.rack.status_offline", "OFFLINE");
+        add("beyondstorage.ui.rack.badge_host", "HOST");
+        add("beyondstorage.ui.rack.badge_follower", "FOLLOWER");
+        add("beyondstorage.ui.rack.badge_unpowered", "UNPOWERED");
+        add("beyondstorage.ui.rack.badge_throttled", "THROTTLED");
+        add("beyondstorage.ui.rack.badge_port_deficit", "PORT DEFICIT");
+        add("beyondstorage.ui.rack.badge_ups_discharge", "UPS DRAIN");
+        add("beyondstorage.ui.rack.section_16u", "16U");
+        add("beyondstorage.ui.rack.section_thermals", "THERMALS");
+        add("beyondstorage.ui.rack.section_inspector", "INSPECTOR");
+        add("beyondstorage.ui.rack.throttling_pct", "THROTTLING: %s%%");
+        add("beyondstorage.ui.rack.cooling_none", "COOLING TOWER: NOT CONNECTED");
+        add("beyondstorage.ui.rack.cooling_air", "COOLING TOWER: AIR -%s HU");
+        add("beyondstorage.ui.rack.cooling_fluid", "COOLING TOWER: FLUID -%s HU");
+        add("beyondstorage.ui.rack.cooling_unpowered", "COOLING TOWER: UNPOWERED 0 HU");
+        add("beyondstorage.ui.rack.summary_units", "Occupied: %s / 16U");
+        add("beyondstorage.ui.rack.summary_modules", "Installed Modules: %s");
+        add("beyondstorage.ui.rack.inspector_hint", "Click a module for details");
+        add("beyondstorage.ui.rack.insp_role", "Role");
+        add("beyondstorage.ui.rack.insp_cpu", "CPU");
+        add("beyondstorage.ui.rack.insp_ram", "RAM");
+        add("beyondstorage.ui.rack.insp_gpu", "GPU");
+        add("beyondstorage.ui.rack.insp_drives", "Drive Bays");
+        add("beyondstorage.ui.rack.insp_power_heat", "Power / Heat");
+        add("beyondstorage.ui.rack.insp_ports", "Ports");
+        add("beyondstorage.ui.rack.insp_bw_pool", "Switch Pool");
+        add("beyondstorage.ui.rack.insp_power", "Power");
+        add("beyondstorage.ui.rack.insp_heat", "Heat");
+        add("beyondstorage.ui.rack.insp_ups_charge", "UPS Charge");
+        add("beyondstorage.ui.rack.insp_ups_io", "I/O Limit");
+        add("beyondstorage.ui.rack.insp_autonomy", "Autonomy");
+        add("beyondstorage.ui.rack.insp_cooling", "Cooling");
+        add("beyondstorage.ui.rack.insp_subnet", "Subnet");
+        add("beyondstorage.ui.rack.insp_router_active", "ISOLATED");
+        add("beyondstorage.ui.rack.router_phase3_hint", "Rule matrix overlay arrives in Phase 3");
+        add("beyondstorage.ui.rack.btn_network_overview", "[NETWORK OVERVIEW]");
+        add("beyondstorage.ui.rack.btn_close", "[CLOSE]");
+        add("beyondstorage.ui.rack.overview_title", "NETWORK OVERVIEW");
+        add("beyondstorage.ui.rack.ov_network", "Network");
+        add("beyondstorage.ui.rack.ov_racks", "Racks");
+        add("beyondstorage.ui.rack.ov_anchor", "Anchor Status");
+        add("beyondstorage.ui.rack.ov_ports", "Ports (Used / Total)");
+        add("beyondstorage.ui.rack.ov_port_breakdown", "Links / Servers / Nodes");
+        add("beyondstorage.ui.rack.ov_bandwidth", "Switch Pool (BW/t)");
+        add("beyondstorage.ui.rack.ov_energy", "Energy Demand");
+        add("beyondstorage.ui.rack.ov_ups", "UPS Buffer");
+        add("beyondstorage.ui.rack.ov_autonomy", "UPS Autonomy");
+        add("beyondstorage.ui.rack.ov_items", "Item Pool");
+        add("beyondstorage.ui.rack.ov_fluids", "Fluid Pool");
+        add("beyondstorage.ui.rack.msg_offline", "Rack is not connected to a network");
+        add("beyondstorage.ui.rack.msg_no_space", "No free space in 16U rack (%sU required)");
+        add("beyondstorage.ui.rack.msg_installed", "Installed: %s @ %s");
+        add("beyondstorage.ui.rack.msg_extracted", "Removed: %s");
     }
 
     static String humanize(String path) {

@@ -2,7 +2,6 @@ package de.mts.beyondstorage.neoforge.blockentity;
 
 import com.mojang.serialization.Codec;
 import de.mts.beyondstorage.core.CoreConstants;
-import de.mts.beyondstorage.core.rack.CoolingMode;
 import de.mts.beyondstorage.core.rack.RackModuleKind;
 import de.mts.beyondstorage.core.rack.RackModuleSpec;
 import de.mts.beyondstorage.core.rack.RackState;
@@ -20,19 +19,18 @@ import de.mts.beyondstorage.neoforge.hardware.HardwareValidationResult;
 import de.mts.beyondstorage.neoforge.hardware.ResolvedServerProfile;
 import de.mts.beyondstorage.neoforge.hardware.ScalingSnapshot;
 import de.mts.beyondstorage.neoforge.hardware.ServerProfileBuilder;
+import de.mts.beyondstorage.neoforge.menu.ServerRackMenu;
+import de.mts.beyondstorage.neoforge.network.RackTelemetryPayload;
 import de.mts.beyondstorage.neoforge.registry.ModBlockEntities;
 import de.mts.beyondstorage.neoforge.registry.ModDataComponents;
 import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
 import de.mts.beyondstorage.neoforge.runtime.ManagedNetwork;
-import de.mts.beyondstorage.neoforge.runtime.NetworkTelemetrySnapshot;
 import de.mts.beyondstorage.neoforge.runtime.NetworkTopologyService;
 import de.mts.beyondstorage.neoforge.runtime.NodePos;
-import de.mts.beyondstorage.neoforge.runtime.RackTelemetrySnapshot;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -43,7 +41,10 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.level.block.Block;
@@ -63,7 +64,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Passive BlockEntity for {@link ServerRackBlock} with <strong>zero main-thread ticks</strong>
@@ -71,8 +71,14 @@ import java.util.UUID;
  * break/replace via {@code beyondstorage:rack_contents}, while all simulation lives off-thread in
  * {@link BeyondStorageRuntimeManager}.
  */
-public class ServerRackBlockEntity extends BlockEntity {
+public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     private static final long MIN_ENERGY_INTAKE_BUFFER = 1_000_000L;
+
+    public interface LocalModuleAccessor {
+        ItemStack getStackAtBaseU(int baseU);
+
+        int getHeightAtBaseU(int baseU);
+    }
 
     private long networkId;
     private long rackId;
@@ -82,9 +88,6 @@ public class ServerRackBlockEntity extends BlockEntity {
     private final int[] heightByBaseU = new int[CoreConstants.RACK_UNITS];
     private final long[] moduleIdsByBaseU = new long[CoreConstants.RACK_UNITS];
     private int occupiedMask;
-
-    private long lastTelemetryTick = Long.MIN_VALUE;
-    private @Nullable UUID lastTelemetryPlayer;
 
     private final RackEnergyHandler energyHandler = new RackEnergyHandler();
 
@@ -244,42 +247,117 @@ public class ServerRackBlockEntity extends BlockEntity {
         return restoredUpsFe;
     }
 
-    /**
-     * Attempts to install a {@code #beyondstorage:rack_modules} item at {@code targetU} (falling
-     * back to first-fit when {@code targetU} collides).
-     */
-    public boolean tryInsertModule(ServerLevel serverLevel, Player player, ItemStack heldStack, int targetU) {
+    @Override
+    public Component getDisplayName() {
+        return Component.translatable("block.beyondstorage.server_rack");
+    }
+
+    @Override
+    public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
+        return new ServerRackMenu(containerId, playerInventory, this);
+    }
+
+    public ItemStack peekModuleAt(int targetU) {
+        int baseU = findBaseUAt(targetU);
+        if (baseU < 0) {
+            return ItemStack.EMPTY;
+        }
+        return this.modulesByBaseU[baseU].copy();
+    }
+
+    public RackTelemetryPayload buildUiTelemetryPayload(ServerLevel serverLevel) {
+        HardwareLookup lookup = HardwareLookup.fromRegistry(serverLevel.registryAccess());
+        ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
+        LocalModuleAccessor accessor = new LocalModuleAccessor() {
+            @Override
+            public ItemStack getStackAtBaseU(int baseU) {
+                return (baseU >= 0 && baseU < CoreConstants.RACK_UNITS)
+                        ? ServerRackBlockEntity.this.modulesByBaseU[baseU]
+                        : ItemStack.EMPTY;
+            }
+
+            @Override
+            public int getHeightAtBaseU(int baseU) {
+                return (baseU >= 0 && baseU < CoreConstants.RACK_UNITS)
+                        ? ServerRackBlockEntity.this.heightByBaseU[baseU]
+                        : 0;
+            }
+        };
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
+            return new RackTelemetryPayload(
+                    this.worldPosition, 0L, this.rackId, false, this.occupiedMask, false, false,
+                    0, 0, 0, 0, 0, false, (byte) 0, 100, List.of(),
+                    0, 0, 0, 0, 0, 0, 0L, 0L, 0L, 0L, 0L, 0L, false, 0L, 0L, 0L, 0L, 0L
+            );
+        }
+        return runtime.buildRackTelemetryPayload(
+                NodePos.of(serverLevel.dimension(), this.worldPosition),
+                this.rackId,
+                this.worldPosition,
+                accessor,
+                lookup,
+                scaling
+        );
+    }
+
+    /**
+     * Attempts to install a {@code #beyondstorage:rack_modules} item at {@code targetU} (falling
+     * back to first-fit when {@code targetU} collides), showing a single-line actionbar result.
+     */
+    public boolean tryInsertModule(ServerLevel serverLevel, Player player, ItemStack heldStack, int targetU) {
+        return tryInsertModuleFromMenu(
+                serverLevel, player, heldStack, targetU, true, !player.getAbilities().instabuild, true
+        );
+    }
+
+    /**
+     * Shared module insert implementation for both diegetic world clicks and {@link ServerRackMenu}.
+     */
+    public boolean tryInsertModuleFromMenu(
+            ServerLevel serverLevel,
+            Player player,
+            ItemStack sourceStack,
+            int targetU,
+            boolean allowFirstFitFallback,
+            boolean consumeOne,
+            boolean sendOverlayFeedback
+    ) {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null || sourceStack.isEmpty()) {
             return false;
         }
-        Identifier itemId = BuiltInRegistries.ITEM.getKey(heldStack.getItem());
+        Identifier itemId = BuiltInRegistries.ITEM.getKey(sourceStack.getItem());
         HardwareLookup lookup = HardwareLookup.fromRegistry(serverLevel.registryAccess());
         ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
 
         Optional<HardwareDefinition> defOpt = lookup.findByItem(itemId);
-        int expectedHeight = 0;
+        int expectedHeight;
         if (defOpt.isPresent()) {
             expectedHeight = Math.max(1, defOpt.get().stats().heightU());
         } else {
-            ServerHardwareComponent hw = heldStack.get(ModDataComponents.SERVER_HARDWARE.get());
+            ServerHardwareComponent hw = sourceStack.get(ModDataComponents.SERVER_HARDWARE.get());
             if (hw == null) {
-                player.sendOverlayMessage(Component.translatable(
-                        "beyondstorage.validation.missing_chassis", itemId.toString()).withStyle(ChatFormatting.RED));
+                if (sendOverlayFeedback) {
+                    player.sendOverlayMessage(Component.translatable(
+                            "beyondstorage.validation.missing_chassis", itemId.toString()).withStyle(ChatFormatting.RED));
+                }
                 return false;
             }
             HardwareValidationResult preview = HardwareProfileValidator.validate(hw, lookup, scaling);
             if (!preview.valid()) {
-                player.sendOverlayMessage(Component.literal(preview.issues().getFirst().translationKey())
-                        .withStyle(ChatFormatting.RED));
+                if (sendOverlayFeedback) {
+                    player.sendOverlayMessage(Component.translatable(preview.issues().getFirst().translationKey())
+                            .withStyle(ChatFormatting.RED));
+                }
                 return false;
             }
             expectedHeight = preview.profile().orElseThrow().heightU();
         }
 
-        ItemStack moduleCopy = heldStack.copyWithCount(1);
+        ItemStack moduleCopy = sourceStack.copyWithCount(1);
         final int finalHeight = expectedHeight;
-        final String[] failMessage = new String[1];
+        final Component[] failMessage = new Component[1];
         final int[] placedAtU = {-1};
 
         NodePos gPos = NodePos.of(serverLevel.dimension(), this.worldPosition);
@@ -287,30 +365,39 @@ public class ServerRackBlockEntity extends BlockEntity {
             ManagedNetwork net = topo.getNetworkAt(gPos);
             Long rId = topo.getRackIdAt(gPos);
             if (net == null || rId == null) {
-                failMessage[0] = "Rack ist nicht mit einem Netzwerk verbunden";
+                failMessage[0] = Component.translatable("beyondstorage.ui.rack.msg_offline");
                 return false;
             }
             RackState rack = net.getState().getRack(rId);
             if (rack == null) {
-                failMessage[0] = "Rack-Status nicht gefunden";
+                failMessage[0] = Component.translatable("beyondstorage.ui.rack.msg_offline");
                 return false;
             }
 
-            int baseU = rack.canPlace(targetU, finalHeight) ? targetU : rack.findFirstFit(finalHeight);
+            int baseU;
+            if (rack.canPlace(targetU, finalHeight)) {
+                baseU = targetU;
+            } else if (allowFirstFitFallback) {
+                baseU = rack.findFirstFit(finalHeight);
+            } else {
+                baseU = -1;
+            }
             if (baseU < 0) {
-                failMessage[0] = "Kein freier Platz im 16U-Rack (" + finalHeight + "U benötigt)";
+                failMessage[0] = Component.translatable("beyondstorage.ui.rack.msg_no_space", finalHeight);
                 return false;
             }
 
             long moduleId = topo.allocateModuleId();
+            String[] specFail = new String[1];
             RackModuleSpec spec = buildSpecAndEnsurePartitions(
-                    moduleCopy, moduleId, lookup, scaling, topo, new HashSet<>(), failMessage
+                    moduleCopy, moduleId, lookup, scaling, topo, new HashSet<>(), specFail
             );
             if (spec == null) {
+                failMessage[0] = Component.literal(specFail[0] != null ? specFail[0] : "Invalid module");
                 return false;
             }
             if (!rack.place(baseU, spec)) {
-                failMessage[0] = "Slot-Belegung fehlgeschlagen";
+                failMessage[0] = Component.translatable("beyondstorage.ui.rack.msg_no_space", finalHeight);
                 return false;
             }
 
@@ -334,29 +421,35 @@ public class ServerRackBlockEntity extends BlockEntity {
         });
 
         if (!Boolean.TRUE.equals(success)) {
-            if (failMessage[0] != null) {
-                player.sendOverlayMessage(Component.literal(failMessage[0]).withStyle(ChatFormatting.RED));
+            if (sendOverlayFeedback && failMessage[0] != null) {
+                player.sendOverlayMessage(failMessage[0].copy().withStyle(ChatFormatting.RED));
             }
             return false;
         }
 
-        if (!player.getAbilities().instabuild) {
-            heldStack.shrink(1);
+        if (consumeOne) {
+            sourceStack.shrink(1);
         }
         setChanged();
         syncToClients();
-        player.sendOverlayMessage(Component.literal(
-                "Eingebaut: " + itemId.getPath() + " @ U" + placedAtU[0]
-                        + (finalHeight > 1 ? "–U" + (placedAtU[0] + finalHeight - 1) : "")
-        ).withStyle(ChatFormatting.GREEN));
+        if (sendOverlayFeedback) {
+            String span = finalHeight > 1
+                    ? "U" + placedAtU[0] + "–U" + (placedAtU[0] + finalHeight - 1)
+                    : "U" + placedAtU[0];
+            player.sendOverlayMessage(Component.translatable(
+                    "beyondstorage.ui.rack.msg_installed",
+                    moduleCopy.getHoverName(),
+                    span
+            ).withStyle(ChatFormatting.GREEN));
+        }
         return true;
     }
 
     /**
-     * Extracts the module occupying {@code targetU}, writing proportional UPS charge onto
-     * {@code power_module_*} and unmounting server partitions without deleting their data.
+     * Extracts the module occupying {@code targetU} for {@link ServerRackMenu} without touching
+     * player inventory or sending actionbar text.
      */
-    public ItemStack tryExtractModuleAt(ServerLevel serverLevel, Player player, int targetU) {
+    public ItemStack extractModuleStackAt(ServerLevel serverLevel, int targetU) {
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
             return ItemStack.EMPTY;
@@ -423,11 +516,24 @@ public class ServerRackBlockEntity extends BlockEntity {
         }
         setChanged();
         syncToClients();
+        return extracted;
+    }
+
+    /**
+     * Diegetic world extraction (Shift+Right-Click with empty hand), giving the module to the
+     * player and showing a single-line actionbar confirmation.
+     */
+    public ItemStack tryExtractModuleAt(ServerLevel serverLevel, Player player, int targetU) {
+        ItemStack extracted = extractModuleStackAt(serverLevel, targetU);
+        if (extracted.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
         if (!player.getInventory().add(extracted.copy())) {
             player.drop(extracted.copy(), false);
         }
-        player.sendOverlayMessage(Component.literal(
-                "Entnommen: " + BuiltInRegistries.ITEM.getKey(extracted.getItem()).getPath()
+        player.sendOverlayMessage(Component.translatable(
+                "beyondstorage.ui.rack.msg_extracted",
+                extracted.getHoverName()
         ).withStyle(ChatFormatting.YELLOW));
         return extracted;
     }
@@ -482,60 +588,6 @@ public class ServerRackBlockEntity extends BlockEntity {
             }
             topo.onRackRemoved(gPos, runtime.getWorldAccess());
         });
-    }
-
-    public void sendTelemetryToPlayer(ServerLevel serverLevel, Player player) {
-        long gameTime = serverLevel.getGameTime();
-        if (gameTime == this.lastTelemetryTick && player.getUUID().equals(this.lastTelemetryPlayer)) {
-            return;
-        }
-        this.lastTelemetryTick = gameTime;
-        this.lastTelemetryPlayer = player.getUUID();
-
-        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
-        if (runtime == null) {
-            player.sendOverlayMessage(Component.literal("Beyond Storage Runtime nicht aktiv").withStyle(ChatFormatting.RED));
-            return;
-        }
-        NetworkTelemetrySnapshot net = runtime.snapshotNetworkAt(NodePos.of(serverLevel.dimension(), this.worldPosition));
-        if (net == null) {
-            player.sendOverlayMessage(Component.literal("Rack nicht verbunden").withStyle(ChatFormatting.RED));
-            return;
-        }
-        RackTelemetrySnapshot rack = net.racks().stream()
-                .filter(r -> r.rackId() == this.rackId)
-                .findFirst()
-                .orElse(null);
-
-        player.sendSystemMessage(Component.literal(
-                "§b[BeyondStorage] §fNet #" + net.networkId()
-                        + (this.anchorHost ? " §a[HOST]" : " §7[FOLLOWER]")
-                        + " §8| §fRacks: " + net.rackCount()
-                        + " §8| §fPorts: " + (net.portsUsed() > net.portsProvided() ? "§c" : "§a")
-                        + net.portsUsed() + "/" + net.portsProvided()
-                        + " §8| §fBW: §e" + net.bandwidthPerTick() + " BW/t"
-        ));
-        player.sendSystemMessage(Component.literal(
-                "  §7FE: " + (net.powered() ? "§a" : "§c") + net.feDemand() + " FE/t"
-                        + " §8| §fUSV: §b" + net.storedFe() + "/" + net.upsCapacity() + " FE"
-                        + " §8| §fItems: §f" + net.totalItemUsed() + "/" + net.totalItemCap()
-                        + " §8| §fFluids: §3" + net.totalFluidUsed() + "/" + net.totalFluidCap() + " mB"
-        ));
-        if (rack != null) {
-            String modeLabel = switch (rack.coolingMode()) {
-                case CoolingMode.FLUID -> "§bFLUID";
-                case CoolingMode.AIR -> "§aAIR";
-                default -> "§7OFF";
-            };
-            player.sendSystemMessage(Component.literal(
-                    "  §7Rack #" + rack.rackId()
-                            + " §8| §fBelegt: §e" + rack.usedUnits() + "/16U"
-                            + " §8| §fHitze: §6" + rack.idleHeatHu() + "/" + rack.currentHeatHu() + "/" + rack.maxHeatHu() + " HU"
-                            + " §8| §fKühlung: §b" + rack.coolingCapacityHu() + " HU §7(" + modeLabel + "§7)"
-                            + " §8| §fEffizienz: " + (rack.efficiency() >= 0.99 ? "§a" : "§e")
-                            + Math.round(rack.efficiency() * 100.0) + "%"
-            ));
-        }
     }
 
     private RackModuleSpec buildSpecAndEnsurePartitions(

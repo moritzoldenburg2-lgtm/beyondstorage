@@ -1,10 +1,16 @@
 package de.mts.beyondstorage.neoforge.runtime;
 
 import de.mts.beyondstorage.core.CoreConstants;
+import de.mts.beyondstorage.core.compute.ComputeProfile;
 import de.mts.beyondstorage.core.concurrency.BridgeCommandRingBuffer;
 import de.mts.beyondstorage.core.concurrency.BridgeOpCode;
 import de.mts.beyondstorage.core.network.NetworkState;
+import de.mts.beyondstorage.core.network.PowerGridState;
+import de.mts.beyondstorage.core.rack.CoolingMode;
+import de.mts.beyondstorage.core.rack.RackModuleKind;
+import de.mts.beyondstorage.core.rack.RackModuleSpec;
 import de.mts.beyondstorage.core.rack.RackState;
+import de.mts.beyondstorage.core.rack.ServerFrontVariant;
 import de.mts.beyondstorage.core.resource.ResourceKeyInterner;
 import de.mts.beyondstorage.core.resource.ResourceKind;
 import de.mts.beyondstorage.core.storage.StoragePartition;
@@ -14,12 +20,27 @@ import de.mts.beyondstorage.neoforge.block.CoolingTowerBlock;
 import de.mts.beyondstorage.neoforge.block.CoolingTowerMode;
 import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
 import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
+import de.mts.beyondstorage.neoforge.client.ui.UiNumberFormatter;
+import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
+import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
+import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
+import de.mts.beyondstorage.neoforge.hardware.HardwareProfileValidator;
+import de.mts.beyondstorage.neoforge.hardware.HardwareValidationResult;
+import de.mts.beyondstorage.neoforge.hardware.ResolvedServerProfile;
+import de.mts.beyondstorage.neoforge.hardware.ScalingSnapshot;
+import de.mts.beyondstorage.neoforge.network.RackModuleUiEntry;
+import de.mts.beyondstorage.neoforge.network.RackTelemetryPayload;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
+import de.mts.beyondstorage.neoforge.registry.ModDataComponents;
 import de.mts.beyondstorage.neoforge.registry.ModTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -544,6 +565,389 @@ public final class BeyondStorageRuntimeManager {
                 pool.getTotalCapacity(ResourceKind.FLUID),
                 rackSnapshots
         );
+    }
+
+    public RackTelemetryPayload buildRackTelemetryPayload(
+            NodePos gPos,
+            long localRackId,
+            BlockPos blockPos,
+            ServerRackBlockEntity.LocalModuleAccessor localModules,
+            HardwareLookup lookup,
+            ScalingSnapshot scaling
+    ) {
+        RackTelemetryPayload payload = withExclusiveBarrier(topo -> {
+            ManagedNetwork managed = topo.getNetworkAt(gPos);
+            Long rId = topo.getRackIdAt(gPos);
+            if (managed == null || rId == null) {
+                return buildOfflineRackPayload(blockPos, localRackId, localModules);
+            }
+            NetworkState state = managed.getState();
+            state.forceRefreshTopology();
+            RackState rack = state.getRack(rId);
+            if (rack == null) {
+                return buildOfflineRackPayload(blockPos, rId, localModules);
+            }
+
+            StoragePool pool = state.getStoragePool();
+            PowerGridState power = state.getPowerGrid();
+            boolean powered = power.isPowered();
+
+            int occupiedMask = rack.getOccupiedMask();
+            int totalPortsUsed = state.getTotalPortsUsed();
+            int totalPortsProvided = state.getTotalPortsProvided();
+            boolean hasPortDeficit = totalPortsUsed > totalPortsProvided;
+
+            int rackLinkPorts = state.getRackLinkPorts();
+            int externalNodePorts = state.getGateCount()
+                    + state.getTerminalCount()
+                    + state.getAccessPointCount()
+                    + state.getExtractorCount();
+            int serverPorts = Math.max(0, totalPortsUsed - rackLinkPorts - externalNodePorts);
+
+            int idleHeat = rack.getIdleHeatHu(pool);
+            int maxHeat = rack.getMaxHeatHu(pool);
+            int currentHeat = rack.getCurrentHeatHu(pool, rack.getExtraComputeHeatHu());
+            int totalCooling = rack.getTotalCoolingCapacityHu(powered);
+            int externalCooling = (powered && rack.hasCoolingTower())
+                    ? Math.max(0, rack.getActiveExternalCoolingHu())
+                    : 0;
+            int internalCooling = Math.max(0, totalCooling - externalCooling);
+            double efficiency = rack.getThermalEfficiency(powered, currentHeat);
+            int efficiencyPercent = (int) Math.clamp(Math.round(efficiency * 100.0), 10L, 100L);
+            boolean throttled = currentHeat > totalCooling && currentHeat > 0;
+
+            long totalUpsCap = state.getTotalUpsCapacityFe();
+            long totalUpsStored = power.getStoredFe();
+            long feDemand = state.getTotalFeDemand();
+
+            List<RackModuleUiEntry> modules = new ArrayList<>(rack.getModuleCount());
+            for (int baseU = 0; baseU < CoreConstants.RACK_UNITS; baseU++) {
+                RackModuleSpec spec = rack.getModuleAtBaseU(baseU);
+                if (spec == null) {
+                    continue;
+                }
+                ItemStack stack = localModules.getStackAtBaseU(baseU);
+                modules.add(buildModuleUiEntry(
+                        baseU, spec, stack, pool, powered, throttled, hasPortDeficit,
+                        power.isDischargingUps(), totalUpsStored, totalUpsCap, lookup, scaling
+                ));
+            }
+
+            return new RackTelemetryPayload(
+                    blockPos,
+                    state.getNetworkId(),
+                    rId,
+                    rId == state.getAnchorRackId(),
+                    occupiedMask,
+                    powered,
+                    hasPortDeficit,
+                    idleHeat,
+                    currentHeat,
+                    maxHeat,
+                    internalCooling,
+                    externalCooling,
+                    rack.hasCoolingTower(),
+                    rack.getActiveCoolingMode(),
+                    efficiencyPercent,
+                    modules,
+                    state.getRackCount(),
+                    totalPortsUsed,
+                    totalPortsProvided,
+                    rackLinkPorts,
+                    serverPorts,
+                    externalNodePorts,
+                    state.getTotalBwPerTick(),
+                    state.getBandwidthPool().getUsedSubUnits(),
+                    feDemand,
+                    power.getLastNetDeltaFe(),
+                    totalUpsStored,
+                    totalUpsCap,
+                    power.isDischargingUps(),
+                    power.getAutonomyTicks(feDemand),
+                    pool.getTotalUsed(ResourceKind.ITEM),
+                    pool.getTotalCapacity(ResourceKind.ITEM),
+                    pool.getTotalUsed(ResourceKind.FLUID),
+                    pool.getTotalCapacity(ResourceKind.FLUID)
+            );
+        });
+        return (payload != null) ? payload : buildOfflineRackPayload(blockPos, localRackId, localModules);
+    }
+
+    private static RackTelemetryPayload buildOfflineRackPayload(
+            BlockPos blockPos,
+            long localRackId,
+            ServerRackBlockEntity.LocalModuleAccessor localModules
+    ) {
+        List<RackModuleUiEntry> modules = new ArrayList<>();
+        int mask = 0;
+        for (int baseU = 0; baseU < CoreConstants.RACK_UNITS; baseU++) {
+            ItemStack stack = localModules.getStackAtBaseU(baseU);
+            int height = localModules.getHeightAtBaseU(baseU);
+            if (!stack.isEmpty() && height > 0) {
+                mask |= RackState.spanMask(baseU, height);
+                String name = stack.getHoverName().getString();
+                modules.add(new RackModuleUiEntry(
+                        baseU, height, RackModuleKind.SERVER, ServerFrontVariant.NONE,
+                        UiTokens.STATUS_CODE_OFF, "MOD", trimText(name, 22), height + "U",
+                        0, 0, 0, 0, 0, 0, 0, 0, 0, 0L, 0, 0L, 0, 0, 0, 0L, 0L, 0L, 0L, 0L
+                ));
+            }
+        }
+        return new RackTelemetryPayload(
+                blockPos, 0L, localRackId, false, mask, false, false,
+                0, 0, 0, 0, 0, false, CoolingMode.OFF, 100, modules,
+                0, 0, 0, 0, 0, 0, 0L, 0L, 0L, 0L, 0L, 0L, false, 0L, 0L, 0L, 0L, 0L
+        );
+    }
+
+    private static RackModuleUiEntry buildModuleUiEntry(
+            int baseU,
+            RackModuleSpec spec,
+            ItemStack stack,
+            StoragePool pool,
+            boolean powered,
+            boolean throttled,
+            boolean hasPortDeficit,
+            boolean upsDischarging,
+            long netUpsStoredFe,
+            long netUpsCapFe,
+            HardwareLookup lookup,
+            ScalingSnapshot scaling
+    ) {
+        byte kind = spec.getKind();
+        byte frontVariant = spec.getFrontVariant();
+        String displayName = !stack.isEmpty()
+                ? trimText(stack.getHoverName().getString(), 24)
+                : defaultNameForKind(kind, spec.getHeightU());
+
+        int currentHeat = spec.getIdleHeatHu();
+        int maxHeat = spec.getMaxHeatHu();
+        int coolingCap = spec.getCoolingCapacityHu();
+        int portsProvided = spec.getPortsProvided();
+        int portsUsedOrConsumed = spec.getPortsConsumed();
+        int bw = spec.getBandwidthPerTick();
+
+        ComputeProfile cp = spec.getComputeProfile();
+        int cores = cp.getHighClockCores() + cp.getManyCoreCores();
+        int clockMhz = 0;
+        long ramMb = cp.getRamMb();
+        int gpuBatch = cp.getGpuBatchFactor();
+        long gpuGcu = cp.getGpuGcuPerSec();
+
+        int activeDriveBays = 0;
+        int maxDriveBays = 0;
+        long driveUsed = 0L;
+        long driveCap = 0L;
+
+        long upsStored = 0L;
+        long upsCap = spec.getEnergyCapacityFe();
+        long upsIo = spec.getEnergyIoPerTick();
+
+        if (kind == RackModuleKind.SERVER) {
+            long[] partIds = spec.getPartitionIds();
+            activeDriveBays = partIds.length;
+            maxDriveBays = partIds.length;
+            for (long pid : partIds) {
+                StoragePartition part = pool.getPartition(pid);
+                if (part != null) {
+                    currentHeat += part.getCurrentHeatHu();
+                    maxHeat += part.getMaxHeatHu();
+                    driveUsed += part.getUsedAmount();
+                    driveCap += part.getCapacity();
+                }
+            }
+            if (!stack.isEmpty()) {
+                ServerHardwareComponent hw = stack.get(ModDataComponents.SERVER_HARDWARE.get());
+                if (hw != null) {
+                    HardwareValidationResult res = HardwareProfileValidator.validate(hw, lookup, scaling);
+                    if (res.valid()) {
+                        ResolvedServerProfile prof = res.profile().orElseThrow();
+                        maxDriveBays = prof.effectiveDriveBays();
+                        activeDriveBays = prof.usedDriveBays();
+                    }
+                    clockMhz = resolveBestClockMhz(hw, lookup);
+                }
+            }
+            if (clockMhz == 0) {
+                int step = cp.getHighClockStepTicks() > 0 ? cp.getHighClockStepTicks() : cp.getManyCoreStepTicks();
+                if (step > 0) {
+                    clockMhz = Math.max(100, CoreConstants.STEP_COST_MHZ_TICKS / step);
+                }
+            }
+        } else if (kind == RackModuleKind.POWER && upsCap > 0L) {
+            if (netUpsCapFe > 0L) {
+                upsStored = (long) Math.min(upsCap, Math.floor((double) netUpsStoredFe * ((double) upsCap / (double) netUpsCapFe)));
+            } else if (!stack.isEmpty()) {
+                Long saved = stack.get(ModDataComponents.ENERGY_STORED.get());
+                upsStored = (saved == null) ? 0L : Math.min(upsCap, Math.max(0L, saved));
+            }
+        }
+
+        int driveFillPercent = (driveCap > 0L)
+                ? (int) Math.clamp(Math.round(((double) driveUsed / (double) driveCap) * 100.0), 0L, 100L)
+                : 0;
+
+        String typeTag = resolveTypeTag(kind, stack);
+        byte statusColor = resolveModuleStatus(kind, powered, throttled, hasPortDeficit, upsDischarging, coolingCap, upsStored);
+        String shortMetric = formatShortMetric(
+                kind, spec.getHeightU(), cores, ramMb, driveFillPercent, activeDriveBays,
+                portsProvided, bw, coolingCap, powered, upsStored, upsCap
+        );
+
+        return new RackModuleUiEntry(
+                baseU,
+                spec.getHeightU(),
+                kind,
+                frontVariant,
+                statusColor,
+                typeTag,
+                displayName,
+                shortMetric,
+                spec.getFePerTick(),
+                currentHeat,
+                maxHeat,
+                coolingCap,
+                portsProvided,
+                portsUsedOrConsumed,
+                bw,
+                cores,
+                clockMhz,
+                ramMb,
+                gpuBatch,
+                gpuGcu,
+                activeDriveBays,
+                maxDriveBays,
+                driveFillPercent,
+                driveUsed,
+                driveCap,
+                upsStored,
+                upsCap,
+                upsIo
+        );
+    }
+
+    private static int resolveBestClockMhz(ServerHardwareComponent hw, HardwareLookup lookup) {
+        int best = 0;
+        for (ServerHardwareComponent.InstalledBlade entry : hw.cpuOrBladeIds()) {
+            if (entry.bladeHardware().isPresent()) {
+                for (Identifier cpuId : entry.bladeHardware().get().cpuIds()) {
+                    best = Math.max(best, lookupClockMhz(cpuId, lookup));
+                }
+            } else {
+                best = Math.max(best, lookupClockMhz(entry.itemId(), lookup));
+            }
+        }
+        return best;
+    }
+
+    private static int lookupClockMhz(Identifier cpuId, HardwareLookup lookup) {
+        return lookup.findByItem(cpuId)
+                .map(HardwareDefinition::stats)
+                .map(HardwareDefinition.Stats::clockMhz)
+                .orElse(0);
+    }
+
+    private static String resolveTypeTag(byte kind, ItemStack stack) {
+        return switch (kind) {
+            case RackModuleKind.SERVER -> "SRV";
+            case RackModuleKind.SWITCH -> {
+                if (!stack.isEmpty()) {
+                    String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+                    if (path.startsWith("switch_b")) {
+                        yield "SW-B";
+                    }
+                }
+                yield "SW-A";
+            }
+            case RackModuleKind.ROUTER -> "RTR";
+            case RackModuleKind.COOLING -> "CLG";
+            case RackModuleKind.POWER -> "UPS";
+            default -> "MOD";
+        };
+    }
+
+    private static byte resolveModuleStatus(
+            byte kind,
+            boolean powered,
+            boolean throttled,
+            boolean hasPortDeficit,
+            boolean upsDischarging,
+            int coolingCap,
+            long upsStored
+    ) {
+        if (!powered) {
+            return (kind == RackModuleKind.POWER && upsStored > 0L)
+                    ? UiTokens.STATUS_CODE_AMBER
+                    : UiTokens.STATUS_CODE_CRIMSON;
+        }
+        if (throttled && kind == RackModuleKind.SERVER) {
+            return UiTokens.STATUS_CODE_CRIMSON;
+        }
+        if (kind == RackModuleKind.SWITCH && hasPortDeficit) {
+            return UiTokens.STATUS_CODE_CRIMSON;
+        }
+        if (kind == RackModuleKind.POWER) {
+            return upsDischarging ? UiTokens.STATUS_CODE_AMBER : UiTokens.STATUS_CODE_EMERALD;
+        }
+        if (kind == RackModuleKind.COOLING) {
+            return (coolingCap > 0) ? UiTokens.STATUS_CODE_CYAN : UiTokens.STATUS_CODE_OFF;
+        }
+        if (kind == RackModuleKind.ROUTER) {
+            return UiTokens.STATUS_CODE_EMERALD;
+        }
+        return UiTokens.STATUS_CODE_CYAN;
+    }
+
+    private static String formatShortMetric(
+            byte kind,
+            int heightU,
+            int cores,
+            long ramMb,
+            int driveFillPercent,
+            int activeDriveBays,
+            int portsProvided,
+            int bw,
+            int coolingCap,
+            boolean powered,
+            long upsStored,
+            long upsCap
+    ) {
+        return switch (kind) {
+            case RackModuleKind.SERVER -> {
+                if (heightU == 1 && activeDriveBays > 0 && cores == 0) {
+                    yield "1U · " + activeDriveBays + "D " + driveFillPercent + "%";
+                }
+                StringBuilder sb = new StringBuilder();
+                sb.append(heightU).append('U');
+                if (cores > 0) {
+                    sb.append(" · ").append(cores).append('C');
+                }
+                if (ramMb > 0L) {
+                    sb.append(" · ").append(UiNumberFormatter.formatRamMb(ramMb));
+                }
+                yield sb.toString();
+            }
+            case RackModuleKind.SWITCH -> portsProvided + "P · " + UiNumberFormatter.formatCompact(bw) + " BW/t";
+            case RackModuleKind.COOLING -> powered ? "-" + coolingCap + " HU" : "0 HU";
+            case RackModuleKind.POWER -> UiNumberFormatter.formatFeShortPair(upsStored, upsCap);
+            case RackModuleKind.ROUTER -> "SUBNET";
+            default -> heightU + "U";
+        };
+    }
+
+    private static String defaultNameForKind(byte kind, int heightU) {
+        return switch (kind) {
+            case RackModuleKind.SERVER -> "Server " + heightU + "U";
+            case RackModuleKind.SWITCH -> "Switch";
+            case RackModuleKind.ROUTER -> "Router Module";
+            case RackModuleKind.COOLING -> "Cooling " + heightU + "U";
+            case RackModuleKind.POWER -> "UPS " + heightU + "U";
+            default -> "Module " + heightU + "U";
+        };
+    }
+
+    private static String trimText(String text, int maxLen) {
+        return (text.length() <= maxLen) ? text : text.substring(0, maxLen - 1) + "…";
     }
 
     private void rebuildTickSnapshot() {

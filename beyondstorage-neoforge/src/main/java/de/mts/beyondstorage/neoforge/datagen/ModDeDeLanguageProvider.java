@@ -96,6 +96,62 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.exotic.fe_conversion", "%s FE (Fremdenergie-Umwandlung)");
         add("beyondstorage.exotic.substitute_item", "%sx %s + %s FE");
         add("beyondstorage.exotic.substitute_fluid", "%s mB %s + %s FE");
+
+        // Server Rack UI & diegetic messages
+        add("beyondstorage.ui.rack.title", "SERVER RACK");
+        add("beyondstorage.ui.rack.status_offline", "OFFLINE");
+        add("beyondstorage.ui.rack.badge_host", "HOST");
+        add("beyondstorage.ui.rack.badge_follower", "FOLLOWER");
+        add("beyondstorage.ui.rack.badge_unpowered", "STROMLOS");
+        add("beyondstorage.ui.rack.badge_throttled", "DROSSELUNG");
+        add("beyondstorage.ui.rack.badge_port_deficit", "PORT-DEFIZIT");
+        add("beyondstorage.ui.rack.badge_ups_discharge", "USV-ENTLADUNG");
+        add("beyondstorage.ui.rack.section_16u", "16U");
+        add("beyondstorage.ui.rack.section_thermals", "THERMIK");
+        add("beyondstorage.ui.rack.section_inspector", "INSPEKTOR");
+        add("beyondstorage.ui.rack.throttling_pct", "DROSSELUNG: %s%%");
+        add("beyondstorage.ui.rack.cooling_none", "COOLING TOWER: NICHT VERBUNDEN");
+        add("beyondstorage.ui.rack.cooling_air", "COOLING TOWER: LUFT -%s HU");
+        add("beyondstorage.ui.rack.cooling_fluid", "COOLING TOWER: FLUID -%s HU");
+        add("beyondstorage.ui.rack.cooling_unpowered", "COOLING TOWER: STROMLOS 0 HU");
+        add("beyondstorage.ui.rack.summary_units", "Belegt: %s / 16U");
+        add("beyondstorage.ui.rack.summary_modules", "Verbaute Module: %s");
+        add("beyondstorage.ui.rack.inspector_hint", "Modul anklicken für Details");
+        add("beyondstorage.ui.rack.insp_role", "Rolle");
+        add("beyondstorage.ui.rack.insp_cpu", "CPU");
+        add("beyondstorage.ui.rack.insp_ram", "RAM");
+        add("beyondstorage.ui.rack.insp_gpu", "GPU");
+        add("beyondstorage.ui.rack.insp_drives", "Drive-Bays");
+        add("beyondstorage.ui.rack.insp_power_heat", "FE/t · Hitze");
+        add("beyondstorage.ui.rack.insp_ports", "Ports");
+        add("beyondstorage.ui.rack.insp_bw_pool", "Switch-Pool");
+        add("beyondstorage.ui.rack.insp_power", "Strom");
+        add("beyondstorage.ui.rack.insp_heat", "Hitze");
+        add("beyondstorage.ui.rack.insp_ups_charge", "USV-Ladung");
+        add("beyondstorage.ui.rack.insp_ups_io", "I/O-Limit");
+        add("beyondstorage.ui.rack.insp_autonomy", "Autarkie");
+        add("beyondstorage.ui.rack.insp_cooling", "Kühlung");
+        add("beyondstorage.ui.rack.insp_subnet", "Subnetz");
+        add("beyondstorage.ui.rack.insp_router_active", "ISOLIERT");
+        add("beyondstorage.ui.rack.router_phase3_hint", "Router-Regelmatrix folgt in Phase 3");
+        add("beyondstorage.ui.rack.btn_network_overview", "[NETZ-ÜBERSICHT]");
+        add("beyondstorage.ui.rack.btn_close", "[SCHLIESSEN]");
+        add("beyondstorage.ui.rack.overview_title", "NETZ-ÜBERSICHT");
+        add("beyondstorage.ui.rack.ov_network", "Netzwerk");
+        add("beyondstorage.ui.rack.ov_racks", "Racks");
+        add("beyondstorage.ui.rack.ov_anchor", "Anchor-Status");
+        add("beyondstorage.ui.rack.ov_ports", "Ports (Belegt / Gesamt)");
+        add("beyondstorage.ui.rack.ov_port_breakdown", "Links / Server / Knoten");
+        add("beyondstorage.ui.rack.ov_bandwidth", "Switch-Pool (BW/t)");
+        add("beyondstorage.ui.rack.ov_energy", "Energiebedarf");
+        add("beyondstorage.ui.rack.ov_ups", "USV-Puffer");
+        add("beyondstorage.ui.rack.ov_autonomy", "Autarkiezeit");
+        add("beyondstorage.ui.rack.ov_items", "Item-Speicher");
+        add("beyondstorage.ui.rack.ov_fluids", "Fluid-Speicher");
+        add("beyondstorage.ui.rack.msg_offline", "Rack ist nicht mit einem Netzwerk verbunden");
+        add("beyondstorage.ui.rack.msg_no_space", "Kein freier Platz im 16U-Rack (%sU benötigt)");
+        add("beyondstorage.ui.rack.msg_installed", "Eingebaut: %s @ %s");
+        add("beyondstorage.ui.rack.msg_extracted", "Entnommen: %s");
     }
 
     private static String translateItem(String path) {

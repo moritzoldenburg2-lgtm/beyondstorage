@@ -1,7 +1,11 @@
 package de.mts.beyondstorage.neoforge.client;
 
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.client.network.ClientPayloadHandlers;
+import de.mts.beyondstorage.neoforge.client.screen.ServerRackScreen;
+import de.mts.beyondstorage.neoforge.network.RackTelemetryPayload;
 import de.mts.beyondstorage.neoforge.registry.ModFluids;
+import de.mts.beyondstorage.neoforge.registry.ModMenus;
 import net.minecraft.client.renderer.block.FluidModel;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.resources.Identifier;
@@ -9,11 +13,13 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.RegisterFluidModelsEvent;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.fluid.FluidTintSources;
+import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
 
 /**
- * Client-only entrypoint registering tinted fluid models for the 3 process fluids.
- * Isolated behind {@link Dist#CLIENT} so dedicated servers never load client classes.
+ * Client-only entrypoint registering tinted fluid models, container screens, and clientbound
+ * payload handlers. Isolated behind {@link Dist#CLIENT} so dedicated servers never load client classes.
  */
 @Mod(value = BeyondStorageMod.MOD_ID, dist = Dist.CLIENT)
 public final class BeyondStorageClient {
@@ -23,7 +29,17 @@ public final class BeyondStorageClient {
 
     public BeyondStorageClient(IEventBus modEventBus) {
         modEventBus.addListener(BeyondStorageClient::onRegisterFluidModels);
+        modEventBus.addListener(BeyondStorageClient::onRegisterMenuScreens);
+        modEventBus.addListener(BeyondStorageClient::onRegisterClientPayloads);
         modEventBus.addListener(de.mts.beyondstorage.neoforge.datagen.ModDataGenerators::registerClientProviders);
+    }
+
+    private static void onRegisterMenuScreens(RegisterMenuScreensEvent event) {
+        event.register(ModMenus.SERVER_RACK.get(), ServerRackScreen::new);
+    }
+
+    private static void onRegisterClientPayloads(RegisterClientPayloadHandlersEvent event) {
+        event.register(RackTelemetryPayload.TYPE, ClientPayloadHandlers::handleRackTelemetry);
     }
 
     private static void onRegisterFluidModels(RegisterFluidModelsEvent event) {
