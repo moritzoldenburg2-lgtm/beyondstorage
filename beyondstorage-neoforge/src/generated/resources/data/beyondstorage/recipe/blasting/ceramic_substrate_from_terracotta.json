@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:blasting",
+  "category": "misc",
+  "cookingtime": 100,
+  "experience": 0.3,
+  "ingredient": "#minecraft:terracotta",
+  "result": {
+    "count": 2,
+    "id": "beyondstorage:ceramic_substrate"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "beyondstorage:copper_trace",
+    "E": "minecraft:ender_pearl",
+    "F": "beyondstorage:switch_fabric_t2",
+    "G": "beyondstorage:gold_trace",
+    "S": "beyondstorage:ceramic_substrate"
+  },
+  "pattern": [
+    " E ",
+    "GFS",
+    " C "
+  ],
+  "result": {
+    "id": "beyondstorage:ap_transceiver_t2"
+  }
+}

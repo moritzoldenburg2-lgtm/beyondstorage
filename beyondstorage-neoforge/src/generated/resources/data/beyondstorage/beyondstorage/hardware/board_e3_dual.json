@@ -1,0 +1,23 @@
+{
+  "category": "board",
+  "compatibility": {
+    "memory_type": "ddr3",
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "socket_ids": [
+      "exon_g3"
+    ]
+  },
+  "item": "beyondstorage:board_e3_dual",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 3,
+    "onboard_drive_ports": 8,
+    "ram_slots": 8
+  },
+  "stats": {
+    "fe_per_tick": 50,
+    "idle_heat_hu": 30,
+    "load_heat_hu": 30
+  }
+}

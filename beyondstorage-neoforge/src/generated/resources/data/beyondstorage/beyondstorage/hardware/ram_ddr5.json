@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr5"
+  },
+  "item": "beyondstorage:ram_ddr5",
+  "stats": {
+    "fe_per_tick": 64,
+    "idle_heat_hu": 8,
+    "load_heat_hu": 8,
+    "ram_mb": 131072
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:switch_a_t5",
+  "stats": {
+    "bandwidth_per_tick": 8192,
+    "fe_per_tick": 1620,
+    "height_u": 1,
+    "idle_heat_hu": 155,
+    "load_heat_hu": 155,
+    "ports_provided": 64
+  }
+}

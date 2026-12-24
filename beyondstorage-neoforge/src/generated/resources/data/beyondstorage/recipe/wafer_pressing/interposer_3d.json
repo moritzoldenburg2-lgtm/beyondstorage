@@ -1,0 +1,21 @@
+{
+  "type": "beyondstorage:wafer_pressing",
+  "fe": 3200,
+  "fluid": {
+    "amount": 500,
+    "id": "beyondstorage:liquid_monosilicon"
+  },
+  "input": {
+    "count": 1,
+    "ingredient": "beyondstorage:logic_die"
+  },
+  "mask": "beyondstorage:die_mask_compute",
+  "result": {
+    "id": "beyondstorage:interposer_3d"
+  },
+  "secondary": {
+    "count": 2,
+    "ingredient": "beyondstorage:ceramic_substrate"
+  },
+  "ticks": 180
+}

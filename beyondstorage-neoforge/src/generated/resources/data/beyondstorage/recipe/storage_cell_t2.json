@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:copper_trace",
+    "C": "beyondstorage:memory_die",
+    "P": "beyondstorage:storage_cell_t1"
+  },
+  "pattern": [
+    "PCP",
+    "CAC",
+    "PCP"
+  ],
+  "result": {
+    "id": "beyondstorage:storage_cell_t2"
+  }
+}

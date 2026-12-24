@@ -1,0 +1,15 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g2"
+  },
+  "item": "beyondstorage:cpu_exon_e3_1290",
+  "stats": {
+    "clock_mhz": 4000,
+    "cores": 4,
+    "fe_per_tick": 110,
+    "high_clock": true,
+    "idle_heat_hu": 20,
+    "load_heat_hu": 55
+  }
+}

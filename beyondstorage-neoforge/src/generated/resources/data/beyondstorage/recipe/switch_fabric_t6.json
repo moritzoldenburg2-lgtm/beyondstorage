@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:compute_die",
+    "C": "beyondstorage:optic_die",
+    "P": "beyondstorage:switch_fabric_t5"
+  },
+  "pattern": [
+    "PCP",
+    "CAC",
+    "PCP"
+  ],
+  "result": {
+    "id": "beyondstorage:switch_fabric_t6"
+  }
+}

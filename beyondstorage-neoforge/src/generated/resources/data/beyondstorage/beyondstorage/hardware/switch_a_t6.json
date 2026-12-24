@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:switch_a_t6",
+  "stats": {
+    "bandwidth_per_tick": 32768,
+    "fe_per_tick": 4860,
+    "height_u": 1,
+    "idle_heat_hu": 240,
+    "load_heat_hu": 240,
+    "ports_provided": 96
+  }
+}

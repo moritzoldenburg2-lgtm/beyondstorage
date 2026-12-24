@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "D": "beyondstorage:compute_die",
+    "G": "minecraft:glass",
+    "I": "minecraft:iron_ingot",
+    "P": "beyondstorage:processor_t3",
+    "S": "beyondstorage:interposer_3d"
+  },
+  "pattern": [
+    "GAG",
+    "DPD",
+    "ISI"
+  ],
+  "result": {
+    "id": "beyondstorage:research_bay"
+  }
+}

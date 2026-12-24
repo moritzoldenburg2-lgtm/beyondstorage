@@ -1,0 +1,64 @@
+{
+  "variants": {
+    "facing=east,stack_part=bottom": {
+      "model": "beyondstorage:block/server_rack_bottom",
+      "y": 90
+    },
+    "facing=east,stack_part=middle": {
+      "model": "beyondstorage:block/server_rack_middle",
+      "y": 90
+    },
+    "facing=east,stack_part=single": {
+      "model": "beyondstorage:block/server_rack_single",
+      "y": 90
+    },
+    "facing=east,stack_part=top": {
+      "model": "beyondstorage:block/server_rack_top",
+      "y": 90
+    },
+    "facing=north,stack_part=bottom": {
+      "model": "beyondstorage:block/server_rack_bottom"
+    },
+    "facing=north,stack_part=middle": {
+      "model": "beyondstorage:block/server_rack_middle"
+    },
+    "facing=north,stack_part=single": {
+      "model": "beyondstorage:block/server_rack_single"
+    },
+    "facing=north,stack_part=top": {
+      "model": "beyondstorage:block/server_rack_top"
+    },
+    "facing=south,stack_part=bottom": {
+      "model": "beyondstorage:block/server_rack_bottom",
+      "y": 180
+    },
+    "facing=south,stack_part=middle": {
+      "model": "beyondstorage:block/server_rack_middle",
+      "y": 180
+    },
+    "facing=south,stack_part=single": {
+      "model": "beyondstorage:block/server_rack_single",
+      "y": 180
+    },
+    "facing=south,stack_part=top": {
+      "model": "beyondstorage:block/server_rack_top",
+      "y": 180
+    },
+    "facing=west,stack_part=bottom": {
+      "model": "beyondstorage:block/server_rack_bottom",
+      "y": 270
+    },
+    "facing=west,stack_part=middle": {
+      "model": "beyondstorage:block/server_rack_middle",
+      "y": 270
+    },
+    "facing=west,stack_part=single": {
+      "model": "beyondstorage:block/server_rack_single",
+      "y": 270
+    },
+    "facing=west,stack_part=top": {
+      "model": "beyondstorage:block/server_rack_top",
+      "y": 270
+    }
+  }
+}

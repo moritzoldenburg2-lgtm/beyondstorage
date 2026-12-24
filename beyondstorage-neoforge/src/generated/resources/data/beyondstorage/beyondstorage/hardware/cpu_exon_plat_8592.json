@@ -1,0 +1,14 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g5"
+  },
+  "item": "beyondstorage:cpu_exon_plat_8592",
+  "stats": {
+    "clock_mhz": 2900,
+    "cores": 64,
+    "fe_per_tick": 1600,
+    "idle_heat_hu": 90,
+    "load_heat_hu": 210
+  }
+}

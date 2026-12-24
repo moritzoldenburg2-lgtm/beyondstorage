@@ -248,59 +248,67 @@ public final class ModItems {
     public static final DeferredItem<Item> SWITCH_FABRIC_T5 = simple("switch_fabric_t5");
     public static final DeferredItem<Item> SWITCH_FABRIC_T6 = simple("switch_fabric_t6");
 
-    // Ordered display lists for CreativeModeTabs (excluding silicon_stalactite and empty server_1u..4u).
+    // Ordered display lists for CreativeModeTabs matching Design-Freeze v1.0
+    // (excluding silicon_stalactite and empty server_1u..4u).
     public static final List<DeferredItem<? extends Item>> HARDWARE_TAB_ITEMS = List.of(
-            // Network, Rack & Workstations
+            // 1. Infrastruktur & Rack (6)
             SERVER_RACK, COOLING_TOWER, NETWORK_CABLE, MACHINE_GATE, TERMINAL, ACCESS_POINT,
-            SERVER_BENCH, RESEARCH_BAY, WAFER_PRESS, CONDENSATE_EXTRACTOR,
-            // Rack Infrastructure
+            // 2. Workstations & Verarbeitung (6)
+            SERVER_BENCH, RESEARCH_BAY, WAFER_PRESS, CONDENSATE_EXTRACTOR, SILICA_MATRIX, CONDENSATE_BASIN,
+            // 3. Rack-Module (17)
             SWITCH_A_T1, SWITCH_A_T2, SWITCH_A_T3, SWITCH_A_T4, SWITCH_A_T5, SWITCH_A_T6,
             SWITCH_B_T1, SWITCH_B_T2, SWITCH_B_T3, SWITCH_B_T4, SWITCH_B_T5, SWITCH_B_T6,
             ROUTER_MODULE, COOLING_MODULE_2U, POWER_MODULE_2U, POWER_MODULE_4U, POWER_MODULE_8U,
-            // Raw Chassis
+            // 4. Peripherie & Upgrades (8)
+            NETWORK_TABLET,
+            AP_TRANSCEIVER_T2, AP_TRANSCEIVER_T3, AP_TRANSCEIVER_T4,
+            EXTRACTOR_CORE_T3, EXTRACTOR_CORE_T4, EXTRACTOR_CORE_T5, EXTRACTOR_CORE_T6,
+            // 5. Speicher-Drives (12)
+            ITEM_DRIVE_T1, ITEM_DRIVE_T2, ITEM_DRIVE_T3, ITEM_DRIVE_T4, ITEM_DRIVE_T5, ITEM_DRIVE_T6,
+            FLUID_DRIVE_T1, FLUID_DRIVE_T2, FLUID_DRIVE_T3, FLUID_DRIVE_T4, FLUID_DRIVE_T5, FLUID_DRIVE_T6,
+            // 6. Server-Chassis (8)
             CHASSIS_1U, CHASSIS_2U, CHASSIS_3U, CHASSIS_4U,
             CHASSIS_2U_SXM, CHASSIS_3U_SXM, CHASSIS_4U_SXM, CHASSIS_4U_BLADE,
-            // Motherboards & Blade Nodes
+            // 7. Platinen & Blade-Nodes (15)
             BOARD_E1_ENTRY, BOARD_M1_ENTRY, BOARD_E2_STD, BOARD_M2_STD,
             BOARD_E3_DUAL, BOARD_M3_DUAL, BOARD_E4_ENT, BOARD_M4_ENT,
             BOARD_E5_HYPER, BOARD_M5_HYPER, BOARD_SXM2_QUAD, BOARD_SXM5_OCTA,
             BOARD_BLADE_BACKPLANE, BLADE_NODE_E5, BLADE_NODE_M5,
-            // CPUs
-            CPU_EXON_5160, CPU_MBC_OPTRA_2356, CPU_EXON_X5460, CPU_MBC_OPTRA_2435,
-            CPU_EXON_E5_2680, CPU_EXON_E5_2697_V2, CPU_MBC_OPTRA_6276,
-            CPU_EXON_GOLD_6248R, CPU_EXON_PLAT_8280, CPU_MBC_EPYK_7543, CPU_MBC_EPYK_7763,
-            CPU_EXON_PLAT_8592, CPU_MBC_EPYK_9654, CPU_MBC_EPYK_9754,
-            CPU_EXON_E3_1290, CPU_EXON_E5_2643_V3, CPU_MBC_EPYK_72F3,
-            CPU_EXON_GOLD_6244, CPU_MBC_EPYK_9174F, CPU_MBC_EPYK_4364P,
-            // RAM
+            // 8. CPUs chronologisch nach Gen 1–5 (20)
+            // Gen 1
+            CPU_EXON_5160, CPU_MBC_OPTRA_2356,
+            // Gen 2
+            CPU_EXON_X5460, CPU_EXON_E3_1290, CPU_MBC_OPTRA_2435,
+            // Gen 3
+            CPU_EXON_E5_2643_V3, CPU_EXON_E5_2680, CPU_EXON_E5_2697_V2, CPU_MBC_OPTRA_6276,
+            // Gen 4
+            CPU_EXON_GOLD_6244, CPU_EXON_GOLD_6248R, CPU_EXON_PLAT_8280,
+            CPU_MBC_EPYK_72F3, CPU_MBC_EPYK_7543, CPU_MBC_EPYK_7763,
+            // Gen 5
+            CPU_EXON_PLAT_8592, CPU_MBC_EPYK_4364P, CPU_MBC_EPYK_9174F, CPU_MBC_EPYK_9654, CPU_MBC_EPYK_9754,
+            // 9. Arbeitsspeicher (5)
             RAM_DDR1, RAM_DDR2, RAM_DDR3, RAM_DDR4, RAM_DDR5,
-            // GPUs
+            // 10. GPUs (15)
             GPU_VIDIA_T4, GPU_VIDIA_K80, GPU_MBC_MI50, GPU_VIDIA_P40, GPU_MBC_MI100,
             GPU_VIDIA_V100, GPU_MBC_MI210, GPU_VIDIA_A100, GPU_VIDIA_H100, GPU_MBC_MI300X,
             GPU_VIDIA_B200, GPU_VIDIA_V100_SXM2, GPU_VIDIA_A100_SXM, GPU_VIDIA_H100_SXM, GPU_VIDIA_B200_SXM,
-            // PCIe Cards
+            // 11. PCIe-Erweiterungskarten (7)
             CARD_HBA_8, CARD_HBA_16, CARD_HBA_24, CARD_CLOCK_OVERDRIVE,
-            CARD_NIC_OFFLOAD, CARD_ECO_CONTROLLER, CARD_RESEARCH_COPROC,
-            // Storage Drives
-            ITEM_DRIVE_T1, ITEM_DRIVE_T2, ITEM_DRIVE_T3, ITEM_DRIVE_T4, ITEM_DRIVE_T5, ITEM_DRIVE_T6,
-            FLUID_DRIVE_T1, FLUID_DRIVE_T2, FLUID_DRIVE_T3, FLUID_DRIVE_T4, FLUID_DRIVE_T5, FLUID_DRIVE_T6,
-            // Peripherals & Upgrades
-            AP_TRANSCEIVER_T2, AP_TRANSCEIVER_T3, AP_TRANSCEIVER_T4,
-            EXTRACTOR_CORE_T3, EXTRACTOR_CORE_T4, EXTRACTOR_CORE_T5, EXTRACTOR_CORE_T6,
-            NETWORK_TABLET
+            CARD_NIC_OFFLOAD, CARD_ECO_CONTROLLER, CARD_RESEARCH_COPROC
     );
 
     public static final List<DeferredItem<? extends Item>> MATERIALS_TAB_ITEMS = List.of(
-            // Early-Game & Ores
-            SILICA_MATRIX, CONDENSATE_BASIN, SILICATE_ORE, DEEPSLATE_SILICATE_ORE,
-            // Fluid Buckets
+            // 1. Erze & Rohstoffe (5)
+            SILICATE_ORE, DEEPSLATE_SILICATE_ORE, RAW_SILICATE, MONOSILICON_BOULE, SILICON_WAFER,
+            // 2. Prozess-Fluid-Eimer (3)
             LIQUID_MONOSILICON_BUCKET, DOPED_PHOTONIC_FLUID_BUCKET, DIELECTRIC_COOLANT_BUCKET,
-            // Industrial Intermediates
-            RAW_SILICATE, MONOSILICON_BOULE, SILICON_WAFER, CERAMIC_SUBSTRATE,
-            GRAPHITE_HEATSPREADER, THERMAL_COMPOUND, COPPER_TRACE, GOLD_TRACE,
-            PIEZO_OSCILLATOR, OPTIC_BUS, INTERPOSER_3D,
+            // 3. Substrate, Leiter & Thermik (8)
+            CERAMIC_SUBSTRATE, THERMAL_COMPOUND, GRAPHITE_HEATSPREADER,
+            COPPER_TRACE, GOLD_TRACE, PIEZO_OSCILLATOR, OPTIC_BUS, INTERPOSER_3D,
+            // 4. Lithografie-Masken & Dies (8)
             DIE_MASK_LOGIC, DIE_MASK_MEMORY, DIE_MASK_COMPUTE, DIE_MASK_OPTIC,
             LOGIC_DIE, MEMORY_DIE, COMPUTE_DIE, OPTIC_DIE,
+            // 5. Rekursive 6-Tier-Kerne (18)
             PROCESSOR_T1, PROCESSOR_T2, PROCESSOR_T3, PROCESSOR_T4, PROCESSOR_T5, PROCESSOR_T6,
             STORAGE_CELL_T1, STORAGE_CELL_T2, STORAGE_CELL_T3, STORAGE_CELL_T4, STORAGE_CELL_T5, STORAGE_CELL_T6,
             SWITCH_FABRIC_T1, SWITCH_FABRIC_T2, SWITCH_FABRIC_T3, SWITCH_FABRIC_T4, SWITCH_FABRIC_T5, SWITCH_FABRIC_T6

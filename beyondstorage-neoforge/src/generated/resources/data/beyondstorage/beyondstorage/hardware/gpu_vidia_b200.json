@@ -1,0 +1,17 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "min_chassis_u": 3,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_vidia_b200",
+  "stats": {
+    "fe_per_tick": 5200,
+    "gpu_batch_factor": 48,
+    "gpu_gcu_per_sec": 12800,
+    "gpu_max_nodes": 131072,
+    "idle_heat_hu": 68,
+    "load_heat_hu": 290
+  }
+}

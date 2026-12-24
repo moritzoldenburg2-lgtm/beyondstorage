@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "beyondstorage:chassis_2u",
+    "G": "beyondstorage:graphite_heatspreader",
+    "I": "minecraft:iron_block"
+  },
+  "pattern": [
+    " C ",
+    "IGI",
+    " C "
+  ],
+  "result": {
+    "id": "beyondstorage:chassis_4u"
+  }
+}

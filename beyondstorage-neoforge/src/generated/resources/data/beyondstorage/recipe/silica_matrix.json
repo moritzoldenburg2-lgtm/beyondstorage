@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "B": "minecraft:deepslate",
+    "R": "beyondstorage:raw_silicate",
+    "S": "minecraft:sandstone"
+  },
+  "pattern": [
+    "SRS",
+    "RBR",
+    "SRS"
+  ],
+  "result": {
+    "id": "beyondstorage:silica_matrix"
+  }
+}

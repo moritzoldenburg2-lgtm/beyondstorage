@@ -1,0 +1,25 @@
+{
+  "values": [
+    "beyondstorage:server_1u",
+    "beyondstorage:server_2u",
+    "beyondstorage:server_3u",
+    "beyondstorage:server_4u",
+    "beyondstorage:switch_a_t1",
+    "beyondstorage:switch_a_t2",
+    "beyondstorage:switch_a_t3",
+    "beyondstorage:switch_a_t4",
+    "beyondstorage:switch_a_t5",
+    "beyondstorage:switch_a_t6",
+    "beyondstorage:switch_b_t1",
+    "beyondstorage:switch_b_t2",
+    "beyondstorage:switch_b_t3",
+    "beyondstorage:switch_b_t4",
+    "beyondstorage:switch_b_t5",
+    "beyondstorage:switch_b_t6",
+    "beyondstorage:router_module",
+    "beyondstorage:cooling_module_2u",
+    "beyondstorage:power_module_2u",
+    "beyondstorage:power_module_4u",
+    "beyondstorage:power_module_8u"
+  ]
+}

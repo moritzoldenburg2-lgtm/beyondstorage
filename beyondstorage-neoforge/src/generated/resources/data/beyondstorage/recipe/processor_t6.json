@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:dielectric_coolant_bucket",
+    "C": "beyondstorage:optic_die",
+    "P": "beyondstorage:processor_t5"
+  },
+  "pattern": [
+    "PCP",
+    "CAC",
+    "PCP"
+  ],
+  "result": {
+    "id": "beyondstorage:processor_t6"
+  }
+}

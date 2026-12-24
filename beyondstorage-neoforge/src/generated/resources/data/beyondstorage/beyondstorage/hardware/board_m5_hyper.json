@@ -1,0 +1,23 @@
+{
+  "category": "board",
+  "compatibility": {
+    "memory_type": "ddr5",
+    "min_chassis_u": 3,
+    "slot_type": "pcie_fh",
+    "socket_ids": [
+      "mbc_g5"
+    ]
+  },
+  "item": "beyondstorage:board_m5_hyper",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 8,
+    "onboard_drive_ports": 12,
+    "ram_slots": 24
+  },
+  "stats": {
+    "fe_per_tick": 140,
+    "idle_heat_hu": 70,
+    "load_heat_hu": 70
+  }
+}

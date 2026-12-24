@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "B": "beyondstorage:condensate_basin",
+    "D": "beyondstorage:dielectric_coolant_bucket",
+    "G": "beyondstorage:graphite_heatspreader",
+    "I": "minecraft:iron_ingot",
+    "O": "beyondstorage:optic_bus",
+    "P": "beyondstorage:processor_t3"
+  },
+  "pattern": [
+    "IGI",
+    "BPD",
+    "IOI"
+  ],
+  "result": {
+    "id": "beyondstorage:condensate_extractor"
+  }
+}

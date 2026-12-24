@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "beyondstorage:item/cpu_mbc_epyk_72f3"
+  }
+}

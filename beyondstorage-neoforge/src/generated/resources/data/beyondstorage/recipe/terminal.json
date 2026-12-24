@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "F": "beyondstorage:switch_fabric_t1",
+    "G": "minecraft:glass_pane",
+    "I": "minecraft:iron_ingot",
+    "P": "beyondstorage:processor_t1",
+    "W": "beyondstorage:silicon_wafer"
+  },
+  "pattern": [
+    "GGG",
+    "PWF",
+    "III"
+  ],
+  "result": {
+    "id": "beyondstorage:terminal"
+  }
+}

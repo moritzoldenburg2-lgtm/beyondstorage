@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "M": "beyondstorage:power_module_4u",
+    "N": "minecraft:netherite_scrap",
+    "O": "beyondstorage:optic_bus",
+    "P": "beyondstorage:processor_t5"
+  },
+  "pattern": [
+    "ONO",
+    "MPM",
+    "ONO"
+  ],
+  "result": {
+    "id": "beyondstorage:power_module_8u"
+  }
+}

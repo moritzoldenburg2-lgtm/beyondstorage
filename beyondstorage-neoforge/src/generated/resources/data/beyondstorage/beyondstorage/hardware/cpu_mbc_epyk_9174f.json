@@ -1,0 +1,15 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "mbc_g5"
+  },
+  "item": "beyondstorage:cpu_mbc_epyk_9174f",
+  "stats": {
+    "clock_mhz": 4400,
+    "cores": 16,
+    "fe_per_tick": 950,
+    "high_clock": true,
+    "idle_heat_hu": 70,
+    "load_heat_hu": 170
+  }
+}

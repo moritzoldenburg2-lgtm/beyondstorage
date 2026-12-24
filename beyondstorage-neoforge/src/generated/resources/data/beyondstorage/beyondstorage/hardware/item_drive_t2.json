@@ -1,0 +1,11 @@
+{
+  "category": "drive",
+  "item": "beyondstorage:item_drive_t2",
+  "stats": {
+    "drive_capacity": 16000,
+    "drive_kind": "item",
+    "fe_per_tick": 10,
+    "idle_heat_hu": 1,
+    "load_heat_hu": 3
+  }
+}

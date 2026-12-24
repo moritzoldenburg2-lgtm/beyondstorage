@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:optic_bus",
+    "B": "beyondstorage:switch_fabric_t3",
+    "G": "beyondstorage:gold_trace",
+    "P": "beyondstorage:copper_trace",
+    "S": "beyondstorage:ceramic_substrate"
+  },
+  "pattern": [
+    " S ",
+    "APB",
+    " G "
+  ],
+  "result": {
+    "id": "beyondstorage:card_nic_offload"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "max_per_server": 1,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:card_eco_controller",
+  "modifiers": {
+    "idle_heat_multiplier": 0.65,
+    "idle_power_multiplier": 0.65
+  },
+  "stats": {
+    "fe_per_tick": 10,
+    "idle_heat_hu": 5,
+    "load_heat_hu": 5
+  }
+}

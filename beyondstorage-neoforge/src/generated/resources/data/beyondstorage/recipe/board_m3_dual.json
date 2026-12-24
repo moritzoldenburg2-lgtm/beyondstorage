@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:switch_fabric_t2",
+    "B": "beyondstorage:ceramic_substrate",
+    "P": "beyondstorage:processor_t3",
+    "T": "beyondstorage:gold_trace"
+  },
+  "pattern": [
+    "TAT",
+    "BPB",
+    "TTT"
+  ],
+  "result": {
+    "id": "beyondstorage:board_m3_dual"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "category": "blade",
+  "compatibility": {
+    "memory_type": "ddr5",
+    "min_chassis_u": 4,
+    "required_chassis_tag": "blade",
+    "slot_type": "blade_bay",
+    "socket_id": "exon_g5"
+  },
+  "item": "beyondstorage:blade_node_e5",
+  "slots": {
+    "cpu_sockets": 2,
+    "ram_slots": 8
+  },
+  "stats": {
+    "fe_per_tick": 20,
+    "idle_heat_hu": 15,
+    "load_heat_hu": 15
+  }
+}

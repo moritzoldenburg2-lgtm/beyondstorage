@@ -1,0 +1,15 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:gpu_vidia_t4",
+  "stats": {
+    "fe_per_tick": 120,
+    "gpu_batch_factor": 2,
+    "gpu_gcu_per_sec": 80,
+    "gpu_max_nodes": 512,
+    "idle_heat_hu": 10,
+    "load_heat_hu": 40
+  }
+}

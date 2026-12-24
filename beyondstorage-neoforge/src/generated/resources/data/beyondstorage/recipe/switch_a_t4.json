@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "beyondstorage:network_cable",
+    "F": "beyondstorage:switch_fabric_t4",
+    "G": "beyondstorage:copper_trace",
+    "I": "minecraft:iron_ingot",
+    "S": "beyondstorage:ceramic_substrate"
+  },
+  "pattern": [
+    "IGI",
+    "CFC",
+    "ISI"
+  ],
+  "result": {
+    "id": "beyondstorage:switch_a_t4"
+  }
+}

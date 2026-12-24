@@ -1,0 +1,30 @@
+{
+  "category": "board",
+  "compatibility": {
+    "memory_type": "ddr5",
+    "min_chassis_u": 4,
+    "required_chassis_tag": "sxm",
+    "slot_type": "sxm5",
+    "socket_ids": [
+      "exon_g5",
+      "mbc_g5"
+    ]
+  },
+  "item": "beyondstorage:board_sxm5_octa",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 8,
+    "ram_slots": 8
+  },
+  "stats": {
+    "fe_per_tick": 180,
+    "idle_heat_hu": 90,
+    "load_heat_hu": 90
+  },
+  "synergy": {
+    "batch_bonus_multiplier": 1.25,
+    "gcu_bonus_multiplier": 1.35,
+    "heat_penalty_multiplier": 1.25,
+    "min_identical_gpus": 2
+  }
+}

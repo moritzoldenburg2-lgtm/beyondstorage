@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:interposer_3d",
+    "C": "beyondstorage:optic_bus",
+    "P": "beyondstorage:switch_fabric_t4"
+  },
+  "pattern": [
+    "PCP",
+    "CAC",
+    "PCP"
+  ],
+  "result": {
+    "id": "beyondstorage:switch_fabric_t5"
+  }
+}

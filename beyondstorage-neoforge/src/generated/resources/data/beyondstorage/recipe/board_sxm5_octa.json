@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:interposer_3d",
+    "B": "beyondstorage:dielectric_coolant_bucket",
+    "P": "beyondstorage:processor_t6",
+    "T": "beyondstorage:optic_bus"
+  },
+  "pattern": [
+    "TAT",
+    "BPB",
+    "TTT"
+  ],
+  "result": {
+    "id": "beyondstorage:board_sxm5_octa"
+  }
+}

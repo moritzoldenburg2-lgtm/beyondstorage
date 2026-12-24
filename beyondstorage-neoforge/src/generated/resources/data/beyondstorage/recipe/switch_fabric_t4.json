@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:gold_trace",
+    "C": "beyondstorage:optic_die",
+    "P": "beyondstorage:switch_fabric_t3"
+  },
+  "pattern": [
+    "PCP",
+    "CAC",
+    "PCP"
+  ],
+  "result": {
+    "id": "beyondstorage:switch_fabric_t4"
+  }
+}

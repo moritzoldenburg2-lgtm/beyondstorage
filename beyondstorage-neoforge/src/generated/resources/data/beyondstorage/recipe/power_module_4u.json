@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": "beyondstorage:gold_trace",
+    "I": "minecraft:iron_ingot",
+    "M": "beyondstorage:power_module_2u",
+    "P": "beyondstorage:processor_t3"
+  },
+  "pattern": [
+    "IGI",
+    "MPM",
+    "IGI"
+  ],
+  "result": {
+    "id": "beyondstorage:power_module_4u"
+  }
+}

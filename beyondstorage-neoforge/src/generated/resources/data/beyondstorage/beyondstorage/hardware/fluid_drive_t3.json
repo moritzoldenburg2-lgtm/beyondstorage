@@ -1,0 +1,11 @@
+{
+  "category": "drive",
+  "item": "beyondstorage:fluid_drive_t3",
+  "stats": {
+    "drive_capacity": 64000,
+    "drive_kind": "fluid",
+    "fe_per_tick": 20,
+    "idle_heat_hu": 2,
+    "load_heat_hu": 4
+  }
+}

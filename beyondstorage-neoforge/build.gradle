@@ -8,10 +8,30 @@ base {
     archivesName = "${mod_id}-neoforge"
 }
 
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'NeoForged'
+                url = uri('https://maven.neoforged.net/releases')
+            }
+        }
+        filter {
+            includeModule('net.neoforged', 'DevLaunch')
+        }
+    }
+}
+
 sourceSets.main.resources {
     srcDir('src/generated/resources')
     exclude('**/*.bbmodel')
-    exclude('src/generated/**/.cache')
+    exclude('.cache/**')
+    exclude('**/.cache/**')
+}
+
+tasks.named('jar', Jar).configure {
+    exclude('.cache/**')
+    exclude('**/.cache/**')
 }
 
 neoForge {
@@ -52,6 +72,8 @@ neoForge {
     }
 }
 
+neoForge.addModdingDependenciesTo(sourceSets.test)
+
 configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
@@ -59,6 +81,10 @@ configurations {
 dependencies {
     implementation project(':beyondstorage-core')
     jarJar project(':beyondstorage-core')
+
+    testImplementation platform("org.junit:junit-bom:${junit_version}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.named('processResources', ProcessResources).configure {

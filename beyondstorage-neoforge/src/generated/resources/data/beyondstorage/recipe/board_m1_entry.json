@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "minecraft:copper_ingot",
+    "B": "beyondstorage:ceramic_substrate",
+    "P": "beyondstorage:processor_t1",
+    "T": "beyondstorage:copper_trace"
+  },
+  "pattern": [
+    "TAT",
+    "BPB",
+    "TTT"
+  ],
+  "result": {
+    "id": "beyondstorage:board_m1_entry"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:compute_die",
+    "B": "beyondstorage:interposer_3d",
+    "P": "beyondstorage:processor_t4",
+    "T": "beyondstorage:optic_bus"
+  },
+  "pattern": [
+    "TAT",
+    "BPB",
+    "TTT"
+  ],
+  "result": {
+    "id": "beyondstorage:board_m4_ent"
+  }
+}

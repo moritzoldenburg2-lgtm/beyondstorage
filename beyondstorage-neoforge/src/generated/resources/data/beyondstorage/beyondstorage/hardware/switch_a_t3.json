@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:switch_a_t3",
+  "stats": {
+    "bandwidth_per_tick": 512,
+    "fe_per_tick": 180,
+    "height_u": 1,
+    "idle_heat_hu": 55,
+    "load_heat_hu": 55,
+    "ports_provided": 36
+  }
+}

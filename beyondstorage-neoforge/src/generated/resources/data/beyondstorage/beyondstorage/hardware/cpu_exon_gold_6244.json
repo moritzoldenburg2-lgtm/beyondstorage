@@ -1,0 +1,15 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g4"
+  },
+  "item": "beyondstorage:cpu_exon_gold_6244",
+  "stats": {
+    "clock_mhz": 4400,
+    "cores": 8,
+    "fe_per_tick": 460,
+    "high_clock": true,
+    "idle_heat_hu": 50,
+    "load_heat_hu": 125
+  }
+}

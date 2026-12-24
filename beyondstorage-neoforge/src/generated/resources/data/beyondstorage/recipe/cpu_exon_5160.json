@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "minecraft:iron_ingot",
+    "B": "minecraft:redstone",
+    "P": "beyondstorage:processor_t1",
+    "T": "beyondstorage:copper_trace"
+  },
+  "pattern": [
+    " A ",
+    "TPT",
+    " B "
+  ],
+  "result": {
+    "id": "beyondstorage:cpu_exon_5160"
+  }
+}

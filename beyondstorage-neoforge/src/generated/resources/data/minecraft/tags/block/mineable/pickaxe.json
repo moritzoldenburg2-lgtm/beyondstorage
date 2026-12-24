@@ -1,0 +1,19 @@
+{
+  "values": [
+    "beyondstorage:server_rack",
+    "beyondstorage:cooling_tower",
+    "beyondstorage:network_cable",
+    "beyondstorage:machine_gate",
+    "beyondstorage:terminal",
+    "beyondstorage:access_point",
+    "beyondstorage:server_bench",
+    "beyondstorage:research_bay",
+    "beyondstorage:wafer_press",
+    "beyondstorage:condensate_extractor",
+    "beyondstorage:silica_matrix",
+    "beyondstorage:silicon_stalactite",
+    "beyondstorage:condensate_basin",
+    "beyondstorage:silicate_ore",
+    "beyondstorage:deepslate_silicate_ore"
+  ]
+}

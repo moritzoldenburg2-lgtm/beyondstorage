@@ -1,0 +1,11 @@
+{
+  "category": "power",
+  "item": "beyondstorage:power_module_8u",
+  "stats": {
+    "energy_capacity_fe": 128000000,
+    "energy_io_per_tick": 256000,
+    "height_u": 8,
+    "idle_heat_hu": 55,
+    "load_heat_hu": 110
+  }
+}

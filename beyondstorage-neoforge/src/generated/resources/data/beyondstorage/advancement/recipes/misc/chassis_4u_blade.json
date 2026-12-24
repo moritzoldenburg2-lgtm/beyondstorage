@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_interposer_3d": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:interposer_3d"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:chassis_4u_blade"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_interposer_3d"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:chassis_4u_blade"
+    ]
+  }
+}

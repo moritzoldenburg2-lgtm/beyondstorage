@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:piezo_oscillator",
+    "C": "beyondstorage:logic_die",
+    "P": "beyondstorage:switch_fabric_t2"
+  },
+  "pattern": [
+    "PCP",
+    "CAC",
+    "PCP"
+  ],
+  "result": {
+    "id": "beyondstorage:switch_fabric_t3"
+  }
+}

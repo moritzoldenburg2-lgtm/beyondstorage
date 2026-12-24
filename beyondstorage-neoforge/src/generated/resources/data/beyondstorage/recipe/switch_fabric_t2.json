@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:copper_trace",
+    "C": "beyondstorage:logic_die",
+    "P": "beyondstorage:switch_fabric_t1"
+  },
+  "pattern": [
+    "PCP",
+    "CAC",
+    "PCP"
+  ],
+  "result": {
+    "id": "beyondstorage:switch_fabric_t2"
+  }
+}

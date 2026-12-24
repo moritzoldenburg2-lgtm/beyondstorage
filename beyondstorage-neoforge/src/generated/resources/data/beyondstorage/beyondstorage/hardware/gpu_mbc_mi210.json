@@ -1,0 +1,17 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_mbc_mi210",
+  "stats": {
+    "fe_per_tick": 1100,
+    "gpu_batch_factor": 6,
+    "gpu_gcu_per_sec": 3600,
+    "gpu_max_nodes": 16384,
+    "idle_heat_hu": 36,
+    "load_heat_hu": 135
+  }
+}

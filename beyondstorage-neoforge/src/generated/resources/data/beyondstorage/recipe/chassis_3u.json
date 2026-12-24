@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "beyondstorage:chassis_1u",
+    "C": "beyondstorage:chassis_2u",
+    "I": "minecraft:iron_ingot",
+    "T": "beyondstorage:thermal_compound"
+  },
+  "pattern": [
+    " C ",
+    "IBI",
+    " T "
+  ],
+  "result": {
+    "id": "beyondstorage:chassis_3u"
+  }
+}

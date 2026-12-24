@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:switch_fabric_t5",
+    "B": "beyondstorage:interposer_3d",
+    "P": "beyondstorage:processor_t6",
+    "T": "beyondstorage:optic_bus"
+  },
+  "pattern": [
+    "TAT",
+    "BPB",
+    "TTT"
+  ],
+  "result": {
+    "id": "beyondstorage:board_blade_backplane"
+  }
+}

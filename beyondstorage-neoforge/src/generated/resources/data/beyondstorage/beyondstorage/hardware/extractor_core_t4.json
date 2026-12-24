@@ -1,0 +1,8 @@
+{
+  "category": "extractor_core",
+  "item": "beyondstorage:extractor_core_t4",
+  "stats": {
+    "extractor_mb_per_sec": 800,
+    "fe_per_tick": 160
+  }
+}

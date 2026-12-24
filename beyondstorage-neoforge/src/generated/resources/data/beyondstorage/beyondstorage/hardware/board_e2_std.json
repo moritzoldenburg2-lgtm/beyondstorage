@@ -1,0 +1,22 @@
+{
+  "category": "board",
+  "compatibility": {
+    "memory_type": "ddr2",
+    "slot_type": "pcie_lp",
+    "socket_ids": [
+      "exon_g2"
+    ]
+  },
+  "item": "beyondstorage:board_e2_std",
+  "slots": {
+    "cpu_sockets": 1,
+    "expansion_slots": 2,
+    "onboard_drive_ports": 6,
+    "ram_slots": 4
+  },
+  "stats": {
+    "fe_per_tick": 30,
+    "idle_heat_hu": 20,
+    "load_heat_hu": 20
+  }
+}

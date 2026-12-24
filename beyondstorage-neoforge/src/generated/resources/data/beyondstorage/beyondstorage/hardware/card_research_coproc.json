@@ -1,0 +1,16 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "max_per_server": 1,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:card_research_coproc",
+  "modifiers": {
+    "research_gcu_bonus_multiplier": 0.5
+  },
+  "stats": {
+    "fe_per_tick": 250,
+    "idle_heat_hu": 40,
+    "load_heat_hu": 40
+  }
+}

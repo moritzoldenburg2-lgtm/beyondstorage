@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_compute_die": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:compute_die"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:cpu_exon_plat_8280"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_compute_die"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:cpu_exon_plat_8280"
+    ]
+  }
+}

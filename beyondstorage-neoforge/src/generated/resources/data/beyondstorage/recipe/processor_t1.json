@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "beyondstorage:copper_trace",
+    "P": "beyondstorage:ceramic_substrate",
+    "R": "minecraft:redstone",
+    "T": "beyondstorage:thermal_compound",
+    "W": "beyondstorage:silicon_wafer"
+  },
+  "pattern": [
+    "CTC",
+    "RWR",
+    "CPC"
+  ],
+  "result": {
+    "id": "beyondstorage:processor_t1"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:graphite_heatspreader",
+    "C": "beyondstorage:interposer_3d",
+    "P": "beyondstorage:storage_cell_t4"
+  },
+  "pattern": [
+    "PCP",
+    "CAC",
+    "PCP"
+  ],
+  "result": {
+    "id": "beyondstorage:storage_cell_t5"
+  }
+}

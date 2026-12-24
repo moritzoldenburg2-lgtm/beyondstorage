@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "E": "minecraft:ender_pearl",
+    "F": "beyondstorage:switch_fabric_t2",
+    "G": "beyondstorage:gold_trace",
+    "I": "minecraft:iron_ingot",
+    "P": "beyondstorage:processor_t2"
+  },
+  "pattern": [
+    " E ",
+    "FPF",
+    "IGI"
+  ],
+  "result": {
+    "id": "beyondstorage:access_point"
+  }
+}

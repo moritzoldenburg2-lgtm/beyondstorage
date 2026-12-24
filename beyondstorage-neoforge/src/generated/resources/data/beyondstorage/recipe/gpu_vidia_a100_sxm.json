@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "beyondstorage:graphite_heatspreader",
+    "C": "beyondstorage:dielectric_coolant_bucket",
+    "D": "beyondstorage:gold_trace",
+    "G": "beyondstorage:gpu_vidia_a100",
+    "I": "beyondstorage:optic_bus"
+  },
+  "pattern": [
+    "ICI",
+    " G ",
+    "BDB"
+  ],
+  "result": {
+    "id": "beyondstorage:gpu_vidia_a100_sxm"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "category": "power",
+  "item": "beyondstorage:power_module_4u",
+  "stats": {
+    "energy_capacity_fe": 16000000,
+    "energy_io_per_tick": 32000,
+    "height_u": 4,
+    "idle_heat_hu": 25,
+    "load_heat_hu": 50
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:switch_a_t2",
+  "stats": {
+    "bandwidth_per_tick": 128,
+    "fe_per_tick": 60,
+    "height_u": 1,
+    "idle_heat_hu": 30,
+    "load_heat_hu": 30,
+    "ports_provided": 24
+  }
+}

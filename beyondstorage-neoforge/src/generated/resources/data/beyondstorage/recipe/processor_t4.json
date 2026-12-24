@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:thermal_compound",
+    "C": "beyondstorage:compute_die",
+    "P": "beyondstorage:processor_t3"
+  },
+  "pattern": [
+    "PCP",
+    "CAC",
+    "PCP"
+  ],
+  "result": {
+    "id": "beyondstorage:processor_t4"
+  }
+}

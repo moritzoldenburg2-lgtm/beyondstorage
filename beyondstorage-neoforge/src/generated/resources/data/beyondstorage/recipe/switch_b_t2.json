@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "beyondstorage:network_cable",
+    "F": "beyondstorage:switch_fabric_t2",
+    "G": "beyondstorage:gold_trace",
+    "I": "minecraft:iron_ingot",
+    "O": "minecraft:gold_ingot",
+    "S": "beyondstorage:graphite_heatspreader"
+  },
+  "pattern": [
+    "OGO",
+    "CFC",
+    "ISI"
+  ],
+  "result": {
+    "id": "beyondstorage:switch_b_t2"
+  }
+}

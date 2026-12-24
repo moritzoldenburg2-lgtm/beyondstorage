@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "beyondstorage:copper_trace",
+    "Q": "minecraft:quartz",
+    "S": "beyondstorage:ceramic_substrate",
+    "W": "beyondstorage:silicon_wafer"
+  },
+  "pattern": [
+    " Q ",
+    "CWC",
+    " S "
+  ],
+  "result": {
+    "id": "beyondstorage:storage_cell_t1"
+  }
+}

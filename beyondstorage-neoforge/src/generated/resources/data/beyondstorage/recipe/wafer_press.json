@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "B": "minecraft:bucket",
+    "I": "minecraft:iron_ingot",
+    "P": "minecraft:piston",
+    "S": "beyondstorage:ceramic_substrate",
+    "W": "beyondstorage:processor_t1"
+  },
+  "pattern": [
+    "IPI",
+    "SWS",
+    "IBI"
+  ],
+  "result": {
+    "id": "beyondstorage:wafer_press"
+  }
+}

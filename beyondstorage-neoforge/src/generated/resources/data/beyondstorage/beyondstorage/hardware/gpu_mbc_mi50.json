@@ -1,0 +1,17 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_mbc_mi50",
+  "stats": {
+    "fe_per_tick": 340,
+    "gpu_batch_factor": 2,
+    "gpu_gcu_per_sec": 420,
+    "gpu_max_nodes": 2048,
+    "idle_heat_hu": 22,
+    "load_heat_hu": 75
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr1"
+  },
+  "item": "beyondstorage:ram_ddr1",
+  "stats": {
+    "fe_per_tick": 4,
+    "idle_heat_hu": 2,
+    "load_heat_hu": 2,
+    "ram_mb": 1024
+  }
+}

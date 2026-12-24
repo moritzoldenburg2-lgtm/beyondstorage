@@ -1,0 +1,10 @@
+{
+  "category": "router",
+  "item": "beyondstorage:router_module",
+  "stats": {
+    "fe_per_tick": 60,
+    "height_u": 1,
+    "idle_heat_hu": 25,
+    "load_heat_hu": 25
+  }
+}

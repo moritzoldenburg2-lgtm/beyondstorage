@@ -1,0 +1,12 @@
+{
+  "complexity_tier": 4,
+  "cpu_core_exponent": 1.85,
+  "energy_class": "B",
+  "fe_multiplier": 3.0,
+  "min_gpu_tier_gcu": 500,
+  "ram_mb_resident": 32768,
+  "recipe_analysis_gcu": 24000,
+  "required_gcu": 240000,
+  "stage": 2,
+  "target_block": "beyondstorage:condensate_extractor"
+}

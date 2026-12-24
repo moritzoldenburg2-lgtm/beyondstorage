@@ -1,0 +1,22 @@
+{
+  "category": "board",
+  "compatibility": {
+    "memory_type": "ddr1",
+    "slot_type": "pcie_lp",
+    "socket_ids": [
+      "exon_g1"
+    ]
+  },
+  "item": "beyondstorage:board_e1_entry",
+  "slots": {
+    "cpu_sockets": 1,
+    "expansion_slots": 1,
+    "onboard_drive_ports": 4,
+    "ram_slots": 2
+  },
+  "stats": {
+    "fe_per_tick": 20,
+    "idle_heat_hu": 15,
+    "load_heat_hu": 15
+  }
+}

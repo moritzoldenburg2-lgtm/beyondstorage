@@ -21,7 +21,7 @@ public record RackContentsComponent(
     public static final RackContentsComponent EMPTY = new RackContentsComponent(List.of());
 
     public static final Codec<RackContentsComponent> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            RackSlotEntry.CODEC.listOf().optionalFieldOf("entries", List.of()).forGetter(RackContentsComponent::entries)
+            RackSlotEntry.CODEC.listOf(0, CoreConstants.RACK_UNITS).optionalFieldOf("entries", List.of()).forGetter(RackContentsComponent::entries)
     ).apply(instance, RackContentsComponent::new));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, RackContentsComponent> STREAM_CODEC = StreamCodec.composite(

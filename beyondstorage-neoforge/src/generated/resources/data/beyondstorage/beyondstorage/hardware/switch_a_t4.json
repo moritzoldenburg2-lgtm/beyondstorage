@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:switch_a_t4",
+  "stats": {
+    "bandwidth_per_tick": 2048,
+    "fe_per_tick": 540,
+    "height_u": 1,
+    "idle_heat_hu": 95,
+    "load_heat_hu": 95,
+    "ports_provided": 48
+  }
+}

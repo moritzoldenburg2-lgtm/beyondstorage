@@ -1,0 +1,17 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_vidia_k80",
+  "stats": {
+    "fe_per_tick": 280,
+    "gpu_batch_factor": 4,
+    "gpu_gcu_per_sec": 150,
+    "gpu_max_nodes": 1024,
+    "idle_heat_hu": 20,
+    "load_heat_hu": 65
+  }
+}

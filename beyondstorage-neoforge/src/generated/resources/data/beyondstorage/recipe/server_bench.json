@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "C": "beyondstorage:copper_trace",
+    "I": "minecraft:iron_ingot",
+    "P": "beyondstorage:processor_t1",
+    "S": "beyondstorage:ceramic_substrate",
+    "W": "minecraft:crafting_table"
+  },
+  "pattern": [
+    "IPI",
+    "SWS",
+    "ICI"
+  ],
+  "result": {
+    "id": "beyondstorage:server_bench"
+  }
+}

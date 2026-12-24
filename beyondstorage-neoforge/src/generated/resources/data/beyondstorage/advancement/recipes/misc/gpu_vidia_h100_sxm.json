@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_optic_die": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:optic_die"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:gpu_vidia_h100_sxm"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_optic_die"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:gpu_vidia_h100_sxm"
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:iron_bars",
+    "G": "beyondstorage:graphite_heatspreader",
+    "H": "beyondstorage:copper_trace",
+    "I": "minecraft:iron_ingot",
+    "T": "beyondstorage:thermal_compound"
+  },
+  "pattern": [
+    "IBI",
+    "GTH",
+    "IBI"
+  ],
+  "result": {
+    "id": "beyondstorage:cooling_module_2u"
+  }
+}

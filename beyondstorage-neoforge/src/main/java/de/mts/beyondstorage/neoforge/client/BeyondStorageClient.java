@@ -23,6 +23,7 @@ public final class BeyondStorageClient {
 
     public BeyondStorageClient(IEventBus modEventBus) {
         modEventBus.addListener(BeyondStorageClient::onRegisterFluidModels);
+        modEventBus.addListener(de.mts.beyondstorage.neoforge.datagen.ModDataGenerators::registerClientProviders);
     }
 
     private static void onRegisterFluidModels(RegisterFluidModelsEvent event) {

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "C": "minecraft:cauldron",
+    "I": "minecraft:iron_ingot",
+    "S": "beyondstorage:ceramic_substrate"
+  },
+  "pattern": [
+    "I I",
+    "ICI",
+    "SSS"
+  ],
+  "result": {
+    "id": "beyondstorage:condensate_basin"
+  }
+}

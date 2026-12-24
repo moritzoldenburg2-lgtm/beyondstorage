@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "beyondstorage:optic_bus",
+    "F": "beyondstorage:switch_fabric_t4",
+    "S": "minecraft:nether_star",
+    "T": "beyondstorage:ap_transceiver_t3"
+  },
+  "pattern": [
+    " S ",
+    "TFT",
+    " B "
+  ],
+  "result": {
+    "id": "beyondstorage:ap_transceiver_t4"
+  }
+}

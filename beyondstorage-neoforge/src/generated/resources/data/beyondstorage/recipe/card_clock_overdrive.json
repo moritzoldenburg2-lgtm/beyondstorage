@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:piezo_oscillator",
+    "B": "beyondstorage:thermal_compound",
+    "G": "beyondstorage:gold_trace",
+    "P": "beyondstorage:copper_trace",
+    "S": "beyondstorage:ceramic_substrate"
+  },
+  "pattern": [
+    " S ",
+    "APB",
+    " G "
+  ],
+  "result": {
+    "id": "beyondstorage:card_clock_overdrive"
+  }
+}

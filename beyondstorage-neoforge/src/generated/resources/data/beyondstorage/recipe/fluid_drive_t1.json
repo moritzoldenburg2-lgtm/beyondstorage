@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "beyondstorage:storage_cell_t1",
+    "G": "beyondstorage:copper_trace",
+    "H": "minecraft:bucket",
+    "I": "minecraft:iron_ingot",
+    "S": "beyondstorage:ceramic_substrate"
+  },
+  "pattern": [
+    "IHI",
+    "SCS",
+    "IGI"
+  ],
+  "result": {
+    "id": "beyondstorage:fluid_drive_t1"
+  }
+}

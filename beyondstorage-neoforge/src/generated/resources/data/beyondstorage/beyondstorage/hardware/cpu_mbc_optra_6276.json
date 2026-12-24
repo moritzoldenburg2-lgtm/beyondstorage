@@ -1,0 +1,14 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "mbc_g3"
+  },
+  "item": "beyondstorage:cpu_mbc_optra_6276",
+  "stats": {
+    "clock_mhz": 2300,
+    "cores": 16,
+    "fe_per_tick": 360,
+    "idle_heat_hu": 45,
+    "load_heat_hu": 110
+  }
+}

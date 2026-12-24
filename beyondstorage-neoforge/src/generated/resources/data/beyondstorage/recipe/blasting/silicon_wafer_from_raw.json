@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:blasting",
+  "category": "misc",
+  "cookingtime": 100,
+  "experience": 0.5,
+  "ingredient": "beyondstorage:raw_silicate",
+  "result": {
+    "count": 2,
+    "id": "beyondstorage:silicon_wafer"
+  }
+}

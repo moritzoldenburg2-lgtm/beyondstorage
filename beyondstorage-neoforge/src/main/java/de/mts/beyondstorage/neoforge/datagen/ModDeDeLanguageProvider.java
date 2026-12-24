@@ -1,0 +1,134 @@
+package de.mts.beyondstorage.neoforge.datagen;
+
+import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.registry.ModBlocks;
+import de.mts.beyondstorage.neoforge.registry.ModFluids;
+import de.mts.beyondstorage.neoforge.registry.ModItems;
+import net.minecraft.data.PackOutput;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.neoforged.neoforge.common.data.LanguageProvider;
+import net.neoforged.neoforge.registries.DeferredHolder;
+
+/**
+ * Generates German ({@code de_de.json}) translations for tabs, blocks, fluids, items, validation
+ * messages, and Class-C exotic adapter descriptions.
+ */
+public final class ModDeDeLanguageProvider extends LanguageProvider {
+    public ModDeDeLanguageProvider(PackOutput output) {
+        super(output, BeyondStorageMod.MOD_ID, "de_de");
+    }
+
+    @Override
+    protected void addTranslations() {
+        add("itemGroup.beyondstorage.hardware", "Beyond Storage: Hardware");
+        add("itemGroup.beyondstorage.materials", "Beyond Storage: Materialien");
+
+        // Fluids
+        add("fluid.beyondstorage.liquid_monosilicon", "Flüssiges Monosilizium");
+        add("fluid.beyondstorage.doped_photonic_fluid", "Dotiertes Photonenfluid");
+        add("fluid.beyondstorage.dielectric_coolant", "Dielektrisches Kühlmittel");
+
+        // Gameplay blocks
+        add(ModBlocks.SERVER_RACK.get(), "Server-Rack");
+        add(ModBlocks.COOLING_TOWER.get(), "Kühlturm");
+        add(ModBlocks.NETWORK_CABLE.get(), "Netzwerkkabel");
+        add(ModBlocks.MACHINE_GATE.get(), "Maschinen-Gate");
+        add(ModBlocks.TERMINAL.get(), "Terminal");
+        add(ModBlocks.ACCESS_POINT.get(), "Access Point");
+        add(ModBlocks.SERVER_BENCH.get(), "Server-Werkbank");
+        add(ModBlocks.RESEARCH_BAY.get(), "Forschungsstation");
+        add(ModBlocks.WAFER_PRESS.get(), "Wafer-Presse");
+        add(ModBlocks.CONDENSATE_EXTRACTOR.get(), "Kondensat-Extraktor");
+        add(ModBlocks.SILICA_MATRIX.get(), "Silizium-Matrix");
+        add(ModBlocks.SILICON_STALACTITE.get(), "Silizium-Stalaktit");
+        add(ModBlocks.CONDENSATE_BASIN.get(), "Kondensat-Becken");
+        add(ModBlocks.SILICATE_ORE.get(), "Silikaterz");
+        add(ModBlocks.DEEPSLATE_SILICATE_ORE.get(), "Tiefenschiefer-Silikaterz");
+
+        // Fluid blocks
+        add(ModFluids.LIQUID_MONOSILICON_BLOCK.get(), "Flüssiges Monosilizium");
+        add(ModFluids.DOPED_PHOTONIC_FLUID_BLOCK.get(), "Dotiertes Photonenfluid");
+        add(ModFluids.DIELECTRIC_COOLANT_BLOCK.get(), "Dielektrisches Kühlmittel");
+
+        // Non-BlockItem items (Germanized labels for key materials/buckets/modules, technical names preserved)
+        for (DeferredHolder<Item, ? extends Item> entry : ModItems.ITEMS.getEntries()) {
+            Item item = entry.get();
+            if (item instanceof BlockItem) {
+                continue;
+            }
+            String path = entry.getId().getPath();
+            add(item, translateItem(path));
+        }
+
+        // Hardware validation keys
+        add("beyondstorage.validation.missing_chassis", "Fehlende Chassis-Definition: %s");
+        add("beyondstorage.validation.invalid_chassis_category", "Item %s ist kein Chassis (erhalten: %s)");
+        add("beyondstorage.validation.missing_board", "Fehlende Platinen-Definition: %s");
+        add("beyondstorage.validation.invalid_board_category", "Item %s ist keine Platine (erhalten: %s)");
+        add("beyondstorage.validation.unknown_component", "Unbekannte Hardware-Komponente: %s");
+        add("beyondstorage.validation.blade_board_rejects_direct_ram", "Blade-Backplane %s akzeptiert keinen direkten RAM");
+        add("beyondstorage.validation.blade_enclosure_empty", "Blade-Gehäuse muss mindestens einen Blade-Node enthalten");
+        add("beyondstorage.validation.too_many_blades", "Zu viele Blade-Nodes verbaut (%s / %s)");
+        add("beyondstorage.validation.invalid_blade_category", "Item %s ist kein Blade-Node");
+        add("beyondstorage.validation.missing_cpu", "CPU fehlt in %s");
+        add("beyondstorage.validation.too_many_cpus", "Zu viele CPUs verbaut (%s / %s)");
+        add("beyondstorage.validation.too_many_ram_sticks", "Zu viele RAM-Module verbaut (%s / %s)");
+        add("beyondstorage.validation.blade_not_allowed_on_board", "Blade-Node %s passt nicht auf eine Standard-Platine");
+        add("beyondstorage.validation.too_many_gpus", "Zu viele GPUs verbaut (%s / %s)");
+        add("beyondstorage.validation.invalid_gpu_category", "Item %s ist keine GPU");
+        add("beyondstorage.validation.incompatible_gpu_slot", "GPU %s (%s) ist inkompatibel mit Slot %s");
+        add("beyondstorage.validation.invalid_card_category", "Item %s ist keine Erweiterungskarte");
+        add("beyondstorage.validation.incompatible_card_slot", "Erweiterungskarte %s (%s) ist inkompatibel mit Slot %s");
+        add("beyondstorage.validation.expansion_slots_exceeded", "Erweiterungs-Slots überschritten (%s / %s)");
+        add("beyondstorage.validation.invalid_drive_category", "Item %s ist kein Speicher-Drive");
+        add("beyondstorage.validation.drive_bays_exceeded", "Drive-Bays überschritten (%s / %s)");
+        add("beyondstorage.validation.max_per_server_exceeded", "Limit für %s überschritten (%s / %s pro Server)");
+        add("beyondstorage.validation.min_chassis_u_violated", "%s %s benötigt mindestens %sU-Chassis (verbaut: %sU)");
+        add("beyondstorage.validation.required_chassis_tag_mismatch", "%s benötigt Chassis-Tag '%s' (verbaut: '%s')");
+        add("beyondstorage.validation.invalid_cpu_category", "Item %s ist keine CPU");
+        add("beyondstorage.validation.incompatible_cpu_socket", "CPU %s Sockel %s ist inkompatibel mit %s");
+        add("beyondstorage.validation.invalid_ram_category", "Item %s ist kein RAM-Modul");
+        add("beyondstorage.validation.incompatible_memory_type", "RAM %s (%s) ist inkompatibel mit %s");
+
+        // Class-C Exotic adapter descriptions
+        add("beyondstorage.exotic.fe_conversion", "%s FE (Fremdenergie-Umwandlung)");
+        add("beyondstorage.exotic.substitute_item", "%sx %s + %s FE");
+        add("beyondstorage.exotic.substitute_fluid", "%s mB %s + %s FE");
+    }
+
+    private static String translateItem(String path) {
+        return switch (path) {
+            case "liquid_monosilicon_bucket" -> "Eimer mit flüssigem Monosilizium";
+            case "doped_photonic_fluid_bucket" -> "Eimer mit dotiertem Photonenfluid";
+            case "dielectric_coolant_bucket" -> "Eimer mit dielektrischem Kühlmittel";
+            case "raw_silicate" -> "Rohsilikat";
+            case "monosilicon_boule" -> "Monosilizium-Stab";
+            case "silicon_wafer" -> "Silizium-Wafer";
+            case "ceramic_substrate" -> "Keramiksubstrat";
+            case "graphite_heatspreader" -> "Graphit-Heatspreader";
+            case "thermal_compound" -> "Wärmeleitpaste";
+            case "copper_trace" -> "Kupferleiterbahn";
+            case "gold_trace" -> "Goldleiterbahn";
+            case "piezo_oscillator" -> "Piezo-Oszillator";
+            case "optic_bus" -> "Optischer Bus";
+            case "interposer_3d" -> "3D-Interposer";
+            case "die_mask_logic" -> "Stanzmaske (Logik)";
+            case "die_mask_memory" -> "Stanzmaske (Speicher)";
+            case "die_mask_compute" -> "Stanzmaske (Compute)";
+            case "die_mask_optic" -> "Stanzmaske (Optik)";
+            case "logic_die" -> "Logik-Die";
+            case "memory_die" -> "Speicher-Die";
+            case "compute_die" -> "Compute-Die";
+            case "optic_die" -> "Optik-Die";
+            case "router_module" -> "Router-Modul";
+            case "cooling_module_2u" -> "Kühlmodul 2U";
+            case "power_module_2u" -> "USV-Modul 2U";
+            case "power_module_4u" -> "USV-Modul 4U";
+            case "power_module_8u" -> "USV-Modul 8U";
+            case "network_tablet" -> "Netzwerk-Tablet";
+            default -> ModEnUsLanguageProvider.humanize(path);
+        };
+    }
+}

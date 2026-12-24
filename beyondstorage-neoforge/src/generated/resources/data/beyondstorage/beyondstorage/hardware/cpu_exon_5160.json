@@ -1,0 +1,14 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g1"
+  },
+  "item": "beyondstorage:cpu_exon_5160",
+  "stats": {
+    "clock_mhz": 3000,
+    "cores": 2,
+    "fe_per_tick": 60,
+    "idle_heat_hu": 15,
+    "load_heat_hu": 35
+  }
+}

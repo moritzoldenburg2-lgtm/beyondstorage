@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:optic_die",
+    "B": "beyondstorage:gold_trace",
+    "P": "beyondstorage:processor_t5",
+    "T": "beyondstorage:piezo_oscillator"
+  },
+  "pattern": [
+    " A ",
+    "TPT",
+    " B "
+  ],
+  "result": {
+    "id": "beyondstorage:cpu_mbc_epyk_9174f"
+  }
+}

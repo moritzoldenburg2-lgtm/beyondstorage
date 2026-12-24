@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "W": "beyondstorage:silicon_wafer"
+  },
+  "pattern": [
+    "GGG",
+    " W "
+  ],
+  "result": {
+    "count": 4,
+    "id": "beyondstorage:gold_trace"
+  }
+}

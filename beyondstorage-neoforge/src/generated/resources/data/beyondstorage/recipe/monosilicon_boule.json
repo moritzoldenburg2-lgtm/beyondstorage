@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "beyondstorage:liquid_monosilicon_bucket",
+    "R": "beyondstorage:raw_silicate"
+  },
+  "pattern": [
+    " R ",
+    "RBR",
+    " R "
+  ],
+  "result": {
+    "id": "beyondstorage:monosilicon_boule"
+  }
+}

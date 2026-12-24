@@ -1,0 +1,10 @@
+{
+  "values": [
+    "beyondstorage:server_rack",
+    "beyondstorage:network_cable",
+    "beyondstorage:machine_gate",
+    "beyondstorage:terminal",
+    "beyondstorage:access_point",
+    "beyondstorage:condensate_extractor"
+  ]
+}

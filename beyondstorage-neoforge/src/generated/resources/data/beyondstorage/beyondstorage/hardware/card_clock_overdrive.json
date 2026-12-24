@@ -1,0 +1,18 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "max_per_server": 2,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:card_clock_overdrive",
+  "modifiers": {
+    "clock_multiplier": 1.2,
+    "cpu_fe_multiplier": 1.3,
+    "cpu_heat_multiplier": 1.3
+  },
+  "stats": {
+    "fe_per_tick": 80,
+    "idle_heat_hu": 25,
+    "load_heat_hu": 25
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g3"
+  },
+  "item": "beyondstorage:cpu_exon_e5_2680",
+  "stats": {
+    "clock_mhz": 2700,
+    "cores": 8,
+    "fe_per_tick": 240,
+    "idle_heat_hu": 35,
+    "load_heat_hu": 85
+  }
+}

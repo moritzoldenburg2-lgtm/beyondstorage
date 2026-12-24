@@ -1,0 +1,14 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g4"
+  },
+  "item": "beyondstorage:cpu_exon_plat_8280",
+  "stats": {
+    "clock_mhz": 2700,
+    "cores": 28,
+    "fe_per_tick": 720,
+    "idle_heat_hu": 60,
+    "load_heat_hu": 145
+  }
+}

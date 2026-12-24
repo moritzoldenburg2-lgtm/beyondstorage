@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "beyondstorage:chassis_4u",
+    "G": "beyondstorage:graphite_heatspreader",
+    "I": "beyondstorage:interposer_3d",
+    "N": "minecraft:netherite_scrap"
+  },
+  "pattern": [
+    "NCN",
+    "GIG",
+    "NCN"
+  ],
+  "result": {
+    "id": "beyondstorage:chassis_4u_blade"
+  }
+}

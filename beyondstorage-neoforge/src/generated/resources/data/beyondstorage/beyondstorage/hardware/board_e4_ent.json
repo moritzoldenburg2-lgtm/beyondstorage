@@ -1,0 +1,23 @@
+{
+  "category": "board",
+  "compatibility": {
+    "memory_type": "ddr4",
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "socket_ids": [
+      "exon_g4"
+    ]
+  },
+  "item": "beyondstorage:board_e4_ent",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 4,
+    "onboard_drive_ports": 8,
+    "ram_slots": 12
+  },
+  "stats": {
+    "fe_per_tick": 80,
+    "idle_heat_hu": 45,
+    "load_heat_hu": 45
+  }
+}

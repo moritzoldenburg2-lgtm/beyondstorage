@@ -1,0 +1,18 @@
+{
+  "category": "chassis",
+  "compatibility": {
+    "chassis_tag": "sxm",
+    "max_gpus": 8,
+    "slot_type": "sxm5"
+  },
+  "item": "beyondstorage:chassis_4u_sxm",
+  "slots": {
+    "max_expansion_slots": 8
+  },
+  "stats": {
+    "fe_per_tick": 80,
+    "height_u": 4,
+    "idle_heat_hu": 55,
+    "load_heat_hu": 55
+  }
+}

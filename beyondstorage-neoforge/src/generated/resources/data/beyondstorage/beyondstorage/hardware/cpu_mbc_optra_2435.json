@@ -1,0 +1,14 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "mbc_g2"
+  },
+  "item": "beyondstorage:cpu_mbc_optra_2435",
+  "stats": {
+    "clock_mhz": 2600,
+    "cores": 6,
+    "fe_per_tick": 140,
+    "idle_heat_hu": 30,
+    "load_heat_hu": 70
+  }
+}

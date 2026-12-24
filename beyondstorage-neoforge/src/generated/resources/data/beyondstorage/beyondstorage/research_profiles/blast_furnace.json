@@ -1,0 +1,11 @@
+{
+  "complexity_tier": 2,
+  "cpu_core_exponent": 1.35,
+  "min_gpu_tier_gcu": 80,
+  "ram_mb_resident": 4096,
+  "recipe_analysis_gcu": 4500,
+  "required_gcu": 25000,
+  "stage": 2,
+  "target_block": "minecraft:blast_furnace",
+  "target_recipe_type": "minecraft:blasting"
+}

@@ -1,0 +1,8 @@
+{
+  "category": "transceiver",
+  "item": "beyondstorage:ap_transceiver_t2",
+  "stats": {
+    "chunk_radius": 8,
+    "fe_per_tick": 120
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#minecraft:is_overworld",
+  "features": [
+    "beyondstorage:ore_silicate_upper",
+    "beyondstorage:ore_silicate_lower"
+  ],
+  "step": "underground_ores"
+}

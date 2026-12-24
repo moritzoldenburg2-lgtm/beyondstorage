@@ -1,0 +1,11 @@
+{
+  "category": "drive",
+  "item": "beyondstorage:fluid_drive_t5",
+  "stats": {
+    "drive_capacity": 1024000,
+    "drive_kind": "fluid",
+    "fe_per_tick": 80,
+    "idle_heat_hu": 3,
+    "load_heat_hu": 8
+  }
+}

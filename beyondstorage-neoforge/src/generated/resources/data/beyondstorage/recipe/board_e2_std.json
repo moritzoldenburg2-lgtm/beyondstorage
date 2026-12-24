@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "minecraft:iron_ingot",
+    "B": "beyondstorage:silicon_wafer",
+    "P": "beyondstorage:processor_t2",
+    "T": "beyondstorage:copper_trace"
+  },
+  "pattern": [
+    "TAT",
+    "BPB",
+    "TTT"
+  ],
+  "result": {
+    "id": "beyondstorage:board_e2_std"
+  }
+}

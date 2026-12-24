@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_raw_silicate": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:raw_silicate"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:blasting/silicon_wafer_from_raw"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_raw_silicate"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:blasting/silicon_wafer_from_raw"
+    ]
+  }
+}

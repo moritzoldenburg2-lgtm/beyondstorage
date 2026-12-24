@@ -1,0 +1,23 @@
+{
+  "category": "board",
+  "compatibility": {
+    "memory_type": "ddr5",
+    "min_chassis_u": 3,
+    "slot_type": "pcie_fh",
+    "socket_ids": [
+      "exon_g5"
+    ]
+  },
+  "item": "beyondstorage:board_e5_hyper",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 5,
+    "onboard_drive_ports": 12,
+    "ram_slots": 16
+  },
+  "stats": {
+    "fe_per_tick": 120,
+    "idle_heat_hu": 60,
+    "load_heat_hu": 60
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "beyondstorage:block/condensate_extractor"
+    }
+  }
+}

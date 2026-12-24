@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "beyondstorage:gold_trace",
+    "F": "beyondstorage:switch_fabric_t2",
+    "I": "minecraft:iron_ingot",
+    "P": "beyondstorage:processor_t2",
+    "R": "minecraft:comparator"
+  },
+  "pattern": [
+    "IFI",
+    "RPR",
+    "ICI"
+  ],
+  "result": {
+    "id": "beyondstorage:router_module"
+  }
+}

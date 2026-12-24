@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "F": "beyondstorage:switch_fabric_t3",
+    "O": "beyondstorage:piezo_oscillator",
+    "T": "beyondstorage:ap_transceiver_t2",
+    "Y": "minecraft:ender_eye"
+  },
+  "pattern": [
+    " Y ",
+    "TFT",
+    " O "
+  ],
+  "result": {
+    "id": "beyondstorage:ap_transceiver_t3"
+  }
+}

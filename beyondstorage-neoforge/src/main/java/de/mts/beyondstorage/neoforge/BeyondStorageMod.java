@@ -6,8 +6,12 @@ import de.mts.beyondstorage.neoforge.config.BeyondStorageConfig;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModCreativeTabs;
 import de.mts.beyondstorage.neoforge.registry.ModDataComponents;
+import de.mts.beyondstorage.neoforge.registry.ModDatapackRegistries;
 import de.mts.beyondstorage.neoforge.registry.ModFluids;
 import de.mts.beyondstorage.neoforge.registry.ModItems;
+import de.mts.beyondstorage.neoforge.registry.ModPlacementModifiers;
+import de.mts.beyondstorage.neoforge.registry.ModRecipeSerializers;
+import de.mts.beyondstorage.neoforge.registry.ModRecipeTypes;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -30,6 +34,11 @@ public class BeyondStorageMod {
         ModBlocks.register(modEventBus);
         ModItems.register(modEventBus);
         ModCreativeTabs.register(modEventBus);
+        ModDatapackRegistries.register(modEventBus);
+        ModRecipeTypes.register(modEventBus);
+        ModRecipeSerializers.register(modEventBus);
+        ModPlacementModifiers.register(modEventBus);
+        modEventBus.addListener(de.mts.beyondstorage.neoforge.datagen.ModDataGenerators::registerServerProviders);
 
         modContainer.registerConfig(ModConfig.Type.SERVER, BeyondStorageConfig.SPEC);
     }

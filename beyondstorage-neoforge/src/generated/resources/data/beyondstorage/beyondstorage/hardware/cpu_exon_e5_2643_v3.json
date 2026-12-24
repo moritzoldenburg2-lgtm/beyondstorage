@@ -1,0 +1,15 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g3"
+  },
+  "item": "beyondstorage:cpu_exon_e5_2643_v3",
+  "stats": {
+    "clock_mhz": 3700,
+    "cores": 6,
+    "fe_per_tick": 210,
+    "high_clock": true,
+    "idle_heat_hu": 30,
+    "load_heat_hu": 80
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "category": "chassis",
+  "compatibility": {
+    "chassis_tag": "blade",
+    "slot_type": "blade_bay"
+  },
+  "item": "beyondstorage:chassis_4u_blade",
+  "slots": {
+    "max_expansion_slots": 4
+  },
+  "stats": {
+    "fe_per_tick": 80,
+    "height_u": 4,
+    "idle_heat_hu": 60,
+    "load_heat_hu": 60
+  }
+}

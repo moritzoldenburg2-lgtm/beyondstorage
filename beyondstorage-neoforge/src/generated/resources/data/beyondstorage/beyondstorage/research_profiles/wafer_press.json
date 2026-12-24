@@ -1,0 +1,19 @@
+{
+  "complexity_tier": 3,
+  "cpu_core_exponent": 1.65,
+  "energy_class": "B",
+  "fe_multiplier": 2.5,
+  "min_gpu_tier_gcu": 250,
+  "preserve_catalysts": [
+    "beyondstorage:die_mask_logic",
+    "beyondstorage:die_mask_memory",
+    "beyondstorage:die_mask_compute",
+    "beyondstorage:die_mask_optic"
+  ],
+  "ram_mb_resident": 16384,
+  "recipe_analysis_gcu": 18000,
+  "required_gcu": 120000,
+  "stage": 2,
+  "target_block": "beyondstorage:wafer_press",
+  "target_recipe_type": "beyondstorage:wafer_pressing"
+}

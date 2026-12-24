@@ -7,7 +7,7 @@ Guidelines for contributors and AI coding agents working in this repository.
 - **Target:** Minecraft `26.1.2` / NeoForge `26.1.2.130`
 - **License:** MIT (`LICENSE`)
 - **Group / Base Package:** `de.mts.beyondstorage`
-- **Current Phase:** **Phase 1.4 (RecipeTable, Hybrid DAG Crafting Compiler, Pinned RAM Plans & Zero-Allocation CraftingJobManager — Phase 1 Complete)** — Pure Java 25 domain foundation in `:beyondstorage-core`. `:beyondstorage-neoforge` still has no gameplay blocks, items, or registries yet.
+- **Current Phase:** **Phase 2.2B (Vollständiges 26.1.2-DataGen & DataGen-QA-Audit)** — Pure Java 25 domain foundation in `:beyondstorage-core` (untouched), plus server config, 10 typed Data Components, 3 process fluids, 15 gameplay blocks, 165 items, 2 Creative Tabs, 2 synced datapack registries, hardware validator/builder, `wafer_pressing` recipe type (using NeoForge `26.1.2` `FluidStackTemplate`), Class-C adapter SPI, `config_gate` placement modifier, complete `26.1.2` DataGen suite (996 generated files: 106 hardware JSONs, 7 research profiles, worldgen, tags, 162 recipes, 15 loot tables, 173 16×16 textures, 174 models, 165 client items, 18 blockstates, `en_us`/`de_de`), and automated `DataGenAuditTest` in `:beyondstorage-neoforge`.
 
 ## Architecture & Module Boundaries
 This repository is a strict two-module Gradle build:

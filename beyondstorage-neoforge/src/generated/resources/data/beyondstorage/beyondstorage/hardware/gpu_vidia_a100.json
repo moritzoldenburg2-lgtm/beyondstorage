@@ -1,0 +1,17 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_vidia_a100",
+  "stats": {
+    "fe_per_tick": 1600,
+    "gpu_batch_factor": 16,
+    "gpu_gcu_per_sec": 1900,
+    "gpu_max_nodes": 16384,
+    "idle_heat_hu": 42,
+    "load_heat_hu": 160
+  }
+}

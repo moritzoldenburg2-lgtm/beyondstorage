@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:optic_bus",
+    "C": "beyondstorage:interposer_3d",
+    "P": "beyondstorage:processor_t4"
+  },
+  "pattern": [
+    "PCP",
+    "CAC",
+    "PCP"
+  ],
+  "result": {
+    "id": "beyondstorage:processor_t5"
+  }
+}

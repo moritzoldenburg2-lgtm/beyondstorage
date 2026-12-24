@@ -1,0 +1,14 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g4"
+  },
+  "item": "beyondstorage:cpu_exon_gold_6248r",
+  "stats": {
+    "clock_mhz": 3000,
+    "cores": 24,
+    "fe_per_tick": 640,
+    "idle_heat_hu": 55,
+    "load_heat_hu": 135
+  }
+}

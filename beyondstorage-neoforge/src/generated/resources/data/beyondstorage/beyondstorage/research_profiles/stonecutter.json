@@ -1,0 +1,6 @@
+{
+  "fe_multiplier": 1.5,
+  "ram_mb_resident": 2048,
+  "target_block": "minecraft:stonecutter",
+  "target_recipe_type": "minecraft:stonecutting"
+}

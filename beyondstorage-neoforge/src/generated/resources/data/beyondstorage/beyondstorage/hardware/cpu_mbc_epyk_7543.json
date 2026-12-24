@@ -1,0 +1,14 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "mbc_g4"
+  },
+  "item": "beyondstorage:cpu_mbc_epyk_7543",
+  "stats": {
+    "clock_mhz": 2800,
+    "cores": 32,
+    "fe_per_tick": 800,
+    "idle_heat_hu": 65,
+    "load_heat_hu": 155
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "P": "beyondstorage:copper_trace",
+    "S": "beyondstorage:ceramic_substrate"
+  },
+  "pattern": [
+    "III",
+    "S S",
+    "IPI"
+  ],
+  "result": {
+    "id": "beyondstorage:chassis_1u"
+  }
+}

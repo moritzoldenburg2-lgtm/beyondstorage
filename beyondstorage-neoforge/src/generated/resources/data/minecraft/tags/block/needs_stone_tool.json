@@ -1,0 +1,12 @@
+{
+  "values": [
+    "beyondstorage:server_rack",
+    "beyondstorage:server_bench",
+    "beyondstorage:wafer_press",
+    "beyondstorage:silica_matrix",
+    "beyondstorage:silicon_stalactite",
+    "beyondstorage:condensate_basin",
+    "beyondstorage:silicate_ore",
+    "beyondstorage:deepslate_silicate_ore"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "minecraft:lapis_lazuli",
+    "I": "minecraft:iron_ingot",
+    "R": "beyondstorage:ceramic_substrate",
+    "S": "beyondstorage:silicon_wafer"
+  },
+  "pattern": [
+    "IRI",
+    "SCS",
+    "IRI"
+  ],
+  "result": {
+    "id": "beyondstorage:die_mask_memory"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "category": "board",
+  "compatibility": {
+    "memory_type": "ddr4",
+    "min_chassis_u": 2,
+    "required_chassis_tag": "sxm",
+    "slot_type": "sxm2",
+    "socket_ids": [
+      "exon_g4",
+      "mbc_g4"
+    ]
+  },
+  "item": "beyondstorage:board_sxm2_quad",
+  "slots": {
+    "cpu_sockets": 1,
+    "expansion_slots": 4,
+    "ram_slots": 4
+  },
+  "stats": {
+    "fe_per_tick": 110,
+    "idle_heat_hu": 60,
+    "load_heat_hu": 60
+  },
+  "synergy": {
+    "batch_bonus_multiplier": 1.25,
+    "gcu_bonus_multiplier": 1.35,
+    "heat_penalty_multiplier": 1.25,
+    "min_identical_gpus": 2
+  }
+}

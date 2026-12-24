@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "beyondstorage:ceramic_substrate",
+    "D": "minecraft:amethyst_shard",
+    "I": "minecraft:iron_ingot",
+    "K": "beyondstorage:graphite_heatspreader",
+    "P": "beyondstorage:processor_t2",
+    "T": "beyondstorage:copper_trace"
+  },
+  "pattern": [
+    "CKC",
+    "DPD",
+    "ITI"
+  ],
+  "result": {
+    "id": "beyondstorage:gpu_vidia_k80"
+  }
+}

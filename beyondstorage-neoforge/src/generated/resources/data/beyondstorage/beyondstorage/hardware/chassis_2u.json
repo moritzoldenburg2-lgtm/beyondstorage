@@ -1,0 +1,18 @@
+{
+  "category": "chassis",
+  "compatibility": {
+    "max_gpus": 1,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:chassis_2u",
+  "slots": {
+    "max_drive_bays": 16,
+    "max_expansion_slots": 3
+  },
+  "stats": {
+    "fe_per_tick": 20,
+    "height_u": 2,
+    "idle_heat_hu": 20,
+    "load_heat_hu": 20
+  }
+}

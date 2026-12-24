@@ -1,0 +1,18 @@
+{
+  "category": "board",
+  "compatibility": {
+    "memory_type": "none",
+    "min_chassis_u": 4,
+    "required_chassis_tag": "blade",
+    "slot_type": "blade_bay"
+  },
+  "item": "beyondstorage:board_blade_backplane",
+  "slots": {
+    "expansion_slots": 4
+  },
+  "stats": {
+    "fe_per_tick": 120,
+    "idle_heat_hu": 60,
+    "load_heat_hu": 60
+  }
+}

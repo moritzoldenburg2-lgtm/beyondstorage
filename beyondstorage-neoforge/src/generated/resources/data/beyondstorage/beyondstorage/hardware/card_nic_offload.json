@@ -1,0 +1,16 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "max_per_server": 2,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:card_nic_offload",
+  "modifiers": {
+    "add_bandwidth_per_tick": 2048
+  },
+  "stats": {
+    "fe_per_tick": 150,
+    "idle_heat_hu": 25,
+    "load_heat_hu": 25
+  }
+}

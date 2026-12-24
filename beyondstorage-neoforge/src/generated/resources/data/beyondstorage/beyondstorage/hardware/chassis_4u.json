@@ -1,0 +1,18 @@
+{
+  "category": "chassis",
+  "compatibility": {
+    "max_gpus": 4,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:chassis_4u",
+  "slots": {
+    "max_drive_bays": 60,
+    "max_expansion_slots": 8
+  },
+  "stats": {
+    "fe_per_tick": 50,
+    "height_u": 4,
+    "idle_heat_hu": 40,
+    "load_heat_hu": 40
+  }
+}

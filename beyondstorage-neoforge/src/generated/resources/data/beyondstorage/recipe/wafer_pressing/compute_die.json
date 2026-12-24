@@ -1,0 +1,22 @@
+{
+  "type": "beyondstorage:wafer_pressing",
+  "fe": 1600,
+  "fluid": {
+    "amount": 250,
+    "id": "beyondstorage:doped_photonic_fluid"
+  },
+  "input": {
+    "count": 1,
+    "ingredient": "beyondstorage:silicon_wafer"
+  },
+  "mask": "beyondstorage:die_mask_compute",
+  "result": {
+    "count": 2,
+    "id": "beyondstorage:compute_die"
+  },
+  "secondary": {
+    "count": 1,
+    "ingredient": "minecraft:amethyst_shard"
+  },
+  "ticks": 140
+}

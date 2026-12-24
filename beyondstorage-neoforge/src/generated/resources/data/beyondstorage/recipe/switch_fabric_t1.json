@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "beyondstorage:copper_trace",
+    "G": "minecraft:glass_pane",
+    "R": "minecraft:repeater",
+    "W": "beyondstorage:silicon_wafer"
+  },
+  "pattern": [
+    "CGC",
+    "RWR",
+    "CGC"
+  ],
+  "result": {
+    "id": "beyondstorage:switch_fabric_t1"
+  }
+}

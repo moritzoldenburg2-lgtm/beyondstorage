@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "beyondstorage:block/doped_photonic_fluid"
+    }
+  }
+}

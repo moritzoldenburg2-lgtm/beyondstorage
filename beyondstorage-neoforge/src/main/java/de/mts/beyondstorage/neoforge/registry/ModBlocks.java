@@ -27,13 +27,13 @@ public final class ModBlocks {
                     p -> p.strength(1.0f).noOcclusion());
     public static final DeferredBlock<Block> MACHINE_GATE =
             BLOCKS.registerSimpleBlock("machine_gate",
-                    p -> p.strength(1.5f).requiresCorrectToolForDrops());
+                    p -> p.strength(1.5f));
     public static final DeferredBlock<Block> TERMINAL =
             BLOCKS.registerSimpleBlock("terminal",
-                    p -> p.strength(1.5f).requiresCorrectToolForDrops());
+                    p -> p.strength(1.5f));
     public static final DeferredBlock<Block> ACCESS_POINT =
             BLOCKS.registerSimpleBlock("access_point",
-                    p -> p.strength(2.0f).requiresCorrectToolForDrops());
+                    p -> p.strength(2.0f));
 
     // Workstations & Processing (4)
     public static final DeferredBlock<Block> SERVER_BENCH =
@@ -53,8 +53,8 @@ public final class ModBlocks {
     public static final DeferredBlock<Block> SILICA_MATRIX =
             BLOCKS.registerSimpleBlock("silica_matrix",
                     p -> p.strength(2.5f).requiresCorrectToolForDrops());
-    public static final DeferredBlock<Block> SILICON_STALACTITE =
-            BLOCKS.registerSimpleBlock("silicon_stalactite",
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.SiliconStalactiteBlock> SILICON_STALACTITE =
+            BLOCKS.registerBlock("silicon_stalactite", de.mts.beyondstorage.neoforge.block.SiliconStalactiteBlock::new,
                     p -> p.strength(1.0f).noOcclusion());
     public static final DeferredBlock<Block> CONDENSATE_BASIN =
             BLOCKS.registerSimpleBlock("condensate_basin",

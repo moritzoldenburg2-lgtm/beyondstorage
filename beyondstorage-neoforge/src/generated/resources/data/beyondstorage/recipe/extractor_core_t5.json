@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "beyondstorage:optic_bus",
+    "C": "beyondstorage:dielectric_coolant_bucket",
+    "G": "beyondstorage:graphite_heatspreader",
+    "I": "minecraft:iron_ingot",
+    "P": "beyondstorage:processor_t5"
+  },
+  "pattern": [
+    "IGI",
+    "CPC",
+    "IBI"
+  ],
+  "result": {
+    "id": "beyondstorage:extractor_core_t5"
+  }
+}

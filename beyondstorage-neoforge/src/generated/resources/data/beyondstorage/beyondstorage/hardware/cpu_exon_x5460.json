@@ -1,0 +1,14 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g2"
+  },
+  "item": "beyondstorage:cpu_exon_x5460",
+  "stats": {
+    "clock_mhz": 3200,
+    "cores": 4,
+    "fe_per_tick": 120,
+    "idle_heat_hu": 25,
+    "load_heat_hu": 60
+  }
+}

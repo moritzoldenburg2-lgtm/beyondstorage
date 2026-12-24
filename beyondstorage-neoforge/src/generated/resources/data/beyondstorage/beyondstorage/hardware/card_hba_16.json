@@ -1,0 +1,15 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:card_hba_16",
+  "modifiers": {
+    "add_drive_bays": 16
+  },
+  "stats": {
+    "fe_per_tick": 50,
+    "idle_heat_hu": 20,
+    "load_heat_hu": 20
+  }
+}

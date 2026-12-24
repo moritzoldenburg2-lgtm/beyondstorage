@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "C": "beyondstorage:copper_trace",
+    "G": "minecraft:glass_pane",
+    "R": "minecraft:redstone"
+  },
+  "pattern": [
+    "CCC",
+    "GRG",
+    "CCC"
+  ],
+  "result": {
+    "count": 8,
+    "id": "beyondstorage:network_cable"
+  }
+}

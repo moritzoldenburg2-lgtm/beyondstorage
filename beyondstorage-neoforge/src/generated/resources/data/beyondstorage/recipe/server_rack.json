@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "F": "beyondstorage:switch_fabric_t1",
+    "I": "minecraft:iron_ingot",
+    "S": "beyondstorage:ceramic_substrate"
+  },
+  "pattern": [
+    "IFI",
+    "I I",
+    "ISI"
+  ],
+  "result": {
+    "id": "beyondstorage:server_rack"
+  }
+}

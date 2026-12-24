@@ -1,0 +1,452 @@
+package de.mts.beyondstorage.neoforge.datagen;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+import de.mts.beyondstorage.core.rack.RackModuleSpec;
+import de.mts.beyondstorage.core.rack.ServerFrontVariant;
+import de.mts.beyondstorage.neoforge.component.BladeHardwareComponent;
+import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
+import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import de.mts.beyondstorage.neoforge.data.research.ResearchProfileDefinition;
+import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
+import de.mts.beyondstorage.neoforge.hardware.HardwareProfileValidator;
+import de.mts.beyondstorage.neoforge.hardware.HardwareValidationResult;
+import de.mts.beyondstorage.neoforge.hardware.ResolvedServerProfile;
+import de.mts.beyondstorage.neoforge.hardware.ScalingSnapshot;
+import de.mts.beyondstorage.neoforge.hardware.ServerProfileBuilder;
+import net.minecraft.resources.Identifier;
+import org.junit.jupiter.api.Test;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/**
+ * Automated QA audit over all Phase 2.2B DataGen outputs under {@code src/generated/resources}.
+ * Runs headlessly in JUnit 5 without starting Minecraft.
+ */
+class DataGenAuditTest {
+    private static final Path GENERATED_ROOT = Path.of("src/generated/resources");
+
+    private static final List<String> GAMEPLAY_BLOCKS = List.of(
+            "server_rack", "cooling_tower", "network_cable", "machine_gate", "terminal", "access_point",
+            "server_bench", "research_bay", "wafer_press", "condensate_extractor",
+            "silica_matrix", "silicon_stalactite", "condensate_basin", "silicate_ore", "deepslate_silicate_ore"
+    );
+
+    private static final List<String> FLUID_IDS = List.of(
+            "liquid_monosilicon", "doped_photonic_fluid", "dielectric_coolant"
+    );
+
+    private static final Set<String> PROHIBITED_RECIPE_OUTPUTS = Set.of(
+            "beyondstorage:server_1u",
+            "beyondstorage:server_2u",
+            "beyondstorage:server_3u",
+            "beyondstorage:server_4u",
+            "beyondstorage:silicon_stalactite"
+    );
+
+    private static final List<String> EXPECTED_RESEARCH_PROFILES = List.of(
+            "crafting_table", "stonecutter", "furnace", "blast_furnace",
+            "smoker", "wafer_press", "condensate_extractor"
+    );
+
+    private static final List<String> VALIDATION_KEYS = List.of(
+            "beyondstorage.validation.missing_chassis",
+            "beyondstorage.validation.invalid_chassis_category",
+            "beyondstorage.validation.missing_board",
+            "beyondstorage.validation.invalid_board_category",
+            "beyondstorage.validation.unknown_component",
+            "beyondstorage.validation.blade_board_rejects_direct_ram",
+            "beyondstorage.validation.blade_enclosure_empty",
+            "beyondstorage.validation.too_many_blades",
+            "beyondstorage.validation.invalid_blade_category",
+            "beyondstorage.validation.missing_cpu",
+            "beyondstorage.validation.too_many_cpus",
+            "beyondstorage.validation.too_many_ram_sticks",
+            "beyondstorage.validation.blade_not_allowed_on_board",
+            "beyondstorage.validation.too_many_gpus",
+            "beyondstorage.validation.invalid_gpu_category",
+            "beyondstorage.validation.incompatible_gpu_slot",
+            "beyondstorage.validation.invalid_card_category",
+            "beyondstorage.validation.incompatible_card_slot",
+            "beyondstorage.validation.expansion_slots_exceeded",
+            "beyondstorage.validation.invalid_drive_category",
+            "beyondstorage.validation.drive_bays_exceeded",
+            "beyondstorage.validation.max_per_server_exceeded",
+            "beyondstorage.validation.min_chassis_u_violated",
+            "beyondstorage.validation.required_chassis_tag_mismatch",
+            "beyondstorage.validation.invalid_cpu_category",
+            "beyondstorage.validation.incompatible_cpu_socket",
+            "beyondstorage.validation.invalid_ram_category",
+            "beyondstorage.validation.incompatible_memory_type"
+    );
+
+    private static final List<String> EXOTIC_KEYS = List.of(
+            "beyondstorage.exotic.fe_conversion",
+            "beyondstorage.exotic.substitute_item",
+            "beyondstorage.exotic.substitute_fluid"
+    );
+
+    private static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath("beyondstorage", path);
+    }
+
+    private static JsonObject readJson(Path path) throws IOException {
+        String content = Files.readString(path, StandardCharsets.UTF_8);
+        return JsonParser.parseString(content).getAsJsonObject();
+    }
+
+    private static List<Path> listJsonFiles(Path dir) throws IOException {
+        assertTrue(Files.isDirectory(dir), "Expected directory to exist: " + dir.toAbsolutePath());
+        try (Stream<Path> stream = Files.walk(dir)) {
+            return stream
+                    .filter(Files::isRegularFile)
+                    .filter(p -> p.toString().endsWith(".json"))
+                    .sorted()
+                    .toList();
+        }
+    }
+
+    @Test
+    void hardwareDatapackContains106ValidDefinitionsAndValidatesRealBuilds() throws IOException {
+        Path hwDir = GENERATED_ROOT.resolve("data/beyondstorage/beyondstorage/hardware");
+        List<Path> files = listJsonFiles(hwDir);
+        assertEquals(106, files.size(), "Expected exactly 106 hardware datapack JSON files");
+
+        List<HardwareDefinition> definitions = new ArrayList<>(files.size());
+        Map<String, Integer> categoryCounts = new TreeMap<>();
+        for (Path file : files) {
+            JsonObject json = readJson(file);
+            HardwareDefinition def = HardwareDefinition.CODEC
+                    .parse(JsonOps.INSTANCE, json)
+                    .getOrThrow(err -> new IllegalStateException("Failed to parse " + file + ": " + err));
+            definitions.add(def);
+            categoryCounts.merge(def.category(), 1, Integer::sum);
+        }
+
+        Map<String, Integer> expectedCategories = new TreeMap<>();
+        expectedCategories.put("chassis", 8);
+        expectedCategories.put("board", 13);
+        expectedCategories.put("blade", 2);
+        expectedCategories.put("cpu", 20);
+        expectedCategories.put("ram", 5);
+        expectedCategories.put("gpu", 15);
+        expectedCategories.put("expansion_card", 7);
+        expectedCategories.put("drive", 12);
+        expectedCategories.put("switch", 12);
+        expectedCategories.put("router", 1);
+        expectedCategories.put("cooling", 1);
+        expectedCategories.put("power", 3);
+        expectedCategories.put("transceiver", 3);
+        expectedCategories.put("extractor_core", 4);
+        assertEquals(expectedCategories, categoryCounts, "Hardware category distribution mismatch");
+
+        HardwareLookup lookup = HardwareLookup.ofDefinitions(definitions);
+
+        // 1. Standard 1U server build
+        ServerHardwareComponent server1u = new ServerHardwareComponent(
+                id("chassis_1u"),
+                id("board_e1_entry"),
+                List.of(ServerHardwareComponent.InstalledBlade.cpu(id("cpu_exon_5160"))),
+                List.of(id("ram_ddr1"), id("ram_ddr1")),
+                List.of(id("gpu_vidia_t4")),
+                List.of(),
+                List.of(new ServerHardwareComponent.DriveRef(id("item_drive_t1"), 1L))
+        );
+        HardwareValidationResult res1u = HardwareProfileValidator.validate(server1u, lookup, ScalingSnapshot.DEFAULT);
+        assertTrue(res1u.valid(), () -> "1U build failed: " + res1u.issues());
+        ResolvedServerProfile profile1u = res1u.profile().orElseThrow();
+        assertEquals(1, profile1u.heightU());
+        assertEquals(ServerFrontVariant.GPU, profile1u.frontVariant());
+        assertEquals(2_048L, profile1u.totalRamMb());
+        RackModuleSpec spec1u = ServerProfileBuilder.buildServerRackModuleSpec(1L, server1u, lookup, ScalingSnapshot.DEFAULT).orElseThrow();
+        assertEquals(1, spec1u.getHeightU());
+
+        // 2. 4U SXM5 server build (verifies SXM synergy)
+        ServerHardwareComponent server4uSxm = new ServerHardwareComponent(
+                id("chassis_4u_sxm"),
+                id("board_sxm5_octa"),
+                List.of(
+                        ServerHardwareComponent.InstalledBlade.cpu(id("cpu_mbc_epyk_9654")),
+                        ServerHardwareComponent.InstalledBlade.cpu(id("cpu_mbc_epyk_9654"))
+                ),
+                Collections.nCopies(8, id("ram_ddr5")),
+                Collections.nCopies(4, id("gpu_vidia_b200_sxm")),
+                List.of(),
+                List.of()
+        );
+        HardwareValidationResult resSxm = HardwareProfileValidator.validate(server4uSxm, lookup, ScalingSnapshot.DEFAULT);
+        assertTrue(resSxm.valid(), () -> "4U SXM5 build failed: " + resSxm.issues());
+        ResolvedServerProfile profileSxm = resSxm.profile().orElseThrow();
+        assertEquals(4, profileSxm.heightU());
+        assertTrue(profileSxm.sxmSynergyActive(), "Expected SXM synergy active for 4x identical B200 SXM GPUs");
+        assertEquals(ServerFrontVariant.SXM, profileSxm.frontVariant());
+        assertEquals(8 * 131_072L, profileSxm.totalRamMb());
+        assertTrue(profileSxm.gpuGcuPerSec() > 4 * 51_200L, "Expected SXM GCU synergy boost above base 4x sum");
+        assertTrue(ServerProfileBuilder.buildServerRackModuleSpec(2L, server4uSxm, lookup, ScalingSnapshot.DEFAULT).isPresent());
+
+        // 3. 4U Blade enclosure build
+        BladeHardwareComponent bladeHw = new BladeHardwareComponent(
+                List.of(id("cpu_mbc_epyk_9754"), id("cpu_mbc_epyk_9754")),
+                Collections.nCopies(4, id("ram_ddr5"))
+        );
+        ServerHardwareComponent server4uBlade = new ServerHardwareComponent(
+                id("chassis_4u_blade"),
+                id("board_blade_backplane"),
+                List.of(
+                        ServerHardwareComponent.InstalledBlade.blade(id("blade_node_m5"), bladeHw),
+                        ServerHardwareComponent.InstalledBlade.blade(id("blade_node_m5"), bladeHw)
+                ),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of()
+        );
+        HardwareValidationResult resBlade = HardwareProfileValidator.validate(server4uBlade, lookup, ScalingSnapshot.DEFAULT);
+        assertTrue(resBlade.valid(), () -> "4U Blade build failed: " + resBlade.issues());
+        ResolvedServerProfile profileBlade = resBlade.profile().orElseThrow();
+        assertEquals(4, profileBlade.heightU());
+        assertEquals(ServerFrontVariant.BLADE, profileBlade.frontVariant());
+        assertEquals(4 * 128, profileBlade.manyCoreCores());
+        assertEquals(8 * 131_072L, profileBlade.totalRamMb());
+        assertTrue(ServerProfileBuilder.buildServerRackModuleSpec(3L, server4uBlade, lookup, ScalingSnapshot.DEFAULT).isPresent());
+    }
+
+    @Test
+    void researchProfileDatapackContainsAll7ValidProfiles() throws IOException {
+        Path rpDir = GENERATED_ROOT.resolve("data/beyondstorage/beyondstorage/research_profiles");
+        List<Path> files = listJsonFiles(rpDir);
+        assertEquals(7, files.size(), "Expected exactly 7 research profile datapack JSON files");
+
+        Set<String> names = new HashSet<>();
+        for (Path file : files) {
+            JsonObject json = readJson(file);
+            ResearchProfileDefinition def = ResearchProfileDefinition.CODEC
+                    .parse(JsonOps.INSTANCE, json)
+                    .getOrThrow(err -> new IllegalStateException("Failed to parse " + file + ": " + err));
+            assertNotNull(def);
+            String baseName = file.getFileName().toString().replace(".json", "");
+            names.add(baseName);
+        }
+        assertEquals(new HashSet<>(EXPECTED_RESEARCH_PROFILES), names);
+    }
+
+    @Test
+    void craftingRecipesHaveZeroIngredientMultisetCollisionsAndNoProhibitedOutputs() throws IOException {
+        Path recipeDir = GENERATED_ROOT.resolve("data/beyondstorage/recipe");
+        List<Path> files = listJsonFiles(recipeDir);
+        assertFalse(files.isEmpty(), "Expected generated recipes");
+
+        Map<Map<String, Integer>, String> seenMultisets = new HashMap<>();
+        List<String> collisions = new ArrayList<>();
+        List<String> prohibited = new ArrayList<>();
+
+        for (Path file : files) {
+            String relName = recipeDir.relativize(file).toString();
+            JsonObject json = readJson(file);
+            String type = json.get("type").getAsString();
+
+            // Prohibited output check across ALL recipe types
+            if (json.has("result") && json.get("result").isJsonObject()) {
+                JsonObject result = json.getAsJsonObject("result");
+                if (result.has("id")) {
+                    String outId = result.get("id").getAsString();
+                    if (PROHIBITED_RECIPE_OUTPUTS.contains(outId)) {
+                        prohibited.add(relName + " -> " + outId);
+                    }
+                }
+            }
+
+            if ("minecraft:crafting_shaped".equals(type) || "minecraft:crafting_shapeless".equals(type)) {
+                Map<String, Integer> multiset = normalizeIngredients(type, json);
+                String previous = seenMultisets.putIfAbsent(multiset, relName);
+                if (previous != null) {
+                    collisions.add(previous + "  <==>  " + relName + " | ingredients=" + multiset);
+                }
+            }
+        }
+
+        assertTrue(prohibited.isEmpty(), () -> "Prohibited recipe outputs found:\n" + String.join("\n", prohibited));
+        assertTrue(collisions.isEmpty(), () -> "Crafting recipe ingredient multiset collisions found:\n" + String.join("\n", collisions));
+    }
+
+    private static Map<String, Integer> normalizeIngredients(String type, JsonObject json) {
+        Map<String, Integer> multiset = new TreeMap<>();
+        if ("minecraft:crafting_shaped".equals(type)) {
+            JsonObject keyObj = json.getAsJsonObject("key");
+            JsonArray pattern = json.getAsJsonArray("pattern");
+            for (JsonElement rowEl : pattern) {
+                String row = rowEl.getAsString();
+                for (int i = 0; i < row.length(); i++) {
+                    char ch = row.charAt(i);
+                    if (ch == ' ') {
+                        continue;
+                    }
+                    String symbol = String.valueOf(ch);
+                    assertTrue(keyObj.has(symbol), "Missing key '" + symbol + "' in shaped recipe");
+                    String canonical = canonicalizeElement(keyObj.get(symbol));
+                    multiset.merge(canonical, 1, Integer::sum);
+                }
+            }
+        } else {
+            JsonArray ingredients = json.getAsJsonArray("ingredients");
+            for (JsonElement el : ingredients) {
+                String canonical = canonicalizeElement(el);
+                multiset.merge(canonical, 1, Integer::sum);
+            }
+        }
+        return multiset;
+    }
+
+    private static String canonicalizeElement(JsonElement el) {
+        if (el.isJsonPrimitive()) {
+            return el.getAsString();
+        }
+        if (el.isJsonArray()) {
+            List<String> parts = new ArrayList<>();
+            for (JsonElement child : el.getAsJsonArray()) {
+                parts.add(canonicalizeElement(child));
+            }
+            Collections.sort(parts);
+            return "[" + String.join(",", parts) + "]";
+        }
+        if (el.isJsonObject()) {
+            Map<String, String> sorted = new TreeMap<>();
+            for (Map.Entry<String, JsonElement> e : el.getAsJsonObject().entrySet()) {
+                sorted.put(e.getKey(), canonicalizeElement(e.getValue()));
+            }
+            return "{" + sorted + "}";
+        }
+        return el.toString();
+    }
+
+    @Test
+    void lootTablesWorldgenModelsTexturesAndLangAreComplete() throws IOException {
+        // 1. Loot tables for all 15 gameplay blocks
+        Path lootDir = GENERATED_ROOT.resolve("data/beyondstorage/loot_table/blocks");
+        for (String block : GAMEPLAY_BLOCKS) {
+            Path file = lootDir.resolve(block + ".json");
+            assertTrue(Files.isRegularFile(file), "Missing loot table for block: " + block);
+        }
+        String serverRackLoot = Files.readString(lootDir.resolve("server_rack.json"), StandardCharsets.UTF_8);
+        assertTrue(serverRackLoot.contains("beyondstorage:rack_contents"), "server_rack loot table must copy beyondstorage:rack_contents");
+        assertFalse(serverRackLoot.contains("networkId"), "server_rack loot table must never leak networkId");
+        assertFalse(serverRackLoot.contains("network_id"), "server_rack loot table must never leak network_id");
+
+        String stalactiteLoot = Files.readString(lootDir.resolve("silicon_stalactite.json"), StandardCharsets.UTF_8);
+        assertTrue(stalactiteLoot.contains("\"age\": \"2\""), "silicon_stalactite must require age == 2");
+        assertTrue(stalactiteLoot.contains("beyondstorage:raw_silicate"), "silicon_stalactite must drop raw_silicate");
+        assertFalse(stalactiteLoot.contains("minecraft:fortune"), "silicon_stalactite must not scale with Fortune");
+
+        // 2. Worldgen JSONs
+        assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/worldgen/configured_feature/ore_silicate_upper.json")));
+        assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/worldgen/configured_feature/ore_silicate_lower.json")));
+        Path pfUpper = GENERATED_ROOT.resolve("data/beyondstorage/worldgen/placed_feature/ore_silicate_upper.json");
+        Path pfLower = GENERATED_ROOT.resolve("data/beyondstorage/worldgen/placed_feature/ore_silicate_lower.json");
+        for (Path pf : List.of(pfUpper, pfLower)) {
+            String text = Files.readString(pf, StandardCharsets.UTF_8);
+            assertTrue(text.contains("beyondstorage:config_gate"), "Missing config_gate in " + pf);
+            assertTrue(text.contains("enable_silicate_ore"), "Missing enable_silicate_ore flag in " + pf);
+        }
+        assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/neoforge/biome_modifier/add_silicate_ores.json")));
+
+        // 3. Blockstates (15 gameplay + 3 fluid blocks = 18) and client item defs (165)
+        Path blockstatesDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
+        List<Path> blockstates = listJsonFiles(blockstatesDir);
+        assertEquals(18, blockstates.size(), "Expected 18 blockstates (15 gameplay + 3 fluid blocks)");
+        for (String block : GAMEPLAY_BLOCKS) {
+            assertTrue(Files.isRegularFile(blockstatesDir.resolve(block + ".json")), "Missing blockstate: " + block);
+        }
+        for (String fluid : FLUID_IDS) {
+            assertTrue(Files.isRegularFile(blockstatesDir.resolve(fluid + ".json")), "Missing fluid blockstate: " + fluid);
+        }
+
+        Path itemsDir = GENERATED_ROOT.resolve("assets/beyondstorage/items");
+        List<Path> itemDefs = listJsonFiles(itemsDir);
+        assertEquals(165, itemDefs.size(), "Expected 165 client item definitions");
+
+        // 4. Every beyondstorage: texture referenced by any model JSON exists as a valid 16x16 PNG
+        Path modelsDir = GENERATED_ROOT.resolve("assets/beyondstorage/models");
+        Path texturesRoot = GENERATED_ROOT.resolve("assets/beyondstorage/textures");
+        Set<String> checkedTextures = new HashSet<>();
+        for (Path modelFile : listJsonFiles(modelsDir)) {
+            JsonObject json = readJson(modelFile);
+            if (!json.has("textures")) {
+                continue;
+            }
+            for (Map.Entry<String, JsonElement> e : json.getAsJsonObject("textures").entrySet()) {
+                String texRef = e.getValue().getAsString();
+                if (!texRef.startsWith("beyondstorage:")) {
+                    continue;
+                }
+                String texPath = texRef.substring("beyondstorage:".length());
+                if (!checkedTextures.add(texPath)) {
+                    continue;
+                }
+                Path png = texturesRoot.resolve(texPath + ".png");
+                assertTrue(Files.isRegularFile(png), "Missing texture PNG referenced by " + modelFile + ": " + texRef);
+                BufferedImage img = ImageIO.read(png.toFile());
+                assertNotNull(img, "Unreadable PNG: " + png);
+                assertEquals(16, img.getWidth(), "Expected 16px width for " + png);
+                assertEquals(16, img.getHeight(), "Expected 16px height for " + png);
+            }
+        }
+        assertFalse(checkedTextures.isEmpty(), "Expected models to reference beyondstorage textures");
+
+        // 5. Localization completeness in both en_us.json and de_de.json
+        JsonObject enUs = readJson(GENERATED_ROOT.resolve("assets/beyondstorage/lang/en_us.json"));
+        JsonObject deDe = readJson(GENERATED_ROOT.resolve("assets/beyondstorage/lang/de_de.json"));
+
+        List<String> requiredKeys = new ArrayList<>();
+        requiredKeys.add("itemGroup.beyondstorage.hardware");
+        requiredKeys.add("itemGroup.beyondstorage.materials");
+        for (String block : GAMEPLAY_BLOCKS) {
+            requiredKeys.add("block.beyondstorage." + block);
+        }
+        for (String fluid : FLUID_IDS) {
+            requiredKeys.add("fluid.beyondstorage." + fluid);
+            requiredKeys.add("block.beyondstorage." + fluid);
+        }
+        // Every non-BlockItem item from assets/beyondstorage/items must have item.beyondstorage.<id>
+        Set<String> blockSet = new HashSet<>(GAMEPLAY_BLOCKS);
+        for (Path itemDef : itemDefs) {
+            String name = itemDef.getFileName().toString().replace(".json", "");
+            if (!blockSet.contains(name)) {
+                requiredKeys.add("item.beyondstorage." + name);
+            }
+        }
+        requiredKeys.addAll(VALIDATION_KEYS);
+        requiredKeys.addAll(EXOTIC_KEYS);
+
+        List<String> missingEn = requiredKeys.stream().filter(k -> !enUs.has(k) || enUs.get(k).getAsString().isBlank()).toList();
+        List<String> missingDe = requiredKeys.stream().filter(k -> !deDe.has(k) || deDe.get(k).getAsString().isBlank()).toList();
+        if (!missingEn.isEmpty()) {
+            fail("Missing en_us.json keys: " + missingEn);
+        }
+        if (!missingDe.isEmpty()) {
+            fail("Missing de_de.json keys: " + missingDe);
+        }
+    }
+}

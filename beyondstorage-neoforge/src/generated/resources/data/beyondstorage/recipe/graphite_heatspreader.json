@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "minecraft:coal",
+    "I": "minecraft:iron_ingot",
+    "R": "beyondstorage:raw_silicate"
+  },
+  "pattern": [
+    "CCC",
+    "IRI"
+  ],
+  "result": {
+    "count": 2,
+    "id": "beyondstorage:graphite_heatspreader"
+  }
+}

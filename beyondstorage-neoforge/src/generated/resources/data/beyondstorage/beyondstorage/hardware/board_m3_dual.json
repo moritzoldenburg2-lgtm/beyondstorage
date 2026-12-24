@@ -1,0 +1,23 @@
+{
+  "category": "board",
+  "compatibility": {
+    "memory_type": "ddr3",
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "socket_ids": [
+      "mbc_g3"
+    ]
+  },
+  "item": "beyondstorage:board_m3_dual",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 4,
+    "onboard_drive_ports": 8,
+    "ram_slots": 8
+  },
+  "stats": {
+    "fe_per_tick": 55,
+    "idle_heat_hu": 32,
+    "load_heat_hu": 32
+  }
+}

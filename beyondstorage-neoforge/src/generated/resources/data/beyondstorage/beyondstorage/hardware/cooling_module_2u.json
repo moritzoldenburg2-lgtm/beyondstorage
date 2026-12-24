@@ -1,0 +1,9 @@
+{
+  "category": "cooling",
+  "item": "beyondstorage:cooling_module_2u",
+  "stats": {
+    "cooling_capacity_hu": 250,
+    "fe_per_tick": 40,
+    "height_u": 2
+  }
+}
