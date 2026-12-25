@@ -355,17 +355,18 @@ public final class NetworkState {
             if (!rack.hasCoolingTower() || !powered) {
                 changed |= rack.updateExternalCoolingState(CoolingMode.OFF, 0);
             } else if (isBatchTick) {
+                int batchMb = rack.getExternalCoolantBatchMb();
                 if (rack.isCoolantModeRequested()
                         && coolantKey != ResourceKey.EMPTY
-                        && this.storagePool.getAmount(coolantKey) >= CoreConstants.COOLING_TOWER_COOLANT_BATCH_MB) {
-                    this.storagePool.extract(coolantKey, CoreConstants.COOLING_TOWER_COOLANT_BATCH_MB, false);
+                        && this.storagePool.getAmount(coolantKey) >= batchMb) {
+                    this.storagePool.extract(coolantKey, batchMb, false);
                     changed = true;
-                    rack.updateExternalCoolingState(CoolingMode.FLUID, CoreConstants.COOLING_TOWER_COOLANT_HU);
+                    changed |= rack.updateExternalCoolingState(CoolingMode.FLUID, rack.getExternalFluidCoolingHu());
                 } else {
-                    changed |= rack.updateExternalCoolingState(CoolingMode.AIR, CoreConstants.COOLING_TOWER_AIR_HU);
+                    changed |= rack.updateExternalCoolingState(CoolingMode.AIR, rack.getExternalAirCoolingHu());
                 }
             } else if (rack.getActiveCoolingMode() == CoolingMode.OFF) {
-                changed |= rack.updateExternalCoolingState(CoolingMode.AIR, CoreConstants.COOLING_TOWER_AIR_HU);
+                changed |= rack.updateExternalCoolingState(CoolingMode.AIR, rack.getExternalAirCoolingHu());
             }
         }
 
@@ -623,7 +624,7 @@ public final class NetworkState {
         for (int i = 0; i < rCount; i++) {
             RackState rack = rackArr[i];
             if (rack.hasCoolingTower()) {
-                feDemand = saturatingAdd(feDemand, CoreConstants.COOLING_TOWER_FE_PER_TICK);
+                feDemand = saturatingAdd(feDemand, rack.getExternalTowerFePerTick());
             }
             for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
                 RackModuleSpec mod = rack.getModuleAtBaseU(u);

@@ -1,6 +1,7 @@
 {
   "values": [
     "beyondstorage:cooling_tower",
+    "beyondstorage:active_cooling_tower",
     "beyondstorage:research_bay",
     "beyondstorage:condensate_extractor"
   ]

@@ -95,13 +95,26 @@ public final class ServerBenchEngine {
             BladeSlotInput[] cpuOrBladeSlots,
             Identifier[] ramSlots,
             Identifier[] expansionSlots,
-            DriveSlotInput[] driveSlots
+            DriveSlotInput[] driveSlots,
+            Optional<Identifier> bezelId
     ) {
+        public BenchSnapshot(
+                @Nullable Identifier baseId,
+                @Nullable Identifier boardId,
+                BladeSlotInput[] cpuOrBladeSlots,
+                Identifier[] ramSlots,
+                Identifier[] expansionSlots,
+                DriveSlotInput[] driveSlots
+        ) {
+            this(baseId, boardId, cpuOrBladeSlots, ramSlots, expansionSlots, driveSlots, Optional.empty());
+        }
+
         public BenchSnapshot {
             cpuOrBladeSlots = copyFixed(cpuOrBladeSlots, CPU_SLOT_COUNT, BladeSlotInput[]::new);
             ramSlots = copyFixed(ramSlots, RAM_SLOT_COUNT, Identifier[]::new);
             expansionSlots = copyFixed(expansionSlots, EXP_SLOT_COUNT, Identifier[]::new);
             driveSlots = copyFixed(driveSlots, DRIVE_SLOT_COUNT, DriveSlotInput[]::new);
+            bezelId = (bezelId == null) ? Optional.empty() : bezelId;
         }
 
         public static BenchSnapshot empty() {
@@ -111,7 +124,8 @@ public final class ServerBenchEngine {
                     new BladeSlotInput[CPU_SLOT_COUNT],
                     new Identifier[RAM_SLOT_COUNT],
                     new Identifier[EXP_SLOT_COUNT],
-                    new DriveSlotInput[DRIVE_SLOT_COUNT]
+                    new DriveSlotInput[DRIVE_SLOT_COUNT],
+                    Optional.empty()
             );
         }
 
@@ -803,6 +817,12 @@ public final class ServerBenchEngine {
             }
         }
 
+        Optional<Identifier> normalizedBezel = (snapshot.bezelId() != null
+                && snapshot.bezelId().isPresent()
+                && BezelCatalog.isBezelItemId(snapshot.bezelId().get()))
+                ? snapshot.bezelId()
+                : Optional.empty();
+
         ServerHardwareComponent dryRunComponent = new ServerHardwareComponent(
                 snapshot.baseId,
                 snapshot.boardId,
@@ -810,7 +830,8 @@ public final class ServerBenchEngine {
                 ramList,
                 gpuList,
                 cardList,
-                dryRunDriveRefs
+                dryRunDriveRefs,
+                normalizedBezel
         );
 
         HardwareValidationResult dryResult = HardwareProfileValidator.validate(dryRunComponent, lookup, effectiveScaling);
@@ -888,7 +909,8 @@ public final class ServerBenchEngine {
                 ramList,
                 gpuList,
                 cardList,
-                finalDriveRefs
+                finalDriveRefs,
+                normalizedBezel
         );
         HardwareValidationResult finalResult = newDrives.isEmpty()
                 ? dryResult

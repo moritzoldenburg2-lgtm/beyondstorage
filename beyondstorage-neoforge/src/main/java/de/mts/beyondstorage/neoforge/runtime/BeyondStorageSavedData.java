@@ -312,7 +312,11 @@ public final class BeyondStorageSavedData extends SavedData {
                 pos,
                 rack.hasCoolingTower(),
                 rack.isCoolantModeRequested(),
-                modules
+                modules,
+                rack.getExternalAirCoolingHu(),
+                rack.getExternalFluidCoolingHu(),
+                rack.getExternalCoolantBatchMb(),
+                rack.getExternalTowerFePerTick()
         );
     }
 
@@ -571,7 +575,11 @@ public final class BeyondStorageSavedData extends SavedData {
             NodePos pos,
             boolean hasCoolingTower,
             boolean coolantModeRequested,
-            List<PersistedModuleSpecRecord> modules
+            List<PersistedModuleSpecRecord> modules,
+            int towerAirHu,
+            int towerFluidHu,
+            int towerBatchMb,
+            int towerFePerTick
     ) {
         public static final Codec<PersistedRackRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.LONG.fieldOf("rack_id").forGetter(PersistedRackRecord::rackId),
@@ -579,8 +587,36 @@ public final class BeyondStorageSavedData extends SavedData {
                 Codec.BOOL.optionalFieldOf("has_cooling_tower", false).forGetter(PersistedRackRecord::hasCoolingTower),
                 Codec.BOOL.optionalFieldOf("coolant_mode_requested", false).forGetter(PersistedRackRecord::coolantModeRequested),
                 PersistedModuleSpecRecord.CODEC.listOf().optionalFieldOf("modules", List.of())
-                        .forGetter(PersistedRackRecord::modules)
+                        .forGetter(PersistedRackRecord::modules),
+                Codec.INT.optionalFieldOf("tower_air_hu", CoreConstants.COOLING_TOWER_AIR_HU)
+                        .forGetter(PersistedRackRecord::towerAirHu),
+                Codec.INT.optionalFieldOf("tower_fluid_hu", CoreConstants.COOLING_TOWER_COOLANT_HU)
+                        .forGetter(PersistedRackRecord::towerFluidHu),
+                Codec.INT.optionalFieldOf("tower_batch_mb", CoreConstants.COOLING_TOWER_COOLANT_BATCH_MB)
+                        .forGetter(PersistedRackRecord::towerBatchMb),
+                Codec.INT.optionalFieldOf("tower_fe_t", CoreConstants.COOLING_TOWER_FE_PER_TICK)
+                        .forGetter(PersistedRackRecord::towerFePerTick)
         ).apply(instance, PersistedRackRecord::new));
+
+        public PersistedRackRecord(
+                long rackId,
+                NodePos pos,
+                boolean hasCoolingTower,
+                boolean coolantModeRequested,
+                List<PersistedModuleSpecRecord> modules
+        ) {
+            this(
+                    rackId,
+                    pos,
+                    hasCoolingTower,
+                    coolantModeRequested,
+                    modules,
+                    CoreConstants.COOLING_TOWER_AIR_HU,
+                    CoreConstants.COOLING_TOWER_COOLANT_HU,
+                    CoreConstants.COOLING_TOWER_COOLANT_BATCH_MB,
+                    CoreConstants.COOLING_TOWER_FE_PER_TICK
+            );
+        }
 
         public PersistedRackRecord {
             modules = List.copyOf(modules);
@@ -588,8 +624,14 @@ public final class BeyondStorageSavedData extends SavedData {
 
         public RackState toCoreRackState() {
             RackState rack = new RackState(this.rackId);
-            rack.setHasCoolingTower(this.hasCoolingTower);
-            rack.setCoolantModeRequested(this.coolantModeRequested);
+            rack.setCoolingTowerProfile(
+                    this.hasCoolingTower,
+                    this.coolantModeRequested,
+                    this.towerAirHu,
+                    this.towerFluidHu,
+                    this.towerBatchMb,
+                    this.towerFePerTick
+            );
             for (PersistedModuleSpecRecord mod : this.modules) {
                 rack.place(mod.baseU(), mod.toCoreSpec());
             }

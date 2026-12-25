@@ -73,7 +73,12 @@ public final class ModItemTagsProvider extends ItemTagsProvider {
                 ModItems.BEZEL_POWEREDGE.get(),
                 ModItems.BEZEL_THINKSYS.get(),
                 ModItems.BEZEL_UNIFI_ALU.get(),
-                ModItems.BEZEL_OBSIDIAN_MESH.get()
+                ModItems.BEZEL_OBSIDIAN_MESH.get(),
+                ModItems.BEZEL_SUPERMICRO.get(),
+                ModItems.BEZEL_CISCO_UCS.get(),
+                ModItems.BEZEL_FUJITSU_PRIMERGY.get(),
+                ModItems.BEZEL_IBM_POWER.get(),
+                ModItems.BEZEL_APPLE_XSERVE.get()
         );
     }
 }

@@ -1,6 +1,7 @@
 package de.mts.beyondstorage.neoforge.registry;
 
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.hardware.DriveStackingLogic;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
@@ -16,22 +17,23 @@ import java.util.function.Supplier;
 /**
  * Registers all Beyond Storage items:
  * <ul>
- *     <li>14 {@link BlockItem}s (every block in {@link ModBlocks} except {@code silicon_stalactite})</li>
+ *     <li>15 {@link BlockItem}s (every block in {@link ModBlocks} except {@code silicon_stalactite})</li>
  *     <li>3 fluid {@link BucketItem}s</li>
  *     <li>8 raw chassis + 4 assembled servers + 15 boards/blades + 20 CPUs + 5 RAM + 15 GPUs
- *     + 7 PCIe cards + 12 drives + 17 rack infrastructure modules + 8 peripherals/upgrades
- *     + 37 explicitly named industrial intermediates = 148 standalone items</li>
+ *     + 9 PCIe cards + 12 drives + 18 rack infrastructure modules + 8 peripherals/upgrades
+ *     + 10 cosmetic bezels + 37 explicitly named industrial intermediates = 161 standalone items</li>
  * </ul>
- * Total registered items: 165.
+ * Total registered items: 179.
  */
 public final class ModItems {
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(BeyondStorageMod.MOD_ID);
 
     // -------------------------------------------------------------------------
-    // BlockItems (14) — silicon_stalactite intentionally has NO BlockItem
+    // BlockItems (15) — silicon_stalactite intentionally has NO BlockItem
     // -------------------------------------------------------------------------
     public static final DeferredItem<BlockItem> SERVER_RACK = ITEMS.registerSimpleBlockItem(ModBlocks.SERVER_RACK);
     public static final DeferredItem<BlockItem> COOLING_TOWER = ITEMS.registerSimpleBlockItem(ModBlocks.COOLING_TOWER);
+    public static final DeferredItem<BlockItem> ACTIVE_COOLING_TOWER = ITEMS.registerSimpleBlockItem(ModBlocks.ACTIVE_COOLING_TOWER);
     public static final DeferredItem<BlockItem> NETWORK_CABLE = ITEMS.registerSimpleBlockItem(ModBlocks.NETWORK_CABLE);
     public static final DeferredItem<BlockItem> MACHINE_GATE =
             ITEMS.registerItem("machine_gate", props -> new de.mts.beyondstorage.neoforge.item.MachineGateItem(ModBlocks.MACHINE_GATE.get(), props));
@@ -162,23 +164,23 @@ public final class ModItems {
     public static final DeferredItem<Item> CARD_RESEARCH_COPROC = simple("card_research_coproc");
 
     // -------------------------------------------------------------------------
-    // Storage Drives (12, stacksTo(1))
+    // Storage Drives (12, stacksTo(64) when empty; bound drives set MAX_STACK_SIZE=1)
     // -------------------------------------------------------------------------
-    public static final DeferredItem<Item> ITEM_DRIVE_T1 = single("item_drive_t1");
-    public static final DeferredItem<Item> ITEM_DRIVE_T2 = single("item_drive_t2");
-    public static final DeferredItem<Item> ITEM_DRIVE_T3 = single("item_drive_t3");
-    public static final DeferredItem<Item> ITEM_DRIVE_T4 = single("item_drive_t4");
-    public static final DeferredItem<Item> ITEM_DRIVE_T5 = single("item_drive_t5");
-    public static final DeferredItem<Item> ITEM_DRIVE_T6 = single("item_drive_t6");
-    public static final DeferredItem<Item> FLUID_DRIVE_T1 = single("fluid_drive_t1");
-    public static final DeferredItem<Item> FLUID_DRIVE_T2 = single("fluid_drive_t2");
-    public static final DeferredItem<Item> FLUID_DRIVE_T3 = single("fluid_drive_t3");
-    public static final DeferredItem<Item> FLUID_DRIVE_T4 = single("fluid_drive_t4");
-    public static final DeferredItem<Item> FLUID_DRIVE_T5 = single("fluid_drive_t5");
-    public static final DeferredItem<Item> FLUID_DRIVE_T6 = single("fluid_drive_t6");
+    public static final DeferredItem<Item> ITEM_DRIVE_T1 = drive("item_drive_t1");
+    public static final DeferredItem<Item> ITEM_DRIVE_T2 = drive("item_drive_t2");
+    public static final DeferredItem<Item> ITEM_DRIVE_T3 = drive("item_drive_t3");
+    public static final DeferredItem<Item> ITEM_DRIVE_T4 = drive("item_drive_t4");
+    public static final DeferredItem<Item> ITEM_DRIVE_T5 = drive("item_drive_t5");
+    public static final DeferredItem<Item> ITEM_DRIVE_T6 = drive("item_drive_t6");
+    public static final DeferredItem<Item> FLUID_DRIVE_T1 = drive("fluid_drive_t1");
+    public static final DeferredItem<Item> FLUID_DRIVE_T2 = drive("fluid_drive_t2");
+    public static final DeferredItem<Item> FLUID_DRIVE_T3 = drive("fluid_drive_t3");
+    public static final DeferredItem<Item> FLUID_DRIVE_T4 = drive("fluid_drive_t4");
+    public static final DeferredItem<Item> FLUID_DRIVE_T5 = drive("fluid_drive_t5");
+    public static final DeferredItem<Item> FLUID_DRIVE_T6 = drive("fluid_drive_t6");
 
     // -------------------------------------------------------------------------
-    // Rack Infrastructure (17, stacksTo(1))
+    // Rack Infrastructure (18, stacksTo(1))
     // -------------------------------------------------------------------------
     public static final DeferredItem<Item> SWITCH_A_T1 = single("switch_a_t1");
     public static final DeferredItem<Item> SWITCH_A_T2 = single("switch_a_t2");
@@ -254,19 +256,24 @@ public final class ModItems {
     public static final DeferredItem<Item> SWITCH_FABRIC_T6 = simple("switch_fabric_t6");
 
     // -------------------------------------------------------------------------
-    // Cosmetic Server Front Bezels (5)
+    // Cosmetic Server Front Bezels (10)
     // -------------------------------------------------------------------------
     public static final DeferredItem<Item> BEZEL_PROLINE = simple("bezel_proline");
     public static final DeferredItem<Item> BEZEL_POWEREDGE = simple("bezel_poweredge");
     public static final DeferredItem<Item> BEZEL_THINKSYS = simple("bezel_thinksys");
     public static final DeferredItem<Item> BEZEL_UNIFI_ALU = simple("bezel_unifi_alu");
     public static final DeferredItem<Item> BEZEL_OBSIDIAN_MESH = simple("bezel_obsidian_mesh");
+    public static final DeferredItem<Item> BEZEL_SUPERMICRO = simple("bezel_supermicro");
+    public static final DeferredItem<Item> BEZEL_CISCO_UCS = simple("bezel_cisco_ucs");
+    public static final DeferredItem<Item> BEZEL_FUJITSU_PRIMERGY = simple("bezel_fujitsu_primergy");
+    public static final DeferredItem<Item> BEZEL_IBM_POWER = simple("bezel_ibm_power");
+    public static final DeferredItem<Item> BEZEL_APPLE_XSERVE = simple("bezel_apple_xserve");
 
     // Ordered display lists for CreativeModeTabs matching Design-Freeze v1.0
     // (excluding silicon_stalactite and empty server_1u..4u).
     public static final List<DeferredItem<? extends Item>> HARDWARE_TAB_ITEMS = List.of(
-            // 1. Infrastruktur & Rack (6)
-            SERVER_RACK, COOLING_TOWER, NETWORK_CABLE, MACHINE_GATE, TERMINAL, ACCESS_POINT,
+            // 1. Infrastruktur & Rack (7)
+            SERVER_RACK, COOLING_TOWER, ACTIVE_COOLING_TOWER, NETWORK_CABLE, MACHINE_GATE, TERMINAL, ACCESS_POINT,
             // 2. Workstations & Verarbeitung (6)
             SERVER_BENCH, RESEARCH_BAY, WAFER_PRESS, CONDENSATE_EXTRACTOR, SILICA_MATRIX, CONDENSATE_BASIN,
             // 3. Rack-Module (18)
@@ -309,8 +316,9 @@ public final class ModItems {
             // 11. PCIe-Erweiterungskarten (9)
             CARD_HBA_8, CARD_HBA_16, CARD_HBA_24, CARD_SAS_EXPANDER_24, CARD_SAS_EXPANDER_48, CARD_CLOCK_OVERDRIVE,
             CARD_NIC_OFFLOAD, CARD_ECO_CONTROLLER, CARD_RESEARCH_COPROC,
-            // 12. Server-Kosmetik / Bezels (5)
-            BEZEL_PROLINE, BEZEL_POWEREDGE, BEZEL_THINKSYS, BEZEL_UNIFI_ALU, BEZEL_OBSIDIAN_MESH
+            // 12. Server-Kosmetik / Bezels (10)
+            BEZEL_PROLINE, BEZEL_POWEREDGE, BEZEL_THINKSYS, BEZEL_UNIFI_ALU, BEZEL_OBSIDIAN_MESH,
+            BEZEL_SUPERMICRO, BEZEL_CISCO_UCS, BEZEL_FUJITSU_PRIMERGY, BEZEL_IBM_POWER, BEZEL_APPLE_XSERVE
     );
 
     public static final List<DeferredItem<? extends Item>> MATERIALS_TAB_ITEMS = List.of(
@@ -339,6 +347,10 @@ public final class ModItems {
 
     private static DeferredItem<Item> single(String name) {
         return ITEMS.registerSimpleItem(name, p -> p.stacksTo(1));
+    }
+
+    private static DeferredItem<Item> drive(String name) {
+        return ITEMS.registerSimpleItem(name, p -> p.stacksTo(DriveStackingLogic.UNBOUND_DRIVE_MAX_STACK));
     }
 
     private static DeferredItem<BucketItem> bucket(String name, Supplier<? extends Fluid> fluid) {

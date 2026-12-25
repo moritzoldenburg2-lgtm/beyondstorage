@@ -1,0 +1,184 @@
+{
+  "variants": {
+    "cooling_mode=air,facing=east,stack_part=bottom": {
+      "model": "beyondstorage:block/active_cooling_tower_air",
+      "y": 90
+    },
+    "cooling_mode=air,facing=east,stack_part=middle": {
+      "model": "beyondstorage:block/active_cooling_tower_air",
+      "y": 90
+    },
+    "cooling_mode=air,facing=east,stack_part=single": {
+      "model": "beyondstorage:block/active_cooling_tower_air",
+      "y": 90
+    },
+    "cooling_mode=air,facing=east,stack_part=top": {
+      "model": "beyondstorage:block/active_cooling_tower_air",
+      "y": 90
+    },
+    "cooling_mode=air,facing=north,stack_part=bottom": {
+      "model": "beyondstorage:block/active_cooling_tower_air"
+    },
+    "cooling_mode=air,facing=north,stack_part=middle": {
+      "model": "beyondstorage:block/active_cooling_tower_air"
+    },
+    "cooling_mode=air,facing=north,stack_part=single": {
+      "model": "beyondstorage:block/active_cooling_tower_air"
+    },
+    "cooling_mode=air,facing=north,stack_part=top": {
+      "model": "beyondstorage:block/active_cooling_tower_air"
+    },
+    "cooling_mode=air,facing=south,stack_part=bottom": {
+      "model": "beyondstorage:block/active_cooling_tower_air",
+      "y": 180
+    },
+    "cooling_mode=air,facing=south,stack_part=middle": {
+      "model": "beyondstorage:block/active_cooling_tower_air",
+      "y": 180
+    },
+    "cooling_mode=air,facing=south,stack_part=single": {
+      "model": "beyondstorage:block/active_cooling_tower_air",
+      "y": 180
+    },
+    "cooling_mode=air,facing=south,stack_part=top": {
+      "model": "beyondstorage:block/active_cooling_tower_air",
+      "y": 180
+    },
+    "cooling_mode=air,facing=west,stack_part=bottom": {
+      "model": "beyondstorage:block/active_cooling_tower_air",
+      "y": 270
+    },
+    "cooling_mode=air,facing=west,stack_part=middle": {
+      "model": "beyondstorage:block/active_cooling_tower_air",
+      "y": 270
+    },
+    "cooling_mode=air,facing=west,stack_part=single": {
+      "model": "beyondstorage:block/active_cooling_tower_air",
+      "y": 270
+    },
+    "cooling_mode=air,facing=west,stack_part=top": {
+      "model": "beyondstorage:block/active_cooling_tower_air",
+      "y": 270
+    },
+    "cooling_mode=fluid,facing=east,stack_part=bottom": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid",
+      "y": 90
+    },
+    "cooling_mode=fluid,facing=east,stack_part=middle": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid",
+      "y": 90
+    },
+    "cooling_mode=fluid,facing=east,stack_part=single": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid",
+      "y": 90
+    },
+    "cooling_mode=fluid,facing=east,stack_part=top": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid",
+      "y": 90
+    },
+    "cooling_mode=fluid,facing=north,stack_part=bottom": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid"
+    },
+    "cooling_mode=fluid,facing=north,stack_part=middle": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid"
+    },
+    "cooling_mode=fluid,facing=north,stack_part=single": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid"
+    },
+    "cooling_mode=fluid,facing=north,stack_part=top": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid"
+    },
+    "cooling_mode=fluid,facing=south,stack_part=bottom": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid",
+      "y": 180
+    },
+    "cooling_mode=fluid,facing=south,stack_part=middle": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid",
+      "y": 180
+    },
+    "cooling_mode=fluid,facing=south,stack_part=single": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid",
+      "y": 180
+    },
+    "cooling_mode=fluid,facing=south,stack_part=top": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid",
+      "y": 180
+    },
+    "cooling_mode=fluid,facing=west,stack_part=bottom": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid",
+      "y": 270
+    },
+    "cooling_mode=fluid,facing=west,stack_part=middle": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid",
+      "y": 270
+    },
+    "cooling_mode=fluid,facing=west,stack_part=single": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid",
+      "y": 270
+    },
+    "cooling_mode=fluid,facing=west,stack_part=top": {
+      "model": "beyondstorage:block/active_cooling_tower_fluid",
+      "y": 270
+    },
+    "cooling_mode=off,facing=east,stack_part=bottom": {
+      "model": "beyondstorage:block/active_cooling_tower_off",
+      "y": 90
+    },
+    "cooling_mode=off,facing=east,stack_part=middle": {
+      "model": "beyondstorage:block/active_cooling_tower_off",
+      "y": 90
+    },
+    "cooling_mode=off,facing=east,stack_part=single": {
+      "model": "beyondstorage:block/active_cooling_tower_off",
+      "y": 90
+    },
+    "cooling_mode=off,facing=east,stack_part=top": {
+      "model": "beyondstorage:block/active_cooling_tower_off",
+      "y": 90
+    },
+    "cooling_mode=off,facing=north,stack_part=bottom": {
+      "model": "beyondstorage:block/active_cooling_tower_off"
+    },
+    "cooling_mode=off,facing=north,stack_part=middle": {
+      "model": "beyondstorage:block/active_cooling_tower_off"
+    },
+    "cooling_mode=off,facing=north,stack_part=single": {
+      "model": "beyondstorage:block/active_cooling_tower_off"
+    },
+    "cooling_mode=off,facing=north,stack_part=top": {
+      "model": "beyondstorage:block/active_cooling_tower_off"
+    },
+    "cooling_mode=off,facing=south,stack_part=bottom": {
+      "model": "beyondstorage:block/active_cooling_tower_off",
+      "y": 180
+    },
+    "cooling_mode=off,facing=south,stack_part=middle": {
+      "model": "beyondstorage:block/active_cooling_tower_off",
+      "y": 180
+    },
+    "cooling_mode=off,facing=south,stack_part=single": {
+      "model": "beyondstorage:block/active_cooling_tower_off",
+      "y": 180
+    },
+    "cooling_mode=off,facing=south,stack_part=top": {
+      "model": "beyondstorage:block/active_cooling_tower_off",
+      "y": 180
+    },
+    "cooling_mode=off,facing=west,stack_part=bottom": {
+      "model": "beyondstorage:block/active_cooling_tower_off",
+      "y": 270
+    },
+    "cooling_mode=off,facing=west,stack_part=middle": {
+      "model": "beyondstorage:block/active_cooling_tower_off",
+      "y": 270
+    },
+    "cooling_mode=off,facing=west,stack_part=single": {
+      "model": "beyondstorage:block/active_cooling_tower_off",
+      "y": 270
+    },
+    "cooling_mode=off,facing=west,stack_part=top": {
+      "model": "beyondstorage:block/active_cooling_tower_off",
+      "y": 270
+    }
+  }
+}

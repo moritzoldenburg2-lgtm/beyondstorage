@@ -218,6 +218,14 @@ public class ServerRackBlock extends Block implements EntityBlock {
         return InteractionResult.SUCCESS;
     }
 
+    private static java.util.function.@org.jspecify.annotations.Nullable BiConsumer<BlockPos, Integer> clientKvmDeployCallback;
+
+    public static void setClientKvmDeployCallback(
+            java.util.function.@org.jspecify.annotations.Nullable BiConsumer<BlockPos, Integer> callback
+    ) {
+        clientKvmDeployCallback = callback;
+    }
+
     @Override
     protected InteractionResult useWithoutItem(
             BlockState state,
@@ -227,6 +235,21 @@ public class ServerRackBlock extends Block implements EntityBlock {
             BlockHitResult hit
     ) {
         if (level.isClientSide()) {
+            if (!player.isSecondaryUseActive() && level.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe) {
+                RackFaceRaycast.FrontHit fh = RackFaceRaycast.resolve(state.getValue(FACING), pos, hit);
+                if (fh.isFront() && !fh.onRail()) {
+                    de.mts.beyondstorage.neoforge.blockentity.RackRenderState.SlotVisual slot =
+                            rackBe.getEffectiveClientRenderState().findSlotAtU(fh.targetU());
+                    if (slot != null
+                            && slot.moduleKind() == de.mts.beyondstorage.core.rack.RackModuleKind.TERMINAL
+                            && !rackBe.isKvmDeployedAtBaseU(slot.baseU())) {
+                        java.util.function.BiConsumer<BlockPos, Integer> cb = clientKvmDeployCallback;
+                        if (cb != null) {
+                            cb.accept(pos, slot.baseU());
+                        }
+                    }
+                }
+            }
             return InteractionResult.SUCCESS;
         }
         if (!(level instanceof ServerLevel serverLevel)
@@ -250,13 +273,7 @@ public class ServerRackBlock extends Block implements EntityBlock {
                 case DEPLOY_AND_OPEN_TERMINAL -> {
                     rackBe.setKvmDeployed(serverLevel, baseU, true);
                     serverLevel.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.45f, 1.45f);
-                    if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
-                        de.mts.beyondstorage.neoforge.menu.TerminalMenu.open(
-                                sp,
-                                de.mts.beyondstorage.neoforge.menu.TerminalAccessContext.rackTerminal(pos, baseU),
-                                net.minecraft.network.chat.Component.translatable("beyondstorage.ui.terminal.title_kvm")
-                        );
-                    }
+                    // Terminal GUI opens strictly when the client finishes the 26-tick deploy animation (KvmOpenTerminalPayload).
                     return InteractionResult.SUCCESS;
                 }
                 case OPEN_TERMINAL -> {

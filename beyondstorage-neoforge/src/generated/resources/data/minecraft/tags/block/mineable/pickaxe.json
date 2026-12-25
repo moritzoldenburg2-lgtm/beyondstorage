@@ -2,6 +2,7 @@
   "values": [
     "beyondstorage:server_rack",
     "beyondstorage:cooling_tower",
+    "beyondstorage:active_cooling_tower",
     "beyondstorage:network_cable",
     "beyondstorage:machine_gate",
     "beyondstorage:terminal",

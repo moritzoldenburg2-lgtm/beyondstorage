@@ -56,6 +56,7 @@ public final class BeyondStorageClient {
         modEventBus.addListener(de.mts.beyondstorage.neoforge.datagen.ModDataGenerators::registerClientProviders);
 
         ServerRackBlockEntity.setClientAnimationRegistrar(ClientRackAnimationTracker::track);
+        de.mts.beyondstorage.neoforge.block.ServerRackBlock.setClientKvmDeployCallback(ClientRackAnimationTracker::scheduleKvmOpen);
         NeoForge.EVENT_BUS.addListener(ClientRackAnimationTracker::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(RackFrontHighlightRenderer::onExtractBlockOutline);
         NeoForge.EVENT_BUS.addListener(CableBusHighlightRenderer::onExtractBlockOutline);
@@ -84,6 +85,10 @@ public final class BeyondStorageClient {
 
     private static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.SERVER_RACK.get(), ServerRackBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(
+                ModBlockEntities.ACTIVE_COOLING_TOWER.get(),
+                de.mts.beyondstorage.neoforge.client.renderer.ActiveCoolingTowerBlockEntityRenderer::new
+        );
         event.registerBlockEntityRenderer(
                 ModBlockEntities.CONDENSATE_BASIN.get(),
                 de.mts.beyondstorage.neoforge.client.renderer.CondensateBasinBlockEntityRenderer::new

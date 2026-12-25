@@ -31,6 +31,11 @@ class RackBezelInteractionTest {
     private static final Identifier THINKSYS = Identifier.fromNamespaceAndPath("beyondstorage", "bezel_thinksys");
     private static final Identifier UNIFI_ALU = Identifier.fromNamespaceAndPath("beyondstorage", "bezel_unifi_alu");
     private static final Identifier OBSIDIAN_MESH = Identifier.fromNamespaceAndPath("beyondstorage", "bezel_obsidian_mesh");
+    private static final Identifier SUPERMICRO = Identifier.fromNamespaceAndPath("beyondstorage", "bezel_supermicro");
+    private static final Identifier CISCO_UCS = Identifier.fromNamespaceAndPath("beyondstorage", "bezel_cisco_ucs");
+    private static final Identifier FUJITSU_PRIMERGY = Identifier.fromNamespaceAndPath("beyondstorage", "bezel_fujitsu_primergy");
+    private static final Identifier IBM_POWER = Identifier.fromNamespaceAndPath("beyondstorage", "bezel_ibm_power");
+    private static final Identifier APPLE_XSERVE = Identifier.fromNamespaceAndPath("beyondstorage", "bezel_apple_xserve");
 
     @Test
     void mountProlineOnBareServerInSurvival() {
@@ -90,12 +95,19 @@ class RackBezelInteractionTest {
     }
 
     @Test
-    void bezelCatalogMapsAllFiveBezelsAndRejectsUnknownOrForeignIds() {
+    void bezelCatalogMapsAllTenBezelsAndRejectsUnknownOrForeignIds() {
+        assertEquals(10, BezelCatalog.PATHS.size());
+        assertEquals(10, BezelCatalog.MAX_KIND);
         assertEquals(BezelCatalog.PROLINE, BezelCatalog.kindForItemId(PROLINE));
         assertEquals(BezelCatalog.POWEREDGE, BezelCatalog.kindForItemId(POWEREDGE));
         assertEquals(BezelCatalog.THINKSYS, BezelCatalog.kindForItemId(THINKSYS));
         assertEquals(BezelCatalog.UNIFI_ALU, BezelCatalog.kindForItemId(UNIFI_ALU));
         assertEquals(BezelCatalog.OBSIDIAN_MESH, BezelCatalog.kindForItemId(OBSIDIAN_MESH));
+        assertEquals(BezelCatalog.SUPERMICRO, BezelCatalog.kindForItemId(SUPERMICRO));
+        assertEquals(BezelCatalog.CISCO_UCS, BezelCatalog.kindForItemId(CISCO_UCS));
+        assertEquals(BezelCatalog.FUJITSU_PRIMERGY, BezelCatalog.kindForItemId(FUJITSU_PRIMERGY));
+        assertEquals(BezelCatalog.IBM_POWER, BezelCatalog.kindForItemId(IBM_POWER));
+        assertEquals(BezelCatalog.APPLE_XSERVE, BezelCatalog.kindForItemId(APPLE_XSERVE));
 
         assertEquals(BezelCatalog.NONE, BezelCatalog.kindForPath(null));
         assertEquals(BezelCatalog.NONE, BezelCatalog.kindForPath(""));
@@ -113,10 +125,11 @@ class RackBezelInteractionTest {
         assertEquals(BezelCatalog.THINKSYS, BezelCatalog.kindOf(Optional.of(THINKSYS)));
 
         assertTrue(BezelCatalog.isBezelItemId(PROLINE));
+        assertTrue(BezelCatalog.isBezelItemId(APPLE_XSERVE));
         assertFalse(BezelCatalog.isBezelItemId(Identifier.fromNamespaceAndPath("beyondstorage", "switch_1u")));
         assertFalse(BezelCatalog.isBezelItemId(null));
 
-        for (byte kind = BezelCatalog.PROLINE; kind <= BezelCatalog.OBSIDIAN_MESH; kind++) {
+        for (byte kind = BezelCatalog.PROLINE; kind <= BezelCatalog.MAX_KIND; kind++) {
             Identifier id = BezelCatalog.itemIdForKind(kind);
             assertNotNull(id);
             assertEquals(kind, BezelCatalog.kindForItemId(id));

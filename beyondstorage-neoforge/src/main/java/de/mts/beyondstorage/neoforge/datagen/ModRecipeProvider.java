@@ -828,6 +828,27 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .define('D', Items.WHITE_DYE)
                 .unlockedBy("has_iron_ingot", has(net.neoforged.neoforge.common.Tags.Items.INGOTS_IRON))
                 .save(this.output, key("bezel_unifi_alu"));
+
+        bezelRecipe("bezel_supermicro", Items.BLUE_DYE, Items.IRON_BARS);
+        bezelRecipe("bezel_cisco_ucs", Items.CYAN_DYE, Items.IRON_BARS);
+        bezelRecipe("bezel_fujitsu_primergy", Items.RED_DYE, Items.COPPER_INGOT);
+        bezelRecipe("bezel_ibm_power", Items.LIGHT_BLUE_DYE, Items.IRON_BARS);
+        bezelRecipe("bezel_apple_xserve", Items.WHITE_DYE, Items.GLASS_PANE);
+
+        // Active Cooling Tower (9 exact slots: 2x graphite_heatspreader, 2x cooling_module_2u,
+        // 2x piezo_oscillator, 1x cooling_tower, 1x processor_t3, 1x optic_bus)
+        shaped(RecipeCategory.MISC, ModItems.ACTIVE_COOLING_TOWER.get())
+                .pattern("GCG")
+                .pattern("PTP")
+                .pattern("3OC")
+                .define('G', ModItems.GRAPHITE_HEATSPREADER.get())
+                .define('C', ModItems.COOLING_MODULE_2U.get())
+                .define('P', ModItems.PIEZO_OSCILLATOR.get())
+                .define('T', ModItems.COOLING_TOWER.get())
+                .define('3', ModItems.PROCESSOR_T3.get())
+                .define('O', ModItems.OPTIC_BUS.get())
+                .unlockedBy("has_cooling_tower", has(ModItems.COOLING_TOWER.get()))
+                .save(this.output, key("active_cooling_tower"));
     }
 
     private void bezelRecipe(String name, ItemLike dye, ItemLike bars) {

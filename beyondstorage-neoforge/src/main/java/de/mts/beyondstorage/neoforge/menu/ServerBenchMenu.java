@@ -6,9 +6,11 @@ import de.mts.beyondstorage.neoforge.component.BladeHardwareComponent;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareCategory;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import de.mts.beyondstorage.neoforge.hardware.DriveStackingLogic;
 import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
 import de.mts.beyondstorage.neoforge.hardware.ScalingSnapshot;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine;
+import net.minecraft.core.component.DataComponents;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.AssembledBladeResult;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.AssembledServerResult;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.BenchLayout;
@@ -309,7 +311,12 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
 
         @Override
         public int getMaxStackSize() {
-            return 1;
+            return DriveStackingLogic.BENCH_DRIVE_BAY_SLOT_MAX_STACK;
+        }
+
+        @Override
+        public int getMaxStackSize(ItemStack stack) {
+            return DriveStackingLogic.benchSlotMaxStackSize(this.benchIndex, stack.getMaxStackSize());
         }
 
         @Override
@@ -452,6 +459,7 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
                     if (!st.isEmpty()) {
                         if (drive.partitionId() > 0L) {
                             st.set(ModDataComponents.DRIVE_PARTITION.get(), drive.partitionId());
+                            st.set(DataComponents.MAX_STACK_SIZE, DriveStackingLogic.BOUND_DRIVE_MAX_STACK);
                         }
                         this.benchContainer.setItem(ServerBenchEngine.SLOT_DRIVE_START + i, st);
                     }
@@ -818,7 +826,12 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             }
         }
 
-        return new BenchSnapshot(baseId, boardId, cpusOrBlades, rams, exps, drives);
+        ItemStack bezelStack = this.benchContainer.getItem(ServerBenchEngine.SLOT_BEZEL);
+        Optional<Identifier> bezelId = (!bezelStack.isEmpty() && bezelStack.is(ModTags.Items.SERVER_BEZELS))
+                ? Optional.ofNullable(itemIdOf(bezelStack))
+                : Optional.empty();
+
+        return new BenchSnapshot(baseId, boardId, cpusOrBlades, rams, exps, drives, bezelId);
     }
 
     private boolean areComponentSlotsEmpty() {

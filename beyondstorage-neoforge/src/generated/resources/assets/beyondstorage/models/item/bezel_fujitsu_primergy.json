@@ -1,0 +1,6 @@
+{
+  "parent": "beyondstorage:item/template_bezel_3d",
+  "textures": {
+    "front": "beyondstorage:item/server/server_front_fujitsu_primergy"
+  }
+}

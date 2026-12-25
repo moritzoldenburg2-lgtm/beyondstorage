@@ -26,6 +26,10 @@ public final class RackState {
     private boolean coolantModeRequested;
     private byte activeCoolingMode = CoolingMode.OFF;
     private int activeExternalCoolingHu;
+    private int externalAirCoolingHu = CoreConstants.COOLING_TOWER_AIR_HU;
+    private int externalFluidCoolingHu = CoreConstants.COOLING_TOWER_COOLANT_HU;
+    private int externalCoolantBatchMb = CoreConstants.COOLING_TOWER_COOLANT_BATCH_MB;
+    private int externalTowerFePerTick = CoreConstants.COOLING_TOWER_FE_PER_TICK;
 
     private int extraComputeHeatHu;
     private int lastCurrentHeatHu;
@@ -301,9 +305,65 @@ public final class RackState {
         if (!hasCoolingTower) {
             this.activeCoolingMode = CoolingMode.OFF;
             this.activeExternalCoolingHu = 0;
+            this.externalAirCoolingHu = CoreConstants.COOLING_TOWER_AIR_HU;
+            this.externalFluidCoolingHu = CoreConstants.COOLING_TOWER_COOLANT_HU;
+            this.externalCoolantBatchMb = CoreConstants.COOLING_TOWER_COOLANT_BATCH_MB;
+            this.externalTowerFePerTick = CoreConstants.COOLING_TOWER_FE_PER_TICK;
         }
         this.revision++;
         this.topologyRevision++;
+    }
+
+    public void setCoolingTower(boolean present, boolean coolantRequested) {
+        setCoolingTowerProfile(
+                present,
+                coolantRequested,
+                CoreConstants.COOLING_TOWER_AIR_HU,
+                CoreConstants.COOLING_TOWER_COOLANT_HU,
+                CoreConstants.COOLING_TOWER_COOLANT_BATCH_MB,
+                CoreConstants.COOLING_TOWER_FE_PER_TICK
+        );
+    }
+
+    public void setCoolingTowerProfile(
+            boolean present,
+            boolean coolantRequested,
+            int airHu,
+            int fluidHu,
+            int coolantBatchMb,
+            int fePerTick
+    ) {
+        int nextAir = present ? Math.max(0, airHu) : CoreConstants.COOLING_TOWER_AIR_HU;
+        int nextFluid = present ? Math.max(0, fluidHu) : CoreConstants.COOLING_TOWER_COOLANT_HU;
+        int nextBatch = present ? Math.max(1, coolantBatchMb) : CoreConstants.COOLING_TOWER_COOLANT_BATCH_MB;
+        int nextFe = present ? Math.max(0, fePerTick) : CoreConstants.COOLING_TOWER_FE_PER_TICK;
+        boolean nextCoolantReq = present && coolantRequested;
+
+        boolean topoChanged = (this.hasCoolingTower != present)
+                || (this.externalTowerFePerTick != nextFe);
+        boolean changed = topoChanged
+                || (this.coolantModeRequested != nextCoolantReq)
+                || (this.externalAirCoolingHu != nextAir)
+                || (this.externalFluidCoolingHu != nextFluid)
+                || (this.externalCoolantBatchMb != nextBatch);
+
+        if (!changed) {
+            return;
+        }
+        this.hasCoolingTower = present;
+        this.coolantModeRequested = nextCoolantReq;
+        this.externalAirCoolingHu = nextAir;
+        this.externalFluidCoolingHu = nextFluid;
+        this.externalCoolantBatchMb = nextBatch;
+        this.externalTowerFePerTick = nextFe;
+        if (!present) {
+            this.activeCoolingMode = CoolingMode.OFF;
+            this.activeExternalCoolingHu = 0;
+        }
+        this.revision++;
+        if (topoChanged) {
+            this.topologyRevision++;
+        }
     }
 
     public boolean isCoolantModeRequested() {
@@ -324,6 +384,22 @@ public final class RackState {
 
     public int getActiveExternalCoolingHu() {
         return this.activeExternalCoolingHu;
+    }
+
+    public int getExternalAirCoolingHu() {
+        return this.externalAirCoolingHu;
+    }
+
+    public int getExternalFluidCoolingHu() {
+        return this.externalFluidCoolingHu;
+    }
+
+    public int getExternalCoolantBatchMb() {
+        return this.externalCoolantBatchMb;
+    }
+
+    public int getExternalTowerFePerTick() {
+        return this.externalTowerFePerTick;
     }
 
     public int getExtraComputeHeatHu() {

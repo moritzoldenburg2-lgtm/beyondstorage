@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "3": "beyondstorage:processor_t3",
+    "C": "beyondstorage:cooling_module_2u",
+    "G": "beyondstorage:graphite_heatspreader",
+    "O": "beyondstorage:optic_bus",
+    "P": "beyondstorage:piezo_oscillator",
+    "T": "beyondstorage:cooling_tower"
+  },
+  "pattern": [
+    "GCG",
+    "PTP",
+    "3OC"
+  ],
+  "result": {
+    "id": "beyondstorage:active_cooling_tower"
+  }
+}

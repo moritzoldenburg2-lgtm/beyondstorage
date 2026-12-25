@@ -165,7 +165,7 @@ public final class RackDirectInteractionService {
         localHeights[baseU] = spec.getHeightU();
         localModuleIds[baseU] = moduleId;
 
-        RackRenderState.SlotVisual visual = buildSlotVisual(baseU, spec, finalData.itemId(), net);
+        RackRenderState.SlotVisual visual = buildSlotVisual(baseU, spec, finalData, net);
         return new InsertOutcome(true, baseU, spec.getHeightU(), finalData, visual, null, 0);
     }
 
@@ -217,10 +217,7 @@ public final class RackDirectInteractionService {
                 nextDrives.add(new ServerHardwareComponent.DriveRef(ref.driveItemId(), pid));
             }
             if (updatedDrives) {
-                hw = new ServerHardwareComponent(
-                        hw.chassisId(), hw.boardId(), hw.cpuOrBladeIds(),
-                        hw.ramIds(), hw.gpuIds(), hw.cardIds(), nextDrives
-                );
+                hw = hw.withDrives(nextDrives);
             }
             HardwareValidationResult res = HardwareProfileValidator.validate(hw, lookup, scaling);
             if (!res.valid()) {
@@ -286,7 +283,7 @@ public final class RackDirectInteractionService {
             }
         }
 
-        RackRenderState.SlotVisual removedVisual = buildSlotVisual(baseU, spec, existingData.itemId(), net);
+        RackRenderState.SlotVisual removedVisual = buildSlotVisual(baseU, spec, existingData, net);
         RackModuleSpec removed = rack.removeAt(targetU);
         if (removed == null) {
             return ExtractOutcome.EMPTY;
@@ -372,6 +369,30 @@ public final class RackDirectInteractionService {
             int[] heightsByBaseU,
             int kvmDeployedMask
     ) {
+        return buildRackRenderStateInternal(net, rack, itemIdsByBaseU, null, kvmDeployedMask);
+    }
+
+    /**
+     * Builds the compact {@link RackRenderState} snapshot directly from {@link ModuleData} slots,
+     * preserving every installed server's cosmetic {@code bezelKind}.
+     */
+    public static RackRenderState buildRackRenderState(
+            @Nullable ManagedNetwork net,
+            @Nullable RackState rack,
+            @Nullable ModuleData[] modulesByBaseU,
+            int[] heightsByBaseU,
+            int kvmDeployedMask
+    ) {
+        return buildRackRenderStateInternal(net, rack, null, modulesByBaseU, kvmDeployedMask);
+    }
+
+    private static RackRenderState buildRackRenderStateInternal(
+            @Nullable ManagedNetwork net,
+            @Nullable RackState rack,
+            @Nullable Identifier @Nullable [] itemIdsByBaseU,
+            @Nullable ModuleData @Nullable [] modulesByBaseU,
+            int kvmDeployedMask
+    ) {
         if (net == null || rack == null) {
             return RackRenderState.EMPTY;
         }
@@ -393,8 +414,18 @@ public final class RackDirectInteractionService {
             if (spec.getKind() == RackModuleKind.TERMINAL && (kvmDeployedMask & (1 << baseU)) != 0) {
                 sanitizedKvmMask |= (1 << baseU);
             }
-            Identifier itemId = (baseU < itemIdsByBaseU.length) ? itemIdsByBaseU[baseU] : null;
-            visuals.add(buildSlotVisual(baseU, spec, itemId, net, powered, throttled));
+            Identifier itemId = null;
+            byte bezelKind = de.mts.beyondstorage.neoforge.hardware.BezelCatalog.NONE;
+            if (modulesByBaseU != null && baseU < modulesByBaseU.length && modulesByBaseU[baseU] != null) {
+                ModuleData md = modulesByBaseU[baseU];
+                itemId = md.itemId();
+                if (md.serverHardware() != null) {
+                    bezelKind = de.mts.beyondstorage.neoforge.hardware.BezelCatalog.kindOf(md.serverHardware().bezelId());
+                }
+            } else if (itemIdsByBaseU != null && baseU < itemIdsByBaseU.length) {
+                itemId = itemIdsByBaseU[baseU];
+            }
+            visuals.add(buildSlotVisual(baseU, spec, itemId, bezelKind, net, powered, throttled, currentHeat, coolingCap));
         }
         return new RackRenderState(visuals, powered, throttled, -1, sanitizedKvmMask);
     }
@@ -403,6 +434,28 @@ public final class RackDirectInteractionService {
             int baseU,
             RackModuleSpec spec,
             @Nullable Identifier itemId,
+            ManagedNetwork net
+    ) {
+        return buildSlotVisual(baseU, spec, itemId, de.mts.beyondstorage.neoforge.hardware.BezelCatalog.NONE, net);
+    }
+
+    public static RackRenderState.SlotVisual buildSlotVisual(
+            int baseU,
+            RackModuleSpec spec,
+            ModuleData moduleData,
+            ManagedNetwork net
+    ) {
+        byte bezelKind = (moduleData != null && moduleData.serverHardware() != null)
+                ? de.mts.beyondstorage.neoforge.hardware.BezelCatalog.kindOf(moduleData.serverHardware().bezelId())
+                : de.mts.beyondstorage.neoforge.hardware.BezelCatalog.NONE;
+        return buildSlotVisual(baseU, spec, moduleData != null ? moduleData.itemId() : null, bezelKind, net);
+    }
+
+    private static RackRenderState.SlotVisual buildSlotVisual(
+            int baseU,
+            RackModuleSpec spec,
+            @Nullable Identifier itemId,
+            byte bezelKind,
             ManagedNetwork net
     ) {
         NetworkState state = net.getState();
@@ -419,16 +472,19 @@ public final class RackDirectInteractionService {
             }
         }
         boolean throttled = powered && currentHeat > coolingCap && currentHeat > 0;
-        return buildSlotVisual(baseU, spec, itemId, net, powered, throttled);
+        return buildSlotVisual(baseU, spec, itemId, bezelKind, net, powered, throttled, currentHeat, coolingCap);
     }
 
     private static RackRenderState.SlotVisual buildSlotVisual(
             int baseU,
             RackModuleSpec spec,
             @Nullable Identifier itemId,
+            byte bezelKind,
             ManagedNetwork net,
             boolean powered,
-            boolean throttled
+            boolean throttled,
+            int rackCurrentHeat,
+            int rackCoolingCap
     ) {
         NetworkState state = net.getState();
         StoragePool pool = state.getStoragePool();
@@ -448,27 +504,39 @@ public final class RackDirectInteractionService {
         if (kind == RackModuleKind.POWER && spec.getEnergyCapacityFe() > 0L) {
             long totalCap = state.getTotalUpsCapacityFe();
             long totalStored = state.getPowerGrid().getStoredFe();
-            if (totalCap > 0L) {
+            if (totalCap > 0L && totalStored > 0L) {
                 fillRatio = (float) totalStored / (float) totalCap;
             }
         } else if (kind == RackModuleKind.SERVER) {
-            long used = 0L;
-            long cap = 0L;
-            for (long pid : spec.getPartitionIds()) {
-                StoragePartition part = pool.getPartition(pid);
-                if (part != null) {
-                    used += part.getUsedAmount();
-                    cap += part.getCapacity();
+            if (spec.getFrontVariant() == de.mts.beyondstorage.core.rack.ServerFrontVariant.COMPUTE) {
+                if (powered) {
+                    int denom = Math.max(1, rackCoolingCap);
+                    fillRatio = Math.clamp((float) rackCurrentHeat / (float) denom, 0.15f, 1.0f);
                 }
-            }
-            if (cap > 0L) {
-                fillRatio = (float) used / (float) cap;
+            } else {
+                long used = 0L;
+                long cap = 0L;
+                for (long pid : spec.getPartitionIds()) {
+                    StoragePartition part = pool.getPartition(pid);
+                    if (part != null) {
+                        used += part.getUsedAmount();
+                        cap += part.getCapacity();
+                    }
+                }
+                if (cap > 0L) {
+                    fillRatio = (float) used / (float) cap;
+                }
             }
         }
 
-        boolean hasPortDeficit = state.getTotalPortsUsed() > state.getTotalPortsProvided();
+        int usedPorts = state.getTotalPortsUsed();
+        int providedPorts = state.getTotalPortsProvided();
+        boolean hasPortDeficit = usedPorts > providedPorts;
         boolean upsDischarging = state.getPowerGrid().isDischargingUps();
-        byte led = resolveLedState(kind, powered, throttled, hasPortDeficit, upsDischarging, spec.getCoolingCapacityHu(), fillRatio);
+        byte led = resolveLedState(
+                kind, powered, throttled, hasPortDeficit, upsDischarging,
+                usedPorts, providedPorts, spec.getCoolingCapacityHu(), fillRatio
+        );
 
         return new RackRenderState.SlotVisual(
                 baseU,
@@ -479,7 +547,7 @@ public final class RackDirectInteractionService {
                 tierAccent,
                 led,
                 RackRenderState.quantizeFillRatio(fillRatio),
-                (byte) 0,
+                (kind == RackModuleKind.SERVER) ? bezelKind : de.mts.beyondstorage.neoforge.hardware.BezelCatalog.NONE,
                 switchTier
         );
     }
@@ -508,29 +576,53 @@ public final class RackDirectInteractionService {
             boolean throttled,
             boolean hasPortDeficit,
             boolean upsDischarging,
+            int usedPorts,
+            int providedPorts,
             int coolingCap,
             float fillRatio
     ) {
         if (!powered) {
-            return (kind == RackModuleKind.POWER && fillRatio > 0.0f)
-                    ? RackRenderState.LED_AMBER
-                    : RackRenderState.LED_CRIMSON;
-        }
-        if (throttled && kind == RackModuleKind.SERVER) {
-            return RackRenderState.LED_CRIMSON;
-        }
-        if (kind == RackModuleKind.SWITCH && hasPortDeficit) {
-            return RackRenderState.LED_CRIMSON;
+            return RackRenderState.LED_OFF;
         }
         if (kind == RackModuleKind.POWER) {
-            return upsDischarging ? RackRenderState.LED_AMBER : RackRenderState.LED_EMERALD;
+            if (upsDischarging) {
+                return RackRenderState.LED_AMBER;
+            }
+            if (fillRatio <= 0.0f) {
+                return RackRenderState.LED_OFF;
+            }
+            return RackRenderState.LED_EMERALD;
+        }
+        if (kind == RackModuleKind.SWITCH) {
+            if (hasPortDeficit || (providedPorts == 0 && usedPorts > 0)) {
+                return RackRenderState.LED_CRIMSON;
+            }
+            if (upsDischarging) {
+                return RackRenderState.LED_AMBER;
+            }
+            if (providedPorts > 0) {
+                long loadPct = ((long) usedPorts * 100L) / (long) providedPorts;
+                if (loadPct >= 80L) {
+                    return RackRenderState.LED_AMBER;
+                }
+                if (loadPct >= 50L) {
+                    return RackRenderState.LED_CYAN;
+                }
+            }
+            return RackRenderState.LED_EMERALD;
+        }
+        if (kind == RackModuleKind.ROUTER) {
+            return hasPortDeficit ? RackRenderState.LED_CRIMSON : RackRenderState.LED_CYAN;
         }
         if (kind == RackModuleKind.COOLING) {
             return (coolingCap > 0) ? RackRenderState.LED_CYAN : RackRenderState.LED_OFF;
         }
-        if (kind == RackModuleKind.ROUTER) {
-            return RackRenderState.LED_EMERALD;
+        if (throttled && kind == RackModuleKind.SERVER) {
+            return RackRenderState.LED_CRIMSON;
         }
-        return RackRenderState.LED_CYAN;
+        if (upsDischarging && kind == RackModuleKind.SERVER) {
+            return RackRenderState.LED_AMBER;
+        }
+        return (kind == RackModuleKind.SERVER) ? RackRenderState.LED_EMERALD : RackRenderState.LED_CYAN;
     }
 }

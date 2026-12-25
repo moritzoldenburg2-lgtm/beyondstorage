@@ -13,20 +13,23 @@ import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
- * Registers all 15 gameplay blocks for Beyond Storage.
+ * Registers all 16 gameplay blocks for Beyond Storage.
  * Note: {@code silicon_stalactite} intentionally has no {@code BlockItem}.
  * The 3 process fluid {@code LiquidBlock}s are registered separately in {@link ModFluids#FLUID_BLOCKS}.
  */
 public final class ModBlocks {
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(BeyondStorageMod.MOD_ID);
 
-    // Network & Rack (6)
+    // Network & Rack (7)
     public static final DeferredBlock<ServerRackBlock> SERVER_RACK =
             BLOCKS.registerBlock("server_rack", ServerRackBlock::new,
                     p -> p.strength(3.0f).requiresCorrectToolForDrops().noOcclusion());
     public static final DeferredBlock<CoolingTowerBlock> COOLING_TOWER =
             BLOCKS.registerBlock("cooling_tower", CoolingTowerBlock::new,
                     p -> p.strength(3.5f).requiresCorrectToolForDrops());
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.ActiveCoolingTowerBlock> ACTIVE_COOLING_TOWER =
+            BLOCKS.registerBlock("active_cooling_tower", de.mts.beyondstorage.neoforge.block.ActiveCoolingTowerBlock::new,
+                    p -> p.strength(3.5f).requiresCorrectToolForDrops().noOcclusion());
     public static final DeferredBlock<NetworkCableBlock> NETWORK_CABLE =
             BLOCKS.registerBlock("network_cable", NetworkCableBlock::new,
                     p -> p.strength(1.0f).noOcclusion());

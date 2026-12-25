@@ -162,6 +162,11 @@ public final class ExpansionAndPeriphIconDrawer {
             case "bezel_thinksys" -> drawBezelThinksys();
             case "bezel_unifi_alu" -> drawBezelUnifiAlu();
             case "bezel_obsidian_mesh" -> drawBezelObsidianMesh();
+            case "bezel_supermicro" -> drawBezelSupermicro();
+            case "bezel_cisco_ucs" -> drawBezelCiscoUcs();
+            case "bezel_fujitsu_primergy" -> drawBezelFujitsuPrimergy();
+            case "bezel_ibm_power" -> drawBezelIbmPower();
+            case "bezel_apple_xserve" -> drawBezelAppleXserve();
             default -> null;
         };
     }
@@ -1215,6 +1220,111 @@ public final class ExpansionAndPeriphIconDrawer {
         setPixel(img, 13, 10, OBSIDIAN_DARK);
         // Small transparent LED cutout window
         fillRect(img, 13, 6, 1, 4, TRANSPARENT);
+        return img;
+    }
+
+    /** Supermicro: stealth dark mesh + red side release tabs + cyan status pinpoint. */
+    private static BufferedImage drawBezelSupermicro() {
+        BufferedImage img = blank16();
+        for (int y = 5; y <= 10; y++) {
+            for (int x = 3; x <= 12; x++) {
+                setPixel(img, x, y, ((x + y) & 1) == 0 ? PANEL_DARK : VOID_DARK);
+            }
+        }
+        // Red side latch tabs
+        fillRect(img, 1, 6, 2, 4, THINK_RED);
+        fillRect(img, 14, 6, 1, 4, THINK_RED);
+        setPixel(img, 1, 5, SLATE);
+        setPixel(img, 1, 10, SLATE);
+        setPixel(img, 14, 5, SLATE);
+        setPixel(img, 14, 10, SLATE);
+        // Subtle blue enterprise stripe top
+        fillRect(img, 3, 5, 10, 1, BLUE_LED);
+        // Transparent LED cutout right
+        fillRect(img, 13, 6, 1, 2, TRANSPARENT);
+        setPixel(img, 13, 5, VOID_DARK);
+        setPixel(img, 13, 8, CYAN);
+        setPixel(img, 13, 9, VOID_DARK);
+        setPixel(img, 13, 10, VOID_DARK);
+        return img;
+    }
+
+    /** Cisco UCS: titanium horizontal bars + center metallic bridge + cyan pinpoint. */
+    private static BufferedImage drawBezelCiscoUcs() {
+        BufferedImage img = blank16();
+        for (int y = 5; y <= 10; y++) {
+            int rowCol = ((y & 1) == 0) ? BEZEL_PE_MID : SLATE;
+            fillRect(img, 2, y, 12, 1, rowCol);
+        }
+        fillRect(img, 1, 5, 1, 6, STEEL_BRIGHT);
+        fillRect(img, 14, 5, 1, 6, STEEL_BRIGHT);
+        // Center titanium bridge
+        fillRect(img, 6, 6, 4, 4, BEZEL_PE_LIGHT);
+        fillRect(img, 7, 7, 2, 2, BEZEL_PE_DARK);
+        setPixel(img, 7, 7, CYAN);
+        // Transparent LED cutout right
+        fillRect(img, 13, 5, 1, 2, TRANSPARENT);
+        return img;
+    }
+
+    /** Fujitsu PRIMERGY: dark anthracite geometric grid + crisp red accent strip + emerald pinpoint. */
+    private static BufferedImage drawBezelFujitsuPrimergy() {
+        BufferedImage img = blank16();
+        for (int y = 5; y <= 10; y++) {
+            for (int x = 2; x <= 13; x++) {
+                boolean hole = (x % 3 == 0) && (y == 6 || y == 8);
+                setPixel(img, x, y, hole ? VOID_DARK : SLATE);
+            }
+        }
+        fillRect(img, 1, 5, 1, 6, ANTHRACITE);
+        fillRect(img, 14, 5, 1, 6, ANTHRACITE);
+        // Red accent bar mid-left
+        fillRect(img, 2, 7, 4, 2, THINK_RED);
+        setPixel(img, 2, 7, COPPER);
+        // Emerald status dot + transparent LED cutout top right
+        setPixel(img, 12, 9, EMERALD);
+        fillRect(img, 13, 5, 1, 2, TRANSPARENT);
+        return img;
+    }
+
+    /** IBM Power: deep charcoal vertical louver slats + blue/copper left spine. */
+    private static BufferedImage drawBezelIbmPower() {
+        BufferedImage img = blank16();
+        for (int y = 5; y <= 10; y++) {
+            for (int x = 3; x <= 13; x++) {
+                setPixel(img, x, y, ((x & 1) == 0) ? OBSIDIAN_MID : VOID_DARK);
+            }
+        }
+        // Iconic blue & copper left spine
+        fillRect(img, 1, 5, 1, 6, BLUE_LED);
+        fillRect(img, 2, 5, 1, 6, COPPER);
+        fillRect(img, 14, 5, 1, 6, STEEL);
+        // Horizontal trim + transparent LED cutout top right
+        fillRect(img, 3, 5, 10, 1, STEEL_LIGHT);
+        fillRect(img, 3, 10, 10, 1, ANTHRACITE);
+        fillRect(img, 13, 5, 1, 2, TRANSPARENT);
+        return img;
+    }
+
+    /** Apple Xserve: anodized silver-aluminum faceplate + horizontal intake slot. */
+    private static BufferedImage drawBezelAppleXserve() {
+        BufferedImage img = blank16();
+        for (int y = 5; y <= 10; y++) {
+            int rowCol = switch (y % 3) {
+                case 0 -> HIGHLIGHT;
+                case 1 -> BEZEL_UNIFI_HI;
+                default -> BEZEL_UNIFI_ALU;
+            };
+            fillRect(img, 1, y, 14, 1, rowCol);
+        }
+        // Dark horizontal slot intake
+        fillRect(img, 3, 7, 9, 2, VOID_DARK);
+        fillRect(img, 3, 7, 9, 1, PANEL_DARK);
+        // Anodized side chamfers + tiny white activity pinpoint + LED cutout
+        fillRect(img, 1, 5, 1, 6, HIGHLIGHT);
+        fillRect(img, 14, 5, 1, 6, STEEL_BRIGHT);
+        setPixel(img, 12, 6, HIGHLIGHT);
+        fillRect(img, 13, 5, 1, 2, TRANSPARENT);
         return img;
     }
 }

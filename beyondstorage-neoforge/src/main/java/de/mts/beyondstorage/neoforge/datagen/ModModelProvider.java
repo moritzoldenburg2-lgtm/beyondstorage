@@ -71,6 +71,9 @@ public final class ModModelProvider extends ModelProvider {
         // 2. Cooling Tower (facing x stack_part x cooling_mode)
         registerCoolingTower(blockModels);
 
+        // 2b. Active Cooling Tower (hollow fan tunnel + rear grille + static inventory fan)
+        registerActiveCoolingTower(blockModels);
+
         // 3. Network Cable (dynamic chunk-mesh model + braided inventory model)
         registerNetworkCable(blockModels);
 
@@ -110,6 +113,7 @@ public final class ModModelProvider extends ModelProvider {
             Block block = entry.get();
             if (block == ModBlocks.SERVER_RACK.get()
                     || block == ModBlocks.COOLING_TOWER.get()
+                    || block == ModBlocks.ACTIVE_COOLING_TOWER.get()
                     || block == ModBlocks.NETWORK_CABLE.get()
                     || block == ModBlocks.MACHINE_GATE.get()
                     || block == ModBlocks.ACCESS_POINT.get()
@@ -131,7 +135,7 @@ public final class ModModelProvider extends ModelProvider {
         blockModels.createAirLikeBlock(ModFluids.DOPED_PHOTONIC_FLUID_BLOCK.get(), WATER_STILL);
         blockModels.createAirLikeBlock(ModFluids.DIELECTRIC_COOLANT_BLOCK.get(), WATER_STILL);
 
-        // 7. 3D Hardware Item Models (29 items: 13 switches/router, 4 cooling/power, 8 chassis, 4 servers)
+        // 7. 3D Hardware Item Models (39 items: 13 switches/router, 4 cooling/power, 8 chassis, 4 servers, 10 bezels)
         Set<Item> custom3dItems = Set.of(
                 // 13 switches & router
                 ModItems.SWITCH_A_T1.get(), ModItems.SWITCH_A_T2.get(), ModItems.SWITCH_A_T3.get(),
@@ -147,14 +151,20 @@ public final class ModModelProvider extends ModelProvider {
                 ModItems.CHASSIS_2U_SXM.get(), ModItems.CHASSIS_3U_SXM.get(), ModItems.CHASSIS_4U_SXM.get(),
                 ModItems.CHASSIS_4U_BLADE.get(),
                 // 4 assembled servers
-                ModItems.SERVER_1U.get(), ModItems.SERVER_2U.get(), ModItems.SERVER_3U.get(), ModItems.SERVER_4U.get()
+                ModItems.SERVER_1U.get(), ModItems.SERVER_2U.get(), ModItems.SERVER_3U.get(), ModItems.SERVER_4U.get(),
+                // 10 cosmetic 3D server bezels
+                ModItems.BEZEL_PROLINE.get(), ModItems.BEZEL_POWEREDGE.get(), ModItems.BEZEL_THINKSYS.get(),
+                ModItems.BEZEL_UNIFI_ALU.get(), ModItems.BEZEL_OBSIDIAN_MESH.get(),
+                ModItems.BEZEL_SUPERMICRO.get(), ModItems.BEZEL_CISCO_UCS.get(), ModItems.BEZEL_FUJITSU_PRIMERGY.get(),
+                ModItems.BEZEL_IBM_POWER.get(), ModItems.BEZEL_APPLE_XSERVE.get()
         );
         registerSwitches(itemModels);
         registerModules(itemModels);
         registerChassis(itemModels);
+        registerBezels(itemModels);
         registerServers(itemModels);
 
-        // 8. All remaining non-BlockItem items (including the 5 flat bezel_* items; MACHINE_GATE explicitly uses flat item/machine_gate.png)
+        // 8. All remaining non-BlockItem items (MACHINE_GATE explicitly uses flat item/machine_gate.png)
         for (DeferredHolder<Item, ? extends Item> entry : ModItems.ITEMS.getEntries()) {
             Item item = entry.get();
             if (item instanceof BlockItem || custom3dItems.contains(item)) {
@@ -1163,6 +1173,166 @@ public final class ModModelProvider extends ModelProvider {
             elements.add(cuboid(11.25, 4.0, 3.5, 11.75, 12.0, 12.8, "#rail"));
         }
 
+        root.add("elements", elements);
+        return root;
+    }
+
+    private void registerActiveCoolingTower(BlockModelGenerators blockModels) {
+        Block tower = ModBlocks.ACTIVE_COOLING_TOWER.get();
+        Identifier offId = id("block/active_cooling_tower_off");
+        Identifier airId = id("block/active_cooling_tower_air");
+        Identifier fluidId = id("block/active_cooling_tower_fluid");
+        Identifier invId = id("block/active_cooling_tower_inventory");
+
+        blockModels.modelOutput.accept(offId, () -> buildActiveCoolingTowerTunnelModel(0, false));
+        blockModels.modelOutput.accept(airId, () -> buildActiveCoolingTowerTunnelModel(1, false));
+        blockModels.modelOutput.accept(fluidId, () -> buildActiveCoolingTowerTunnelModel(2, false));
+        blockModels.modelOutput.accept(invId, () -> buildActiveCoolingTowerTunnelModel(2, true));
+
+        MultiVariant offVar = BlockModelGenerators.plainVariant(offId);
+        MultiVariant airVar = BlockModelGenerators.plainVariant(airId);
+        MultiVariant fluidVar = BlockModelGenerators.plainVariant(fluidId);
+
+        PropertyDispatch.C2<MultiVariant, CoolingTowerMode, RackStackPart> modeDispatch =
+                PropertyDispatch.initial(CoolingTowerBlock.COOLING_MODE, CoolingTowerBlock.STACK_PART);
+        for (RackStackPart part : RackStackPart.values()) {
+            modeDispatch.select(CoolingTowerMode.OFF, part, offVar);
+            modeDispatch.select(CoolingTowerMode.AIR, part, airVar);
+            modeDispatch.select(CoolingTowerMode.FLUID, part, fluidVar);
+        }
+
+        blockModels.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(tower)
+                        .with(modeDispatch)
+                        .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
+        );
+        blockModels.registerSimpleItemModel(tower, invId);
+    }
+
+    private static JsonObject buildActiveCoolingTowerTunnelModel(int mode, boolean includeStaticFan) {
+        String sideTex = id("block/active_cooling_tower_side_" + switch (mode) {
+            case 1 -> "air";
+            case 2 -> "fluid";
+            default -> "off";
+        }).toString();
+        String topTex = id("block/active_cooling_tower_top").toString();
+        String flangeTex = id("block/active_cooling_tower_flange").toString();
+
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", sideTex);
+        textures.addProperty("side", sideTex);
+        textures.addProperty("top", topTex);
+        textures.addProperty("flange", flangeTex);
+        if (includeStaticFan) {
+            textures.addProperty("fan", id("block/active_cooling_tower_fan_item").toString());
+        }
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        // Front coupling flange frame (Z = 0..2), central [2..14, 2..14] completely open
+        elements.add(cuboid(0, 0, 0, 16, 2, 2, "#flange"));
+        elements.add(cuboid(0, 14, 0, 16, 16, 2, "#flange"));
+        elements.add(cuboid(0, 2, 0, 2, 14, 2, "#flange"));
+        elements.add(cuboid(14, 2, 0, 16, 14, 2, "#flange"));
+
+        // Four hollow tunnel walls (Z = 2..16), keeping [2..14, 2..14, 2..15] open for 3D BER rotor
+        elements.add(rackElement(0, 0, 2, 16, 2, 16, "#flange", "#side", "#flange", "#side", "#top", "#top"));
+        elements.add(rackElement(0, 14, 2, 16, 16, 16, "#flange", "#side", "#flange", "#side", "#top", "#top"));
+
+        JsonObject westWall = rackElement(0, 2, 2, 2, 14, 16, "#flange", "#flange", "#flange", "#side", "#top", "#top");
+        JsonObject eastWall = rackElement(14, 2, 2, 16, 14, 16, "#flange", "#side", "#flange", "#flange", "#top", "#top");
+        if (mode == 2) {
+            westWall.getAsJsonObject("faces").getAsJsonObject("west").addProperty("light_emission", 15);
+            eastWall.getAsJsonObject("faces").getAsJsonObject("east").addProperty("light_emission", 15);
+        }
+        elements.add(westWall);
+        elements.add(eastWall);
+
+        // Rear exhaust safety cross-grille (Z = 15..16)
+        elements.add(cuboid(7, 2, 15, 9, 14, 16, "#flange"));
+        elements.add(cuboid(2, 7, 15, 14, 9, 16, "#flange"));
+
+        if (includeStaticFan) {
+            JsonObject fanPlate = new JsonObject();
+            JsonArray from = new JsonArray();
+            from.add(2); from.add(2); from.add(9);
+            JsonArray to = new JsonArray();
+            to.add(14); to.add(14); to.add(9.2);
+            fanPlate.add("from", from);
+            fanPlate.add("to", to);
+            JsonObject faces = new JsonObject();
+            JsonObject fNorth = new JsonObject();
+            fNorth.addProperty("texture", "#fan");
+            JsonArray uv = new JsonArray();
+            uv.add(0); uv.add(0); uv.add(16); uv.add(16);
+            fNorth.add("uv", uv);
+            JsonObject fSouth = fNorth.deepCopy();
+            faces.add("north", fNorth);
+            faces.add("south", fSouth);
+            fanPlate.add("faces", faces);
+            elements.add(fanPlate);
+        }
+
+        root.add("elements", elements);
+        return root;
+    }
+
+    private void registerBezels(ItemModelGenerators itemModels) {
+        Identifier templateId = id("item/template_bezel_3d");
+        itemModels.modelOutput.accept(templateId, ModModelProvider::buildBezel3dTemplate);
+
+        List<DeferredHolder<Item, ? extends Item>> bezelItems = List.of(
+                ModItems.BEZEL_PROLINE,
+                ModItems.BEZEL_POWEREDGE,
+                ModItems.BEZEL_THINKSYS,
+                ModItems.BEZEL_UNIFI_ALU,
+                ModItems.BEZEL_OBSIDIAN_MESH,
+                ModItems.BEZEL_SUPERMICRO,
+                ModItems.BEZEL_CISCO_UCS,
+                ModItems.BEZEL_FUJITSU_PRIMERGY,
+                ModItems.BEZEL_IBM_POWER,
+                ModItems.BEZEL_APPLE_XSERVE
+        );
+        for (DeferredHolder<Item, ? extends Item> holder : bezelItems) {
+            String path = holder.getId().getPath();
+            String shortName = path.substring("bezel_".length());
+            Identifier modelId = id("item/" + path);
+            String frontTex = id("item/server/server_front_" + shortName).toString();
+            itemModels.modelOutput.accept(modelId, () -> buildServerBezelChild(templateId, frontTex));
+            itemModels.itemModelOutput.accept(holder.get(), ItemModelUtils.plainModel(modelId));
+        }
+    }
+
+    private static JsonObject buildBezel3dTemplate() {
+        JsonObject root = new JsonObject();
+        root.add("display", buildDisplay(0.85));
+
+        String outerTex = id("item/chassis/chassis_outer").toString();
+        String railTex = id("item/chassis/chassis_rail").toString();
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", outerTex);
+        textures.addProperty("outer", outerTex);
+        textures.addProperty("rail", railTex);
+        textures.addProperty("front", id("item/server/server_front_bare").toString());
+        root.add("textures", textures);
+
+        double[] fullFrontUv = {0, 0, 16, 16};
+        JsonArray elements = new JsonArray();
+        // Extruded 3D bezel faceplate [1, 5.5, 7.2] -> [15, 10.5, 8.2]
+        elements.add(rackElementUv(1, 5.5, 7.2, 15, 10.5, 8.2,
+                "#outer", null,
+                "#outer", null,
+                "#front", fullFrontUv,
+                "#outer", null,
+                "#outer", null,
+                "#outer", null));
+        // Left & right 3D latch ears
+        elements.add(cuboid(0.2, 5.7, 8.2, 1.0, 10.3, 9.2, "#rail"));
+        elements.add(cuboid(15.0, 5.7, 8.2, 15.8, 10.3, 9.2, "#rail"));
+        // Protruding 3D front accent relief bar
+        elements.add(cuboid(2.5, 6.8, 6.7, 6.0, 9.2, 7.2, "#rail"));
         root.add("elements", elements);
         return root;
     }

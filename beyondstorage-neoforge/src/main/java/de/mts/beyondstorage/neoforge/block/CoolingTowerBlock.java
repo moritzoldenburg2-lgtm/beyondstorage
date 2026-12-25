@@ -1,5 +1,6 @@
 package de.mts.beyondstorage.neoforge.block;
 
+import de.mts.beyondstorage.core.CoreConstants;
 import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -33,6 +34,26 @@ public class CoolingTowerBlock extends Block {
                 .setValue(FACING, Direction.NORTH)
                 .setValue(STACK_PART, RackStackPart.SINGLE)
                 .setValue(COOLING_MODE, CoolingTowerMode.OFF));
+    }
+
+    public int getAirCoolingHu() {
+        return CoreConstants.COOLING_TOWER_AIR_HU;
+    }
+
+    public int getFluidCoolingHu() {
+        return CoreConstants.COOLING_TOWER_COOLANT_HU;
+    }
+
+    public int getCoolantBatchMb() {
+        return CoreConstants.COOLING_TOWER_COOLANT_BATCH_MB;
+    }
+
+    public int getFePerTick() {
+        return CoreConstants.COOLING_TOWER_FE_PER_TICK;
+    }
+
+    public boolean isActiveTower() {
+        return false;
     }
 
     @Override
@@ -91,7 +112,12 @@ public class CoolingTowerBlock extends Block {
                 if (runtime != null) {
                     NodePos gRackPos = NodePos.of(serverLevel.dimension(), rackPos);
                     runtime.runExclusiveBarrier(topo ->
-                            topo.onCoolingTowerChanged(gRackPos, true, runtime.getWorldAccess()));
+                            topo.onCoolingTowerChanged(
+                                    gRackPos, true,
+                                    getAirCoolingHu(), getFluidCoolingHu(),
+                                    getCoolantBatchMb(), getFePerTick(),
+                                    runtime.getWorldAccess()
+                            ));
                 }
                 serverLevel.updateNeighborsAt(rackPos, serverLevel.getBlockState(rackPos).getBlock());
             }
@@ -106,7 +132,12 @@ public class CoolingTowerBlock extends Block {
             if (runtime != null) {
                 NodePos gRackPos = NodePos.of(level.dimension(), rackPos);
                 runtime.runExclusiveBarrier(topo ->
-                        topo.onCoolingTowerChanged(gRackPos, false, runtime.getWorldAccess()));
+                        topo.onCoolingTowerChanged(
+                                gRackPos, false,
+                                getAirCoolingHu(), getFluidCoolingHu(),
+                                getCoolantBatchMb(), getFePerTick(),
+                                runtime.getWorldAccess()
+                        ));
             }
             level.updateNeighborsAt(rackPos, level.getBlockState(rackPos).getBlock());
         }

@@ -6,6 +6,7 @@ import de.mts.beyondstorage.neoforge.blockentity.RackRenderState;
 import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
 import de.mts.beyondstorage.neoforge.client.model.ServerRackDynamicModel;
 import de.mts.beyondstorage.neoforge.client.model.ServerRackModuleQuadBuilder;
+import de.mts.beyondstorage.neoforge.runtime.KvmAnimationLogic;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -25,10 +26,10 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 
 /**
- * Lightweight 6-tick insert/extract slide renderer for {@link ServerRackBlockEntity}.
+ * Lightweight insert/extract slide renderer (6 ticks) and 2-phase 3D KVM console renderer
+ * ({@value KvmAnimationLogic#TOTAL_TICKS} ticks) for {@link ServerRackBlockEntity}.
  *
- * <p>Emits <strong>0 draw calls</strong> in steady state; only active during the 0.3 s cubic
- * ease-out transition between {@code Z = -5 px} and {@code Z = 1 px}.
+ * <p>Emits <strong>0 draw calls</strong> in steady state.
  */
 public final class ServerRackBlockEntityRenderer
         implements BlockEntityRenderer<ServerRackBlockEntity, ServerRackBlockEntityRenderer.RackAnimRenderState> {
@@ -63,9 +64,10 @@ public final class ServerRackBlockEntityRenderer
         state.slot = rackBe.getClientAnimSlot();
         float duration = (rackBe.getClientAnimMode() == ServerRackBlockEntity.ANIM_KVM_DEPLOY
                 || rackBe.getClientAnimMode() == ServerRackBlockEntity.ANIM_KVM_RETRACT)
-                ? ServerRackBlockEntity.KVM_ANIM_DURATION_TICKS
+                ? KvmAnimationLogic.TOTAL_TICKS
                 : ServerRackBlockEntity.ANIM_DURATION_TICKS;
         float elapsed = (duration - rackBe.getClientAnimTicksRemaining()) + partialTick;
+        state.elapsedTicks = Math.clamp(elapsed, 0.0f, duration);
         state.progress = Math.clamp(elapsed / duration, 0.0f, 1.0f);
     }
 
@@ -85,15 +87,12 @@ public final class ServerRackBlockEntityRenderer
         }
         Material.Baked emissiveMat = ServerRackDynamicModel.getBakedEmissiveMaterial();
 
-        float t = state.progress;
-        float inv = 1.0f - t;
-        float eased = 1.0f - (inv * inv * inv); // cubic ease-out
-
         if (state.animMode == ServerRackBlockEntity.ANIM_KVM_DEPLOY
                 || state.animMode == ServerRackBlockEntity.ANIM_KVM_RETRACT) {
-            float deployProgress = (state.animMode == ServerRackBlockEntity.ANIM_KVM_DEPLOY) ? eased : (1.0f - eased);
+            boolean deploying = (state.animMode == ServerRackBlockEntity.ANIM_KVM_DEPLOY);
+            KvmAnimationLogic.KvmPose pose = KvmAnimationLogic.evaluate(deploying, state.elapsedTicks);
             QuadCollection.Builder builder = new QuadCollection.Builder();
-            ServerRackModuleQuadBuilder.appendKvmQuads(builder, modulesMat, emissiveMat, state.facing, state.slot, deployProgress);
+            ServerRackModuleQuadBuilder.appendKvmQuads(builder, modulesMat, emissiveMat, state.facing, state.slot, pose);
             BlockStateModelPart part = new SimpleModelWrapper(builder.build(), true, modulesMat);
             collector.submitBlockModel(
                     poseStack,
@@ -106,6 +105,10 @@ public final class ServerRackBlockEntityRenderer
             );
             return;
         }
+
+        float t = state.progress;
+        float inv = 1.0f - t;
+        float eased = 1.0f - (inv * inv * inv); // cubic ease-out
 
         float outward = (state.animMode == ServerRackBlockEntity.ANIM_INSERT)
                 ? (1.0f - eased) * SLIDE_DISTANCE
@@ -137,6 +140,7 @@ public final class ServerRackBlockEntityRenderer
         public boolean active;
         public Direction facing = Direction.NORTH;
         public byte animMode = ServerRackBlockEntity.ANIM_NONE;
+        public float elapsedTicks;
         public float progress;
         public RackRenderState.@Nullable SlotVisual slot;
     }

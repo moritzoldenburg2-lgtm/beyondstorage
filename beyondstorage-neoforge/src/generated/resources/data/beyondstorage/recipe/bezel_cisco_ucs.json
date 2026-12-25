@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:iron_bars",
+    "D": "minecraft:cyan_dye",
+    "I": "#c:ingots/iron"
+  },
+  "pattern": [
+    "IDI",
+    "IBI"
+  ],
+  "result": {
+    "id": "beyondstorage:bezel_cisco_ucs"
+  }
+}

@@ -112,6 +112,56 @@ class NetworkInfrastructureTest {
     }
 
     @Test
+    void activeCoolingTowerProfileConsumes300Mb320FeAndFallsBackTo1000HuAir() {
+        long coolantKey = ResourceKey.pack(ResourceKind.FLUID, 1L);
+        StoragePool pool = new StoragePool();
+        StoragePartition fluidDrive = new StoragePartition(1L, ResourceKind.FLUID, 10_000L, 10, 50);
+        pool.mount(fluidDrive);
+        fluidDrive.insert(coolantKey, 450L, false);
+
+        NetworkState net = new NetworkState(2L, pool);
+        net.setDielectricCoolantKey(coolantKey);
+
+        RackState rack = new RackState(10L);
+        rack.setCoolingTowerProfile(true, true, 1_000, 2_000, 300, 320);
+        rack.place(0, RackModuleSpec.server(1L, ServerFrontVariant.COMPUTE, 4, 1, 100, 500, 100));
+        net.addRack(rack);
+
+        // FE demand = 100 (server) + 320 (active cooling tower) = 420 FE/t
+        assertEquals(420L, net.getTotalFeDemand());
+        assertEquals(1_000, rack.getExternalAirCoolingHu());
+        assertEquals(2_000, rack.getExternalFluidCoolingHu());
+        assertEquals(300, rack.getExternalCoolantBatchMb());
+        assertEquals(320, rack.getExternalTowerFePerTick());
+
+        // Tick 0 (batch tick): consumes 300 mB bandwidth-free -> FLUID (2000 HU), 150 mB left.
+        net.tick(1_000L, 0L);
+        assertEquals(CoolingMode.FLUID, rack.getActiveCoolingMode());
+        assertEquals(2_000, rack.getActiveExternalCoolingHu());
+        assertEquals(150L, pool.getAmount(coolantKey));
+        assertEquals(2_000, rack.getLastCoolingCapacityHu());
+
+        // Tick 10 (non-batch): keeps FLUID cooling active without extracting more coolant.
+        net.tick(1_000L, 10L);
+        assertEquals(CoolingMode.FLUID, rack.getActiveCoolingMode());
+        assertEquals(150L, pool.getAmount(coolantKey));
+
+        // Tick 20 (batch tick): only 150 mB left (< 300 mB) -> atomic fallback to AIR (1000 HU), 150 mB preserved!
+        net.tick(1_000L, 20L);
+        assertEquals(CoolingMode.AIR, rack.getActiveCoolingMode());
+        assertEquals(1_000, rack.getActiveExternalCoolingHu());
+        assertEquals(150L, pool.getAmount(coolantKey));
+        assertEquals(1_000, rack.getLastCoolingCapacityHu());
+
+        // Tick 21 (power outage): immediate shutoff to OFF (0 HU).
+        net.tick(0L, 21L);
+        assertFalse(net.getPowerGrid().isPowered());
+        assertEquals(CoolingMode.OFF, rack.getActiveCoolingMode());
+        assertEquals(0, rack.getActiveExternalCoolingHu());
+        assertEquals(0, rack.getLastCoolingCapacityHu());
+    }
+
+    @Test
     void powerGridHandlesUpsChargingDischargingBrownoutAndAutonomy() {
         PowerGridState grid = new PowerGridState();
         grid.configureUps(1_000L, 100L);

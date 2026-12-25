@@ -90,6 +90,20 @@ public record ServerHardwareComponent(
         );
     }
 
+    public ServerHardwareComponent withDrives(List<DriveRef> newDrives) {
+        Objects.requireNonNull(newDrives, "newDrives");
+        return new ServerHardwareComponent(
+                this.chassisId,
+                this.boardId,
+                this.cpuOrBladeIds,
+                this.ramIds,
+                this.gpuIds,
+                this.cardIds,
+                newDrives,
+                this.bezelId
+        );
+    }
+
     /**
      * Either a bare CPU or a depth-1 blade node with its own flat {@link BladeHardwareComponent}.
      */

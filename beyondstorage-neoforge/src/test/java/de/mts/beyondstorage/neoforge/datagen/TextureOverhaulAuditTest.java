@@ -40,7 +40,7 @@ class TextureOverhaulAuditTest {
     private static final Path MODELS_ITEM_DIR = Path.of("src/generated/resources/assets/beyondstorage/models/item");
 
     /**
-     * Exact 29 flat legacy PNGs belonging to Phase 2.4C-1 3D-modeled items.
+     * Exact 39 flat legacy PNGs belonging to Phase 2.4C-1 / 2.4D 3D-modeled items (incl. all 10 bezels).
      * Kept emitted on disk for backwards compatibility, verified unreferenced via {@code layer0}.
      */
     private static final Set<String> LEGACY_3D_FLAT_EXCLUSIONS = Set.of(
@@ -53,7 +53,11 @@ class TextureOverhaulAuditTest {
             "switch_b_t1.png", "switch_b_t2.png", "switch_b_t3.png",
             "switch_b_t4.png", "switch_b_t5.png", "switch_b_t6.png",
             "router_module.png", "cooling_module_2u.png",
-            "power_module_2u.png", "power_module_4u.png", "power_module_8u.png"
+            "power_module_2u.png", "power_module_4u.png", "power_module_8u.png",
+            "bezel_proline.png", "bezel_poweredge.png", "bezel_thinksys.png",
+            "bezel_unifi_alu.png", "bezel_obsidian_mesh.png",
+            "bezel_supermicro.png", "bezel_cisco_ucs.png", "bezel_fujitsu_primergy.png",
+            "bezel_ibm_power.png", "bezel_apple_xserve.png"
     );
 
     private static final String[] ORE_MASK = {
@@ -116,7 +120,12 @@ class TextureOverhaulAuditTest {
             "server/server_front_poweredge.png",
             "server/server_front_thinksys.png",
             "server/server_front_unifi_alu.png",
-            "server/server_front_obsidian_mesh.png"
+            "server/server_front_obsidian_mesh.png",
+            "server/server_front_supermicro.png",
+            "server/server_front_cisco_ucs.png",
+            "server/server_front_fujitsu_primergy.png",
+            "server/server_front_ibm_power.png",
+            "server/server_front_apple_xserve.png"
     );
 
     @Test
@@ -227,14 +236,15 @@ class TextureOverhaulAuditTest {
 
     @Test
     void bezelIconsHaveTransparentTopAndBottomMargins() throws IOException {
-        List<Path> bezelPngs = listDirectItemPngs().stream()
-                .filter(p -> p.getFileName().toString().startsWith("bezel_"))
-                .toList();
-        assertEquals(5, bezelPngs.size(), "Expected 5 bezel_*.png icons in " + ITEM_DIR);
-
-        for (Path png : bezelPngs) {
+        List<String> bezelFiles = List.of(
+                "bezel_proline.png", "bezel_poweredge.png", "bezel_thinksys.png",
+                "bezel_unifi_alu.png", "bezel_obsidian_mesh.png",
+                "bezel_supermicro.png", "bezel_cisco_ucs.png", "bezel_fujitsu_primergy.png",
+                "bezel_ibm_power.png", "bezel_apple_xserve.png"
+        );
+        for (String name : bezelFiles) {
+            Path png = ITEM_DIR.resolve(name);
             BufferedImage img = readPng(png);
-            String name = png.getFileName().toString();
             assertEquals(16, img.getWidth(), name + " width");
             assertEquals(16, img.getHeight(), name + " height");
             assertRowsTransparent(name, img, 0, 4);
@@ -279,23 +289,60 @@ class TextureOverhaulAuditTest {
     }
 
     @Test
-    void phase24c1AtlasesAnd3dItemTexturesRemainIntact() throws IOException {
+    void phase24c1And24dAtlasesAnd3dItemTexturesRemainIntact() throws IOException, NoSuchAlgorithmException {
+        BufferedImage baseAtlas = null;
         for (String atlas : List.of("rack_modules.png", "rack_modules_emissive.png")) {
             Path path = BLOCK_DIR.resolve(atlas);
-            assertTrue(Files.isRegularFile(path), "Missing Phase 2.4C-1 atlas: " + path);
+            assertTrue(Files.isRegularFile(path), "Missing Phase 2.4D atlas: " + path);
             BufferedImage img = readPng(path);
-            assertEquals(128, img.getWidth(), atlas + " width");
+            assertEquals(256, img.getWidth(), atlas + " width");
             assertEquals(128, img.getHeight(), atlas + " height");
+            if ("rack_modules.png".equals(atlas)) {
+                baseAtlas = img;
+            }
+        }
+        // Verify top-row X_local = 26..27 alpha LED cutout across all 10 bezels (1U..4U strips).
+        int[][] bezelCoords = {
+                {66, 0}, {66, 28}, {66, 56}, {66, 84},
+                {98, 0},
+                {130, 0}, {130, 28}, {130, 56}, {130, 84},
+                {162, 0}
+        };
+        int[] offsets1to4 = {1, 5, 11, 19};
+        assertNotNull(baseAtlas);
+        for (int[] coord : bezelCoords) {
+            for (int off : offsets1to4) {
+                int y = coord[1] + off;
+                assertEquals(0, alpha(baseAtlas.getRGB(coord[0] + 26, y)),
+                        "Expected LED cutout at (" + (coord[0] + 26) + "," + y + ")");
+                assertEquals(0, alpha(baseAtlas.getRGB(coord[0] + 27, y)),
+                        "Expected LED cutout at (" + (coord[0] + 27) + "," + y + ")");
+            }
         }
 
-        assertEquals(27, EXPECTED_3D_ITEM_TEXTURES.size(), "Expected 27 tracked 3D item textures");
+        assertEquals(32, EXPECTED_3D_ITEM_TEXTURES.size(), "Expected 32 tracked 3D item textures");
+        Set<String> serverFrontHashes = new HashSet<>();
+        MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
+        ByteBuffer buf = ByteBuffer.allocate(16 * 16 * 4);
         for (String rel : EXPECTED_3D_ITEM_TEXTURES) {
             Path path = ITEM_DIR.resolve(rel);
-            assertTrue(Files.isRegularFile(path), "Missing Phase 2.4C-1 3D item texture: " + path);
+            assertTrue(Files.isRegularFile(path), "Missing 3D item texture: " + path);
             BufferedImage img = readPng(path);
             assertEquals(16, img.getWidth(), rel + " width");
             assertEquals(16, img.getHeight(), rel + " height");
+            if (rel.startsWith("server/server_front_")) {
+                buf.clear();
+                for (int y = 0; y < 16; y++) {
+                    for (int x = 0; x < 16; x++) {
+                        buf.putInt(img.getRGB(x, y));
+                    }
+                }
+                sha256.reset();
+                String hex = HexFormat.of().formatHex(sha256.digest(buf.array()));
+                assertTrue(serverFrontHashes.add(hex), "Duplicate server_front texture pixels for: " + rel);
+            }
         }
+        assertEquals(11, serverFrontHashes.size(), "Expected 11 unique server_front_*.png textures");
     }
 
     private static void assertOreMatchesSpec(String fileName, Map<Character, Integer> palette) throws IOException {
@@ -345,7 +392,7 @@ class TextureOverhaulAuditTest {
 
     @Test
     void legacy3dFlatExclusionsAreUnreferencedByLayer0Models() throws IOException {
-        assertEquals(29, LEGACY_3D_FLAT_EXCLUSIONS.size(), "Expected exactly 29 legacy 3D flat exclusions");
+        assertEquals(39, LEGACY_3D_FLAT_EXCLUSIONS.size(), "Expected exactly 39 legacy 3D flat exclusions");
         Set<String> layer0Refs = new HashSet<>();
         try (Stream<Path> stream = Files.list(MODELS_ITEM_DIR)) {
             for (Path modelPath : stream.filter(p -> p.getFileName().toString().endsWith(".json")).toList()) {
@@ -368,7 +415,7 @@ class TextureOverhaulAuditTest {
                     "Excluded legacy PNG must NOT be referenced via layer0: " + excluded);
         }
         List<Path> active2d = listDirectItemPngs();
-        assertEquals(131, active2d.size(), "Expected 131 active 2D item PNGs (incl. machine_gate.png)");
+        assertEquals(126, active2d.size(), "Expected 126 active 2D item PNGs (incl. machine_gate.png)");
         for (String ref : layer0Refs) {
             assertTrue(Files.isRegularFile(ITEM_DIR.resolve(ref)),
                     "Missing layer0-referenced 2D item PNG: " + ref);

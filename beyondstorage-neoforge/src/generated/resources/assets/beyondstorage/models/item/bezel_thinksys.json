@@ -1,6 +1,6 @@
 {
-  "parent": "minecraft:item/generated",
+  "parent": "beyondstorage:item/template_bezel_3d",
   "textures": {
-    "layer0": "beyondstorage:item/bezel_thinksys"
+    "front": "beyondstorage:item/server/server_front_thinksys"
   }
 }

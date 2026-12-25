@@ -52,8 +52,56 @@ public record RackTelemetryPayload(
         long totalItemUsed,
         long totalItemCapacity,
         long totalFluidUsed,
-        long totalFluidCapacity
+        long totalFluidCapacity,
+        boolean activeCoolingTower
 ) implements CustomPacketPayload {
+    public RackTelemetryPayload(
+            BlockPos rackPos,
+            long networkId,
+            long rackId,
+            boolean anchorHost,
+            int occupiedMask,
+            boolean powered,
+            boolean hasPortDeficit,
+            int idleHeatHu,
+            int currentHeatHu,
+            int maxHeatHu,
+            int internalCoolingHu,
+            int externalCoolingHu,
+            boolean hasCoolingTower,
+            byte coolingMode,
+            int efficiencyPercent,
+            List<RackModuleUiEntry> modules,
+            int rackCount,
+            int totalPortsUsed,
+            int totalPortsProvided,
+            int rackLinkPorts,
+            int serverPorts,
+            int externalNodePorts,
+            long totalBandwidthPerTick,
+            long usedBandwidthSubUnits,
+            long totalFeDemand,
+            long netFeDelta,
+            long totalUpsStoredFe,
+            long totalUpsCapacityFe,
+            boolean upsDischarging,
+            long autonomyTicks,
+            long totalItemUsed,
+            long totalItemCapacity,
+            long totalFluidUsed,
+            long totalFluidCapacity
+    ) {
+        this(
+                rackPos, networkId, rackId, anchorHost, occupiedMask, powered, hasPortDeficit,
+                idleHeatHu, currentHeatHu, maxHeatHu, internalCoolingHu, externalCoolingHu,
+                hasCoolingTower, coolingMode, efficiencyPercent, modules, rackCount,
+                totalPortsUsed, totalPortsProvided, rackLinkPorts, serverPorts, externalNodePorts,
+                totalBandwidthPerTick, usedBandwidthSubUnits, totalFeDemand, netFeDelta,
+                totalUpsStoredFe, totalUpsCapacityFe, upsDischarging, autonomyTicks,
+                totalItemUsed, totalItemCapacity, totalFluidUsed, totalFluidCapacity, false
+        );
+    }
+
     public static final CustomPacketPayload.Type<RackTelemetryPayload> TYPE =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "rack_telemetry"));
 
@@ -116,6 +164,7 @@ public record RackTelemetryPayload(
         buf.writeVarLong(p.totalItemCapacity);
         buf.writeVarLong(p.totalFluidUsed);
         buf.writeVarLong(p.totalFluidCapacity);
+        buf.writeBoolean(p.activeCoolingTower);
     }
 
     public static RackTelemetryPayload decode(FriendlyByteBuf buf) {
@@ -162,6 +211,7 @@ public record RackTelemetryPayload(
         long totalItemCapacity = buf.readVarLong();
         long totalFluidUsed = buf.readVarLong();
         long totalFluidCapacity = buf.readVarLong();
+        boolean activeCoolingTower = buf.readBoolean();
 
         return new RackTelemetryPayload(
                 rackPos,
@@ -197,7 +247,8 @@ public record RackTelemetryPayload(
                 totalItemUsed,
                 totalItemCapacity,
                 totalFluidUsed,
-                totalFluidCapacity
+                totalFluidCapacity,
+                activeCoolingTower
         );
     }
 }

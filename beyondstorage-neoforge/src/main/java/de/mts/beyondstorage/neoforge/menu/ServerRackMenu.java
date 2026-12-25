@@ -170,12 +170,18 @@ public final class ServerRackMenu extends AbstractContainerMenu {
         } else if (action == RackActionPayload.ACTION_OPEN_RACK_TERMINAL) {
             if (this.rackBe.isKvmModuleAt(targetU)) {
                 int baseU = this.rackBe.findBaseUAt(targetU);
-                this.rackBe.setKvmDeployed(serverLevel, baseU, true);
-                TerminalMenu.open(
-                        serverPlayer,
-                        TerminalAccessContext.rackTerminal(this.rackPos, baseU),
-                        net.minecraft.network.chat.Component.translatable("beyondstorage.ui.terminal.title_kvm")
-                );
+                if (this.rackBe.isKvmDeployedAtBaseU(baseU)) {
+                    TerminalMenu.open(
+                            serverPlayer,
+                            TerminalAccessContext.rackTerminal(this.rackPos, baseU),
+                            net.minecraft.network.chat.Component.translatable("beyondstorage.ui.terminal.title_kvm")
+                    );
+                } else {
+                    this.rackBe.setKvmDeployed(serverLevel, baseU, true);
+                    serverLevel.playSound(null, this.rackPos, net.minecraft.sounds.SoundEvents.IRON_TRAPDOOR_OPEN,
+                            net.minecraft.sounds.SoundSource.BLOCKS, 0.45f, 1.45f);
+                    serverPlayer.closeContainer();
+                }
             }
         } else if (action == RackActionPayload.ACTION_OPEN_ROUTER_CONFIG) {
             if (this.rackBe.isRouterModuleAt(targetU)) {

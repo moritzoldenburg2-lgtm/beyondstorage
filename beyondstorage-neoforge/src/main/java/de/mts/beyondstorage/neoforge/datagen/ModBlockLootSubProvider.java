@@ -62,6 +62,7 @@ public final class ModBlockLootSubProvider extends BlockLootSubProvider {
 
         // Plain self-drops
         dropSelf(ModBlocks.COOLING_TOWER.get());
+        dropSelf(ModBlocks.ACTIVE_COOLING_TOWER.get());
         dropSelf(ModBlocks.NETWORK_CABLE.get());
         dropSelf(ModBlocks.TERMINAL.get());
         dropSelf(ModBlocks.SERVER_BENCH.get());

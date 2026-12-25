@@ -1083,6 +1083,26 @@ public final class NetworkTopologyService {
      * (including any previously detached rackless cable island).
      */
     public void onCoolingTowerChanged(NodePos rackPos, boolean attached, TopologyGraphAccess world) {
+        onCoolingTowerChanged(
+                rackPos,
+                attached,
+                de.mts.beyondstorage.core.CoreConstants.COOLING_TOWER_AIR_HU,
+                de.mts.beyondstorage.core.CoreConstants.COOLING_TOWER_COOLANT_HU,
+                de.mts.beyondstorage.core.CoreConstants.COOLING_TOWER_COOLANT_BATCH_MB,
+                de.mts.beyondstorage.core.CoreConstants.COOLING_TOWER_FE_PER_TICK,
+                world
+        );
+    }
+
+    public void onCoolingTowerChanged(
+            NodePos rackPos,
+            boolean attached,
+            int airHu,
+            int fluidHu,
+            int coolantBatchMb,
+            int fePerTick,
+            TopologyGraphAccess world
+    ) {
         ManagedNetwork net = getNetworkAt(rackPos);
         Long rackId = this.rackPosToRackId.get(rackPos);
         if (net == null || rackId == null) {
@@ -1092,8 +1112,7 @@ public final class NetworkTopologyService {
         if (rack == null) {
             return;
         }
-        rack.setHasCoolingTower(attached);
-        rack.setCoolantModeRequested(attached);
+        rack.setCoolingTowerProfile(attached, attached, airHu, fluidHu, coolantBatchMb, fePerTick);
         net.getState().markTopologyDirty();
 
         if (attached) {

@@ -33,6 +33,7 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         // Gameplay blocks
         add(ModBlocks.SERVER_RACK.get(), "Server-Rack");
         add(ModBlocks.COOLING_TOWER.get(), "Kühlturm");
+        add(ModBlocks.ACTIVE_COOLING_TOWER.get(), "Aktiver Kühlturm");
         add(ModBlocks.NETWORK_CABLE.get(), "Netzwerkkabel");
         add(ModBlocks.MACHINE_GATE.get(), "Maschinen-Gate");
         add(ModBlocks.TERMINAL.get(), "Terminal");
@@ -116,6 +117,9 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.rack.cooling_air", "COOLING TOWER: LUFT -%s HU");
         add("beyondstorage.ui.rack.cooling_fluid", "COOLING TOWER: FLUID -%s HU");
         add("beyondstorage.ui.rack.cooling_unpowered", "COOLING TOWER: STROMLOS 0 HU");
+        add("beyondstorage.ui.rack.active_cooling_air", "AKTIV-TURM: LUFT (+%s HU)");
+        add("beyondstorage.ui.rack.active_cooling_fluid", "AKTIV-TURM: FLUID (+%s HU)");
+        add("beyondstorage.ui.rack.active_cooling_unpowered", "AKTIV-TURM: STROMLOS (0 HU)");
         add("beyondstorage.ui.rack.summary_units", "Belegt: %s / 16U");
         add("beyondstorage.ui.rack.summary_modules", "Verbaute Module: %s");
         add("beyondstorage.ui.rack.inspector_hint", "Modul anklicken für Details");
@@ -473,6 +477,11 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
             case "bezel_thinksys" -> "ThinkSys-Blende";
             case "bezel_unifi_alu" -> "UniFi-Alu-Blende";
             case "bezel_obsidian_mesh" -> "Obsidian-Mesh-Blende";
+            case "bezel_supermicro" -> "Supermicro-Enterprise-Blende";
+            case "bezel_cisco_ucs" -> "Cisco-UCS-Titan-Blende";
+            case "bezel_fujitsu_primergy" -> "Fujitsu-PRIMERGY-Blende";
+            case "bezel_ibm_power" -> "IBM-Power-Lamellen-Blende";
+            case "bezel_apple_xserve" -> "Apple-Xserve-Alu-Blende";
             case "card_sas_expander_24" -> "SAS-Expander 24-Port";
             case "card_sas_expander_48" -> "SAS-Expander 48-Port";
             default -> ModEnUsLanguageProvider.humanize(path);

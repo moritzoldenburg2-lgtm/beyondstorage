@@ -4,6 +4,11 @@
     "beyondstorage:bezel_poweredge",
     "beyondstorage:bezel_thinksys",
     "beyondstorage:bezel_unifi_alu",
-    "beyondstorage:bezel_obsidian_mesh"
+    "beyondstorage:bezel_obsidian_mesh",
+    "beyondstorage:bezel_supermicro",
+    "beyondstorage:bezel_cisco_ucs",
+    "beyondstorage:bezel_fujitsu_primergy",
+    "beyondstorage:bezel_ibm_power",
+    "beyondstorage:bezel_apple_xserve"
   ]
 }

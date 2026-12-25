@@ -81,7 +81,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     private static final long MIN_ENERGY_INTAKE_BUFFER = 1_000_000L;
 
     public static final int ANIM_DURATION_TICKS = 6;
-    public static final int KVM_ANIM_DURATION_TICKS = 8;
+    public static final int KVM_ANIM_DURATION_TICKS = de.mts.beyondstorage.neoforge.runtime.KvmAnimationLogic.TOTAL_TICKS;
     public static final byte ANIM_NONE = 0;
     public static final byte ANIM_INSERT = 1;
     public static final byte ANIM_EXTRACT = 2;
@@ -398,7 +398,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         return this.heightByBaseU.clone();
     }
 
-    private RackDirectInteractionService.@Nullable ModuleData[] exportModuleDataArray() {
+    public RackDirectInteractionService.@Nullable ModuleData[] exportModuleDataArray() {
         RackDirectInteractionService.ModuleData[] arr =
                 new RackDirectInteractionService.ModuleData[CoreConstants.RACK_UNITS];
         for (int baseU = 0; baseU < CoreConstants.RACK_UNITS; baseU++) {
@@ -449,8 +449,8 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         HardwareLookup lookup = HardwareLookup.fromRegistry(serverLevel.registryAccess());
         ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
         Direction facing = getBlockState().getValue(ServerRackBlock.FACING);
-        boolean hasTower = serverLevel.getBlockState(this.worldPosition.relative(facing.getOpposite()))
-                .getBlock() instanceof CoolingTowerBlock;
+        net.minecraft.world.level.block.Block backBlock = serverLevel.getBlockState(this.worldPosition.relative(facing.getOpposite())).getBlock();
+        CoolingTowerBlock tower = (backBlock instanceof CoolingTowerBlock ctb) ? ctb : null;
 
         RackRenderState[] updatedRenderState = {RackRenderState.EMPTY};
         runtime.runExclusiveBarrier(topo -> {
@@ -469,19 +469,34 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                         }
                         topo.recomputeLinkPortsAndNotify(existingNet);
                     }
+                    if (existingRack != null && tower != null) {
+                        existingRack.setCoolingTowerProfile(
+                                true, true,
+                                tower.getAirCoolingHu(), tower.getFluidCoolingHu(),
+                                tower.getCoolantBatchMb(), tower.getFePerTick()
+                        );
+                    }
                     this.networkId = existingNet.getNetworkId();
                     this.rackId = existingRackId;
                     this.anchorHost = (existingRackId == existingNet.getState().getAnchorRackId());
                     updatedRenderState[0] = RackDirectInteractionService.buildRackRenderState(
-                            existingNet, existingRack, exportItemIdsByBaseU(), this.heightByBaseU, this.kvmDeployedMask
+                            existingNet, existingRack, exportModuleDataArray(), this.heightByBaseU, this.kvmDeployedMask
                     );
                 }
                 return;
             }
             long assignedRackId = (this.rackId > 0L) ? this.rackId : topo.allocateRackId();
             RackState rackState = new RackState(assignedRackId);
-            rackState.setHasCoolingTower(hasTower);
-            rackState.setCoolantModeRequested(hasTower);
+            if (tower != null) {
+                rackState.setCoolingTowerProfile(
+                        true, true,
+                        tower.getAirCoolingHu(), tower.getFluidCoolingHu(),
+                        tower.getCoolantBatchMb(), tower.getFePerTick()
+                );
+            } else {
+                rackState.setHasCoolingTower(false);
+                rackState.setCoolantModeRequested(false);
+            }
 
             long restoredUpsFe = populateRackStateFromLocal(rackState, lookup, scaling, topo);
             rebuildOccupiedMask();
@@ -494,7 +509,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                 net.refreshCachedPowerHints();
             }
             updatedRenderState[0] = RackDirectInteractionService.buildRackRenderState(
-                    net, rackState, exportItemIdsByBaseU(), this.heightByBaseU, this.kvmDeployedMask
+                    net, rackState, exportModuleDataArray(), this.heightByBaseU, this.kvmDeployedMask
             );
         });
         this.renderState = decorateWithBezels(updatedRenderState[0]);
@@ -657,7 +672,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                 this.kvmDeployedMask &= ~(1 << outcome.placedBaseU());
                 rebuildOccupiedMask();
                 nextRenderHolder[0] = RackDirectInteractionService.buildRackRenderState(
-                        net, rack, exportItemIdsByBaseU(), this.heightByBaseU, this.kvmDeployedMask
+                        net, rack, exportModuleDataArray(), this.heightByBaseU, this.kvmDeployedMask
                 );
             }
         });
@@ -732,7 +747,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                 rebuildOccupiedMask();
                 stackHolder[0] = applyModuleData(prevStack, outcome.extractedModuleData());
                 nextRenderHolder[0] = RackDirectInteractionService.buildRackRenderState(
-                        net, rack, exportItemIdsByBaseU(), this.heightByBaseU, this.kvmDeployedMask
+                        net, rack, exportModuleDataArray(), this.heightByBaseU, this.kvmDeployedMask
                 );
             }
         });

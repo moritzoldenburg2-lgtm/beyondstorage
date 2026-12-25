@@ -130,6 +130,13 @@ public final class ModTextureProvider implements DataProvider {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_front_off.png"), drawCoolingTowerFront(0)));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_front_air.png"), drawCoolingTowerFront(1)));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_front_fluid.png"), drawCoolingTowerFront(2)));
+            } else if ("active_cooling_tower".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/active_cooling_tower_side_off.png"), drawActiveCoolingTowerSide(0)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/active_cooling_tower_side_air.png"), drawActiveCoolingTowerSide(1)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/active_cooling_tower_side_fluid.png"), drawActiveCoolingTowerSide(2)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/active_cooling_tower_top.png"), drawActiveCoolingTowerTop()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/active_cooling_tower_flange.png"), drawActiveCoolingTowerFlange()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/active_cooling_tower_fan_item.png"), drawActiveCoolingTowerFanItem()));
             } else if ("network_cable".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/network_cable.png"), drawNetworkCable()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/network_cable_collar.png"), drawNetworkCableCollar()));
@@ -247,6 +254,16 @@ public final class ModTextureProvider implements DataProvider {
                 drawServerFrontUnifiAlu()));
         tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/server/server_front_obsidian_mesh.png"),
                 drawServerFrontObsidianMesh()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/server/server_front_supermicro.png"),
+                drawServerFrontSupermicro()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/server/server_front_cisco_ucs.png"),
+                drawServerFrontCiscoUcs()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/server/server_front_fujitsu_primergy.png"),
+                drawServerFrontFujitsuPrimergy()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/server/server_front_ibm_power.png"),
+                drawServerFrontIbmPower()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/server/server_front_apple_xserve.png"),
+                drawServerFrontAppleXserve()));
 
         return CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new));
     }
@@ -480,14 +497,16 @@ public final class ModTextureProvider implements DataProvider {
      * reside in Column 3 at {@code Y=32..64}.
      */
     private static RackModuleAtlases drawRackModulesAtlases() {
-        BufferedImage base = blank(128, 128);
-        BufferedImage emissive = blank(128, 128);
+        BufferedImage base = blank(256, 128);
+        BufferedImage emissive = blank(256, 128);
 
         final int w = 28;
         final int col0X = 2;
         final int col1X = 34;
         final int col2X = 66;
         final int col3X = 98;
+        final int col4X = 130;
+        final int col5X = 162;
 
         final int[] offsets1to4 = {1, 5, 11, 19};
         final int[] heights1to4 = {2, 4, 6, 8};
@@ -589,6 +608,38 @@ public final class ModTextureProvider implements DataProvider {
             padStripPair(base, emissive, col3X, y, w, h);
         }
 
+        // ---------------------------------------------------------------------
+        // Column 4 (X=130..158): Supermicro, Cisco UCS, Fujitsu PRIMERGY, IBM Power
+        // ---------------------------------------------------------------------
+        for (int i = 0; i < 4; i++) {
+            int h = heights1to4[i];
+            int ySm = offsets1to4[i];
+            drawAtlasBezelSupermicro(base, emissive, col4X, ySm, w, h);
+            padStripPair(base, emissive, col4X, ySm, w, h);
+
+            int yCu = 28 + offsets1to4[i];
+            drawAtlasBezelCiscoUcs(base, emissive, col4X, yCu, w, h);
+            padStripPair(base, emissive, col4X, yCu, w, h);
+
+            int yFp = 56 + offsets1to4[i];
+            drawAtlasBezelFujitsuPrimergy(base, emissive, col4X, yFp, w, h);
+            padStripPair(base, emissive, col4X, yFp, w, h);
+
+            int yIb = 84 + offsets1to4[i];
+            drawAtlasBezelIbmPower(base, emissive, col4X, yIb, w, h);
+            padStripPair(base, emissive, col4X, yIb, w, h);
+        }
+
+        // ---------------------------------------------------------------------
+        // Column 5 (X=162..190): Apple Xserve
+        // ---------------------------------------------------------------------
+        for (int i = 0; i < 4; i++) {
+            int h = heights1to4[i];
+            int yAx = offsets1to4[i];
+            drawAtlasBezelAppleXserve(base, emissive, col5X, yAx, w, h);
+            padStripPair(base, emissive, col5X, yAx, w, h);
+        }
+
         // Legacy 16x16 helper cells in Col 3 Y=32..64 (untouched by strip padding):
         // (96,32)..(112,48) -> cell (6,2): CHASSIS
         fillCell(base, 6, 2, 0, 0, 16, 16, SLATE);
@@ -607,7 +658,7 @@ public final class ModTextureProvider implements DataProvider {
         // (112,32)..(128,48) -> cell (7,2): WHITE (pure opaque 0xFFFFFFFF)
         fillCell(base, 7, 2, 0, 0, 16, 16, 0xFFFFFFFF);
 
-        // (96,48)..(112,64) -> cell (6,3): KVM_FRONT
+        // (96,48)..(112,64) -> cell (6,3): KVM_FRONT (dark LED cavity — dynamic overlay paints LED)
         fillCell(base, 6, 3, 0, 0, 16, 16, ANTHRACITE);
         fillCell(base, 6, 3, 0, 0, 16, 1, STEEL_LIGHT);
         fillCell(base, 6, 3, 0, 1, 16, 1, STEEL);
@@ -618,7 +669,6 @@ public final class ModTextureProvider implements DataProvider {
         fillCell(base, 6, 3, 1, 5, 1, 5, SLATE);
         setPxAny(base, 96 + 1, 48 + 7, CERAMIC);
         fillCell(base, 6, 3, 13, 6, 2, 3, VOID_DARK);
-        fillCell(base, 6, 3, 13, 7, 2, 1, LED_CYAN);
 
         // (112,48)..(128,64) -> cell (7,3): KVM_KEYBOARD
         fillCell(base, 7, 3, 0, 0, 16, 16, ANTHRACITE);
@@ -638,6 +688,16 @@ public final class ModTextureProvider implements DataProvider {
         fillCell(base, 7, 3, 6, 13, 4, 1, COOLANT_DIM);
 
         return new RackModuleAtlases(base, emissive);
+    }
+
+    private static void punchTopLedCutout(BufferedImage base, BufferedImage emissive, int x0, int y0, int h) {
+        int rows = Math.min(2, h);
+        for (int y = 0; y < rows; y++) {
+            setPxAny(base, x0 + 26, y0 + y, TRANSPARENT);
+            setPxAny(base, x0 + 27, y0 + y, TRANSPARENT);
+            setPxAny(emissive, x0 + 26, y0 + y, TRANSPARENT);
+            setPxAny(emissive, x0 + 27, y0 + y, TRANSPARENT);
+        }
     }
 
     private static void drawAtlasStorage(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
@@ -667,9 +727,8 @@ public final class ModTextureProvider implements DataProvider {
                 }
             }
         }
-        // Status LED right (local x=26..27)
+        // Recessed dark LED cavity right (local x=26..27) — dynamic overlay paints live status
         fillRectAny(base, x0 + 26, y0, 2, Math.min(2, h), VOID_DARK);
-        fillRectAny(emissive, x0 + 26, y0, 2, 1, LED_EMERALD);
     }
 
     private static void drawAtlasCompute(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
@@ -690,24 +749,15 @@ public final class ModTextureProvider implements DataProvider {
                 }
             }
         }
-        // Load indicator bar cavity (local x=22..24) + emissive cyan fill
+        // Recessed dark load indicator cavity (local x=22..24) — dynamic overlay paints live fill
         fillRectAny(base, x0 + 22, y0, 3, h, BG_DEEP);
         for (int y = 0; y < h; y++) {
             if (y % 2 == 0) {
                 fillRectAny(base, x0 + 22, y0 + y, 3, 1, PANEL_DARK);
             }
         }
-        if (h == 2) {
-            fillRectAny(emissive, x0 + 22, y0, 2, 1, LED_CYAN);
-            setPxAny(emissive, x0 + 22, y0 + 1, COOLANT_DIM);
-        } else {
-            int litRows = Math.max(2, (h * 2) / 3);
-            fillRectAny(emissive, x0 + 23, y0 + h - litRows, 1, litRows, LED_CYAN);
-            setPxAny(emissive, x0 + 23, y0 + h - litRows, LED_EMERALD);
-        }
-        // Status LED right (local x=26..27)
+        // Recessed dark LED cavity right (local x=26..27)
         fillRectAny(base, x0 + 26, y0, 2, Math.min(2, h), VOID_DARK);
-        fillRectAny(emissive, x0 + 26, y0, 2, 1, LED_EMERALD);
     }
 
     private static void drawAtlasGpu(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
@@ -727,13 +777,11 @@ public final class ModTextureProvider implements DataProvider {
             fillRectAny(base, x0 + 3, y, 8, 1, STEEL);
             fillRectAny(base, x0 + 15, y, 8, 1, STEEL);
         }
-        // Horizontal emissive cyan strip
+        // Dark cyan channel (dynamic overlay illuminates when online)
         int stripY = y0 + h / 2;
-        fillRectAny(base, x0 + 2, stripY, 22, 1, COOLANT_DIM);
-        fillRectAny(emissive, x0 + 2, stripY, 22, 1, LED_CYAN);
-        // Status LED right (local x=26..27)
+        fillRectAny(base, x0 + 2, stripY, 22, 1, SLATE);
+        // Recessed dark LED cavity right (local x=26..27)
         fillRectAny(base, x0 + 26, y0, 2, Math.min(2, h), VOID_DARK);
-        fillRectAny(emissive, x0 + 26, y0, 2, 1, LED_CYAN);
     }
 
     private static void drawAtlasSxm(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
@@ -754,12 +802,8 @@ public final class ModTextureProvider implements DataProvider {
             fillRectAny(base, x0 + x, y0, 1, h, SLATE);
             setPxAny(base, x0 + x, y0, STEEL_LIGHT);
         }
-        // Vertical GPU LED bank right (local x=25..27)
+        // Recessed dark LED bank right (local x=25..27)
         fillRectAny(base, x0 + 25, y0, 3, h, VOID_DARK);
-        for (int y = 0; y < h; y++) {
-            int color = (y % 2 == 0) ? LED_CYAN : LED_EMERALD;
-            fillRectAny(emissive, x0 + 26, y0 + y, 1, 1, color);
-        }
     }
 
     private static void drawAtlasBlade4u(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
@@ -776,9 +820,8 @@ public final class ModTextureProvider implements DataProvider {
             fillRectAny(base, x0 + bx + 2, y0 + 5, 2, 1, VOID_DARK);
             // Pull latch dot
             setPxAny(base, x0 + bx, y0 + h - 2, CERAMIC);
-            // Top status LED per blade
+            // Dark recessed LED cavity per blade
             fillRectAny(base, x0 + bx + 2, y0 + 1, 2, 1, VOID_DARK);
-            fillRectAny(emissive, x0 + bx + 2, y0 + 1, 2, 1, LED_EMERALD);
         }
     }
 
@@ -792,9 +835,8 @@ public final class ModTextureProvider implements DataProvider {
         int portDark = VOID_DARK;
         int lipColor = shadeColor(bodyColor, 0.72f);
         fillRectAny(base, x0, y0, w, h, bodyColor);
-        // Left accent stripe
+        // Left accent stripe (base only; dynamic overlay illuminates when online)
         fillRectAny(base, x0, y0, 2, h, accentColor);
-        fillRectAny(emissive, x0, y0, 1, h, accentColor);
         // Dense RJ45 port grid (2 rows, 11 pairs across x=3..24)
         for (int x = 3; x <= 23; x += 2) {
             setPxAny(base, x0 + x, y0, portDark);
@@ -802,10 +844,8 @@ public final class ModTextureProvider implements DataProvider {
             setPxAny(base, x0 + x, y0 + 1, portDark);
             setPxAny(base, x0 + x + 1, y0 + 1, (x % 4 == 3) ? GOLD : lipColor);
         }
-        // Emissive status LED right
+        // Recessed dark status LED cavity right (local x=26..27)
         fillRectAny(base, x0 + 26, y0, 2, h, VOID_DARK);
-        setPxAny(emissive, x0 + 26, y0, accentColor);
-        setPxAny(emissive, x0 + 27, y0, LED_EMERALD);
     }
 
     private static void drawAtlasSwitchB(
@@ -816,31 +856,24 @@ public final class ModTextureProvider implements DataProvider {
             int accentColor
     ) {
         fillRectAny(base, x0, y0, w, h, bodyColor);
-        // Left accent stripe
+        // Left accent stripe (base only)
         fillRectAny(base, x0, y0, 2, h, accentColor);
-        fillRectAny(emissive, x0, y0, 1, h, accentColor);
-        // 3 wide optical transceiver cages with cyan core
+        // 3 wide optical transceiver cages (muted coolant tint on base, no false offline glow)
         int[] cageXs = {4, 11, 18};
         for (int cx : cageXs) {
             fillRectAny(base, x0 + cx, y0, 6, h, VOID_DARK);
             fillRectAny(base, x0 + cx, y0, 1, h, STEEL_LIGHT);
             fillRectAny(base, x0 + cx + 5, y0, 1, h, STEEL);
-            fillRectAny(base, x0 + cx + 2, y0, 2, h, COOLANT);
-            fillRectAny(emissive, x0 + cx + 2, y0, 2, 1, LED_CYAN);
-            fillRectAny(emissive, x0 + cx + 2, y0 + 1, 2, 1, COOLANT);
+            fillRectAny(base, x0 + cx + 2, y0, 2, h, COOLANT_DIM);
         }
-        // Emissive status LED right
+        // Recessed dark status LED cavity right (local x=26..27)
         fillRectAny(base, x0 + 26, y0, 2, h, VOID_DARK);
-        setPxAny(emissive, x0 + 26, y0, accentColor);
-        setPxAny(emissive, x0 + 27, y0, LED_CYAN);
     }
 
     private static void drawAtlasRouter(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
         fillRectAny(base, x0, y0, w, h, STEEL);
-        // Amber WAN port left
+        // Recessed dark WAN port cavity left (local x=2..5)
         fillRectAny(base, x0 + 2, y0, 4, h, VOID_DARK);
-        fillRectAny(base, x0 + 3, y0, 2, h, LED_AMBER);
-        fillRectAny(emissive, x0 + 3, y0, 2, h, LED_AMBER);
         // Brushed steel center plate
         fillRectAny(base, x0 + 8, y0, 12, h, 0xFF475266);
         fillRectAny(base, x0 + 8, y0, 12, 1, STEEL_LIGHT);
@@ -848,10 +881,8 @@ public final class ModTextureProvider implements DataProvider {
         setPxAny(base, x0 + 19, y0, CERAMIC);
         setPxAny(base, x0 + 8, y0 + 1, SLATE);
         setPxAny(base, x0 + 19, y0 + 1, SLATE);
-        // Cyan LAN port right
+        // Recessed dark LAN port cavity right (local x=22..25)
         fillRectAny(base, x0 + 22, y0, 4, h, VOID_DARK);
-        fillRectAny(base, x0 + 23, y0, 2, h, LED_CYAN);
-        fillRectAny(emissive, x0 + 23, y0, 2, h, LED_CYAN);
     }
 
     private static void drawAtlasCoolingFrame(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h, int frame) {
@@ -897,11 +928,8 @@ public final class ModTextureProvider implements DataProvider {
             setPxAny(base, x0 + fx + 2, y0 + 1, hubColor);
             setPxAny(base, x0 + fx + 3, y0 + 2, hubColor);
         }
-        // Cyan/emerald RPM LED on right
-        fillRectAny(base, x0 + 24, y0 + 1, 2, 2, VOID_DARK);
-        int rpmColor = ((frame & 1) == 0) ? LED_CYAN : LED_EMERALD;
-        setPxAny(emissive, x0 + 25, y0 + 1, rpmColor);
-        setPxAny(emissive, x0 + 25, y0 + 2, (rpmColor == LED_CYAN) ? LED_EMERALD : LED_CYAN);
+        // Dark RPM LED cavity on right (dynamic overlay paints live status)
+        fillRectAny(base, x0 + 25, y0, 3, Math.min(2, h), VOID_DARK);
     }
 
     private static void drawAtlasPower(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
@@ -916,20 +944,8 @@ public final class ModTextureProvider implements DataProvider {
         for (int y = y0 + 3; y < y0 + h - 1; y += step) {
             fillRectAny(base, x0 + 3, y, 17, 1, STEEL);
         }
-        // Vertical charge bar cavity right (local x=23..26)
+        // Vertical dark charge bar cavity right (local x=23..26) — dynamic overlay paints live segments
         fillRectAny(base, x0 + 23, y0 + 1, 4, h - 2, VOID_DARK);
-        int barH = Math.max(2, h - 2);
-        for (int i = 0; i < barH; i++) {
-            int yy = y0 + 1 + i;
-            if (h >= 8 && i % 2 == 1 && i < barH - 1) {
-                continue;
-            }
-            float fracFromBottom = (float) (barH - i) / (float) barH;
-            int barColor = (fracFromBottom > 0.65f)
-                    ? LED_EMERALD
-                    : (fracFromBottom > 0.35f ? LED_CYAN : LED_AMBER);
-            fillRectAny(emissive, x0 + 24, yy, 2, 1, barColor);
-        }
     }
 
     private static void drawAtlasBezelProline(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
@@ -948,7 +964,7 @@ public final class ModTextureProvider implements DataProvider {
         fillRectAny(base, x0, y0, 4, h, STEEL_LIGHT);
         fillRectAny(base, x0 + 1, y0, 2, h, CERAMIC);
         fillRectAny(base, x0 + 3, y0, 1, h, STEEL);
-        // Sharp emerald #10B981 rectangle at local x=20..25 (solid 1U, hollow 1px outline 2U..4U)
+        // Sharp emerald #10B981 rectangle at local x=20..25
         for (int x = 20; x <= 25; x++) {
             setPxAny(base, x0 + x, y0, BEZEL_PROLINE_EMERALD);
             setPxAny(base, x0 + x, y0 + h - 1, BEZEL_PROLINE_EMERALD);
@@ -963,6 +979,7 @@ public final class ModTextureProvider implements DataProvider {
                 setPxAny(emissive, x0 + 25, y0 + y, BEZEL_PROLINE_EMERALD);
             }
         }
+        punchTopLedCutout(base, emissive, x0, y0, h);
     }
 
     private static void drawAtlasBezelPoweredge(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
@@ -987,10 +1004,12 @@ public final class ModTextureProvider implements DataProvider {
         fillRectAny(base, x0 + 1, dotY, 3, 1, BEZEL_POWEREDGE_DARK);
         setPxAny(base, x0 + 2, dotY, BEZEL_POWEREDGE_BLUE);
         setPxAny(emissive, x0 + 2, dotY, BEZEL_POWEREDGE_BLUE);
-        // Real alpha cutout (0x00000000) at local x=26 for underlying server status LED
+        // Real alpha cutout (0x00000000) at local x=26..27 for underlying server status LED
         for (int y = 0; y < h; y++) {
             setPxAny(base, x0 + 26, y0 + y, TRANSPARENT);
+            setPxAny(base, x0 + 27, y0 + y, TRANSPARENT);
             setPxAny(emissive, x0 + 26, y0 + y, TRANSPARENT);
+            setPxAny(emissive, x0 + 27, y0 + y, TRANSPARENT);
         }
     }
 
@@ -1010,6 +1029,7 @@ public final class ModTextureProvider implements DataProvider {
         int slotH = (h >= 4) ? h - 2 : 1;
         fillRectAny(base, x0 + 25, slotY, 1, slotH, LED_CYAN);
         fillRectAny(emissive, x0 + 25, slotY, 1, slotH, LED_CYAN);
+        punchTopLedCutout(base, emissive, x0, y0, h);
     }
 
     private static void drawAtlasBezelUnifiAlu(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
@@ -1029,6 +1049,7 @@ public final class ModTextureProvider implements DataProvider {
         int ledY = y0 + Math.max(0, (h - 1) / 2);
         fillRectAny(base, x0 + 5, ledY, 4, 1, LED_CYAN);
         fillRectAny(emissive, x0 + 5, ledY, 4, 1, LED_CYAN);
+        punchTopLedCutout(base, emissive, x0, y0, h);
     }
 
     private static void drawAtlasBezelObsidianMesh(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
@@ -1047,6 +1068,82 @@ public final class ModTextureProvider implements DataProvider {
             setPxAny(emissive, x0 + 26, y0 + y, TRANSPARENT);
             setPxAny(emissive, x0 + 27, y0 + y, TRANSPARENT);
         }
+    }
+
+    private static void drawAtlasBezelSupermicro(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        fillRectAny(base, x0, y0, w, h, PANEL_DARK);
+        for (int y = 0; y < h; y++) {
+            for (int x = 2; x < 26; x++) {
+                setPxAny(base, x0 + x, y0 + y, ((x + y) % 2 == 0) ? VOID_DARK : SLATE);
+            }
+        }
+        // Signature red side release tabs & thin blue top trim
+        fillRectAny(base, x0, y0, 2, h, BEZEL_THINKSYS_RED);
+        fillRectAny(base, x0 + 26, y0, 2, h, BEZEL_THINKSYS_RED);
+        fillRectAny(base, x0 + 2, y0, 24, 1, 0xFF38BDF8);
+        setPxAny(emissive, x0 + 24, y0, LED_CYAN);
+        punchTopLedCutout(base, emissive, x0, y0, h);
+    }
+
+    private static void drawAtlasBezelCiscoUcs(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        for (int y = 0; y < h; y++) {
+            int rowCol = ((y & 1) == 0) ? BEZEL_POWEREDGE_MID : STEEL;
+            fillRectAny(base, x0, y0 + y, w, 1, rowCol);
+        }
+        // Titanium outer frames + central metallic bridge
+        fillRectAny(base, x0, y0, 2, h, BEZEL_POWEREDGE_LIGHT);
+        fillRectAny(base, x0 + 26, y0, 2, h, BEZEL_POWEREDGE_LIGHT);
+        fillRectAny(base, x0 + 10, y0, 8, h, BEZEL_POWEREDGE_LIGHT);
+        fillRectAny(base, x0 + 12, y0, 4, h, BEZEL_POWEREDGE_DARK);
+        setPxAny(emissive, x0 + 13, y0 + Math.max(0, (h - 1) / 2), LED_CYAN);
+        punchTopLedCutout(base, emissive, x0, y0, h);
+    }
+
+    private static void drawAtlasBezelFujitsuPrimergy(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        fillRectAny(base, x0, y0, w, h, ANTHRACITE);
+        for (int y = 0; y < h; y++) {
+            for (int x = 2; x < 26; x++) {
+                boolean hole = (x % 3 == 0) && (y % 2 == 1);
+                setPxAny(base, x0 + x, y0 + y, hole ? VOID_DARK : SLATE);
+            }
+        }
+        // Red horizontal accent bar left + emerald status pinpoint
+        fillRectAny(base, x0 + 2, y0 + Math.max(0, (h - 1) / 2), 6, 1, BEZEL_THINKSYS_RED);
+        setPxAny(emissive, x0 + 23, y0 + h - 1, LED_EMERALD);
+        punchTopLedCutout(base, emissive, x0, y0, h);
+    }
+
+    private static void drawAtlasBezelIbmPower(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        // Deep charcoal vertical louver slats
+        fillRectAny(base, x0, y0, w, h, VOID_DARK);
+        for (int y = 0; y < h; y++) {
+            for (int x = 4; x < 26; x++) {
+                setPxAny(base, x0 + x, y0 + y, ((x & 1) == 0) ? OBSIDIAN_MESH_MID : OBSIDIAN_MESH_DARK);
+            }
+        }
+        // Blue & copper left spine
+        fillRectAny(base, x0, y0, 2, h, 0xFF2563EB);
+        fillRectAny(base, x0 + 2, y0, 2, h, COPPER);
+        fillRectAny(emissive, x0, y0, 1, 1, 0xFF38BDF8);
+        punchTopLedCutout(base, emissive, x0, y0, h);
+    }
+
+    private static void drawAtlasBezelAppleXserve(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        // Anodized silver-aluminum faceplate
+        for (int y = 0; y < h; y++) {
+            int rowCol = switch (y % 3) {
+                case 0 -> 0xFFE8EEF5;
+                case 1 -> 0xFFD8E0EA;
+                default -> 0xFFC5CDD8;
+            };
+            fillRectAny(base, x0, y0 + y, w, 1, rowCol);
+        }
+        // Signature horizontal intake slot
+        int slotY = y0 + Math.max(0, (h - 1) / 2);
+        fillRectAny(base, x0 + 4, slotY, 18, Math.min(1, h), VOID_DARK);
+        setPxAny(base, x0 + 24, slotY, 0xFFE8EEF5);
+        setPxAny(emissive, x0 + 24, slotY, 0xFFE8EEF5);
+        punchTopLedCutout(base, emissive, x0, y0, h);
     }
 
     private static BufferedImage drawTerminalFront(boolean online) {
@@ -2290,6 +2387,177 @@ public final class ModTextureProvider implements DataProvider {
         fillRect(img, 1, 5, 1, 6, ANTHRACITE);
         // Alpha cutout window right for status LED
         fillRect(img, 13, 5, 2, 6, TRANSPARENT);
+        return img;
+    }
+
+    // -------------------------------------------------------------------------
+    // 5 New 3D Server Front Textures (Phase 2.4D)
+    // -------------------------------------------------------------------------
+    private static BufferedImage drawServerFrontSupermicro() {
+        BufferedImage img = blank();
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                img.setRGB(x, y, ((x + y) % 2 == 0) ? VOID_DARK : SLATE);
+            }
+        }
+        fillRect(img, 0, 0, 2, 16, BEZEL_THINKSYS_RED);
+        fillRect(img, 14, 0, 2, 16, BEZEL_THINKSYS_RED);
+        fillRect(img, 2, 0, 12, 1, 0xFF38BDF8);
+        fillRect(img, 2, 15, 12, 1, ANTHRACITE);
+        fillRect(img, 12, 2, 2, 2, LED_CYAN);
+        return img;
+    }
+
+    private static BufferedImage drawServerFrontCiscoUcs() {
+        BufferedImage img = blank();
+        for (int y = 0; y < 16; y++) {
+            fillRect(img, 0, y, 16, 1, ((y & 1) == 0) ? BEZEL_POWEREDGE_MID : STEEL);
+        }
+        fillRect(img, 0, 0, 2, 16, BEZEL_POWEREDGE_LIGHT);
+        fillRect(img, 14, 0, 2, 16, BEZEL_POWEREDGE_LIGHT);
+        // Central metallic bridge
+        fillRect(img, 5, 0, 6, 16, BEZEL_POWEREDGE_LIGHT);
+        fillRect(img, 6, 4, 4, 8, BEZEL_POWEREDGE_DARK);
+        fillRect(img, 7, 7, 2, 2, LED_CYAN);
+        return img;
+    }
+
+    private static BufferedImage drawServerFrontFujitsuPrimergy() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, ANTHRACITE);
+        for (int y = 1; y < 15; y++) {
+            for (int x = 1; x < 15; x++) {
+                boolean hole = (x % 3 == 0) && (y % 2 == 1);
+                img.setRGB(x, y, hole ? VOID_DARK : SLATE);
+            }
+        }
+        fillRect(img, 0, 0, 1, 16, STEEL);
+        fillRect(img, 15, 0, 1, 16, STEEL);
+        fillRect(img, 1, 6, 5, 3, BEZEL_THINKSYS_RED);
+        fillRect(img, 12, 12, 2, 2, LED_EMERALD);
+        return img;
+    }
+
+    private static BufferedImage drawServerFrontIbmPower() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, VOID_DARK);
+        for (int y = 0; y < 16; y++) {
+            for (int x = 3; x < 16; x++) {
+                img.setRGB(x, y, ((x & 1) == 0) ? OBSIDIAN_MESH_MID : OBSIDIAN_MESH_DARK);
+            }
+        }
+        fillRect(img, 0, 0, 1, 16, 0xFF2563EB);
+        fillRect(img, 1, 0, 2, 16, COPPER);
+        fillRect(img, 3, 0, 13, 1, STEEL_LIGHT);
+        fillRect(img, 3, 15, 13, 1, ANTHRACITE);
+        fillRect(img, 13, 2, 2, 2, 0xFF38BDF8);
+        return img;
+    }
+
+    private static BufferedImage drawServerFrontAppleXserve() {
+        BufferedImage img = blank();
+        for (int y = 0; y < 16; y++) {
+            int rowCol = switch (y % 3) {
+                case 0 -> 0xFFE8EEF5;
+                case 1 -> 0xFFD8E0EA;
+                default -> 0xFFC5CDD8;
+            };
+            fillRect(img, 0, y, 16, 1, rowCol);
+        }
+        fillRect(img, 0, 0, 1, 16, 0xFFE8EEF5);
+        fillRect(img, 15, 0, 1, 16, 0xFF9AA3B0);
+        // Horizontal intake slot
+        fillRect(img, 2, 7, 11, 2, VOID_DARK);
+        fillRect(img, 2, 7, 11, 1, PANEL_DARK);
+        fillRect(img, 13, 6, 1, 1, 0xFFE8EEF5);
+        return img;
+    }
+
+    // -------------------------------------------------------------------------
+    // Active Cooling Tower Textures (Phase 2.4D)
+    // -------------------------------------------------------------------------
+    private static BufferedImage drawActiveCoolingTowerSide(int mode) {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, SLATE);
+        fillRect(img, 0, 0, 16, 2, STEEL);
+        fillRect(img, 0, 14, 16, 2, STEEL);
+        fillRect(img, 0, 0, 2, 16, STEEL_LIGHT);
+        fillRect(img, 14, 0, 2, 16, ANTHRACITE);
+        // Corner bolts
+        for (int[] b : new int[][]{{1, 1}, {14, 1}, {1, 14}, {14, 14}}) {
+            img.setRGB(b[0], b[1], CERAMIC);
+        }
+        // Horizontal louver ribs around sight glass
+        for (int y = 3; y <= 12; y += 3) {
+            fillRect(img, 2, y, 12, 1, PANEL_DARK);
+        }
+        // Center coolant sight-glass window
+        int glassColor = switch (mode) {
+            case 2 -> LED_CYAN;      // FLUID: glowing dielectric coolant
+            case 1 -> COOLANT_DIM;   // AIR: muted standby cyan/emerald
+            default -> VOID_DARK;    // OFF: dark unlit glass
+        };
+        fillRect(img, 4, 5, 8, 6, ANTHRACITE);
+        fillRect(img, 5, 6, 6, 4, glassColor);
+        if (mode == 2) {
+            fillRect(img, 6, 6, 4, 1, 0xFFA5F3FC);
+        } else if (mode == 1) {
+            fillRect(img, 5, 6, 6, 1, LED_EMERALD);
+        }
+        return img;
+    }
+
+    private static BufferedImage drawActiveCoolingTowerTop() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, ANTHRACITE);
+        fillRect(img, 0, 0, 16, 1, STEEL_LIGHT);
+        fillRect(img, 0, 15, 16, 1, VOID_DARK);
+        fillRect(img, 1, 1, 14, 14, SLATE);
+        fillRect(img, 3, 3, 10, 10, PANEL_DARK);
+        for (int x = 4; x <= 11; x += 2) {
+            fillRect(img, x, 4, 1, 8, STEEL);
+        }
+        for (int[] b : new int[][]{{2, 2}, {13, 2}, {2, 13}, {13, 13}}) {
+            img.setRGB(b[0], b[1], CERAMIC);
+        }
+        return img;
+    }
+
+    private static BufferedImage drawActiveCoolingTowerFlange() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, STEEL);
+        fillRect(img, 0, 0, 16, 1, STEEL_LIGHT);
+        fillRect(img, 0, 15, 16, 1, VOID_DARK);
+        fillRect(img, 1, 1, 14, 14, ANTHRACITE);
+        fillRect(img, 2, 2, 12, 12, VOID_DARK);
+        for (int[] b : new int[][]{{1, 1}, {14, 1}, {1, 14}, {14, 14}}) {
+            img.setRGB(b[0], b[1], CERAMIC);
+        }
+        // Subtle copper seal ring around open bore
+        fillRect(img, 2, 1, 12, 1, COPPER_DARK);
+        fillRect(img, 2, 14, 12, 1, COPPER_DARK);
+        return img;
+    }
+
+    private static BufferedImage drawActiveCoolingTowerFanItem() {
+        BufferedImage img = blank(); // Transparent around blades for inventory preview
+        // 6-blade industrial rotor preview
+        fillRect(img, 6, 6, 4, 4, STEEL);
+        fillRect(img, 7, 7, 2, 2, LED_CYAN);
+        // Vertical pair
+        fillRect(img, 7, 1, 2, 5, SLATE);
+        fillRect(img, 7, 10, 2, 5, SLATE);
+        setPxAny(img, 8, 2, 0xFF94A3B8);
+        setPxAny(img, 7, 13, 0xFF94A3B8);
+        // Diagonal pairs
+        fillRect(img, 2, 3, 4, 2, SLATE);
+        fillRect(img, 10, 3, 4, 2, SLATE);
+        fillRect(img, 2, 11, 4, 2, SLATE);
+        fillRect(img, 10, 11, 4, 2, SLATE);
+        setPxAny(img, 3, 3, 0xFF94A3B8);
+        setPxAny(img, 12, 3, 0xFF94A3B8);
+        setPxAny(img, 3, 12, 0xFF94A3B8);
+        setPxAny(img, 12, 12, 0xFF94A3B8);
         return img;
     }
 }

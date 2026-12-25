@@ -198,13 +198,27 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
     }
 
     private void openSelectedRackTerminal() {
-        if (this.selectedBaseU >= 0) {
-            ClientPacketDistributor.sendToServer(new RackActionPayload(
-                    this.menu.getRackPos(),
-                    RackActionPayload.ACTION_OPEN_RACK_TERMINAL,
-                    this.selectedBaseU,
-                    false
-            ));
+        if (this.selectedBaseU < 0) {
+            return;
+        }
+        boolean retracted = false;
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.level != null
+                && mc.level.getBlockEntity(this.menu.getRackPos())
+                        instanceof de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity rackBe) {
+            retracted = !rackBe.isKvmDeployedAtBaseU(this.selectedBaseU);
+        }
+        ClientPacketDistributor.sendToServer(new RackActionPayload(
+                this.menu.getRackPos(),
+                RackActionPayload.ACTION_OPEN_RACK_TERMINAL,
+                this.selectedBaseU,
+                false
+        ));
+        if (retracted) {
+            de.mts.beyondstorage.neoforge.client.renderer.ClientRackAnimationTracker.scheduleKvmOpen(
+                    this.menu.getRackPos(), this.selectedBaseU
+            );
+            this.onClose();
         }
     }
 
@@ -317,18 +331,26 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
             this.coolingTowerLine = I18n.get("beyondstorage.ui.rack.cooling_none");
             this.coolingTowerColor = UiTokens.TEXT_SECONDARY;
         } else if (!payload.powered()) {
-            this.coolingTowerLine = I18n.get("beyondstorage.ui.rack.cooling_unpowered");
+            this.coolingTowerLine = I18n.get(payload.activeCoolingTower()
+                    ? "beyondstorage.ui.rack.active_cooling_unpowered"
+                    : "beyondstorage.ui.rack.cooling_unpowered");
             this.coolingTowerColor = UiTokens.STATUS_CRIMSON;
         } else if (payload.coolingMode() == CoolingMode.FLUID) {
-            this.coolingTowerLine = I18n.get("beyondstorage.ui.rack.cooling_fluid",
+            this.coolingTowerLine = I18n.get(payload.activeCoolingTower()
+                            ? "beyondstorage.ui.rack.active_cooling_fluid"
+                            : "beyondstorage.ui.rack.cooling_fluid",
                     UiNumberFormatter.formatThousands(payload.externalCoolingHu()));
             this.coolingTowerColor = UiTokens.ACCENT_CYAN;
         } else if (payload.coolingMode() == CoolingMode.AIR) {
-            this.coolingTowerLine = I18n.get("beyondstorage.ui.rack.cooling_air",
+            this.coolingTowerLine = I18n.get(payload.activeCoolingTower()
+                            ? "beyondstorage.ui.rack.active_cooling_air"
+                            : "beyondstorage.ui.rack.cooling_air",
                     UiNumberFormatter.formatThousands(payload.externalCoolingHu()));
             this.coolingTowerColor = UiTokens.STATUS_EMERALD;
         } else {
-            this.coolingTowerLine = I18n.get("beyondstorage.ui.rack.cooling_unpowered");
+            this.coolingTowerLine = I18n.get(payload.activeCoolingTower()
+                    ? "beyondstorage.ui.rack.active_cooling_unpowered"
+                    : "beyondstorage.ui.rack.cooling_unpowered");
             this.coolingTowerColor = UiTokens.TEXT_SECONDARY;
         }
 

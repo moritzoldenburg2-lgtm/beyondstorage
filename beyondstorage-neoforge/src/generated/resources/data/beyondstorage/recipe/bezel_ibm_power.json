@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:iron_bars",
+    "D": "minecraft:light_blue_dye",
+    "I": "#c:ingots/iron"
+  },
+  "pattern": [
+    "IDI",
+    "IBI"
+  ],
+  "result": {
+    "id": "beyondstorage:bezel_ibm_power"
+  }
+}

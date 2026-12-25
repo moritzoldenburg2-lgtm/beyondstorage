@@ -185,6 +185,32 @@ public final class HardwareTooltipFormatter {
         }
 
         if (def == null) {
+            if ("active_cooling_tower".equals(itemId.getPath())) {
+                lines.add(new TooltipLine(List.of(
+                        new StyledSpan("1,000 HU Air / 2,000 HU Fluid", UiTokens.ACCENT_CYAN),
+                        new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
+                        new StyledSpan("300 mB/20t", UiTokens.TEXT_PRIMARY)
+                )));
+                lines.add(new TooltipLine(List.of(
+                        new StyledSpan("320 FE/t", UiTokens.STATUS_AMBER),
+                        new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
+                        new StyledSpan("0 HU unpowered", UiTokens.TEXT_SECONDARY)
+                )));
+                return lines;
+            }
+            if ("cooling_tower".equals(itemId.getPath())) {
+                lines.add(new TooltipLine(List.of(
+                        new StyledSpan("600 HU Air / 1,200 HU Fluid", UiTokens.STATUS_EMERALD),
+                        new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
+                        new StyledSpan("200 mB/20t", UiTokens.TEXT_PRIMARY)
+                )));
+                lines.add(new TooltipLine(List.of(
+                        new StyledSpan("160 FE/t", UiTokens.STATUS_AMBER),
+                        new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
+                        new StyledSpan("0 HU unpowered", UiTokens.TEXT_SECONDARY)
+                )));
+                return lines;
+            }
             if (data.drivePartitionId() > 0L) {
                 lines.add(TooltipLine.single(
                         tr.translate("beyondstorage.tooltip.drive.partition", data.drivePartitionId()),

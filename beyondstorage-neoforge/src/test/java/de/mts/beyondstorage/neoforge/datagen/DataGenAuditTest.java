@@ -50,7 +50,7 @@ class DataGenAuditTest {
     private static final Path GENERATED_ROOT = Path.of("src/generated/resources");
 
     private static final List<String> GAMEPLAY_BLOCKS = List.of(
-            "server_rack", "cooling_tower", "network_cable", "machine_gate", "terminal", "access_point",
+            "server_rack", "cooling_tower", "active_cooling_tower", "network_cable", "machine_gate", "terminal", "access_point",
             "server_bench", "research_bay", "wafer_press", "condensate_extractor",
             "silica_matrix", "silicon_stalactite", "condensate_basin", "silicate_ore", "deepslate_silicate_ore"
     );
@@ -128,6 +128,9 @@ class DataGenAuditTest {
             "beyondstorage.ui.rack.cooling_air",
             "beyondstorage.ui.rack.cooling_fluid",
             "beyondstorage.ui.rack.cooling_unpowered",
+            "beyondstorage.ui.rack.active_cooling_air",
+            "beyondstorage.ui.rack.active_cooling_fluid",
+            "beyondstorage.ui.rack.active_cooling_unpowered",
             "beyondstorage.ui.rack.summary_units",
             "beyondstorage.ui.rack.summary_modules",
             "beyondstorage.ui.rack.inspector_hint",
@@ -727,10 +730,10 @@ class DataGenAuditTest {
         }
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/neoforge/biome_modifier/add_silicate_ores.json")));
 
-        // 3. Blockstates (15 gameplay + 3 fluid blocks = 18) and client item defs (173)
+        // 3. Blockstates (16 gameplay + 3 fluid blocks = 19) and client item defs (179)
         Path blockstatesDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
         List<Path> blockstates = listJsonFiles(blockstatesDir);
-        assertEquals(18, blockstates.size(), "Expected 18 blockstates (15 gameplay + 3 fluid blocks)");
+        assertEquals(19, blockstates.size(), "Expected 19 blockstates (16 gameplay + 3 fluid blocks)");
         for (String block : GAMEPLAY_BLOCKS) {
             assertTrue(Files.isRegularFile(blockstatesDir.resolve(block + ".json")), "Missing blockstate: " + block);
         }
@@ -740,7 +743,7 @@ class DataGenAuditTest {
 
         Path itemsDir = GENERATED_ROOT.resolve("assets/beyondstorage/items");
         List<Path> itemDefs = listJsonFiles(itemsDir);
-        assertEquals(173, itemDefs.size(), "Expected 173 client item definitions");
+        assertEquals(179, itemDefs.size(), "Expected 179 client item definitions");
 
         // 4. Every beyondstorage: texture referenced by any model JSON exists as a valid 16x16 PNG
         Path modelsDir = GENERATED_ROOT.resolve("assets/beyondstorage/models");
@@ -765,7 +768,7 @@ class DataGenAuditTest {
                 BufferedImage img = ImageIO.read(png.toFile());
                 assertNotNull(img, "Unreadable PNG: " + png);
                 if ("block/rack_modules".equals(texPath) || "block/rack_modules_emissive".equals(texPath)) {
-                    assertEquals(128, img.getWidth(), "Expected 128px width for " + texPath + " atlas");
+                    assertEquals(256, img.getWidth(), "Expected 256px width for " + texPath + " atlas");
                     assertEquals(128, img.getHeight(), "Expected 128px height for " + texPath + " atlas");
                 } else {
                     assertEquals(16, img.getWidth(), "Expected 16px width for " + png);
@@ -774,13 +777,13 @@ class DataGenAuditTest {
             }
         }
         assertFalse(checkedTextures.isEmpty(), "Expected models to reference beyondstorage textures");
-        // Verify rack_modules.png and rack_modules_emissive.png atlases exist and are 128x128.
+        // Verify rack_modules.png and rack_modules_emissive.png atlases exist and are 256x128.
         for (String atlasRel : List.of("block/rack_modules.png", "block/rack_modules_emissive.png")) {
             Path atlasPng = texturesRoot.resolve(atlasRel);
             assertTrue(Files.isRegularFile(atlasPng), "Missing dynamic atlas PNG: " + atlasRel);
             BufferedImage atlasImg = ImageIO.read(atlasPng.toFile());
             assertNotNull(atlasImg);
-            assertEquals(128, atlasImg.getWidth(), "Expected 128px width for " + atlasRel);
+            assertEquals(256, atlasImg.getWidth(), "Expected 256px width for " + atlasRel);
             assertEquals(128, atlasImg.getHeight(), "Expected 128px height for " + atlasRel);
         }
         // Verify dynamic-model and standalone BlockItem 16x16 textures exist.
@@ -891,26 +894,39 @@ class DataGenAuditTest {
     }
 
     @Test
-    void phase24c1BezelsAnd3dItemModelsMatchSpec() throws IOException {
+    void phase24c1And24dBezelsActiveTowerAnd3dItemModelsMatchSpec() throws IOException {
+        Path blockModelsDir = GENERATED_ROOT.resolve("assets/beyondstorage/models/block");
         Path itemModelsDir = GENERATED_ROOT.resolve("assets/beyondstorage/models/item");
         Path itemsDir = GENERATED_ROOT.resolve("assets/beyondstorage/items");
         Path recipesDir = GENERATED_ROOT.resolve("data/beyondstorage/recipe");
         List<String> bezels = List.of(
-                "bezel_proline", "bezel_poweredge", "bezel_thinksys", "bezel_unifi_alu", "bezel_obsidian_mesh"
+                "bezel_proline", "bezel_poweredge", "bezel_thinksys", "bezel_unifi_alu", "bezel_obsidian_mesh",
+                "bezel_supermicro", "bezel_cisco_ucs", "bezel_fujitsu_primergy", "bezel_ibm_power", "bezel_apple_xserve"
         );
         List<String> bezelShorts = List.of(
-                "proline", "poweredge", "thinksys", "unifi_alu", "obsidian_mesh"
+                "proline", "poweredge", "thinksys", "unifi_alu", "obsidian_mesh",
+                "supermicro", "cisco_ucs", "fujitsu_primergy", "ibm_power", "apple_xserve"
         );
 
         String bezelTag = Files.readString(
                 GENERATED_ROOT.resolve("data/beyondstorage/tags/item/server_bezels.json"),
                 StandardCharsets.UTF_8
         );
+        assertTrue(Files.isRegularFile(itemModelsDir.resolve("template_bezel_3d.json")), "Missing template_bezel_3d.json");
         for (String b : bezels) {
             assertTrue(bezelTag.contains("beyondstorage:" + b), "Missing bezel in server_bezels tag: " + b);
             assertTrue(Files.isRegularFile(itemsDir.resolve(b + ".json")), "Missing bezel client item: " + b);
+            assertTrue(Files.isRegularFile(itemModelsDir.resolve(b + ".json")), "Missing bezel 3D model: " + b);
             assertTrue(Files.isRegularFile(recipesDir.resolve(b + ".json")), "Missing bezel recipe: " + b);
         }
+
+        // Active Cooling Tower blockstate, models & recipe
+        assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("assets/beyondstorage/blockstates/active_cooling_tower.json")));
+        assertTrue(Files.isRegularFile(blockModelsDir.resolve("active_cooling_tower_off.json")));
+        assertTrue(Files.isRegularFile(blockModelsDir.resolve("active_cooling_tower_air.json")));
+        assertTrue(Files.isRegularFile(blockModelsDir.resolve("active_cooling_tower_fluid.json")));
+        assertTrue(Files.isRegularFile(blockModelsDir.resolve("active_cooling_tower_inventory.json")));
+        assertTrue(Files.isRegularFile(recipesDir.resolve("active_cooling_tower.json")));
 
         // Templates
         for (String tpl : List.of("template_switch_1u", "template_module_2u", "template_module_4u", "template_module_8u")) {
@@ -940,17 +956,20 @@ class DataGenAuditTest {
             assertTrue(Files.isRegularFile(itemModelsDir.resolve(c + ".json")), "Missing chassis 3D model: " + c);
             assertTrue(Files.isRegularFile(itemsDir.resolve(c + ".json")), "Missing chassis client item: " + c);
         }
-        // 4 assembled servers + 20 bezel variants + select client item JSON
+        // 4 assembled servers + 40 bezel variants + select client item JSON
+        int variantCount = 0;
         for (int u = 1; u <= 4; u++) {
             String srv = "server_" + u + "u";
             assertTrue(Files.isRegularFile(itemModelsDir.resolve(srv + ".json")), "Missing server bare model: " + srv);
             for (String shortName : bezelShorts) {
                 assertTrue(Files.isRegularFile(itemModelsDir.resolve(srv + "_bezel_" + shortName + ".json")),
                         "Missing server bezel model: " + srv + "_bezel_" + shortName);
+                variantCount++;
             }
             String clientDef = Files.readString(itemsDir.resolve(srv + ".json"), StandardCharsets.UTF_8);
             assertTrue(clientDef.contains("beyondstorage:server_bezel"),
                     "Expected server_bezel select property in items/" + srv + ".json");
         }
+        assertEquals(40, variantCount, "Expected 4x10 = 40 server bezel model variants");
     }
 }

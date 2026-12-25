@@ -1015,7 +1015,7 @@ public final class BeyondStorageRuntimeManager {
                 }
                 de.mts.beyondstorage.neoforge.blockentity.RackRenderState nextState =
                         RackDirectInteractionService.buildRackRenderState(
-                                managed, rack, rackBe.exportItemIdsByBaseU(), rackBe.exportHeightsByBaseU(),
+                                managed, rack, rackBe.exportModuleDataArray(), rackBe.exportHeightsByBaseU(),
                                 rackBe.getKvmDeployedMask()
                         );
                 rackBe.setRenderStateFromRuntime(nextState);
@@ -1599,7 +1599,8 @@ public final class BeyondStorageRuntimeManager {
                     pool.getTotalUsed(ResourceKind.ITEM),
                     pool.getTotalCapacity(ResourceKind.ITEM),
                     pool.getTotalUsed(ResourceKind.FLUID),
-                    pool.getTotalCapacity(ResourceKind.FLUID)
+                    pool.getTotalCapacity(ResourceKind.FLUID),
+                    rack.hasCoolingTower() && rack.getExternalAirCoolingHu() > CoreConstants.COOLING_TOWER_AIR_HU
             );
         });
         return (payload != null) ? payload : buildOfflineRackPayload(blockPos, localRackId, localModules);
@@ -2226,7 +2227,7 @@ public final class BeyondStorageRuntimeManager {
                     BlockPos backPos = pos.toBlockPos().relative(backDir);
                     if (level.isLoaded(backPos)) {
                         BlockState backState = level.getBlockState(backPos);
-                        if (backState.is(ModBlocks.COOLING_TOWER.get())) {
+                        if (backState.getBlock() instanceof de.mts.beyondstorage.neoforge.block.CoolingTowerBlock) {
                             return true;
                         }
                         return false;

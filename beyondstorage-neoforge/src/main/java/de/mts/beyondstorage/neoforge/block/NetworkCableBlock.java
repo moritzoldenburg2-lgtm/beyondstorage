@@ -174,7 +174,7 @@ public class NetworkCableBlock extends Block implements EntityBlock {
             // dir.getOpposite() points from rack -> cable.
             if (dir.getOpposite() == rackBackDir) {
                 BlockPos towerCheck = neighborPos.relative(rackBackDir);
-                if (level.getBlockState(towerCheck).is(ModBlocks.COOLING_TOWER.get())) {
+                if (level.getBlockState(towerCheck).getBlock() instanceof CoolingTowerBlock) {
                     return false;
                 }
             }

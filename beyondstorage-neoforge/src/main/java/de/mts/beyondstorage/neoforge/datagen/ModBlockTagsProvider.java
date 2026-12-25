@@ -23,6 +23,7 @@ public final class ModBlockTagsProvider extends BlockTagsProvider {
         tag(BlockTags.MINEABLE_WITH_PICKAXE).add(
                 ModBlocks.SERVER_RACK.get(),
                 ModBlocks.COOLING_TOWER.get(),
+                ModBlocks.ACTIVE_COOLING_TOWER.get(),
                 ModBlocks.NETWORK_CABLE.get(),
                 ModBlocks.MACHINE_GATE.get(),
                 ModBlocks.TERMINAL.get(),
@@ -51,6 +52,7 @@ public final class ModBlockTagsProvider extends BlockTagsProvider {
 
         tag(BlockTags.NEEDS_IRON_TOOL).add(
                 ModBlocks.COOLING_TOWER.get(),
+                ModBlocks.ACTIVE_COOLING_TOWER.get(),
                 ModBlocks.RESEARCH_BAY.get(),
                 ModBlocks.CONDENSATE_EXTRACTOR.get()
         );

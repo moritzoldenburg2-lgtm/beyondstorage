@@ -55,6 +55,11 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
                 case "bezel_thinksys" -> "ThinkSys Bezel";
                 case "bezel_unifi_alu" -> "UniFi Aluminum Bezel";
                 case "bezel_obsidian_mesh" -> "Obsidian Mesh Bezel";
+                case "bezel_supermicro" -> "Supermicro Enterprise Bezel";
+                case "bezel_cisco_ucs" -> "Cisco UCS Titanium Bezel";
+                case "bezel_fujitsu_primergy" -> "Fujitsu PRIMERGY Bezel";
+                case "bezel_ibm_power" -> "IBM Power Louver Bezel";
+                case "bezel_apple_xserve" -> "Apple Xserve Brushed Bezel";
                 case "card_sas_expander_24" -> "SAS Expander 24-Port";
                 case "card_sas_expander_48" -> "SAS Expander 48-Port";
                 default -> humanize(path);
@@ -116,6 +121,9 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.rack.cooling_air", "COOLING TOWER: AIR -%s HU");
         add("beyondstorage.ui.rack.cooling_fluid", "COOLING TOWER: FLUID -%s HU");
         add("beyondstorage.ui.rack.cooling_unpowered", "COOLING TOWER: UNPOWERED 0 HU");
+        add("beyondstorage.ui.rack.active_cooling_air", "ACTIVE TOWER: AIR (+%s HU)");
+        add("beyondstorage.ui.rack.active_cooling_fluid", "ACTIVE TOWER: FLUID (+%s HU)");
+        add("beyondstorage.ui.rack.active_cooling_unpowered", "ACTIVE TOWER: UNPOWERED (0 HU)");
         add("beyondstorage.ui.rack.summary_units", "Occupied: %s / 16U");
         add("beyondstorage.ui.rack.summary_modules", "Installed Modules: %s");
         add("beyondstorage.ui.rack.inspector_hint", "Click a module for details");

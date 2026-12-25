@@ -36,6 +36,41 @@
           "model": "beyondstorage:item/server_2u_bezel_obsidian_mesh"
         },
         "when": "bezel_obsidian_mesh"
+      },
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "beyondstorage:item/server_2u_bezel_supermicro"
+        },
+        "when": "bezel_supermicro"
+      },
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "beyondstorage:item/server_2u_bezel_cisco_ucs"
+        },
+        "when": "bezel_cisco_ucs"
+      },
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "beyondstorage:item/server_2u_bezel_fujitsu_primergy"
+        },
+        "when": "bezel_fujitsu_primergy"
+      },
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "beyondstorage:item/server_2u_bezel_ibm_power"
+        },
+        "when": "bezel_ibm_power"
+      },
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "beyondstorage:item/server_2u_bezel_apple_xserve"
+        },
+        "when": "bezel_apple_xserve"
       }
     ],
     "fallback": {

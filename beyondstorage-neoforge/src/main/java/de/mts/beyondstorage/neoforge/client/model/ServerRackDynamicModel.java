@@ -120,9 +120,11 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
                 continue;
             }
             if (slot.moduleKind() == de.mts.beyondstorage.core.rack.RackModuleKind.TERMINAL) {
-                float deployed = rs.isKvmDeployed(slot.baseU()) ? 1.0f : 0.0f;
+                de.mts.beyondstorage.neoforge.runtime.KvmAnimationLogic.KvmPose pose = rs.isKvmDeployed(slot.baseU())
+                        ? de.mts.beyondstorage.neoforge.runtime.KvmAnimationLogic.DEPLOYED
+                        : de.mts.beyondstorage.neoforge.runtime.KvmAnimationLogic.RETRACTED;
                 ServerRackModuleQuadBuilder.appendKvmQuads(
-                        builder, this.modulesMaterial, this.emissiveMaterial, this.facing, slot, deployed
+                        builder, this.modulesMaterial, this.emissiveMaterial, this.facing, slot, pose
                 );
             } else {
                 ServerRackModuleQuadBuilder.appendModuleQuads(
