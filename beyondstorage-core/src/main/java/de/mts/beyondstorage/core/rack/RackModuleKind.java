@@ -9,11 +9,12 @@ public final class RackModuleKind {
     public static final byte ROUTER = 3;
     public static final byte COOLING = 4;
     public static final byte POWER = 5;
+    public static final byte TERMINAL = 6;
 
     private RackModuleKind() {
     }
 
     public static boolean isValid(byte kind) {
-        return kind >= SERVER && kind <= POWER;
+        return kind >= SERVER && kind <= TERMINAL;
     }
 }

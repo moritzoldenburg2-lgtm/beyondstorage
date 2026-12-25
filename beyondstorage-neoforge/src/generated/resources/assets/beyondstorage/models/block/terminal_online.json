@@ -1,0 +1,75 @@
+{
+  "parent": "minecraft:block/block",
+  "elements": [
+    {
+      "faces": {
+        "down": {
+          "texture": "#side"
+        },
+        "east": {
+          "texture": "#side"
+        },
+        "north": {
+          "texture": "#front"
+        },
+        "south": {
+          "texture": "#back"
+        },
+        "up": {
+          "texture": "#side"
+        },
+        "west": {
+          "texture": "#side"
+        }
+      },
+      "from": [
+        1.0,
+        1.0,
+        10.0
+      ],
+      "to": [
+        15.0,
+        15.0,
+        12.0
+      ]
+    },
+    {
+      "faces": {
+        "down": {
+          "texture": "#side"
+        },
+        "east": {
+          "texture": "#side"
+        },
+        "north": {
+          "texture": "#side"
+        },
+        "south": {
+          "texture": "#back"
+        },
+        "up": {
+          "texture": "#side"
+        },
+        "west": {
+          "texture": "#side"
+        }
+      },
+      "from": [
+        6.0,
+        6.0,
+        12.0
+      ],
+      "to": [
+        10.0,
+        10.0,
+        16.0
+      ]
+    }
+  ],
+  "textures": {
+    "back": "beyondstorage:block/terminal_back",
+    "front": "beyondstorage:block/terminal_front_online",
+    "particle": "beyondstorage:block/terminal_side",
+    "side": "beyondstorage:block/terminal_side"
+  }
+}

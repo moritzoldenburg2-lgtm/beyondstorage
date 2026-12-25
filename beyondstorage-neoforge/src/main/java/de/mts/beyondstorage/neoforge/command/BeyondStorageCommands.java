@@ -350,7 +350,7 @@ public final class BeyondStorageCommands {
         }
         NodePos nodePos = requireLookedAtNetworkNode(ctx.getSource());
         long count = LongArgumentType.getLong(ctx, "count");
-        long itemKey = runtime.getInterner().intern(ResourceKind.ITEM, itemId.toString());
+        long itemKey = runtime.getVariantRegistry().internPlainItem(itemId);
 
         long[] inserted = {0L};
         Long netId = runtime.withExclusiveBarrier(topo -> {
@@ -393,7 +393,7 @@ public final class BeyondStorageCommands {
         }
         NodePos nodePos = requireLookedAtNetworkNode(ctx.getSource());
         long amountMb = LongArgumentType.getLong(ctx, "amountMb");
-        long fluidKey = runtime.getInterner().intern(ResourceKind.FLUID, fluidId.toString());
+        long fluidKey = runtime.getVariantRegistry().internPlainFluid(fluidId);
 
         long[] inserted = {0L};
         Long netId = runtime.withExclusiveBarrier(topo -> {

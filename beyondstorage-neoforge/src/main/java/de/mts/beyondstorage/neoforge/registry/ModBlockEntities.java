@@ -37,6 +37,10 @@ public final class ModBlockEntities {
             BLOCK_ENTITIES.register("access_point",
                     () -> new BlockEntityType<>(AccessPointBlockEntity::new, ModBlocks.ACCESS_POINT.get()));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.TerminalBlockEntity>> TERMINAL =
+            BLOCK_ENTITIES.register("terminal",
+                    () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.TerminalBlockEntity::new, ModBlocks.TERMINAL.get()));
+
     private ModBlockEntities() {
     }
 

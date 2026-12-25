@@ -679,6 +679,17 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .unlockedBy(M_PROC2, has(ModItems.PROCESSOR_T2.get()))
                 .save(this.output, key("router_module"));
 
+        shaped(RecipeCategory.MISC, ModItems.RACK_TERMINAL.get())
+                .pattern(" T ")
+                .pattern("CUC")
+                .pattern("I I")
+                .define('T', ModItems.TERMINAL.get())
+                .define('U', ModItems.CHASSIS_1U.get())
+                .define('C', ModItems.COPPER_TRACE.get())
+                .define('I', net.neoforged.neoforge.common.Tags.Items.INGOTS_IRON)
+                .unlockedBy(M_WAFER, has(ModItems.SILICON_WAFER.get()))
+                .save(this.output, key("rack_terminal"));
+
         shaped(RecipeCategory.MISC, ModItems.COOLING_MODULE_2U.get())
                 .pattern("IBI")
                 .pattern("GTH")

@@ -222,16 +222,57 @@ public class ServerRackBlock extends Block implements EntityBlock {
 
         RackFaceRaycast.FrontHit fh = RackFaceRaycast.resolve(state.getValue(FACING), pos, hit);
 
-        // Case A: Shift + empty hand on an occupied front-face U slot extracts that module directly.
-        if (player.isSecondaryUseActive() && fh.isFront() && !fh.onRail() && rackBe.hasModuleAt(fh.targetU())) {
-            ItemStack extracted = rackBe.tryExtractModuleToHand(serverLevel, player, fh.targetU());
-            if (!extracted.isEmpty()) {
-                serverLevel.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.45f, 1.35f);
-                return InteractionResult.SUCCESS;
+        // Front-face slot interactions (deploy/open/fold KVM or Shift-extract any retracted module).
+        if (fh.isFront() && !fh.onRail() && rackBe.hasModuleAt(fh.targetU())) {
+            int baseU = rackBe.findBaseUAt(fh.targetU());
+            byte kind = rackBe.isKvmModuleAt(fh.targetU())
+                    ? de.mts.beyondstorage.core.rack.RackModuleKind.TERMINAL
+                    : de.mts.beyondstorage.core.rack.RackModuleKind.SERVER;
+            de.mts.beyondstorage.neoforge.runtime.RackDirectInteractionService.KvmInteractionAction action =
+                    de.mts.beyondstorage.neoforge.runtime.RackDirectInteractionService.resolveFrontEmptyHandInteraction(
+                            kind, baseU, rackBe.getKvmDeployedMask(), player.isSecondaryUseActive()
+                    );
+            switch (action) {
+                case DEPLOY_AND_OPEN_TERMINAL -> {
+                    rackBe.setKvmDeployed(serverLevel, baseU, true);
+                    serverLevel.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.45f, 1.45f);
+                    if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
+                        de.mts.beyondstorage.neoforge.menu.TerminalMenu.open(
+                                sp,
+                                de.mts.beyondstorage.neoforge.menu.TerminalAccessContext.rackTerminal(pos, baseU),
+                                net.minecraft.network.chat.Component.translatable("beyondstorage.ui.terminal.title_kvm")
+                        );
+                    }
+                    return InteractionResult.SUCCESS;
+                }
+                case OPEN_TERMINAL -> {
+                    if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
+                        de.mts.beyondstorage.neoforge.menu.TerminalMenu.open(
+                                sp,
+                                de.mts.beyondstorage.neoforge.menu.TerminalAccessContext.rackTerminal(pos, baseU),
+                                net.minecraft.network.chat.Component.translatable("beyondstorage.ui.terminal.title_kvm")
+                        );
+                    }
+                    return InteractionResult.SUCCESS;
+                }
+                case FOLD_KVM -> {
+                    rackBe.setKvmDeployed(serverLevel, baseU, false);
+                    serverLevel.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 0.45f, 1.25f);
+                    return InteractionResult.SUCCESS;
+                }
+                case EXTRACT_MODULE -> {
+                    ItemStack extracted = rackBe.tryExtractModuleToHand(serverLevel, player, fh.targetU());
+                    if (!extracted.isEmpty()) {
+                        serverLevel.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.45f, 1.35f);
+                        return InteractionResult.SUCCESS;
+                    }
+                }
+                default -> {
+                }
             }
         }
 
-        // Case C: normal empty-hand click, empty slot under Shift, rails, or non-front face opens GUI.
+        // Case C: normal empty-hand click on non-KVM slot, empty slot, rails, or non-front face opens Rack GUI.
         player.openMenu(rackBe, pos);
         return InteractionResult.SUCCESS;
     }

@@ -51,7 +51,9 @@ public final class BeyondStorageSavedData extends SavedData {
             PersistedExtractorRecord.CODEC.listOf().optionalFieldOf("extractors", List.of())
                     .forGetter(BeyondStorageSavedData::getExtractors),
             PersistedAccessPointRecord.CODEC.listOf().optionalFieldOf("access_points", List.of())
-                    .forGetter(BeyondStorageSavedData::getAccessPoints)
+                    .forGetter(BeyondStorageSavedData::getAccessPoints),
+            NodePos.CODEC.listOf().optionalFieldOf("terminals", List.of())
+                    .forGetter(BeyondStorageSavedData::getTerminals)
     ).apply(instance, BeyondStorageSavedData::new));
 
     public static final SavedDataType<BeyondStorageSavedData> TYPE = new SavedDataType<>(
@@ -72,6 +74,7 @@ public final class BeyondStorageSavedData extends SavedData {
     private List<PersistedGateRecord> gates = List.of();
     private List<PersistedExtractorRecord> extractors = List.of();
     private List<PersistedAccessPointRecord> accessPoints = List.of();
+    private List<NodePos> terminals = List.of();
 
     public BeyondStorageSavedData() {
     }
@@ -86,7 +89,7 @@ public final class BeyondStorageSavedData extends SavedData {
             List<NetworkRecord> networks
     ) {
         this(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, 1L, 1L,
-                internedKeys, partitions, networks, List.of(), List.of(), List.of());
+                internedKeys, partitions, networks, List.of(), List.of(), List.of(), List.of());
     }
 
     public BeyondStorageSavedData(
@@ -103,6 +106,25 @@ public final class BeyondStorageSavedData extends SavedData {
             List<PersistedExtractorRecord> extractors,
             List<PersistedAccessPointRecord> accessPoints
     ) {
+        this(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, nextGateId, nextExtractorId,
+                internedKeys, partitions, networks, gates, extractors, accessPoints, List.of());
+    }
+
+    public BeyondStorageSavedData(
+            long nextNetworkId,
+            long nextRackId,
+            long nextPartitionId,
+            long nextModuleId,
+            long nextGateId,
+            long nextExtractorId,
+            List<InternedKeyRecord> internedKeys,
+            List<PartitionRecord> partitions,
+            List<NetworkRecord> networks,
+            List<PersistedGateRecord> gates,
+            List<PersistedExtractorRecord> extractors,
+            List<PersistedAccessPointRecord> accessPoints,
+            List<NodePos> terminals
+    ) {
         this.nextNetworkId = Math.max(1L, nextNetworkId);
         this.nextRackId = Math.max(1L, nextRackId);
         this.nextPartitionId = Math.max(1L, nextPartitionId);
@@ -115,6 +137,7 @@ public final class BeyondStorageSavedData extends SavedData {
         this.gates = List.copyOf(gates);
         this.extractors = List.copyOf(extractors);
         this.accessPoints = List.copyOf(accessPoints);
+        this.terminals = List.copyOf(terminals);
     }
 
     public void replaceSnapshot(
@@ -131,6 +154,25 @@ public final class BeyondStorageSavedData extends SavedData {
             List<PersistedExtractorRecord> extractors,
             List<PersistedAccessPointRecord> accessPoints
     ) {
+        replaceSnapshot(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, nextGateId, nextExtractorId,
+                internedKeys, partitions, networks, gates, extractors, accessPoints, List.of());
+    }
+
+    public void replaceSnapshot(
+            long nextNetworkId,
+            long nextRackId,
+            long nextPartitionId,
+            long nextModuleId,
+            long nextGateId,
+            long nextExtractorId,
+            List<InternedKeyRecord> internedKeys,
+            List<PartitionRecord> partitions,
+            List<NetworkRecord> networks,
+            List<PersistedGateRecord> gates,
+            List<PersistedExtractorRecord> extractors,
+            List<PersistedAccessPointRecord> accessPoints,
+            List<NodePos> terminals
+    ) {
         this.nextNetworkId = Math.max(1L, nextNetworkId);
         this.nextRackId = Math.max(1L, nextRackId);
         this.nextPartitionId = Math.max(1L, nextPartitionId);
@@ -143,6 +185,7 @@ public final class BeyondStorageSavedData extends SavedData {
         this.gates = List.copyOf(gates);
         this.extractors = List.copyOf(extractors);
         this.accessPoints = List.copyOf(accessPoints);
+        this.terminals = List.copyOf(terminals);
         setDirty();
     }
 
@@ -151,6 +194,15 @@ public final class BeyondStorageSavedData extends SavedData {
         for (InternedKeyRecord entry : this.internedKeys) {
             interner.restore(entry.key(), entry.canonicalId());
         }
+    }
+
+    public void restoreInternerAndVariants(
+            ResourceKeyInterner interner,
+            ResourceVariantRegistry variants,
+            net.minecraft.core.HolderLookup.@org.jspecify.annotations.Nullable Provider registries
+    ) {
+        restoreInterner(interner);
+        variants.restoreFromInterner(registries);
     }
 
     public Map<Long, StoragePartition> restorePartitions() {
@@ -262,6 +314,10 @@ public final class BeyondStorageSavedData extends SavedData {
 
     public List<PersistedAccessPointRecord> getAccessPoints() {
         return this.accessPoints;
+    }
+
+    public List<NodePos> getTerminals() {
+        return this.terminals;
     }
 
     public record InternedKeyRecord(long key, String canonicalId) {
@@ -557,7 +613,8 @@ public final class BeyondStorageSavedData extends SavedData {
             List<String> filterIds,
             boolean feBridgeEnabled,
             long maxFeBridgePerTick,
-            String facingName
+            String facingName,
+            byte filterMode
     ) {
         public static final Codec<PersistedGateRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.LONG.fieldOf("gate_id").forGetter(PersistedGateRecord::gateId),
@@ -567,12 +624,27 @@ public final class BeyondStorageSavedData extends SavedData {
                 Codec.STRING.listOf().optionalFieldOf("filter_ids", List.of()).forGetter(PersistedGateRecord::filterIds),
                 Codec.BOOL.optionalFieldOf("fe_bridge", false).forGetter(PersistedGateRecord::feBridgeEnabled),
                 Codec.LONG.optionalFieldOf("max_fe_bridge", 0L).forGetter(PersistedGateRecord::maxFeBridgePerTick),
-                Codec.STRING.optionalFieldOf("facing", "north").forGetter(PersistedGateRecord::facingName)
+                Codec.STRING.optionalFieldOf("facing", "north").forGetter(PersistedGateRecord::facingName),
+                Codec.BYTE.optionalFieldOf("filter_mode", (byte) 0).forGetter(PersistedGateRecord::filterMode)
         ).apply(instance, PersistedGateRecord::new));
+
+        public PersistedGateRecord(
+                long gateId,
+                NodePos pos,
+                byte mode,
+                int priority,
+                List<String> filterIds,
+                boolean feBridgeEnabled,
+                long maxFeBridgePerTick,
+                String facingName
+        ) {
+            this(gateId, pos, mode, priority, filterIds, feBridgeEnabled, maxFeBridgePerTick, facingName, (byte) 0);
+        }
 
         public PersistedGateRecord {
             filterIds = List.copyOf(filterIds);
             facingName = (facingName == null || facingName.isBlank()) ? "north" : facingName;
+            filterMode = GateFilterMatcher.clampFilterMode(filterMode);
         }
     }
 

@@ -76,10 +76,13 @@ public final class ModModelProvider extends ModelProvider {
         // 6. Condensate Extractor (orientable horizontal facing)
         registerCondensateExtractor(blockModels);
 
-        // 7. Silicon Stalactite (age = 0..2, no BlockItem)
+        // 7. Terminal (6-way 14x14x2 monitor + 4x4x4 rear cable adapter x ONLINE)
+        registerTerminal(blockModels);
+
+        // 8. Silicon Stalactite (age = 0..2, no BlockItem)
         registerSiliconStalactite(blockModels);
 
-        // 8. Remaining 8 trivial cube gameplay blocks
+        // 9. Remaining 7 trivial cube gameplay blocks
         for (DeferredHolder<Block, ? extends Block> entry : ModBlocks.BLOCKS.getEntries()) {
             Block block = entry.get();
             if (block == ModBlocks.SERVER_RACK.get()
@@ -88,6 +91,7 @@ public final class ModModelProvider extends ModelProvider {
                     || block == ModBlocks.MACHINE_GATE.get()
                     || block == ModBlocks.ACCESS_POINT.get()
                     || block == ModBlocks.CONDENSATE_EXTRACTOR.get()
+                    || block == ModBlocks.TERMINAL.get()
                     || block == ModBlocks.SILICON_STALACTITE.get()) {
                 continue;
             }
@@ -466,6 +470,58 @@ public final class ModModelProvider extends ModelProvider {
                         .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
         );
         blockModels.registerSimpleItemModel(ext, modelId);
+    }
+
+    private void registerTerminal(BlockModelGenerators blockModels) {
+        Block terminal = ModBlocks.TERMINAL.get();
+        Identifier onlineId = id("block/terminal_online");
+        Identifier offlineId = id("block/terminal_offline");
+        String frontOn = id("block/terminal_front_online").toString();
+        String frontOff = id("block/terminal_front_offline").toString();
+        String sideTex = id("block/terminal_side").toString();
+        String backTex = id("block/terminal_back").toString();
+
+        blockModels.modelOutput.accept(onlineId, () -> buildTerminalModel(frontOn, sideTex, backTex));
+        blockModels.modelOutput.accept(offlineId, () -> buildTerminalModel(frontOff, sideTex, backTex));
+
+        PropertyDispatch.C2<MultiVariant, Direction, Boolean> dispatch =
+                PropertyDispatch.initial(
+                        de.mts.beyondstorage.neoforge.block.TerminalBlock.FACING,
+                        de.mts.beyondstorage.neoforge.block.TerminalBlock.ONLINE
+                );
+        for (boolean online : new boolean[]{false, true}) {
+            MultiVariant baseVar = BlockModelGenerators.plainVariant(online ? onlineId : offlineId);
+            dispatch.select(Direction.NORTH, online, baseVar);
+            dispatch.select(Direction.EAST, online, baseVar.with(BlockModelGenerators.Y_ROT_90));
+            dispatch.select(Direction.SOUTH, online, baseVar.with(BlockModelGenerators.Y_ROT_180));
+            dispatch.select(Direction.WEST, online, baseVar.with(BlockModelGenerators.Y_ROT_270));
+            dispatch.select(Direction.UP, online, baseVar.with(BlockModelGenerators.X_ROT_270));
+            dispatch.select(Direction.DOWN, online, baseVar.with(BlockModelGenerators.X_ROT_90));
+        }
+
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(terminal).with(dispatch));
+        blockModels.registerSimpleItemModel(terminal, onlineId);
+    }
+
+    private static JsonObject buildTerminalModel(String frontTex, String sideTex, String backTex) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", sideTex);
+        textures.addProperty("front", frontTex);
+        textures.addProperty("side", sideTex);
+        textures.addProperty("back", backTex);
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        // Monitor panel facing NORTH [1,1,10] -> [15,15,12]
+        elements.add(rackElement(1, 1, 10, 15, 15, 12,
+                "#front", "#side", "#back", "#side", "#side", "#side"));
+        // Rear cable adapter [6,6,12] -> [10,10,16]
+        elements.add(rackElement(6, 6, 12, 10, 10, 16,
+                "#side", "#side", "#back", "#side", "#side", "#side"));
+        root.add("elements", elements);
+        return root;
     }
 
     @Override

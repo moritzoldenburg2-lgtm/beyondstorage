@@ -2,7 +2,6 @@ package de.mts.beyondstorage.neoforge.blockentity;
 
 import de.mts.beyondstorage.core.network.ExtractorNode;
 import de.mts.beyondstorage.core.resource.ResourceKey;
-import de.mts.beyondstorage.core.resource.ResourceKeyInterner;
 import de.mts.beyondstorage.neoforge.component.ExtractorCoresComponent;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareCategory;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
@@ -135,7 +134,7 @@ public class CondensateExtractorBlockEntity extends BlockEntity implements MenuP
         }
         HardwareLookup lookup = HardwareLookup.fromRegistry(serverLevel.registryAccess());
         ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
-        ResourceKeyInterner interner = runtime.getInterner();
+        de.mts.beyondstorage.neoforge.runtime.ResourceVariantRegistry variants = runtime.getVariantRegistry();
         NodePos gPos = NodePos.of(serverLevel.dimension(), this.worldPosition);
 
         Long resolvedNodeId = runtime.withExclusiveBarrier(topo -> {
@@ -162,14 +161,15 @@ public class CondensateExtractorBlockEntity extends BlockEntity implements MenuP
                 int baseFe = scaling.scaleFePerTick(def.stats().fePerTick());
                 int fePerTick = recipe.computeFePerTick(baseFe);
 
-                long outKey = interner.intern(de.mts.beyondstorage.core.resource.ResourceKind.FLUID,
-                        recipe.outputFluidId().toString());
+                long outKey = variants.internPlainFluid(recipe.outputFluidId());
                 long[] inKeys = {ResourceKey.EMPTY, ResourceKey.EMPTY, ResourceKey.EMPTY};
                 long[] inAmts = {0L, 0L, 0L};
                 List<ExtractorRecipeCatalog.InputIngredient> inputs = recipe.inputs();
                 for (int i = 0; i < Math.min(3, inputs.size()); i++) {
                     ExtractorRecipeCatalog.InputIngredient ing = inputs.get(i);
-                    inKeys[i] = interner.intern(ing.resourceKind(), ing.id().toString());
+                    inKeys[i] = (ing.resourceKind() == de.mts.beyondstorage.core.resource.ResourceKind.FLUID)
+                            ? variants.internPlainFluid(ing.id())
+                            : variants.internPlainItem(ing.id());
                     inAmts[i] = ing.amountPerUnit();
                 }
 

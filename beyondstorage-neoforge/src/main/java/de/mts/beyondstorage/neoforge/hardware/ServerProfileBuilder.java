@@ -75,6 +75,13 @@ public final class ServerProfileBuilder {
                     maxHeat,
                     fe
             ));
+            case RACK_TERMINAL -> Optional.of(RackModuleSpec.terminal(
+                    moduleId,
+                    heightU,
+                    fe,
+                    idleHeat,
+                    maxHeat
+            ));
             case COOLING -> Optional.of(RackModuleSpec.cooling(
                     moduleId,
                     heightU,

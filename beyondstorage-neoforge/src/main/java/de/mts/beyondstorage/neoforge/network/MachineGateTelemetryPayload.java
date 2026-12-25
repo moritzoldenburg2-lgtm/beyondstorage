@@ -21,6 +21,7 @@ public record MachineGateTelemetryPayload(
         long networkId,
         long gateId,
         byte mode,
+        byte filterMode,
         int priority,
         List<Optional<Identifier>> filterSlots,
         byte gateStatus,
@@ -44,6 +45,7 @@ public record MachineGateTelemetryPayload(
             long networkId = ByteBufCodecs.VAR_LONG.decode(buf);
             long gateId = ByteBufCodecs.VAR_LONG.decode(buf);
             byte mode = ByteBufCodecs.BYTE.decode(buf);
+            byte filterMode = ByteBufCodecs.BYTE.decode(buf);
             int priority = ByteBufCodecs.VAR_INT.decode(buf);
             List<Optional<Identifier>> filters = FILTERS_CODEC.decode(buf);
             byte status = ByteBufCodecs.BYTE.decode(buf);
@@ -54,7 +56,7 @@ public record MachineGateTelemetryPayload(
             long subnetId = ByteBufCodecs.VAR_LONG.decode(buf);
             boolean routerPresent = ByteBufCodecs.BOOL.decode(buf);
             return new MachineGateTelemetryPayload(
-                    pos, networkId, gateId, mode, priority, filters, status,
+                    pos, networkId, gateId, mode, filterMode, priority, filters, status,
                     targetBlock, targetFace, feBridge, maxFe, subnetId, routerPresent
             );
         }
@@ -65,6 +67,7 @@ public record MachineGateTelemetryPayload(
             ByteBufCodecs.VAR_LONG.encode(buf, p.networkId);
             ByteBufCodecs.VAR_LONG.encode(buf, p.gateId);
             ByteBufCodecs.BYTE.encode(buf, p.mode);
+            ByteBufCodecs.BYTE.encode(buf, p.filterMode);
             ByteBufCodecs.VAR_INT.encode(buf, p.priority);
             FILTERS_CODEC.encode(buf, p.filterSlots);
             ByteBufCodecs.BYTE.encode(buf, p.gateStatus);
@@ -83,6 +86,9 @@ public record MachineGateTelemetryPayload(
             copy.add(i < filterSlots.size() ? filterSlots.get(i) : Optional.empty());
         }
         filterSlots = List.copyOf(copy);
+        filterMode = (filterMode == GateConfigComponent.FILTER_MODE_BLACKLIST)
+                ? GateConfigComponent.FILTER_MODE_BLACKLIST
+                : GateConfigComponent.FILTER_MODE_WHITELIST;
         targetBlockName = (targetBlockName == null) ? "—" : targetBlockName;
         targetFaceName = (targetFaceName == null) ? "NORTH" : targetFaceName;
     }

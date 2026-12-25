@@ -31,6 +31,9 @@ public final class ModMenus {
     public static final DeferredHolder<MenuType<?>, MenuType<AccessPointMenu>> ACCESS_POINT =
             MENUS.register("access_point", () -> IMenuTypeExtension.create(AccessPointMenu::new));
 
+    public static final DeferredHolder<MenuType<?>, MenuType<de.mts.beyondstorage.neoforge.menu.TerminalMenu>> TERMINAL =
+            MENUS.register("terminal", () -> IMenuTypeExtension.create(de.mts.beyondstorage.neoforge.menu.TerminalMenu::new));
+
     private ModMenus() {
     }
 

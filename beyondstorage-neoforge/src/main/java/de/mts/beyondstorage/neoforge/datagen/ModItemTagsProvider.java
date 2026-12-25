@@ -61,6 +61,7 @@ public final class ModItemTagsProvider extends ItemTagsProvider {
                 ModItems.SWITCH_B_T5.get(),
                 ModItems.SWITCH_B_T6.get(),
                 ModItems.ROUTER_MODULE.get(),
+                ModItems.RACK_TERMINAL.get(),
                 ModItems.COOLING_MODULE_2U.get(),
                 ModItems.POWER_MODULE_2U.get(),
                 ModItems.POWER_MODULE_4U.get(),

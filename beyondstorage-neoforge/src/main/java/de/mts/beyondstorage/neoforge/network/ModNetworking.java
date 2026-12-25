@@ -24,5 +24,7 @@ public final class ModNetworking {
         registrar.playToServer(ExtractorActionPayload.TYPE, ExtractorActionPayload.STREAM_CODEC, ExtractorActionPayload::handleOnServer);
         registrar.playToClient(AccessPointTelemetryPayload.TYPE, AccessPointTelemetryPayload.STREAM_CODEC);
         registrar.playToServer(AccessPointActionPayload.TYPE, AccessPointActionPayload.STREAM_CODEC, AccessPointActionPayload::handleOnServer);
+        registrar.playToClient(TerminalSnapshotPayload.TYPE, TerminalSnapshotPayload.STREAM_CODEC);
+        registrar.playToServer(TerminalActionPayload.TYPE, TerminalActionPayload.STREAM_CODEC, TerminalActionPayload::handleOnServer);
     }
 }

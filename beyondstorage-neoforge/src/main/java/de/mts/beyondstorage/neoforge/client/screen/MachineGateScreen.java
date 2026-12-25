@@ -49,6 +49,7 @@ public final class MachineGateScreen extends AbstractContainerScreen<MachineGate
 
     private @Nullable MachineGateTelemetryPayload telemetry;
     private final FlatButton[] modeButtons = new FlatButton[4];
+    private @Nullable FlatButton filterModeButton;
     private @Nullable FlatButton feBridgeButton;
 
     public MachineGateScreen(MachineGateMenu menu, Inventory playerInventory, Component title) {
@@ -77,6 +78,16 @@ public final class MachineGateScreen extends AbstractContainerScreen<MachineGate
                     () -> sendAction(MachineGateActionPayload.ACTION_SET_MODE, mode, false)
             ));
         }
+
+        // Filter mode toggle button (WHITELIST / BLACKLIST (ALL)) in right info panel top row
+        this.filterModeButton = addRenderableWidget(new FlatButton(
+                this.leftPos + INFO_PANEL_X + 60,
+                this.topPos + INFO_PANEL_Y + 3,
+                76,
+                12,
+                Component.literal(I18n.get("beyondstorage.ui.gate.filter_whitelist")),
+                () -> sendAction(MachineGateActionPayload.ACTION_TOGGLE_FILTER_MODE, 0, false)
+        ));
 
         // Priority adjustment buttons (-10, -1, +1, +10)
         int py = this.topPos + INFO_PANEL_Y + 18;
@@ -120,10 +131,19 @@ public final class MachineGateScreen extends AbstractContainerScreen<MachineGate
 
     private void refreshButtons() {
         byte mode = (this.telemetry != null) ? this.telemetry.mode() : GateMode.IMPORTER;
+        byte filterMode = (this.telemetry != null) ? this.telemetry.filterMode() : GateConfigComponent.FILTER_MODE_WHITELIST;
         for (int i = 0; i < 4; i++) {
             if (this.modeButtons[i] != null) {
                 this.modeButtons[i].setToggled(mode == i);
             }
+        }
+        if (this.filterModeButton != null) {
+            boolean blacklist = (filterMode == GateConfigComponent.FILTER_MODE_BLACKLIST);
+            this.filterModeButton.setToggled(true);
+            this.filterModeButton.setAccentColor(blacklist ? UiTokens.STATUS_AMBER : UiTokens.ACCENT_CYAN);
+            this.filterModeButton.setMessage(Component.literal(I18n.get(
+                    blacklist ? "beyondstorage.ui.gate.filter_blacklist" : "beyondstorage.ui.gate.filter_whitelist"
+            )));
         }
         if (this.feBridgeButton != null) {
             boolean showSubnet = (mode == GateMode.SUBNET_UPLINK);
@@ -281,6 +301,19 @@ public final class MachineGateScreen extends AbstractContainerScreen<MachineGate
 
     @Override
     protected void extractTooltip(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        if (this.filterModeButton != null && this.filterModeButton.isHovered()) {
+            byte filterMode = (this.telemetry != null)
+                    ? this.telemetry.filterMode()
+                    : GateConfigComponent.FILTER_MODE_WHITELIST;
+            boolean blacklist = (filterMode == GateConfigComponent.FILTER_MODE_BLACKLIST);
+            g.setComponentTooltipForNextFrame(this.font, List.of(
+                    Component.translatable(blacklist
+                            ? "beyondstorage.ui.gate.filter_blacklist_tooltip"
+                            : "beyondstorage.ui.gate.filter_whitelist_tooltip")
+                            .withColor(blacklist ? UiTokens.STATUS_AMBER : UiTokens.ACCENT_CYAN)
+            ), mouseX, mouseY);
+            return;
+        }
         int hoveredFilter = hoveredFilterSlot(mouseX, mouseY);
         if (hoveredFilter >= 0 && this.telemetry != null) {
             Optional<Identifier> opt = this.telemetry.filterSlots().get(hoveredFilter);

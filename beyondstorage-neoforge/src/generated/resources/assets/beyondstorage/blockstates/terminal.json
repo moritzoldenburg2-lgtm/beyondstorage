@@ -1,7 +1,50 @@
 {
   "variants": {
-    "": {
-      "model": "beyondstorage:block/terminal"
+    "facing=down,online=false": {
+      "model": "beyondstorage:block/terminal_offline",
+      "x": 90
+    },
+    "facing=down,online=true": {
+      "model": "beyondstorage:block/terminal_online",
+      "x": 90
+    },
+    "facing=east,online=false": {
+      "model": "beyondstorage:block/terminal_offline",
+      "y": 90
+    },
+    "facing=east,online=true": {
+      "model": "beyondstorage:block/terminal_online",
+      "y": 90
+    },
+    "facing=north,online=false": {
+      "model": "beyondstorage:block/terminal_offline"
+    },
+    "facing=north,online=true": {
+      "model": "beyondstorage:block/terminal_online"
+    },
+    "facing=south,online=false": {
+      "model": "beyondstorage:block/terminal_offline",
+      "y": 180
+    },
+    "facing=south,online=true": {
+      "model": "beyondstorage:block/terminal_online",
+      "y": 180
+    },
+    "facing=up,online=false": {
+      "model": "beyondstorage:block/terminal_offline",
+      "x": 270
+    },
+    "facing=up,online=true": {
+      "model": "beyondstorage:block/terminal_online",
+      "x": 270
+    },
+    "facing=west,online=false": {
+      "model": "beyondstorage:block/terminal_offline",
+      "y": 270
+    },
+    "facing=west,online=true": {
+      "model": "beyondstorage:block/terminal_online",
+      "y": 270
     }
   }
 }

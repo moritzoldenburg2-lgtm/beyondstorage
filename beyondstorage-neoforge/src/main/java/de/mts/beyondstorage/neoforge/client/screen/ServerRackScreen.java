@@ -88,6 +88,7 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
     private int selectedBaseU = -1;
     private boolean networkOverlayOpen;
     private @Nullable FlatButton networkOverviewButton;
+    private @Nullable FlatButton openTerminalButton;
 
     // Carried item preview cache (recomputed only when carried stack changes).
     private ItemStack lastCarriedRef = ItemStack.EMPTY;
@@ -144,11 +145,47 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
         ));
         this.networkOverviewButton.setToggled(this.networkOverlayOpen);
 
+        this.openTerminalButton = addRenderableWidget(new FlatButton(
+                this.leftPos + RIGHT_X + 4,
+                this.topPos + INSPECTOR_Y + INSPECTOR_H - 15,
+                RIGHT_W - 8,
+                12,
+                Component.literal(I18n.get("beyondstorage.ui.rack.btn_open_terminal")),
+                this::openSelectedRackTerminal
+        ));
+        this.openTerminalButton.visible = false;
+        this.openTerminalButton.active = false;
+
         RackTelemetryPayload cached = ClientPayloadHandlers.consumeCachedTelemetry(this.menu.getRackPos());
         if (cached != null) {
             applyTelemetry(cached);
         } else {
             applyFallbackLabels();
+        }
+        refreshOpenTerminalButton();
+    }
+
+    private void refreshOpenTerminalButton() {
+        if (this.openTerminalButton == null) {
+            return;
+        }
+        boolean show = false;
+        if (!this.networkOverlayOpen && this.selectedBaseU >= 0 && this.selectedBaseU < CoreConstants.RACK_UNITS) {
+            CachedModuleView v = this.moduleByBaseU[this.selectedBaseU];
+            show = (v != null && v.entry().moduleKind() == RackModuleKind.TERMINAL);
+        }
+        this.openTerminalButton.visible = show;
+        this.openTerminalButton.active = show;
+    }
+
+    private void openSelectedRackTerminal() {
+        if (this.selectedBaseU >= 0) {
+            ClientPacketDistributor.sendToServer(new RackActionPayload(
+                    this.menu.getRackPos(),
+                    RackActionPayload.ACTION_OPEN_RACK_TERMINAL,
+                    this.selectedBaseU,
+                    false
+            ));
         }
     }
 
@@ -284,6 +321,7 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
         }
 
         buildOverviewRows(payload);
+        refreshOpenTerminalButton();
     }
 
     private CachedModuleView buildCachedModuleView(RackModuleUiEntry m, RackTelemetryPayload net) {
@@ -372,6 +410,15 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
                 rows.add(new CachedRow(I18n.get("beyondstorage.ui.rack.insp_heat"), heatPair, UiTokens.TEXT_SECONDARY));
                 footerHint = I18n.get("beyondstorage.ui.rack.router_phase3_hint");
             }
+            case RackModuleKind.TERMINAL -> {
+                rows.add(new CachedRow(
+                        I18n.get("beyondstorage.ui.rack.insp_ports"),
+                        m.portsUsedOrConsumed() + "P",
+                        net.hasPortDeficit() ? UiTokens.STATUS_CRIMSON : UiTokens.STATUS_EMERALD
+                ));
+                rows.add(new CachedRow(I18n.get("beyondstorage.ui.rack.insp_power"), feText, UiTokens.TEXT_PRIMARY));
+                rows.add(new CachedRow(I18n.get("beyondstorage.ui.rack.insp_heat"), heatPair, UiTokens.TEXT_SECONDARY));
+            }
             default -> {
                 rows.add(new CachedRow(I18n.get("beyondstorage.ui.rack.insp_power"), feText, UiTokens.TEXT_PRIMARY));
                 rows.add(new CachedRow(I18n.get("beyondstorage.ui.rack.insp_heat"), heatPair, UiTokens.TEXT_SECONDARY));
@@ -455,6 +502,7 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
         if (this.networkOverviewButton != null) {
             this.networkOverviewButton.setToggled(this.networkOverlayOpen);
         }
+        refreshOpenTerminalButton();
     }
 
     private void updateCarriedPreviewCache() {
@@ -840,7 +888,18 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
                                 true
                         ));
                     } else if (event.button() == 0) {
-                        this.selectedBaseU = (this.selectedBaseU == ownerBaseU) ? -1 : ownerBaseU;
+                        CachedModuleView mv = this.moduleByBaseU[ownerBaseU];
+                        if (doubleClick && mv != null && mv.entry().moduleKind() == RackModuleKind.TERMINAL) {
+                            ClientPacketDistributor.sendToServer(new RackActionPayload(
+                                    this.menu.getRackPos(),
+                                    RackActionPayload.ACTION_OPEN_RACK_TERMINAL,
+                                    ownerBaseU,
+                                    false
+                            ));
+                        } else {
+                            this.selectedBaseU = (this.selectedBaseU == ownerBaseU) ? -1 : ownerBaseU;
+                            refreshOpenTerminalButton();
+                        }
                     }
                     return true;
                 }

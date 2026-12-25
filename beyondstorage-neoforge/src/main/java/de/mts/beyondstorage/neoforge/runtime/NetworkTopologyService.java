@@ -50,14 +50,29 @@ public final class NetworkTopologyService {
             List<String> filterIds,
             boolean feBridgeEnabled,
             long maxFeBridgePerTick,
-            Direction facing
+            Direction facing,
+            byte filterMode
     ) {
+        public GateNodeMeta(
+                long gateId,
+                NodePos pos,
+                byte mode,
+                int priority,
+                List<String> filterIds,
+                boolean feBridgeEnabled,
+                long maxFeBridgePerTick,
+                Direction facing
+        ) {
+            this(gateId, pos, mode, priority, filterIds, feBridgeEnabled, maxFeBridgePerTick, facing, (byte) 0);
+        }
+
         public GateNodeMeta {
             filterIds = List.copyOf(filterIds);
             priority = GateFilterMatcher.clampPriority(priority);
             mode = GateMode.clamp(mode);
             maxFeBridgePerTick = Math.max(0L, maxFeBridgePerTick);
             facing = (facing == null) ? Direction.NORTH : facing;
+            filterMode = GateFilterMatcher.clampFilterMode(filterMode);
         }
     }
 
@@ -73,6 +88,7 @@ public final class NetworkTopologyService {
     private final Set<Long> loadedGateIds = new HashSet<>();
     private final Map<NodePos, ExtractorNode> extractorsByPos = new LinkedHashMap<>();
     private final AccessPointRegistry accessPointRegistry = new AccessPointRegistry();
+    private final Set<NodePos> terminalsByPos = new LinkedHashSet<>();
     private final RouterCycleGuard routerCycleGuard = new RouterCycleGuard();
 
     private long nextNetworkId = 1L;
@@ -181,12 +197,35 @@ public final class NetworkTopologyService {
         this.loadedGateIds.clear();
         this.extractorsByPos.clear();
         this.accessPointRegistry.clear();
+        this.terminalsByPos.clear();
         this.nextNetworkId = 1L;
         this.nextRackId = 1L;
         this.nextPartitionId = 1L;
         this.nextModuleId = 1L;
         this.nextGateId = 1L;
         this.nextExtractorId = 1L;
+    }
+
+    public Set<NodePos> getTerminals() {
+        return Collections.unmodifiableSet(this.terminalsByPos);
+    }
+
+    public void upsertTerminal(NodePos pos) {
+        if (this.terminalsByPos.add(pos)) {
+            ManagedNetwork net = getNetworkAt(pos);
+            if (net != null) {
+                recomputeLinkPortsAndNotify(net);
+            }
+        }
+    }
+
+    public void removeTerminal(NodePos pos) {
+        if (this.terminalsByPos.remove(pos)) {
+            ManagedNetwork net = getNetworkAt(pos);
+            if (net != null) {
+                recomputeLinkPortsAndNotify(net);
+            }
+        }
     }
 
     public void registerPartition(StoragePartition partition) {
@@ -546,6 +585,7 @@ public final class NetworkTopologyService {
         }
         ExtractorNode removedExtractor = this.extractorsByPos.remove(pos);
         this.accessPointRegistry.remove(pos);
+        this.terminalsByPos.remove(pos);
 
         Long netId = this.posToNetworkId.remove(pos);
         if (netId == null) {
@@ -930,8 +970,12 @@ public final class NetworkTopologyService {
         int gateCount = 0;
         int apCount = 0;
         int apFeTotal = 0;
+        int terminalCount = 0;
 
         for (NodePos nodePos : net.getMemberNodes()) {
+            if (this.terminalsByPos.contains(nodePos)) {
+                terminalCount++;
+            }
             GateNodeMeta gate = this.gatesByPos.get(nodePos);
             if (gate != null) {
                 gateCount++;
@@ -954,6 +998,7 @@ public final class NetworkTopologyService {
 
         state.setRackLinkPorts(Math.max(0, state.getRackCount() - 1));
         state.setGateCount(gateCount);
+        state.setTerminalCount(terminalCount);
         state.setAccessPointCount(apCount);
         state.setExternalAccessPointFePerTick(apFeTotal);
         state.forceRefreshTopology();

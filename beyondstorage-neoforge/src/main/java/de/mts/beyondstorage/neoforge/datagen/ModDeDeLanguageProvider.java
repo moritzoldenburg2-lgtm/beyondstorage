@@ -135,6 +135,7 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.rack.insp_router_active", "ISOLIERT");
         add("beyondstorage.ui.rack.router_phase3_hint", "Router-Regelmatrix folgt in Phase 3");
         add("beyondstorage.ui.rack.btn_network_overview", "[NETZ-ÜBERSICHT]");
+        add("beyondstorage.ui.rack.btn_open_terminal", "[TERMINAL ÖFFNEN]");
         add("beyondstorage.ui.rack.btn_close", "[SCHLIESSEN]");
         add("beyondstorage.ui.rack.overview_title", "NETZ-ÜBERSICHT");
         add("beyondstorage.ui.rack.ov_network", "Netzwerk");
@@ -168,6 +169,10 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.gate.target_face", "ZIEL (%s)");
         add("beyondstorage.ui.gate.fe_bridge_on", "FE-BRÜCKE: AN");
         add("beyondstorage.ui.gate.fe_bridge_off", "FE-BRÜCKE: AUS");
+        add("beyondstorage.ui.gate.filter_whitelist", "WHITELIST");
+        add("beyondstorage.ui.gate.filter_blacklist", "BLACKLIST (ALLE)");
+        add("beyondstorage.ui.gate.filter_whitelist_tooltip", "Nur gelistete IDs (leerer Exporter pausiert)");
+        add("beyondstorage.ui.gate.filter_blacklist_tooltip", "Blockiert gelistete IDs (leer exportiert alle Items & Fluids)");
         add("beyondstorage.ui.gate.filter_set_hint", "Klick mit Item/Eimer setzt Filter");
         add("beyondstorage.ui.gate.filter_clear_hint", "Rechtsklick löscht Filter");
 
@@ -196,6 +201,33 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.ap.tablet_bound", "GEKOPPELT: NET #%s");
         add("beyondstorage.ui.ap.tablet_unbound", "TABLET UNGEKOPPELT");
         add("beyondstorage.ui.ap.tablet_missing", "TABLET EINLEGEN");
+
+        // Unified Terminal UI
+        add("beyondstorage.ui.terminal.title", "TERMINAL");
+        add("beyondstorage.ui.terminal.title_kvm", "RACK KVM TERMINAL");
+        add("beyondstorage.ui.terminal.title_tablet", "NETZWERK-TABLET");
+        add("beyondstorage.ui.terminal.tab_storage", "SPEICHER");
+        add("beyondstorage.ui.terminal.tab_crafting", "CRAFTING");
+        add("beyondstorage.ui.terminal.tab_network", "NETZ-INFO");
+        add("beyondstorage.ui.terminal.search_hint", "Suche (@mod, Name)...");
+        add("beyondstorage.ui.terminal.filter_all", "ALLE");
+        add("beyondstorage.ui.terminal.filter_items", "ITEMS");
+        add("beyondstorage.ui.terminal.filter_fluids", "FLUIDS");
+        add("beyondstorage.ui.terminal.sort_amount", "MENGE");
+        add("beyondstorage.ui.terminal.sort_name", "NAME");
+        add("beyondstorage.ui.terminal.btn_clear", "[LEEREN]");
+        add("beyondstorage.ui.terminal.storage_stats", "SPEICHER");
+        add("beyondstorage.ui.terminal.warning_offline", "NETZ OFFLINE / STROMLOS");
+        add("beyondstorage.ui.terminal.warning_full", "SPEICHER VOLL");
+        add("beyondstorage.ui.terminal.hint_lmb", "LMB: Stack · Shift: Inv");
+        add("beyondstorage.ui.terminal.hint_rmb", "RMB: Halber Stack / Einlegen");
+        add("beyondstorage.ui.terminal.crafting_grid", "3×3-FERTIGUNG");
+        add("beyondstorage.ui.terminal.compute_pool", "COMPUTE-POOL");
+        add("beyondstorage.ui.terminal.active_jobs", "AKTIVE JOBS");
+        add("beyondstorage.ui.terminal.no_jobs", "Keine aktiven Jobs");
+        add("beyondstorage.ui.terminal.rack_health", "RACK-ZUSTAND");
+        add("beyondstorage.ui.terminal.subnets", "SUBNETZE");
+        add("beyondstorage.ui.terminal.no_subnets", "Keine Subnetz-Links");
 
         // Network Tablet Tooltip
         add("beyondstorage.tooltip.tablet.unlinked", "Nicht gekoppelt — Im Access Point koppeln");
@@ -227,6 +259,7 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
             case "compute_die" -> "Compute-Die";
             case "optic_die" -> "Optik-Die";
             case "router_module" -> "Router-Modul";
+            case "rack_terminal" -> "1U-Rack-KVM-Terminal";
             case "cooling_module_2u" -> "Kühlmodul 2U";
             case "power_module_2u" -> "USV-Modul 2U";
             case "power_module_4u" -> "USV-Modul 4U";

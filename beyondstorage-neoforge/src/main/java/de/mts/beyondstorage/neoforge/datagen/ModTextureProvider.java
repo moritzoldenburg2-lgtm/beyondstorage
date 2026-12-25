@@ -94,6 +94,11 @@ public final class ModTextureProvider implements DataProvider {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_extractor.png"), drawCondensateExtractorFront()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_extractor_side.png"), drawCondensateExtractorSide()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_extractor_top.png"), drawCondensateExtractorTop()));
+            } else if ("terminal".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/terminal_front_online.png"), drawTerminalFront(true)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/terminal_front_offline.png"), drawTerminalFront(false)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/terminal_side.png"), drawTerminalSide()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/terminal_back.png"), drawTerminalBack()));
             } else if ("silicon_stalactite".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_age0.png"), drawStalactite(0)));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_age1.png"), drawStalactite(1)));
@@ -366,7 +371,68 @@ public final class ModTextureProvider implements DataProvider {
         // (3,1) Pure white swatch for tinted full-bright emissive LEDs, bars, strips & tier pixels
         fillCell(atlas, 3, 1, 0, 0, 16, 16, 0xFFFFFFFF);
 
+        // (4,1) RACK_TERMINAL / KVM retracted 1U front bezel (steel handle + hinge seam + LED socket)
+        fillCell(atlas, 4, 1, 0, 0, 16, 16, ANTHRACITE);
+        fillCell(atlas, 4, 1, 0, 0, 16, 2, STEEL);
+        fillCell(atlas, 4, 1, 0, 14, 16, 2, 0xFF0F1115);
+        fillCell(atlas, 4, 1, 4, 6, 8, 3, STEEL_LIGHT); // center pull handle
+        fillCell(atlas, 4, 1, 5, 7, 6, 1, 0xFF0C0E12);
+        fillCell(atlas, 4, 1, 1, 5, 1, 5, 0xFF232934); // left latch
+        fillCell(atlas, 4, 1, 13, 6, 2, 3, 0xFF0C0E12); // status LED cavity
+
+        // (5,1) RACK_TERMINAL / KVM keyboard deck (anthracite body + key grid + trackpad)
+        fillCell(atlas, 5, 1, 0, 0, 16, 16, 0xFF1A1E26);
+        fillCell(atlas, 5, 1, 0, 0, 16, 1, STEEL);
+        fillCell(atlas, 5, 1, 0, 15, 16, 1, STEEL);
+        fillCell(atlas, 5, 1, 0, 0, 1, 16, STEEL);
+        fillCell(atlas, 5, 1, 15, 0, 1, 16, STEEL);
+        for (int ky = 2; ky <= 8; ky += 2) {
+            for (int kx = 2; kx <= 12; kx += 2) {
+                fillCell(atlas, 5, 1, kx, ky, 1, 1, 0xFF3B4454);
+            }
+        }
+        fillCell(atlas, 5, 1, 6, 10, 4, 3, 0xFF232934); // trackpad
+        fillCell(atlas, 5, 1, 6, 13, 4, 1, 0xFF0E7490); // subtle cyan touchpad accent
+
         return atlas;
+    }
+
+    private static BufferedImage drawTerminalFront(boolean online) {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, STEEL);
+        fillRect(img, 1, 1, 14, 14, ANTHRACITE);
+        fillRect(img, 2, 2, 12, 10, 0xFF0F1115);
+        if (online) {
+            fillRect(img, 3, 3, 10, 1, COOLANT);
+            fillRect(img, 3, 5, 6, 1, 0xFF10B981);
+            fillRect(img, 3, 7, 8, 1, 0xFF0E7490);
+            fillRect(img, 3, 9, 4, 1, COOLANT);
+            fillRect(img, 12, 13, 2, 1, 0xFF10B981);
+        } else {
+            fillRect(img, 3, 3, 10, 1, 0xFF232934);
+            fillRect(img, 12, 13, 2, 1, 0xFFEF4444);
+        }
+        fillRect(img, 2, 13, 4, 1, STEEL_LIGHT);
+        return img;
+    }
+
+    private static BufferedImage drawTerminalSide() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, ANTHRACITE);
+        fillRect(img, 0, 0, 16, 1, STEEL);
+        fillRect(img, 0, 15, 16, 1, STEEL);
+        fillRect(img, 6, 6, 4, 4, STEEL);
+        return img;
+    }
+
+    private static BufferedImage drawTerminalBack() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, 0xFF151920);
+        fillRect(img, 1, 1, 14, 14, ANTHRACITE);
+        fillRect(img, 5, 5, 6, 6, STEEL);
+        fillRect(img, 6, 6, 4, 4, 0xFF0C0E12);
+        fillRect(img, 7, 7, 2, 2, COOLANT);
+        return img;
     }
 
     private static void fillCell(BufferedImage atlas, int cellX, int cellY, int x, int y, int w, int h, int argb) {
@@ -564,6 +630,19 @@ public final class ModTextureProvider implements DataProvider {
             fillRect(img, 4, 3, 8, 10, ANTHRACITE);
             fillRect(img, 4, 4, 8, 2, tierColor);
             fillRect(img, 5, 9, 6, 2, accent);
+            return img;
+        }
+        if (name.equals("rack_terminal")) {
+            // 1U slide-out KVM console icon (dark tray + steel pull handle + cyan status LED + mini keyboard dots)
+            fillRect(img, 1, 5, 14, 6, ANTHRACITE);
+            fillRect(img, 1, 5, 14, 1, STEEL_LIGHT);
+            fillRect(img, 2, 6, 12, 4, 0xFF1E242E);
+            fillRect(img, 5, 7, 6, 2, STEEL);
+            fillRect(img, 6, 7, 4, 1, 0xFF0C0E12);
+            fillRect(img, 12, 7, 1, 2, COOLANT);
+            // subtle flip-up display hint line above tray
+            fillRect(img, 3, 3, 10, 2, STEEL);
+            fillRect(img, 4, 4, 8, 1, COOLANT);
             return img;
         }
         if (name.startsWith("switch_") || name.equals("router_module") || name.equals("cooling_module_2u") || name.startsWith("power_module_")) {

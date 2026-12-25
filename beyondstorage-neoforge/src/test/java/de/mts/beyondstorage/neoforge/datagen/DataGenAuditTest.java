@@ -147,6 +147,7 @@ class DataGenAuditTest {
             "beyondstorage.ui.rack.insp_router_active",
             "beyondstorage.ui.rack.router_phase3_hint",
             "beyondstorage.ui.rack.btn_network_overview",
+            "beyondstorage.ui.rack.btn_open_terminal",
             "beyondstorage.ui.rack.btn_close",
             "beyondstorage.ui.rack.overview_title",
             "beyondstorage.ui.rack.ov_network",
@@ -178,6 +179,10 @@ class DataGenAuditTest {
             "beyondstorage.ui.gate.target_face",
             "beyondstorage.ui.gate.fe_bridge_on",
             "beyondstorage.ui.gate.fe_bridge_off",
+            "beyondstorage.ui.gate.filter_whitelist",
+            "beyondstorage.ui.gate.filter_blacklist",
+            "beyondstorage.ui.gate.filter_whitelist_tooltip",
+            "beyondstorage.ui.gate.filter_blacklist_tooltip",
             "beyondstorage.ui.gate.filter_set_hint",
             "beyondstorage.ui.gate.filter_clear_hint",
             "beyondstorage.ui.extractor.title",
@@ -202,6 +207,31 @@ class DataGenAuditTest {
             "beyondstorage.ui.ap.tablet_bound",
             "beyondstorage.ui.ap.tablet_unbound",
             "beyondstorage.ui.ap.tablet_missing",
+            "beyondstorage.ui.terminal.title",
+            "beyondstorage.ui.terminal.title_kvm",
+            "beyondstorage.ui.terminal.title_tablet",
+            "beyondstorage.ui.terminal.tab_storage",
+            "beyondstorage.ui.terminal.tab_crafting",
+            "beyondstorage.ui.terminal.tab_network",
+            "beyondstorage.ui.terminal.search_hint",
+            "beyondstorage.ui.terminal.filter_all",
+            "beyondstorage.ui.terminal.filter_items",
+            "beyondstorage.ui.terminal.filter_fluids",
+            "beyondstorage.ui.terminal.sort_amount",
+            "beyondstorage.ui.terminal.sort_name",
+            "beyondstorage.ui.terminal.btn_clear",
+            "beyondstorage.ui.terminal.storage_stats",
+            "beyondstorage.ui.terminal.warning_offline",
+            "beyondstorage.ui.terminal.warning_full",
+            "beyondstorage.ui.terminal.hint_lmb",
+            "beyondstorage.ui.terminal.hint_rmb",
+            "beyondstorage.ui.terminal.crafting_grid",
+            "beyondstorage.ui.terminal.compute_pool",
+            "beyondstorage.ui.terminal.active_jobs",
+            "beyondstorage.ui.terminal.no_jobs",
+            "beyondstorage.ui.terminal.rack_health",
+            "beyondstorage.ui.terminal.subnets",
+            "beyondstorage.ui.terminal.no_subnets",
             "beyondstorage.tooltip.tablet.unlinked",
             "beyondstorage.tooltip.tablet.linked"
     );
@@ -227,10 +257,10 @@ class DataGenAuditTest {
     }
 
     @Test
-    void hardwareDatapackContains106ValidDefinitionsAndValidatesRealBuilds() throws IOException {
+    void hardwareDatapackContains107ValidDefinitionsAndValidatesRealBuilds() throws IOException {
         Path hwDir = GENERATED_ROOT.resolve("data/beyondstorage/beyondstorage/hardware");
         List<Path> files = listJsonFiles(hwDir);
-        assertEquals(106, files.size(), "Expected exactly 106 hardware datapack JSON files");
+        assertEquals(107, files.size(), "Expected exactly 107 hardware datapack JSON files");
 
         List<HardwareDefinition> definitions = new ArrayList<>(files.size());
         Map<String, Integer> categoryCounts = new TreeMap<>();
@@ -254,6 +284,7 @@ class DataGenAuditTest {
         expectedCategories.put("drive", 12);
         expectedCategories.put("switch", 12);
         expectedCategories.put("router", 1);
+        expectedCategories.put("rack_terminal", 1);
         expectedCategories.put("cooling", 1);
         expectedCategories.put("power", 3);
         expectedCategories.put("transceiver", 3);
@@ -261,6 +292,13 @@ class DataGenAuditTest {
         assertEquals(expectedCategories, categoryCounts, "Hardware category distribution mismatch");
 
         HardwareLookup lookup = HardwareLookup.ofDefinitions(definitions);
+
+        RackModuleSpec kvmSpec = ServerProfileBuilder.buildSimpleRackModuleSpec(99L, id("rack_terminal"), lookup, ScalingSnapshot.DEFAULT)
+                .orElseThrow(() -> new AssertionError("rack_terminal must build a RackModuleSpec"));
+        assertEquals(de.mts.beyondstorage.core.rack.RackModuleKind.TERMINAL, kvmSpec.getKind());
+        assertEquals(1, kvmSpec.getHeightU());
+        assertEquals(1, kvmSpec.getPortsConsumed());
+        assertEquals(15, kvmSpec.getFePerTick());
 
         // 1. Standard 1U server build
         ServerHardwareComponent server1u = new ServerHardwareComponent(
@@ -484,7 +522,7 @@ class DataGenAuditTest {
         }
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/neoforge/biome_modifier/add_silicate_ores.json")));
 
-        // 3. Blockstates (15 gameplay + 3 fluid blocks = 18) and client item defs (165)
+        // 3. Blockstates (15 gameplay + 3 fluid blocks = 18) and client item defs (166)
         Path blockstatesDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
         List<Path> blockstates = listJsonFiles(blockstatesDir);
         assertEquals(18, blockstates.size(), "Expected 18 blockstates (15 gameplay + 3 fluid blocks)");
@@ -497,7 +535,7 @@ class DataGenAuditTest {
 
         Path itemsDir = GENERATED_ROOT.resolve("assets/beyondstorage/items");
         List<Path> itemDefs = listJsonFiles(itemsDir);
-        assertEquals(165, itemDefs.size(), "Expected 165 client item definitions");
+        assertEquals(166, itemDefs.size(), "Expected 166 client item definitions");
 
         // 4. Every beyondstorage: texture referenced by any model JSON exists as a valid 16x16 PNG
         Path modelsDir = GENERATED_ROOT.resolve("assets/beyondstorage/models");

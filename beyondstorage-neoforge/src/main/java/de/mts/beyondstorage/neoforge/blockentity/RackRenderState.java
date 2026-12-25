@@ -17,11 +17,12 @@ public record RackRenderState(
         List<SlotVisual> slots,
         boolean powered,
         boolean throttled,
-        int animatingBaseU
+        int animatingBaseU,
+        int kvmDeployedMask
 ) {
     public static final ModelProperty<RackRenderState> PROPERTY = new ModelProperty<>();
 
-    public static final RackRenderState EMPTY = new RackRenderState(List.of(), false, false, -1);
+    public static final RackRenderState EMPTY = new RackRenderState(List.of(), false, false, -1, 0);
 
     public static final byte SWITCH_NONE = 0;
     public static final byte SWITCH_A = 1;
@@ -37,11 +38,20 @@ public record RackRenderState(
             SlotVisual.CODEC.listOf(0, CoreConstants.RACK_UNITS).optionalFieldOf("slots", List.of()).forGetter(RackRenderState::slots),
             Codec.BOOL.optionalFieldOf("powered", false).forGetter(RackRenderState::powered),
             Codec.BOOL.optionalFieldOf("throttled", false).forGetter(RackRenderState::throttled),
-            Codec.INT.optionalFieldOf("anim_base_u", -1).forGetter(RackRenderState::animatingBaseU)
+            Codec.INT.optionalFieldOf("anim_base_u", -1).forGetter(RackRenderState::animatingBaseU),
+            Codec.INT.optionalFieldOf("kvm_mask", 0).forGetter(RackRenderState::kvmDeployedMask)
     ).apply(instance, RackRenderState::new));
+
+    public RackRenderState(List<SlotVisual> slots, boolean powered, boolean throttled, int animatingBaseU) {
+        this(slots, powered, throttled, animatingBaseU, 0);
+    }
 
     public RackRenderState {
         slots = (slots == null || slots.isEmpty()) ? List.of() : List.copyOf(slots);
+    }
+
+    public boolean isKvmDeployed(int baseU) {
+        return baseU >= 0 && baseU < CoreConstants.RACK_UNITS && (this.kvmDeployedMask & (1 << baseU)) != 0;
     }
 
     public @Nullable SlotVisual findSlotAtU(int targetU) {
@@ -60,7 +70,14 @@ public record RackRenderState(
         if (this.animatingBaseU == baseU) {
             return this;
         }
-        return new RackRenderState(this.slots, this.powered, this.throttled, baseU);
+        return new RackRenderState(this.slots, this.powered, this.throttled, baseU, this.kvmDeployedMask);
+    }
+
+    public RackRenderState withKvmDeployedMask(int mask) {
+        if (this.kvmDeployedMask == mask) {
+            return this;
+        }
+        return new RackRenderState(this.slots, this.powered, this.throttled, this.animatingBaseU, mask);
     }
 
     public RackRenderState withoutAnimating() {

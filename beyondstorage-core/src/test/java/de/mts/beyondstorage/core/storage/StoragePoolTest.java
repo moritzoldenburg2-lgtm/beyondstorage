@@ -149,5 +149,24 @@ class StoragePoolTest {
             fluidSum[0] += amt;
         });
         assertEquals(4_100_000L, fluidSum[0]);
+
+        // Verify forEachEntry for ITEM, FLUID, and 0 (all kinds).
+        long[] itemSum = {0L};
+        pool.forEachEntry(ResourceKind.ITEM, (k, amt) -> {
+            assertEquals(ResourceKind.ITEM, ResourceKey.kindOf(k));
+            itemSum[0] += amt;
+        });
+        assertEquals(1_000L, itemSum[0]);
+
+        long[] fluidEntrySum = {0L};
+        pool.forEachEntry(ResourceKind.FLUID, (k, amt) -> {
+            assertEquals(ResourceKind.FLUID, ResourceKey.kindOf(k));
+            fluidEntrySum[0] += amt;
+        });
+        assertEquals(4_100_000L, fluidEntrySum[0]);
+
+        long[] allSum = {0L};
+        pool.forEachEntry((byte) 0, (k, amt) -> allSum[0] += amt);
+        assertEquals(4_101_000L, allSum[0]);
     }
 }

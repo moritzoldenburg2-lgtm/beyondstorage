@@ -115,6 +115,7 @@ public final class BeyondStorageRuntimeManager {
     private final MinecraftServer server;
     private final BeyondStorageSavedData savedData;
     private final ResourceKeyInterner interner = new ResourceKeyInterner();
+    private final ResourceVariantRegistry variantRegistry = new ResourceVariantRegistry(this.interner);
     private final NetworkTopologyService topology = new NetworkTopologyService();
     private final BridgeCommandRingBuffer mainToWorker = new BridgeCommandRingBuffer(RING_BUFFER_CAPACITY);
     private final BridgeCommandRingBuffer workerToMain = new BridgeCommandRingBuffer(RING_BUFFER_CAPACITY);
@@ -122,6 +123,7 @@ public final class BeyondStorageRuntimeManager {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final ServerTopologyAccess worldAccess;
     private final Map<Long, MachineGateBlockEntity> loadedGates = new LinkedHashMap<>();
+    private long[] exportScratchKeys = new long[256];
 
     private volatile long serverTickCounter;
     private volatile long dielectricCoolantKey;
@@ -186,8 +188,8 @@ public final class BeyondStorageRuntimeManager {
     }
 
     private void loadFromSavedData() {
-        this.savedData.restoreInterner(this.interner);
-        this.dielectricCoolantKey = this.interner.intern(ResourceKind.FLUID, COOLANT_CANONICAL_ID);
+        this.savedData.restoreInternerAndVariants(this.interner, this.variantRegistry, this.server.registryAccess());
+        this.dielectricCoolantKey = this.variantRegistry.internPlainFluid(Identifier.parse(COOLANT_CANONICAL_ID));
         this.topology.setDielectricCoolantKey(this.dielectricCoolantKey);
 
         this.topology.restoreIdGenerators(
@@ -211,7 +213,7 @@ public final class BeyondStorageRuntimeManager {
             }
             this.topology.upsertGate(new NetworkTopologyService.GateNodeMeta(
                     gr.gateId(), gr.pos(), gr.mode(), gr.priority(),
-                    gr.filterIds(), gr.feBridgeEnabled(), gr.maxFeBridgePerTick(), facing
+                    gr.filterIds(), gr.feBridgeEnabled(), gr.maxFeBridgePerTick(), facing, gr.filterMode()
             ));
         }
 
@@ -238,6 +240,10 @@ public final class BeyondStorageRuntimeManager {
 
         for (BeyondStorageSavedData.PersistedAccessPointRecord apr : this.savedData.getAccessPoints()) {
             this.topology.upsertAccessPoint(apr.pos(), apr.rangeChunks(), apr.fePerTick());
+        }
+
+        for (NodePos tPos : this.savedData.getTerminals()) {
+            this.topology.upsertTerminal(tPos);
         }
 
         for (BeyondStorageSavedData.NetworkRecord rec : this.savedData.getNetworks()) {
@@ -397,6 +403,7 @@ public final class BeyondStorageRuntimeManager {
                 }
 
                 byte mode = gateBe.getMode();
+                byte filterMode = gateBe.getFilterMode();
                 if (mode == GateMode.SUBNET_UPLINK) {
                     NetworkTopologyService.GateNodeMeta meta = this.topology.getGateMetaAt(gPos);
                     if (meta == null) {
@@ -408,7 +415,7 @@ public final class BeyondStorageRuntimeManager {
                         gateBe.setStatusState(level, MachineGateStatus.PAUSED);
                         continue;
                     }
-                    boolean transferred = executeSubnetUplink(link, managed, gateBe.getActiveFilterIds());
+                    boolean transferred = executeSubnetUplink(link, managed, filterMode, gateBe.getActiveFilterIds());
                     gateBe.setStatusState(level, transferred ? MachineGateStatus.ACTIVE : MachineGateStatus.PAUSED);
                     continue;
                 }
@@ -428,7 +435,7 @@ public final class BeyondStorageRuntimeManager {
                 }
 
                 List<Identifier> filters = gateBe.getActiveFilterIds();
-                if (mode == GateMode.EXPORTER && filters.isEmpty()) {
+                if (mode == GateMode.EXPORTER && GateFilterMatcher.isExporterPaused(filterMode, filters)) {
                     gateBe.setStatusState(level, MachineGateStatus.PAUSED);
                     continue;
                 }
@@ -441,8 +448,8 @@ public final class BeyondStorageRuntimeManager {
                 }
 
                 boolean didTransfer = (mode == GateMode.IMPORTER)
-                        ? executeGateImport(state, itemHandler, fluidHandler, filters)
-                        : executeGateExport(state, itemHandler, fluidHandler, filters);
+                        ? executeGateImport(state, level.registryAccess(), itemHandler, fluidHandler, filterMode, filters)
+                        : executeGateExport(state, itemHandler, fluidHandler, filterMode, filters);
                 if (didTransfer) {
                     this.savedData.setDirty();
                 }
@@ -453,10 +460,33 @@ public final class BeyondStorageRuntimeManager {
         }
     }
 
+    private int collectDistinctPoolKeys(StoragePool pool, byte kind) {
+        final int[] count = {0};
+        pool.forEachEntry(kind, (key, amount) -> {
+            if (amount <= 0L) {
+                return;
+            }
+            int n = count[0];
+            for (int i = 0; i < n; i++) {
+                if (this.exportScratchKeys[i] == key) {
+                    return;
+                }
+            }
+            if (n == this.exportScratchKeys.length) {
+                this.exportScratchKeys = Arrays.copyOf(this.exportScratchKeys, n << 1);
+            }
+            this.exportScratchKeys[n] = key;
+            count[0] = n + 1;
+        });
+        return count[0];
+    }
+
     private boolean executeGateImport(
             NetworkState state,
+            net.minecraft.core.HolderLookup.Provider registries,
             @Nullable ResourceHandler<ItemResource> itemHandler,
             @Nullable ResourceHandler<FluidResource> fluidHandler,
+            byte filterMode,
             List<Identifier> filters
     ) {
         StoragePool pool = state.getStoragePool();
@@ -471,7 +501,7 @@ public final class BeyondStorageRuntimeManager {
                     continue;
                 }
                 Identifier itemId = BuiltInRegistries.ITEM.getKey(res.getItem());
-                if (!GateFilterMatcher.matchesImporter(filters, itemId)) {
+                if (!GateFilterMatcher.matchesImporter(filterMode, filters, itemId)) {
                     continue;
                 }
                 long bwAllowed = bw.getRemainingSubUnits() / (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
@@ -479,7 +509,7 @@ public final class BeyondStorageRuntimeManager {
                 if (maxAttempt <= 0) {
                     break;
                 }
-                long key = this.interner.intern(ResourceKind.ITEM, itemId.toString());
+                long key = this.variantRegistry.internItemResource(res, registries);
                 long storageSpace = pool.insert(key, maxAttempt, true);
                 int toPull = (int) Math.min(maxAttempt, storageSpace);
                 if (toPull <= 0) {
@@ -509,7 +539,7 @@ public final class BeyondStorageRuntimeManager {
                     continue;
                 }
                 Identifier fluidId = BuiltInRegistries.FLUID.getKey(res.getFluid());
-                if (!GateFilterMatcher.matchesImporter(filters, fluidId)) {
+                if (!GateFilterMatcher.matchesImporter(filterMode, filters, fluidId)) {
                     continue;
                 }
                 long bwAllowed = bw.getRemainingSubUnits();
@@ -517,7 +547,7 @@ public final class BeyondStorageRuntimeManager {
                 if (maxAttempt <= 0) {
                     break;
                 }
-                long key = this.interner.intern(ResourceKind.FLUID, fluidId.toString());
+                long key = this.variantRegistry.internFluidResource(res, registries);
                 long storageSpace = pool.insert(key, maxAttempt, true);
                 int toPull = (int) Math.min(maxAttempt, storageSpace);
                 if (toPull <= 0) {
@@ -545,53 +575,79 @@ public final class BeyondStorageRuntimeManager {
             NetworkState state,
             @Nullable ResourceHandler<ItemResource> itemHandler,
             @Nullable ResourceHandler<FluidResource> fluidHandler,
+            byte filterMode,
             List<Identifier> filters
     ) {
+        if (GateFilterMatcher.isExporterPaused(filterMode, filters)) {
+            return false;
+        }
         StoragePool pool = state.getStoragePool();
         BandwidthPool bw = state.getBandwidthPool();
         boolean movedAny = false;
         int remainingItems = MAX_ITEM_TRANSFER_PER_PASS;
         int remainingMb = MAX_FLUID_TRANSFER_MB_PER_PASS;
 
-        for (Identifier id : filters) {
-            if (fluidHandler != null && remainingMb > 0 && BuiltInRegistries.FLUID.containsKey(id)) {
-                Fluid fluid = BuiltInRegistries.FLUID.getValue(id);
-                if (fluid != Fluids.EMPTY && (!BuiltInRegistries.ITEM.containsKey(id) || BuiltInRegistries.ITEM.getValue(id) == Items.AIR)) {
-                    long key = this.interner.intern(ResourceKind.FLUID, id.toString());
-                    long avail = pool.extract(key, Math.min(remainingMb, bw.getRemainingSubUnits()), true);
-                    int toPush = (int) Math.min(remainingMb, avail);
-                    if (toPush > 0) {
-                        try (Transaction tx = Transaction.openRoot()) {
-                            int accepted = fluidHandler.insert(FluidResource.of(fluid), toPush, tx);
-                            if (accepted > 0 && bw.tryConsumeExact(accepted)) {
-                                pool.extract(key, accepted, false);
-                                tx.commit();
-                                remainingMb -= accepted;
-                                movedAny = true;
-                            }
-                        }
-                    }
+        if (itemHandler != null && remainingItems > 0 && bw.getRemainingSubUnits() >= CoreConstants.ITEM_BANDWIDTH_UNITS) {
+            int itemKeyCount = collectDistinctPoolKeys(pool, ResourceKind.ITEM);
+            for (int i = 0; i < itemKeyCount && remainingItems > 0; i++) {
+                long key = this.exportScratchKeys[i];
+                Identifier regId = this.variantRegistry.getRegistryId(key);
+                if (!GateFilterMatcher.matchesExporter(filterMode, filters, regId)) {
                     continue;
                 }
+                ItemResource res = this.variantRegistry.getItemResource(key);
+                if (res == null || res.isEmpty()) {
+                    continue;
+                }
+                long bwAllowed = bw.getRemainingSubUnits() / (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
+                if (bwAllowed <= 0L) {
+                    break;
+                }
+                long avail = pool.extract(key, Math.min(remainingItems, bwAllowed), true);
+                int toPush = (int) Math.min(remainingItems, avail);
+                if (toPush <= 0) {
+                    continue;
+                }
+                try (Transaction tx = Transaction.openRoot()) {
+                    int accepted = itemHandler.insert(res, toPush, tx);
+                    if (accepted > 0 && bw.tryConsumeExact(accepted * (long) CoreConstants.ITEM_BANDWIDTH_UNITS)) {
+                        pool.extract(key, accepted, false);
+                        tx.commit();
+                        remainingItems -= accepted;
+                        movedAny = true;
+                    }
+                }
             }
+        }
 
-            if (itemHandler != null && remainingItems > 0 && BuiltInRegistries.ITEM.containsKey(id)) {
-                Item item = BuiltInRegistries.ITEM.getValue(id);
-                if (item != Items.AIR) {
-                    long key = this.interner.intern(ResourceKind.ITEM, id.toString());
-                    long bwAllowed = bw.getRemainingSubUnits() / (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
-                    long avail = pool.extract(key, Math.min(remainingItems, bwAllowed), true);
-                    int toPush = (int) Math.min(remainingItems, avail);
-                    if (toPush > 0) {
-                        try (Transaction tx = Transaction.openRoot()) {
-                            int accepted = itemHandler.insert(ItemResource.of(item), toPush, tx);
-                            if (accepted > 0 && bw.tryConsumeExact(accepted * (long) CoreConstants.ITEM_BANDWIDTH_UNITS)) {
-                                pool.extract(key, accepted, false);
-                                tx.commit();
-                                remainingItems -= accepted;
-                                movedAny = true;
-                            }
-                        }
+        if (fluidHandler != null && remainingMb > 0 && bw.getRemainingSubUnits() >= CoreConstants.FLUID_MB_BANDWIDTH_UNITS) {
+            int fluidKeyCount = collectDistinctPoolKeys(pool, ResourceKind.FLUID);
+            for (int i = 0; i < fluidKeyCount && remainingMb > 0; i++) {
+                long key = this.exportScratchKeys[i];
+                Identifier regId = this.variantRegistry.getRegistryId(key);
+                if (!GateFilterMatcher.matchesExporter(filterMode, filters, regId)) {
+                    continue;
+                }
+                FluidResource res = this.variantRegistry.getFluidResource(key);
+                if (res == null || res.isEmpty()) {
+                    continue;
+                }
+                long bwAllowed = bw.getRemainingSubUnits();
+                if (bwAllowed <= 0L) {
+                    break;
+                }
+                long avail = pool.extract(key, Math.min(remainingMb, bwAllowed), true);
+                int toPush = (int) Math.min(remainingMb, avail);
+                if (toPush <= 0) {
+                    continue;
+                }
+                try (Transaction tx = Transaction.openRoot()) {
+                    int accepted = fluidHandler.insert(res, toPush, tx);
+                    if (accepted > 0 && bw.tryConsumeExact(accepted)) {
+                        pool.extract(key, accepted, false);
+                        tx.commit();
+                        remainingMb -= accepted;
+                        movedAny = true;
                     }
                 }
             }
@@ -599,7 +655,7 @@ public final class BeyondStorageRuntimeManager {
         return movedAny;
     }
 
-    private boolean executeSubnetUplink(RouterLink link, ManagedNetwork mainNet, List<Identifier> filters) {
+    private boolean executeSubnetUplink(RouterLink link, ManagedNetwork mainNet, byte filterMode, List<Identifier> filters) {
         ManagedNetwork subNet = this.topology.getNetwork(link.getSubNetworkId());
         if (subNet == null) {
             return false;
@@ -616,7 +672,7 @@ public final class BeyondStorageRuntimeManager {
                 didAny = true;
             }
         }
-        if (!filters.isEmpty()) {
+        if (!GateFilterMatcher.isExporterPaused(filterMode, filters)) {
             long effBw = link.computeEffectiveBandwidthSubUnits(
                     mainNet.getState().getBandwidthPool().getRemainingSubUnits(),
                     subNet.getState().getBandwidthPool().getRemainingSubUnits()
@@ -624,25 +680,25 @@ public final class BeyondStorageRuntimeManager {
             StoragePool src = mainNet.getState().getStoragePool();
             StoragePool dst = subNet.getState().getStoragePool();
             long movedUnits = 0L;
-            for (Identifier id : filters) {
-                if (effBw <= 0L) {
-                    break;
+            int itemKeyCount = collectDistinctPoolKeys(src, ResourceKind.ITEM);
+            for (int i = 0; i < itemKeyCount && effBw >= CoreConstants.ITEM_BANDWIDTH_UNITS; i++) {
+                long key = this.exportScratchKeys[i];
+                Identifier regId = this.variantRegistry.getRegistryId(key);
+                if (!GateFilterMatcher.matchesSubnetBridge(filterMode, filters, regId)) {
+                    continue;
                 }
-                if (BuiltInRegistries.ITEM.containsKey(id) && BuiltInRegistries.ITEM.getValue(id) != Items.AIR) {
-                    long key = this.interner.intern(ResourceKind.ITEM, id.toString());
-                    long maxItems = effBw / (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
-                    long avail = src.extract(key, Math.min(MAX_ITEM_TRANSFER_PER_PASS, maxItems), true);
-                    long space = dst.insert(key, avail, true);
-                    if (space > 0L) {
-                        long cost = space * (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
-                        if (mainNet.getState().getBandwidthPool().tryConsumeExact(cost)
-                                && subNet.getState().getBandwidthPool().tryConsumeExact(cost)) {
-                            src.extract(key, space, false);
-                            dst.insert(key, space, false);
-                            effBw -= cost;
-                            movedUnits += cost;
-                            didAny = true;
-                        }
+                long maxItems = effBw / (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
+                long avail = src.extract(key, Math.min(MAX_ITEM_TRANSFER_PER_PASS, maxItems), true);
+                long space = dst.insert(key, avail, true);
+                if (space > 0L) {
+                    long cost = space * (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
+                    if (mainNet.getState().getBandwidthPool().tryConsumeExact(cost)
+                            && subNet.getState().getBandwidthPool().tryConsumeExact(cost)) {
+                        src.extract(key, space, false);
+                        dst.insert(key, space, false);
+                        effBw -= cost;
+                        movedUnits += cost;
+                        didAny = true;
                     }
                 }
             }
@@ -719,9 +775,29 @@ public final class BeyondStorageRuntimeManager {
                 }
                 de.mts.beyondstorage.neoforge.blockentity.RackRenderState nextState =
                         RackDirectInteractionService.buildRackRenderState(
-                                managed, rack, rackBe.exportItemIdsByBaseU(), rackBe.exportHeightsByBaseU()
+                                managed, rack, rackBe.exportItemIdsByBaseU(), rackBe.exportHeightsByBaseU(),
+                                rackBe.getKvmDeployedMask()
                         );
                 rackBe.setRenderStateFromRuntime(nextState);
+            }
+            boolean online = managed.getState().getPowerGrid().isPowered() && !managed.getState().hasPortDeficit();
+            for (NodePos nodePos : managed.getMemberNodes()) {
+                if (!this.topology.getTerminals().contains(nodePos)) {
+                    continue;
+                }
+                ServerLevel level = this.server.getLevel(nodePos.toDimensionKey());
+                if (level == null || !level.isLoaded(nodePos.toBlockPos())) {
+                    continue;
+                }
+                BlockState bState = level.getBlockState(nodePos.toBlockPos());
+                if (bState.getBlock() instanceof de.mts.beyondstorage.neoforge.block.TerminalBlock
+                        && bState.getValue(de.mts.beyondstorage.neoforge.block.TerminalBlock.ONLINE) != online) {
+                    level.setBlock(
+                            nodePos.toBlockPos(),
+                            bState.setValue(de.mts.beyondstorage.neoforge.block.TerminalBlock.ONLINE, online),
+                            Block.UPDATE_CLIENTS
+                    );
+                }
             }
         } finally {
             this.simulationLock.unlock();
@@ -896,6 +972,10 @@ public final class BeyondStorageRuntimeManager {
         return this.interner;
     }
 
+    public ResourceVariantRegistry getVariantRegistry() {
+        return this.variantRegistry;
+    }
+
     public ServerTopologyAccess getWorldAccess() {
         return this.worldAccess;
     }
@@ -971,7 +1051,7 @@ public final class BeyondStorageRuntimeManager {
                 gateRecords.add(new BeyondStorageSavedData.PersistedGateRecord(
                         gm.gateId(), gm.pos(), gm.mode(), gm.priority(),
                         gm.filterIds(), gm.feBridgeEnabled(), gm.maxFeBridgePerTick(),
-                        gm.facing().getName()
+                        gm.facing().getName(), gm.filterMode()
                 ));
             }
 
@@ -1010,6 +1090,8 @@ public final class BeyondStorageRuntimeManager {
                 ));
             }
 
+            List<NodePos> terminalList = new ArrayList<>(this.topology.getTerminals());
+
             this.savedData.replaceSnapshot(
                     this.topology.getNextNetworkId(),
                     this.topology.getNextRackId(),
@@ -1022,7 +1104,8 @@ public final class BeyondStorageRuntimeManager {
                     netRecords,
                     gateRecords,
                     extractorRecords,
-                    apRecords
+                    apRecords,
+                    terminalList
             );
         } finally {
             this.simulationLock.unlock();
@@ -1217,6 +1300,276 @@ public final class BeyondStorageRuntimeManager {
         return (payload != null) ? payload : buildOfflineRackPayload(blockPos, localRackId, localModules);
     }
 
+    public long resolveNetworkIdAt(NodePos pos) {
+        Long id = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetworkAt(pos);
+            return (net == null) ? 0L : net.getNetworkId();
+        });
+        return (id == null) ? 0L : id;
+    }
+
+    public long insertItemIntoNetwork(long networkId, ItemStack stack, net.minecraft.core.HolderLookup.Provider registries) {
+        if (networkId <= 0L || stack.isEmpty()) {
+            return 0L;
+        }
+        long key = this.variantRegistry.internItemStack(stack, registries);
+        if (key == ResourceKey.EMPTY) {
+            return 0L;
+        }
+        Long inserted = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return 0L;
+            }
+            NetworkState state = net.getState();
+            if (!state.getPowerGrid().isPowered() || state.hasPortDeficit()) {
+                return 0L;
+            }
+            return state.getStoragePool().insert(key, stack.getCount(), false);
+        });
+        return (inserted == null) ? 0L : inserted;
+    }
+
+    public ItemStack extractItemFromNetwork(long networkId, long resourceKey, int requestedAmount) {
+        if (networkId <= 0L || requestedAmount <= 0 || resourceKey == ResourceKey.EMPTY
+                || ResourceKey.kindOf(resourceKey) != ResourceKind.ITEM) {
+            return ItemStack.EMPTY;
+        }
+        Long extracted = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return 0L;
+            }
+            NetworkState state = net.getState();
+            if (!state.getPowerGrid().isPowered() || state.hasPortDeficit()) {
+                return 0L;
+            }
+            return state.getStoragePool().extract(resourceKey, requestedAmount, false);
+        });
+        if (extracted == null || extracted <= 0L) {
+            return ItemStack.EMPTY;
+        }
+        return this.variantRegistry.createItemStack(resourceKey, (int) Math.min(Integer.MAX_VALUE, extracted));
+    }
+
+    public boolean cancelCraftingJob(long networkId, long jobId) {
+        Boolean ok = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return Boolean.FALSE;
+            }
+            NetworkState state = net.getState();
+            return state.getCraftingJobManager().cancelJob(jobId, state.getStoragePool(), state.getComputePool());
+        });
+        return Boolean.TRUE.equals(ok);
+    }
+
+    public de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload buildTerminalSnapshotPayload(
+            byte accessMode,
+            long networkId,
+            int apDistanceChunks,
+            int apRangeChunks
+    ) {
+        de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload payload = withExclusiveBarrier(topo -> {
+            ManagedNetwork managed = (networkId > 0L) ? topo.getNetwork(networkId) : null;
+            if (managed == null) {
+                return new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload(
+                        accessMode, 0L, false, false, false, apDistanceChunks, apRangeChunks,
+                        List.of(), 0L, 0L, 0L, 0L, 0, 0L, 0L,
+                        0, 0, 0, 0, 0L, 0L, 0L, 0L, 1, 0L, 0, List.of(),
+                        0, 0, 0, 0, 0, 0, 0, 0, 0,
+                        0L, 0L, 0L, 0L, false, 0L,
+                        List.of(), List.of()
+                );
+            }
+            NetworkState state = managed.getState();
+            state.forceRefreshTopology();
+            StoragePool pool = state.getStoragePool();
+            PowerGridState power = state.getPowerGrid();
+            boolean powered = power.isPowered();
+            boolean hasPortDeficit = state.hasPortDeficit();
+            boolean online = powered && !hasPortDeficit;
+
+            // Tab 1: aggregate stock quantities across all partitions without duplication.
+            Map<Long, Long> totals = new LinkedHashMap<>();
+            pool.forEachEntry((byte) 0, (key, amount) -> {
+                if (amount > 0L) {
+                    totals.merge(key, amount, Long::sum);
+                }
+            });
+            List<de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalStockEntry> stock =
+                    new ArrayList<>(Math.min(totals.size(),
+                            de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.MAX_STOCK_ENTRIES));
+            for (Map.Entry<Long, Long> entry : totals.entrySet()) {
+                if (stock.size() >= de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.MAX_STOCK_ENTRIES) {
+                    break;
+                }
+                long key = entry.getKey();
+                byte kind = ResourceKey.kindOf(key);
+                long amount = entry.getValue();
+                Identifier regId = this.variantRegistry.getRegistryId(key);
+                if (regId == null) {
+                    regId = Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "unknown");
+                }
+                java.util.Optional<net.minecraft.world.item.ItemStackTemplate> tmpl = java.util.Optional.empty();
+                String displayName;
+                if (kind == ResourceKind.ITEM) {
+                    ItemResource ir = this.variantRegistry.getItemResource(key);
+                    if (ir != null && !ir.isEmpty()) {
+                        ItemStack stack = ir.toStack(1);
+                        tmpl = java.util.Optional.of(net.minecraft.world.item.ItemStackTemplate.fromNonEmptyStack(stack));
+                        displayName = stack.getHoverName().getString();
+                    } else {
+                        displayName = regId.getPath();
+                    }
+                } else if (kind == ResourceKind.FLUID) {
+                    FluidResource fr = this.variantRegistry.getFluidResource(key);
+                    displayName = (fr != null && !fr.isEmpty())
+                            ? fr.getHoverName().getString()
+                            : regId.getPath();
+                } else {
+                    displayName = regId.getPath();
+                }
+                stock.add(new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalStockEntry(
+                        key, kind, amount, tmpl, regId, displayName
+                ));
+            }
+            stock.sort(Comparator.comparingLong(
+                    de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalStockEntry::amount
+            ).reversed().thenComparing(
+                    de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalStockEntry::displayName
+            ));
+
+            // Tab 2: Compute pool + active crafting jobs
+            de.mts.beyondstorage.core.compute.ComputePoolState compute = state.getComputePool();
+            de.mts.beyondstorage.core.crafting.CraftingJobManager jobsMgr = state.getCraftingJobManager();
+            List<de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalJobEntry> activeJobs = new ArrayList<>();
+            for (int i = 0; i < jobsMgr.getMaxSlots(); i++) {
+                de.mts.beyondstorage.core.crafting.CraftingJobSlot slot = jobsMgr.getSlotAt(i);
+                byte jStatus = slot.getStatus();
+                if (jStatus == de.mts.beyondstorage.core.crafting.JobStatus.IDLE
+                        || jStatus == de.mts.beyondstorage.core.crafting.JobStatus.COMPLETED
+                        || jStatus == de.mts.beyondstorage.core.crafting.JobStatus.CANCELLED) {
+                    continue;
+                }
+                de.mts.beyondstorage.core.crafting.CompiledCraftingPlan plan = slot.getPlan();
+                long totalAmt = (plan != null) ? plan.getTargetAmount() : 0L;
+                long doneAmt = 0L;
+                String targetName = "#" + slot.getJobId();
+                if (plan != null) {
+                    Identifier targetId = this.variantRegistry.getRegistryId(plan.getTargetKey());
+                    if (targetId != null) {
+                        targetName = targetId.getPath();
+                    }
+                    int nodeCount = plan.getNodeCount();
+                    if (nodeCount > 0) {
+                        doneAmt = (totalAmt * Math.min(slot.getCurrentNodeIndex(), nodeCount)) / nodeCount;
+                    }
+                }
+                activeJobs.add(new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalJobEntry(
+                        slot.getJobId(), targetName, doneAmt, totalAmt, jStatus
+                ));
+            }
+
+            // Tab 3: Ports, Rack Health (critical-first), and Subnets
+            int totalPortsUsed = state.getTotalPortsUsed();
+            int totalPortsProvided = state.getTotalPortsProvided();
+            int rackLinkPorts = state.getRackLinkPorts();
+            int gateCount = state.getGateCount();
+            int terminalCount = state.getTerminalCount();
+            int apCount = state.getAccessPointCount();
+            int extractorCount = state.getExtractorCount();
+            int serverPorts = Math.max(0, totalPortsUsed - rackLinkPorts - gateCount - terminalCount - apCount - extractorCount);
+            long feDemand = state.getTotalFeDemand();
+
+            List<de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalRackHealthEntry> rackHealth =
+                    new ArrayList<>(state.getRackCount());
+            for (int i = 0; i < state.getRackCount(); i++) {
+                RackState rack = state.getRackAt(i);
+                NodePos rPos = topo.getRackPos(rack.getRackId());
+                BlockPos bp = (rPos != null) ? rPos.toBlockPos() : BlockPos.ZERO;
+                int currentHeat = rack.getCurrentHeatHu(pool, rack.getExtraComputeHeatHu());
+                int coolingCap = rack.getTotalCoolingCapacityHu(powered);
+                double eff = rack.getThermalEfficiency(powered, currentHeat);
+                int effPct = (int) Math.clamp(Math.round(eff * 100.0), 10L, 100L);
+                rackHealth.add(new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalRackHealthEntry(
+                        rack.getRackId(), bp, rack.getRackId() == state.getAnchorRackId(),
+                        Integer.bitCount(rack.getOccupiedMask()), currentHeat, coolingCap,
+                        effPct, rack.getActiveCoolingMode()
+                ));
+            }
+            rackHealth.sort(Comparator.comparingInt(
+                    de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalRackHealthEntry::efficiencyPercent
+            ).thenComparing(Comparator.comparingDouble((de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalRackHealthEntry r) ->
+                    r.coolingCapHu() > 0 ? ((double) r.currentHeatHu() / r.coolingCapHu()) : (r.currentHeatHu() > 0 ? 100.0 : 0.0)
+            ).reversed()));
+
+            List<de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalSubnetEntry> subnets =
+                    new ArrayList<>(state.getRouterLinkCount());
+            for (int i = 0; i < state.getRouterLinkCount(); i++) {
+                RouterLink link = state.getRouterLinkAt(i);
+                subnets.add(new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalSubnetEntry(
+                        link.getRouterId(), link.getSubNetworkId(), link.isFeBridgeEnabled(), link.getLastTransferredSubUnits()
+                ));
+            }
+
+            return new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload(
+                    accessMode,
+                    state.getNetworkId(),
+                    online,
+                    powered,
+                    hasPortDeficit,
+                    apDistanceChunks,
+                    apRangeChunks,
+                    stock,
+                    pool.getTotalUsed(ResourceKind.ITEM),
+                    pool.getTotalCapacity(ResourceKind.ITEM),
+                    pool.getTotalUsed(ResourceKind.FLUID),
+                    pool.getTotalCapacity(ResourceKind.FLUID),
+                    pool.getPartitionCount(),
+                    state.getBandwidthPool().getUsedSubUnits(),
+                    state.getTotalBwPerTick(),
+                    compute.getAllocatedHighClockCores(),
+                    compute.getTotalHighClockCores(),
+                    compute.getAllocatedManyCoreCores(),
+                    compute.getTotalManyCoreCores(),
+                    compute.getActivePlanRamMb(),
+                    compute.getPinnedPlanRamMb(),
+                    compute.getLoadedKernelRamMb(),
+                    compute.getTotalRamMb(),
+                    compute.getEffectiveBatchMultiplier(),
+                    compute.getEffectiveGcuPerSec(),
+                    state.getPinnedPlanCache().size(),
+                    activeJobs,
+                    totalPortsUsed,
+                    totalPortsProvided,
+                    state.getRackCount(),
+                    rackLinkPorts,
+                    serverPorts,
+                    gateCount,
+                    terminalCount,
+                    apCount,
+                    extractorCount,
+                    feDemand,
+                    power.getLastNetDeltaFe(),
+                    power.getStoredFe(),
+                    state.getTotalUpsCapacityFe(),
+                    power.isDischargingUps(),
+                    power.getAutonomyTicks(feDemand),
+                    rackHealth,
+                    subnets
+            );
+        });
+        return (payload != null) ? payload : new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload(
+                accessMode, 0L, false, false, false, apDistanceChunks, apRangeChunks,
+                List.of(), 0L, 0L, 0L, 0L, 0, 0L, 0L,
+                0, 0, 0, 0, 0L, 0L, 0L, 0L, 1, 0L, 0, List.of(),
+                0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0L, 0L, 0L, 0L, false, 0L,
+                List.of(), List.of()
+        );
+    }
+
     private static RackTelemetryPayload buildOfflineRackPayload(
             BlockPos blockPos,
             long localRackId,
@@ -1404,6 +1757,7 @@ public final class BeyondStorageRuntimeManager {
                 yield "SW-A";
             }
             case RackModuleKind.ROUTER -> "RTR";
+            case RackModuleKind.TERMINAL -> "KVM";
             case RackModuleKind.COOLING -> "CLG";
             case RackModuleKind.POWER -> "UPS";
             default -> "MOD";
@@ -1438,6 +1792,9 @@ public final class BeyondStorageRuntimeManager {
         }
         if (kind == RackModuleKind.ROUTER) {
             return UiTokens.STATUS_CODE_EMERALD;
+        }
+        if (kind == RackModuleKind.TERMINAL) {
+            return hasPortDeficit ? UiTokens.STATUS_CODE_CRIMSON : UiTokens.STATUS_CODE_CYAN;
         }
         return UiTokens.STATUS_CODE_CYAN;
     }
@@ -1475,6 +1832,7 @@ public final class BeyondStorageRuntimeManager {
             case RackModuleKind.COOLING -> powered ? "-" + coolingCap + " HU" : "0 HU";
             case RackModuleKind.POWER -> UiNumberFormatter.formatFeShortPair(upsStored, upsCap);
             case RackModuleKind.ROUTER -> "SUBNET";
+            case RackModuleKind.TERMINAL -> "1P · KVM";
             default -> heightU + "U";
         };
     }
@@ -1484,6 +1842,7 @@ public final class BeyondStorageRuntimeManager {
             case RackModuleKind.SERVER -> "Server " + heightU + "U";
             case RackModuleKind.SWITCH -> "Switch";
             case RackModuleKind.ROUTER -> "Router Module";
+            case RackModuleKind.TERMINAL -> "Rack KVM Terminal";
             case RackModuleKind.COOLING -> "Cooling " + heightU + "U";
             case RackModuleKind.POWER -> "UPS " + heightU + "U";
             default -> "Module " + heightU + "U";

@@ -1,0 +1,10 @@
+{
+  "category": "rack_terminal",
+  "item": "beyondstorage:rack_terminal",
+  "stats": {
+    "fe_per_tick": 15,
+    "height_u": 1,
+    "idle_heat_hu": 5,
+    "load_heat_hu": 5
+  }
+}

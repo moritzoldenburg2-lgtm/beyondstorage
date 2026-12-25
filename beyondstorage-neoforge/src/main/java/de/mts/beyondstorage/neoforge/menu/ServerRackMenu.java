@@ -167,6 +167,16 @@ public final class ServerRackMenu extends AbstractContainerMenu {
                     forcePushTelemetry();
                 }
             }
+        } else if (action == RackActionPayload.ACTION_OPEN_RACK_TERMINAL) {
+            if (this.rackBe.isKvmModuleAt(targetU)) {
+                int baseU = this.rackBe.findBaseUAt(targetU);
+                this.rackBe.setKvmDeployed(serverLevel, baseU, true);
+                TerminalMenu.open(
+                        serverPlayer,
+                        TerminalAccessContext.rackTerminal(this.rackPos, baseU),
+                        net.minecraft.network.chat.Component.translatable("beyondstorage.ui.terminal.title_kvm")
+                );
+            }
         }
     }
 

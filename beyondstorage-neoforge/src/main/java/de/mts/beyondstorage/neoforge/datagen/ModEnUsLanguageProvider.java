@@ -47,7 +47,8 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
             if (item instanceof BlockItem) {
                 continue;
             }
-            add(item, humanize(entry.getId().getPath()));
+            String path = entry.getId().getPath();
+            add(item, "rack_terminal".equals(path) ? "1U Rack KVM Terminal" : humanize(path));
         }
 
         // Hardware validation keys
@@ -123,6 +124,7 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.rack.insp_router_active", "ISOLATED");
         add("beyondstorage.ui.rack.router_phase3_hint", "Rule matrix overlay arrives in Phase 3");
         add("beyondstorage.ui.rack.btn_network_overview", "[NETWORK OVERVIEW]");
+        add("beyondstorage.ui.rack.btn_open_terminal", "[OPEN TERMINAL]");
         add("beyondstorage.ui.rack.btn_close", "[CLOSE]");
         add("beyondstorage.ui.rack.overview_title", "NETWORK OVERVIEW");
         add("beyondstorage.ui.rack.ov_network", "Network");
@@ -156,6 +158,10 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.gate.target_face", "TARGET (%s)");
         add("beyondstorage.ui.gate.fe_bridge_on", "FE BRIDGE: ON");
         add("beyondstorage.ui.gate.fe_bridge_off", "FE BRIDGE: OFF");
+        add("beyondstorage.ui.gate.filter_whitelist", "WHITELIST");
+        add("beyondstorage.ui.gate.filter_blacklist", "BLACKLIST (ALL)");
+        add("beyondstorage.ui.gate.filter_whitelist_tooltip", "Only listed IDs pass (empty exporter pauses)");
+        add("beyondstorage.ui.gate.filter_blacklist_tooltip", "Blocks listed IDs (empty exports all items & fluids)");
         add("beyondstorage.ui.gate.filter_set_hint", "Click with item/bucket to set filter");
         add("beyondstorage.ui.gate.filter_clear_hint", "Right-click to clear filter");
 
@@ -184,6 +190,33 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.ap.tablet_bound", "LINKED: NET #%s");
         add("beyondstorage.ui.ap.tablet_unbound", "TABLET UNLINKED");
         add("beyondstorage.ui.ap.tablet_missing", "INSERT TABLET TO PAIR");
+
+        // Unified Terminal UI
+        add("beyondstorage.ui.terminal.title", "TERMINAL");
+        add("beyondstorage.ui.terminal.title_kvm", "RACK KVM TERMINAL");
+        add("beyondstorage.ui.terminal.title_tablet", "NETWORK TABLET");
+        add("beyondstorage.ui.terminal.tab_storage", "STORAGE");
+        add("beyondstorage.ui.terminal.tab_crafting", "CRAFTING");
+        add("beyondstorage.ui.terminal.tab_network", "NETWORK INFO");
+        add("beyondstorage.ui.terminal.search_hint", "Search (@mod, name)...");
+        add("beyondstorage.ui.terminal.filter_all", "ALL");
+        add("beyondstorage.ui.terminal.filter_items", "ITEMS");
+        add("beyondstorage.ui.terminal.filter_fluids", "FLUIDS");
+        add("beyondstorage.ui.terminal.sort_amount", "AMOUNT");
+        add("beyondstorage.ui.terminal.sort_name", "NAME");
+        add("beyondstorage.ui.terminal.btn_clear", "[CLEAR]");
+        add("beyondstorage.ui.terminal.storage_stats", "STORAGE");
+        add("beyondstorage.ui.terminal.warning_offline", "NET OFFLINE / UNPOWERED");
+        add("beyondstorage.ui.terminal.warning_full", "STORAGE FULL");
+        add("beyondstorage.ui.terminal.hint_lmb", "LMB: Stack · Shift: Inv");
+        add("beyondstorage.ui.terminal.hint_rmb", "RMB: Half Stack / Insert");
+        add("beyondstorage.ui.terminal.crafting_grid", "3×3 CRAFTING");
+        add("beyondstorage.ui.terminal.compute_pool", "COMPUTE POOL");
+        add("beyondstorage.ui.terminal.active_jobs", "ACTIVE JOBS");
+        add("beyondstorage.ui.terminal.no_jobs", "No active jobs");
+        add("beyondstorage.ui.terminal.rack_health", "RACK HEALTH");
+        add("beyondstorage.ui.terminal.subnets", "SUBNETS");
+        add("beyondstorage.ui.terminal.no_subnets", "No subnet links");
 
         // Network Tablet Tooltip
         add("beyondstorage.tooltip.tablet.unlinked", "Unlinked — Pair in Access Point");

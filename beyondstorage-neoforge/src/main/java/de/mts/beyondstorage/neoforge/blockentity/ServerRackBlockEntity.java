@@ -73,9 +73,12 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     private static final long MIN_ENERGY_INTAKE_BUFFER = 1_000_000L;
 
     public static final int ANIM_DURATION_TICKS = 6;
+    public static final int KVM_ANIM_DURATION_TICKS = 8;
     public static final byte ANIM_NONE = 0;
     public static final byte ANIM_INSERT = 1;
     public static final byte ANIM_EXTRACT = 2;
+    public static final byte ANIM_KVM_DEPLOY = 3;
+    public static final byte ANIM_KVM_RETRACT = 4;
 
     private static volatile @Nullable Consumer<ServerRackBlockEntity> clientAnimationRegistrar;
 
@@ -93,6 +96,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     private final int[] heightByBaseU = new int[CoreConstants.RACK_UNITS];
     private final long[] moduleIdsByBaseU = new long[CoreConstants.RACK_UNITS];
     private int occupiedMask;
+    private int kvmDeployedMask;
 
     // Server & client synced chunk-mesh snapshot.
     private RackRenderState renderState = RackRenderState.EMPTY;
@@ -258,6 +262,53 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         return findBaseUAt(targetU) >= 0;
     }
 
+    public int getKvmDeployedMask() {
+        return this.kvmDeployedMask;
+    }
+
+    public boolean isKvmModuleAt(int targetU) {
+        int baseU = findBaseUAt(targetU);
+        if (baseU < 0) {
+            return false;
+        }
+        ItemStack stack = this.modulesByBaseU[baseU];
+        if (!stack.isEmpty() && stack.is(de.mts.beyondstorage.neoforge.registry.ModItems.RACK_TERMINAL.get())) {
+            return true;
+        }
+        for (RackRenderState.SlotVisual slot : this.renderState.slots()) {
+            if (slot.baseU() == baseU && slot.moduleKind() == RackModuleKind.TERMINAL) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isKvmDeployedAtBaseU(int baseU) {
+        return baseU >= 0 && baseU < CoreConstants.RACK_UNITS && (this.kvmDeployedMask & (1 << baseU)) != 0;
+    }
+
+    public void setKvmDeployed(ServerLevel serverLevel, int baseU, boolean deployed) {
+        if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS || !isKvmModuleAt(baseU)) {
+            return;
+        }
+        int nextMask = deployed ? (this.kvmDeployedMask | (1 << baseU)) : (this.kvmDeployedMask & ~(1 << baseU));
+        if (nextMask == this.kvmDeployedMask) {
+            return;
+        }
+        this.kvmDeployedMask = nextMask;
+        RackRenderState.SlotVisual slotVisual = this.renderState.findSlotAtU(baseU);
+        if (slotVisual == null) {
+            slotVisual = new RackRenderState.SlotVisual(
+                    baseU, 1, RackModuleKind.TERMINAL, de.mts.beyondstorage.core.rack.ServerFrontVariant.NONE,
+                    RackRenderState.SWITCH_NONE, 0xFF06B6D4,
+                    this.renderState.powered() ? RackRenderState.LED_CYAN : RackRenderState.LED_OFF,
+                    0.0f
+            );
+        }
+        RackRenderState nextState = this.renderState.withKvmDeployedMask(nextMask);
+        commitRenderStateWithAnimation(nextState, deployed ? ANIM_KVM_DEPLOY : ANIM_KVM_RETRACT, slotVisual);
+    }
+
     public Identifier[] exportItemIdsByBaseU() {
         Identifier[] ids = new Identifier[CoreConstants.RACK_UNITS];
         for (int baseU = 0; baseU < CoreConstants.RACK_UNITS; baseU++) {
@@ -348,7 +399,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                     this.rackId = existingRackId;
                     this.anchorHost = (existingRackId == existingNet.getState().getAnchorRackId());
                     updatedRenderState[0] = RackDirectInteractionService.buildRackRenderState(
-                            existingNet, existingRack, exportItemIdsByBaseU(), this.heightByBaseU
+                            existingNet, existingRack, exportItemIdsByBaseU(), this.heightByBaseU, this.kvmDeployedMask
                     );
                 }
                 return;
@@ -369,7 +420,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                 net.refreshCachedPowerHints();
             }
             updatedRenderState[0] = RackDirectInteractionService.buildRackRenderState(
-                    net, rackState, exportItemIdsByBaseU(), this.heightByBaseU
+                    net, rackState, exportItemIdsByBaseU(), this.heightByBaseU, this.kvmDeployedMask
             );
         });
         this.renderState = updatedRenderState[0];
@@ -529,9 +580,10 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             outHolder[0] = outcome;
             if (outcome.success() && outcome.storedModuleData() != null) {
                 this.modulesByBaseU[outcome.placedBaseU()] = applyModuleData(moduleCopy, outcome.storedModuleData());
+                this.kvmDeployedMask &= ~(1 << outcome.placedBaseU());
                 rebuildOccupiedMask();
                 nextRenderHolder[0] = RackDirectInteractionService.buildRackRenderState(
-                        net, rack, exportItemIdsByBaseU(), this.heightByBaseU
+                        net, rack, exportItemIdsByBaseU(), this.heightByBaseU, this.kvmDeployedMask
                 );
             }
         });
@@ -602,10 +654,11 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             outHolder[0] = outcome;
             if (outcome.success() && outcome.extractedModuleData() != null) {
                 this.modulesByBaseU[outcome.removedBaseU()] = ItemStack.EMPTY;
+                this.kvmDeployedMask &= ~(1 << outcome.removedBaseU());
                 rebuildOccupiedMask();
                 stackHolder[0] = applyModuleData(prevStack, outcome.extractedModuleData());
                 nextRenderHolder[0] = RackDirectInteractionService.buildRackRenderState(
-                        net, rack, exportItemIdsByBaseU(), this.heightByBaseU
+                        net, rack, exportItemIdsByBaseU(), this.heightByBaseU, this.kvmDeployedMask
                 );
             }
         });
@@ -717,6 +770,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     private void applyRackContents(RackContentsComponent contents) {
         Arrays.fill(this.modulesByBaseU, ItemStack.EMPTY);
         Arrays.fill(this.heightByBaseU, 0);
+        this.kvmDeployedMask = 0;
         if (contents != null) {
             for (RackContentsComponent.RackSlotEntry entry : contents.entries()) {
                 this.modulesByBaseU[entry.baseU()] = entry.moduleItem().create();
@@ -768,6 +822,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         output.putLong("network_id", this.networkId);
         output.putLong("rack_id", this.rackId);
         output.putBoolean("anchor_host", this.anchorHost);
+        output.putInt("kvm_deployed_mask", this.kvmDeployedMask);
         output.store("rack_contents", RackContentsComponent.CODEC, buildRackContentsComponent());
         output.store("render_state", RackRenderState.CODEC, this.renderState.withoutAnimating());
         List<Long> ids = new ArrayList<>(CoreConstants.RACK_UNITS);
@@ -784,6 +839,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         this.rackId = input.getLongOr("rack_id", 0L);
         this.anchorHost = input.getBooleanOr("anchor_host", false);
         input.read("rack_contents", RackContentsComponent.CODEC).ifPresent(this::applyRackContents);
+        this.kvmDeployedMask = input.getIntOr("kvm_deployed_mask", 0);
         input.read("render_state", RackRenderState.CODEC).ifPresent(rs -> this.renderState = rs.withoutAnimating());
         Arrays.fill(this.moduleIdsByBaseU, 0L);
         input.read("module_ids", Codec.LONG.listOf()).ifPresent(list -> {
@@ -836,7 +892,9 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             this.lastSeenAnimNonce = this.animNonce;
             this.clientAnimMode = this.animMode;
             this.clientAnimSlot = this.animSlot;
-            this.clientAnimTicksRemaining = ANIM_DURATION_TICKS;
+            this.clientAnimTicksRemaining = (this.animMode == ANIM_KVM_DEPLOY || this.animMode == ANIM_KVM_RETRACT)
+                    ? KVM_ANIM_DURATION_TICKS
+                    : ANIM_DURATION_TICKS;
             Consumer<ServerRackBlockEntity> registrar = clientAnimationRegistrar;
             if (registrar != null) {
                 registrar.accept(this);

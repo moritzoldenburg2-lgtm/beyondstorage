@@ -221,6 +221,13 @@ public final class ModDatapackEntries {
                         0, 0, 0, 0L, 0L, 0, 0, 60, 25, 25)
         ));
         regHw(ctx, new HardwareDefinition(
+                id("rack_terminal"), "rack_terminal",
+                HardwareDefinition.Compatibility.EMPTY, HardwareDefinition.Slots.EMPTY,
+                HardwareDefinition.Synergy.DEFAULT, HardwareDefinition.Modifiers.DEFAULT,
+                new HardwareDefinition.Stats(1, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
+                        0, 0, 0, 0L, 0L, 0, 0, 15, 5, 5)
+        ));
+        regHw(ctx, new HardwareDefinition(
                 id("cooling_module_2u"), "cooling",
                 HardwareDefinition.Compatibility.EMPTY, HardwareDefinition.Slots.EMPTY,
                 HardwareDefinition.Synergy.DEFAULT, HardwareDefinition.Modifiers.DEFAULT,

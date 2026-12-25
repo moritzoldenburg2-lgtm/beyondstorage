@@ -24,6 +24,7 @@ public record MachineGateActionPayload(
     public static final byte ACTION_ADJUST_PRIORITY = 2;
     public static final byte ACTION_CLICK_FILTER_SLOT = 3;
     public static final byte ACTION_TOGGLE_FE_BRIDGE = 4;
+    public static final byte ACTION_TOGGLE_FILTER_MODE = 5;
 
     public static final CustomPacketPayload.Type<MachineGateActionPayload> TYPE =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "machine_gate_action"));

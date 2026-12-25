@@ -61,8 +61,12 @@ public final class ServerRackBlockEntityRenderer
         state.facing = rackBe.getBlockState().getValue(ServerRackBlock.FACING);
         state.animMode = rackBe.getClientAnimMode();
         state.slot = rackBe.getClientAnimSlot();
-        float elapsed = (ServerRackBlockEntity.ANIM_DURATION_TICKS - rackBe.getClientAnimTicksRemaining()) + partialTick;
-        state.progress = Math.clamp(elapsed / (float) ServerRackBlockEntity.ANIM_DURATION_TICKS, 0.0f, 1.0f);
+        float duration = (rackBe.getClientAnimMode() == ServerRackBlockEntity.ANIM_KVM_DEPLOY
+                || rackBe.getClientAnimMode() == ServerRackBlockEntity.ANIM_KVM_RETRACT)
+                ? ServerRackBlockEntity.KVM_ANIM_DURATION_TICKS
+                : ServerRackBlockEntity.ANIM_DURATION_TICKS;
+        float elapsed = (duration - rackBe.getClientAnimTicksRemaining()) + partialTick;
+        state.progress = Math.clamp(elapsed / duration, 0.0f, 1.0f);
     }
 
     @Override
@@ -83,6 +87,25 @@ public final class ServerRackBlockEntityRenderer
         float t = state.progress;
         float inv = 1.0f - t;
         float eased = 1.0f - (inv * inv * inv); // cubic ease-out
+
+        if (state.animMode == ServerRackBlockEntity.ANIM_KVM_DEPLOY
+                || state.animMode == ServerRackBlockEntity.ANIM_KVM_RETRACT) {
+            float deployProgress = (state.animMode == ServerRackBlockEntity.ANIM_KVM_DEPLOY) ? eased : (1.0f - eased);
+            QuadCollection.Builder builder = new QuadCollection.Builder();
+            ServerRackModuleQuadBuilder.appendKvmQuads(builder, modulesMat, state.facing, state.slot, deployProgress);
+            BlockStateModelPart part = new SimpleModelWrapper(builder.build(), true, modulesMat);
+            collector.submitBlockModel(
+                    poseStack,
+                    RenderTypes.cutoutMovingBlock(),
+                    List.of(part),
+                    EMPTY_TINTS,
+                    state.lightCoords,
+                    OverlayTexture.NO_OVERLAY,
+                    0
+            );
+            return;
+        }
+
         float outward = (state.animMode == ServerRackBlockEntity.ANIM_INSERT)
                 ? (1.0f - eased) * SLIDE_DISTANCE
                 : eased * SLIDE_DISTANCE;

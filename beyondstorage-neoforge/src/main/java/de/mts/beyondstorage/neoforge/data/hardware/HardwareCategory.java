@@ -21,6 +21,7 @@ public enum HardwareCategory implements StringRepresentable {
     DRIVE("drive"),
     SWITCH("switch"),
     ROUTER("router"),
+    RACK_TERMINAL("rack_terminal"),
     COOLING("cooling"),
     POWER("power"),
     TRANSCEIVER("transceiver"),

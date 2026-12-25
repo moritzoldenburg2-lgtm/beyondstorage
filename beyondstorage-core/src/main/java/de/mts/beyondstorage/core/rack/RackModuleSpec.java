@@ -273,6 +273,31 @@ public final class RackModuleSpec {
         );
     }
 
+    public static RackModuleSpec terminal(
+            long moduleId,
+            int heightU,
+            int fePerTick,
+            int idleHeatHu,
+            int maxHeatHu
+    ) {
+        return new RackModuleSpec(
+                moduleId,
+                RackModuleKind.TERMINAL,
+                ServerFrontVariant.NONE,
+                heightU,
+                0,
+                1,
+                0,
+                idleHeatHu,
+                maxHeatHu,
+                0,
+                fePerTick,
+                0L,
+                0L,
+                EMPTY_LONG_ARRAY
+        );
+    }
+
     public long getModuleId() {
         return this.moduleId;
     }

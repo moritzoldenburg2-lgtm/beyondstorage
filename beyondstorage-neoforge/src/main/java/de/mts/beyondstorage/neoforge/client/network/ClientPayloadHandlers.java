@@ -4,10 +4,12 @@ import de.mts.beyondstorage.neoforge.client.screen.AccessPointScreen;
 import de.mts.beyondstorage.neoforge.client.screen.CondensateExtractorScreen;
 import de.mts.beyondstorage.neoforge.client.screen.MachineGateScreen;
 import de.mts.beyondstorage.neoforge.client.screen.ServerRackScreen;
+import de.mts.beyondstorage.neoforge.client.screen.TerminalScreen;
 import de.mts.beyondstorage.neoforge.network.AccessPointTelemetryPayload;
 import de.mts.beyondstorage.neoforge.network.ExtractorTelemetryPayload;
 import de.mts.beyondstorage.neoforge.network.MachineGateTelemetryPayload;
 import de.mts.beyondstorage.neoforge.network.RackTelemetryPayload;
+import de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -107,5 +109,26 @@ public final class ClientPayloadHandlers {
         if (cached != null && cached.pos().equals(pos)) {
             cachedApTelemetry = null;
         }
+    }
+
+    private static @Nullable TerminalSnapshotPayload cachedTerminalSnapshot;
+
+    public static void handleTerminalSnapshot(
+            TerminalSnapshotPayload payload,
+            IPayloadContext context
+    ) {
+        cachedTerminalSnapshot = payload;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof TerminalScreen screen) {
+            screen.applySnapshot(payload);
+        }
+    }
+
+    public static @Nullable TerminalSnapshotPayload consumeCachedTerminalSnapshot() {
+        return cachedTerminalSnapshot;
+    }
+
+    public static void clearTerminalCache() {
+        cachedTerminalSnapshot = null;
     }
 }

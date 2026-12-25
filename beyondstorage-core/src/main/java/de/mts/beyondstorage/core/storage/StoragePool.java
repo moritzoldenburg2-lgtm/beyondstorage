@@ -238,6 +238,28 @@ public final class StoragePool {
         }
     }
 
+    /**
+     * Iterates allocation-free over all entries across mounted partitions matching {@code kind},
+     * or across all partitions when {@code kind == 0}.
+     */
+    public void forEachEntry(byte kind, EntryVisitor visitor) {
+        Objects.requireNonNull(visitor, "visitor");
+        final StoragePartition[] parts = this.partitions;
+        final int n = this.count;
+        if (kind == 0) {
+            for (int i = 0; i < n; i++) {
+                parts[i].forEach(visitor);
+            }
+            return;
+        }
+        for (int i = 0; i < n; i++) {
+            StoragePartition p = parts[i];
+            if (p.getResourceKind() == kind) {
+                p.forEach(visitor);
+            }
+        }
+    }
+
     private static long saturatingAdd(long a, long b) {
         long sum = a + b;
         return (sum < 0L) ? Long.MAX_VALUE : sum;

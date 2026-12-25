@@ -165,6 +165,7 @@ public final class MachineGateMenu extends AbstractContainerMenu {
                 stats[0],
                 be.getGateId(),
                 be.getMode(),
+                be.getFilterMode(),
                 be.getPriority(),
                 be.exportOptionalFilters(),
                 status,
@@ -184,6 +185,10 @@ public final class MachineGateMenu extends AbstractContainerMenu {
         switch (action) {
             case MachineGateActionPayload.ACTION_SET_MODE -> {
                 this.gateBe.setMode((byte) value, serverLevel);
+                forcePushTelemetry();
+            }
+            case MachineGateActionPayload.ACTION_TOGGLE_FILTER_MODE -> {
+                this.gateBe.toggleFilterMode(serverLevel);
                 forcePushTelemetry();
             }
             case MachineGateActionPayload.ACTION_ADJUST_PRIORITY -> {

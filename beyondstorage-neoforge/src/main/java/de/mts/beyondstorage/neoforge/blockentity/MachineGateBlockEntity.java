@@ -45,6 +45,7 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider 
 
     private long gateId;
     private byte mode = GateMode.IMPORTER;
+    private byte filterMode = GateConfigComponent.FILTER_MODE_WHITELIST;
     private int priority;
     private final @Nullable Identifier[] filterSlots = new Identifier[FILTER_SLOT_COUNT];
     private boolean feBridgeEnabled;
@@ -60,6 +61,10 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider 
 
     public byte getMode() {
         return this.mode;
+    }
+
+    public byte getFilterMode() {
+        return this.filterMode;
     }
 
     public int getPriority() {
@@ -118,6 +123,14 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider 
             setChanged();
             syncToRuntime(level);
         }
+    }
+
+    public void toggleFilterMode(ServerLevel level) {
+        this.filterMode = (this.filterMode == GateConfigComponent.FILTER_MODE_BLACKLIST)
+                ? GateConfigComponent.FILTER_MODE_WHITELIST
+                : GateConfigComponent.FILTER_MODE_BLACKLIST;
+        setChanged();
+        syncToRuntime(level);
     }
 
     public void adjustPriority(int delta, ServerLevel level) {
@@ -225,7 +238,8 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider 
                 getActiveFilterStrings(),
                 this.feBridgeEnabled,
                 this.maxFeBridgePerTick,
-                getFacing()
+                getFacing(),
+                this.filterMode
         );
         runtime.runExclusiveBarrier(topo -> {
             topo.upsertGate(meta);
@@ -242,6 +256,7 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider 
         super.saveAdditional(output);
         output.putLong("gate_id", this.gateId);
         output.putByte("mode", this.mode);
+        output.putByte("filter_mode", this.filterMode);
         output.putInt("priority", this.priority);
         output.putBoolean("fe_bridge", this.feBridgeEnabled);
         output.putLong("max_fe_bridge", this.maxFeBridgePerTick);
@@ -258,6 +273,9 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider 
         super.loadAdditional(input);
         this.gateId = input.getLongOr("gate_id", 0L);
         this.mode = GateMode.clamp(input.getByteOr("mode", GateMode.IMPORTER));
+        this.filterMode = GateFilterMatcher.clampFilterMode(
+                input.getByteOr("filter_mode", GateConfigComponent.FILTER_MODE_WHITELIST)
+        );
         this.priority = GateFilterMatcher.clampPriority(input.getIntOr("priority", 0));
         this.feBridgeEnabled = input.getBooleanOr("fe_bridge", false);
         this.maxFeBridgePerTick = Math.max(0L, input.getLongOr("max_fe_bridge", 1_000L));
@@ -274,8 +292,12 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider 
     protected void collectImplicitComponents(DataComponentMap.Builder components) {
         super.collectImplicitComponents(components);
         List<Identifier> filters = getActiveFilterIds();
-        if (this.mode != GateMode.IMPORTER || this.priority != 0 || !filters.isEmpty()) {
-            components.set(ModDataComponents.GATE_CONFIG.get(), new GateConfigComponent(this.mode, this.priority, filters));
+        if (this.mode != GateMode.IMPORTER
+                || this.filterMode != GateConfigComponent.FILTER_MODE_WHITELIST
+                || this.priority != 0
+                || !filters.isEmpty()) {
+            components.set(ModDataComponents.GATE_CONFIG.get(),
+                    new GateConfigComponent(this.mode, this.priority, filters, this.filterMode));
         }
     }
 
@@ -285,6 +307,7 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider 
         GateConfigComponent cfg = components.get(ModDataComponents.GATE_CONFIG.get());
         if (cfg != null) {
             this.mode = GateMode.clamp(cfg.mode());
+            this.filterMode = GateFilterMatcher.clampFilterMode(cfg.filterMode());
             this.priority = GateFilterMatcher.clampPriority(cfg.priority());
             Arrays.fill(this.filterSlots, null);
             List<Identifier> ids = cfg.filterIds();

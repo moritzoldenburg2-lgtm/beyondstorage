@@ -100,7 +100,12 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
             if (slot.baseU() == animatingBaseU) {
                 continue;
             }
-            ServerRackModuleQuadBuilder.appendModuleQuads(builder, this.modulesMaterial, this.facing, slot);
+            if (slot.moduleKind() == de.mts.beyondstorage.core.rack.RackModuleKind.TERMINAL) {
+                float deployed = rs.isKvmDeployed(slot.baseU()) ? 1.0f : 0.0f;
+                ServerRackModuleQuadBuilder.appendKvmQuads(builder, this.modulesMaterial, this.facing, slot, deployed);
+            } else {
+                ServerRackModuleQuadBuilder.appendModuleQuads(builder, this.modulesMaterial, this.facing, slot);
+            }
             builtCount++;
         }
         if (builtCount == 0) {

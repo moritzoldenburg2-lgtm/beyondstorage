@@ -72,6 +72,7 @@ public final class BeyondStorageClient {
         event.register(ModMenus.MACHINE_GATE.get(), MachineGateScreen::new);
         event.register(ModMenus.CONDENSATE_EXTRACTOR.get(), CondensateExtractorScreen::new);
         event.register(ModMenus.ACCESS_POINT.get(), AccessPointScreen::new);
+        event.register(ModMenus.TERMINAL.get(), de.mts.beyondstorage.neoforge.client.screen.TerminalScreen::new);
     }
 
     private static void onRegisterClientPayloads(RegisterClientPayloadHandlersEvent event) {
@@ -79,6 +80,7 @@ public final class BeyondStorageClient {
         event.register(MachineGateTelemetryPayload.TYPE, ClientPayloadHandlers::handleGateTelemetry);
         event.register(ExtractorTelemetryPayload.TYPE, ClientPayloadHandlers::handleExtractorTelemetry);
         event.register(AccessPointTelemetryPayload.TYPE, ClientPayloadHandlers::handleApTelemetry);
+        event.register(de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TYPE, ClientPayloadHandlers::handleTerminalSnapshot);
     }
 
     private static void onRegisterFluidModels(RegisterFluidModelsEvent event) {

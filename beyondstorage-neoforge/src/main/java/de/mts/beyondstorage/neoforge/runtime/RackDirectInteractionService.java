@@ -306,6 +306,53 @@ public final class RackDirectInteractionService {
         return new ExtractOutcome(true, baseU, removed.getHeightU(), extracted, removedVisual);
     }
 
+    public enum KvmInteractionAction {
+        NONE,
+        DEPLOY_AND_OPEN_TERMINAL,
+        OPEN_TERMINAL,
+        FOLD_KVM,
+        EXTRACT_MODULE
+    }
+
+    /**
+     * Resolves an empty-hand front-face interaction on a rack slot ({@code !onRail}).
+     */
+    public static KvmInteractionAction resolveFrontEmptyHandInteraction(
+            @Nullable RackState rack,
+            int kvmDeployedMask,
+            int targetU,
+            boolean secondaryUseActive
+    ) {
+        if (rack == null || targetU < 0 || targetU >= CoreConstants.RACK_UNITS) {
+            return KvmInteractionAction.NONE;
+        }
+        RackModuleSpec spec = rack.getModuleAt(targetU);
+        if (spec == null) {
+            return KvmInteractionAction.NONE;
+        }
+        int baseU = rack.getBaseUAt(targetU);
+        return resolveFrontEmptyHandInteraction(spec.getKind(), baseU, kvmDeployedMask, secondaryUseActive);
+    }
+
+    public static KvmInteractionAction resolveFrontEmptyHandInteraction(
+            byte moduleKind,
+            int baseU,
+            int kvmDeployedMask,
+            boolean secondaryUseActive
+    ) {
+        if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS) {
+            return KvmInteractionAction.NONE;
+        }
+        if (moduleKind == RackModuleKind.TERMINAL) {
+            boolean deployed = (kvmDeployedMask & (1 << baseU)) != 0;
+            if (secondaryUseActive) {
+                return deployed ? KvmInteractionAction.FOLD_KVM : KvmInteractionAction.EXTRACT_MODULE;
+            }
+            return deployed ? KvmInteractionAction.OPEN_TERMINAL : KvmInteractionAction.DEPLOY_AND_OPEN_TERMINAL;
+        }
+        return secondaryUseActive ? KvmInteractionAction.EXTRACT_MODULE : KvmInteractionAction.NONE;
+    }
+
     /**
      * Builds the compact {@link RackRenderState} snapshot for a rack's chunk mesh.
      */
@@ -314,6 +361,16 @@ public final class RackDirectInteractionService {
             @Nullable RackState rack,
             @Nullable Identifier[] itemIdsByBaseU,
             int[] heightsByBaseU
+    ) {
+        return buildRackRenderState(net, rack, itemIdsByBaseU, heightsByBaseU, 0);
+    }
+
+    public static RackRenderState buildRackRenderState(
+            @Nullable ManagedNetwork net,
+            @Nullable RackState rack,
+            @Nullable Identifier[] itemIdsByBaseU,
+            int[] heightsByBaseU,
+            int kvmDeployedMask
     ) {
         if (net == null || rack == null) {
             return RackRenderState.EMPTY;
@@ -326,16 +383,20 @@ public final class RackDirectInteractionService {
         int coolingCap = rack.getTotalCoolingCapacityHu(powered);
         boolean throttled = powered && currentHeat > coolingCap && currentHeat > 0;
 
+        int sanitizedKvmMask = 0;
         List<RackRenderState.SlotVisual> visuals = new ArrayList<>(rack.getModuleCount());
         for (int baseU = 0; baseU < CoreConstants.RACK_UNITS; baseU++) {
             RackModuleSpec spec = rack.getModuleAtBaseU(baseU);
             if (spec == null) {
                 continue;
             }
+            if (spec.getKind() == RackModuleKind.TERMINAL && (kvmDeployedMask & (1 << baseU)) != 0) {
+                sanitizedKvmMask |= (1 << baseU);
+            }
             Identifier itemId = (baseU < itemIdsByBaseU.length) ? itemIdsByBaseU[baseU] : null;
             visuals.add(buildSlotVisual(baseU, spec, itemId, net, powered, throttled));
         }
-        return new RackRenderState(visuals, powered, throttled, -1);
+        return new RackRenderState(visuals, powered, throttled, -1, sanitizedKvmMask);
     }
 
     public static RackRenderState.SlotVisual buildSlotVisual(

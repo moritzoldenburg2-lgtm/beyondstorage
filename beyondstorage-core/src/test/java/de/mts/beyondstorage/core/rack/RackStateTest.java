@@ -138,4 +138,29 @@ class RackStateTest {
         assertFalse(rack.updateThermalSnapshot(pool, true, 0));
         assertEquals(revAfter, rack.getRevision());
     }
+
+    @Test
+    void terminalModuleSpecAndPlacement() {
+        assertTrue(RackModuleKind.isValid(RackModuleKind.TERMINAL));
+        assertEquals((byte) 6, RackModuleKind.TERMINAL);
+
+        RackModuleSpec kvm = RackModuleSpec.terminal(77L, 1, 15, 5, 5);
+        assertEquals(77L, kvm.getModuleId());
+        assertEquals(RackModuleKind.TERMINAL, kvm.getKind());
+        assertEquals(ServerFrontVariant.NONE, kvm.getFrontVariant());
+        assertEquals(1, kvm.getHeightU());
+        assertEquals(0, kvm.getPortsProvided());
+        assertEquals(1, kvm.getPortsConsumed());
+        assertEquals(0, kvm.getBandwidthPerTick());
+        assertEquals(15, kvm.getFePerTick());
+        assertEquals(5, kvm.getIdleHeatHu());
+        assertEquals(5, kvm.getMaxHeatHu());
+
+        RackState rack = new RackState(1L);
+        assertTrue(rack.place(3, kvm));
+        assertSame(kvm, rack.getModuleAt(3));
+        assertEquals(3, rack.getBaseUAt(3));
+        assertSame(kvm, rack.removeAt(3));
+        assertNull(rack.getModuleAt(3));
+    }
 }

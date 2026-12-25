@@ -79,14 +79,11 @@ public class NetworkTabletItem extends Item {
         AccessPointRegistry.WirelessQueryResult q = check.query();
         switch (q.status()) {
             case CONNECTED -> {
-                String msg = "AP-SIGNAL: " + q.chebyshevDistance() + "/" + q.nearestRangeChunks() + " Chunks"
-                        + " · NET #" + binding.networkId()
-                        + " · Items " + UiNumberFormatter.formatCompact(check.itemUsed())
-                        + "/" + UiNumberFormatter.formatCompact(check.itemCap())
-                        + " · Fluid " + UiNumberFormatter.formatBucketsFromMb(check.fluidUsed())
-                        + "/" + UiNumberFormatter.formatBucketsFromMb(check.fluidCap())
-                        + " · " + UiNumberFormatter.formatCompact(check.feDemand()) + " FE/t";
-                serverPlayer.sendOverlayMessage(Component.literal(msg).withColor(UiTokens.STATUS_EMERALD));
+                de.mts.beyondstorage.neoforge.menu.TerminalMenu.open(
+                        serverPlayer,
+                        de.mts.beyondstorage.neoforge.menu.TerminalAccessContext.tablet(binding.networkId(), binding.dimensionId()),
+                        Component.translatable("beyondstorage.ui.terminal.title_tablet")
+                );
                 return InteractionResult.SUCCESS;
             }
             case OUT_OF_RANGE -> serverPlayer.sendOverlayMessage(

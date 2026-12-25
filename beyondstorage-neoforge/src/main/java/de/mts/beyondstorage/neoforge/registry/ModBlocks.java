@@ -33,9 +33,9 @@ public final class ModBlocks {
     public static final DeferredBlock<MachineGateBlock> MACHINE_GATE =
             BLOCKS.registerBlock("machine_gate", MachineGateBlock::new,
                     p -> p.strength(1.5f).noOcclusion());
-    public static final DeferredBlock<Block> TERMINAL =
-            BLOCKS.registerSimpleBlock("terminal",
-                    p -> p.strength(1.5f));
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.TerminalBlock> TERMINAL =
+            BLOCKS.registerBlock("terminal", de.mts.beyondstorage.neoforge.block.TerminalBlock::new,
+                    p -> p.strength(1.5f).noOcclusion().lightLevel(s -> s.getValue(de.mts.beyondstorage.neoforge.block.TerminalBlock.ONLINE) ? 7 : 0));
     public static final DeferredBlock<AccessPointBlock> ACCESS_POINT =
             BLOCKS.registerBlock("access_point", AccessPointBlock::new,
                     p -> p.strength(2.0f).noOcclusion());

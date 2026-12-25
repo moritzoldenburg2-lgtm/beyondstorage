@@ -16,6 +16,7 @@ import net.minecraft.network.chat.Component;
 public final class FlatButton extends AbstractWidget {
     private final Runnable onPress;
     private boolean toggled;
+    private int accentColor = UiTokens.ACCENT_CYAN;
 
     public FlatButton(int x, int y, int width, int height, Component message, Runnable onPress) {
         super(x, y, width, height, message);
@@ -30,16 +31,20 @@ public final class FlatButton extends AbstractWidget {
         return this.toggled;
     }
 
+    public void setAccentColor(int accentColor) {
+        this.accentColor = accentColor;
+    }
+
     @Override
     protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         boolean highlighted = this.active && (isHoveredOrFocused() || this.toggled);
         int bg = !this.active
                 ? UiTokens.BG_DEEP
                 : (highlighted ? UiTokens.SLOT_SURFACE_HOVER : UiTokens.SLOT_SURFACE);
-        int border = highlighted ? UiTokens.ACCENT_CYAN : UiTokens.BORDER_LINE;
+        int border = highlighted ? this.accentColor : UiTokens.BORDER_LINE;
         int textColor = !this.active
                 ? UiTokens.TEXT_SECONDARY
-                : (highlighted ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_PRIMARY);
+                : (highlighted ? this.accentColor : UiTokens.TEXT_PRIMARY);
 
         g.fill(getX(), getY(), getX() + this.width, getY() + this.height, bg);
         g.outline(getX(), getY(), this.width, this.height, border);
