@@ -1,9 +1,15 @@
 package de.mts.beyondstorage.neoforge.client;
 
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
+import de.mts.beyondstorage.neoforge.client.model.ServerRackDynamicModel;
 import de.mts.beyondstorage.neoforge.client.network.ClientPayloadHandlers;
+import de.mts.beyondstorage.neoforge.client.renderer.ClientRackAnimationTracker;
+import de.mts.beyondstorage.neoforge.client.renderer.RackFrontHighlightRenderer;
+import de.mts.beyondstorage.neoforge.client.renderer.ServerRackBlockEntityRenderer;
 import de.mts.beyondstorage.neoforge.client.screen.ServerRackScreen;
 import de.mts.beyondstorage.neoforge.network.RackTelemetryPayload;
+import de.mts.beyondstorage.neoforge.registry.ModBlockEntities;
 import de.mts.beyondstorage.neoforge.registry.ModFluids;
 import de.mts.beyondstorage.neoforge.registry.ModMenus;
 import net.minecraft.client.renderer.block.FluidModel;
@@ -12,14 +18,18 @@ import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterBlockStateModels;
 import net.neoforged.neoforge.client.event.RegisterFluidModelsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.fluid.FluidTintSources;
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
+import net.neoforged.neoforge.common.NeoForge;
 
 /**
- * Client-only entrypoint registering tinted fluid models, container screens, and clientbound
- * payload handlers. Isolated behind {@link Dist#CLIENT} so dedicated servers never load client classes.
+ * Client-only entrypoint registering tinted fluid models, dynamic 16U rack model, slide BER,
+ * front-face highlight renderer, container screens, and clientbound payload handlers. Isolated
+ * behind {@link Dist#CLIENT} so dedicated servers never load client classes.
  */
 @Mod(value = BeyondStorageMod.MOD_ID, dist = Dist.CLIENT)
 public final class BeyondStorageClient {
@@ -29,9 +39,23 @@ public final class BeyondStorageClient {
 
     public BeyondStorageClient(IEventBus modEventBus) {
         modEventBus.addListener(BeyondStorageClient::onRegisterFluidModels);
+        modEventBus.addListener(BeyondStorageClient::onRegisterBlockStateModels);
+        modEventBus.addListener(BeyondStorageClient::onRegisterRenderers);
         modEventBus.addListener(BeyondStorageClient::onRegisterMenuScreens);
         modEventBus.addListener(BeyondStorageClient::onRegisterClientPayloads);
         modEventBus.addListener(de.mts.beyondstorage.neoforge.datagen.ModDataGenerators::registerClientProviders);
+
+        ServerRackBlockEntity.setClientAnimationRegistrar(ClientRackAnimationTracker::track);
+        NeoForge.EVENT_BUS.addListener(ClientRackAnimationTracker::onClientTickPost);
+        NeoForge.EVENT_BUS.addListener(RackFrontHighlightRenderer::onExtractBlockOutline);
+    }
+
+    private static void onRegisterBlockStateModels(RegisterBlockStateModels event) {
+        event.registerModel(ServerRackDynamicModel.MODEL_ID, ServerRackDynamicModel.Unbaked.MAP_CODEC);
+    }
+
+    private static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerBlockEntityRenderer(ModBlockEntities.SERVER_RACK.get(), ServerRackBlockEntityRenderer::new);
     }
 
     private static void onRegisterMenuScreens(RegisterMenuScreensEvent event) {

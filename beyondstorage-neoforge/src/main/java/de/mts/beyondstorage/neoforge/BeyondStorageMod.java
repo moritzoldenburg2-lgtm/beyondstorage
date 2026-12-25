@@ -54,6 +54,7 @@ public class BeyondStorageMod {
         NeoForge.EVENT_BUS.addListener(BeyondStorageRuntimeManager::onLevelSave);
         NeoForge.EVENT_BUS.addListener(BeyondStorageRuntimeManager::onServerStopping);
         NeoForge.EVENT_BUS.addListener(BeyondStorageCommands::register);
+        NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.block.ServerRackBlock::onRightClickBlock);
 
         modContainer.registerConfig(ModConfig.Type.SERVER, BeyondStorageConfig.SPEC);
     }

@@ -2,6 +2,7 @@ package de.mts.beyondstorage.neoforge.datagen;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.math.Quadrant;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
 import de.mts.beyondstorage.neoforge.block.CoolingTowerBlock;
 import de.mts.beyondstorage.neoforge.block.CoolingTowerMode;
@@ -9,6 +10,7 @@ import de.mts.beyondstorage.neoforge.block.NetworkCableBlock;
 import de.mts.beyondstorage.neoforge.block.RackStackPart;
 import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
 import de.mts.beyondstorage.neoforge.block.SiliconStalactiteBlock;
+import de.mts.beyondstorage.neoforge.client.model.ServerRackDynamicModel;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModFluids;
 import de.mts.beyondstorage.neoforge.registry.ModItems;
@@ -22,13 +24,16 @@ import net.minecraft.client.data.models.blockstates.PropertyDispatch;
 import net.minecraft.client.data.models.model.ModelTemplates;
 import net.minecraft.client.data.models.model.TextureMapping;
 import net.minecraft.client.data.models.model.TextureSlot;
+import net.minecraft.client.renderer.block.dispatch.Variant;
 import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import net.neoforged.neoforge.client.model.generators.blockstate.CustomBlockStateModelBuilder;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
 import java.util.stream.Stream;
@@ -89,38 +94,116 @@ public final class ModModelProvider extends ModelProvider {
 
     private void registerServerRack(BlockModelGenerators blockModels) {
         Block rack = ModBlocks.SERVER_RACK.get();
-        Material side = new Material(id("block/server_rack_side"));
-        Material top = new Material(id("block/server_rack_top"));
+        Identifier singleId = id("block/server_rack_frame_single");
+        Identifier bottomId = id("block/server_rack_frame_bottom");
+        Identifier middleId = id("block/server_rack_frame_middle");
+        Identifier topId = id("block/server_rack_frame_top");
 
-        Identifier singleModel = createRackModel(blockModels, rack, "single", side, top);
-        Identifier bottomModel = createRackModel(blockModels, rack, "bottom", side, top);
-        Identifier middleModel = createRackModel(blockModels, rack, "middle", side, top);
-        Identifier topModel = createRackModel(blockModels, rack, "top", side, top);
+        blockModels.modelOutput.accept(singleId, () -> buildHollowRackFrameModel(true, true));
+        blockModels.modelOutput.accept(bottomId, () -> buildHollowRackFrameModel(false, true));
+        blockModels.modelOutput.accept(middleId, () -> buildHollowRackFrameModel(false, false));
+        blockModels.modelOutput.accept(topId, () -> buildHollowRackFrameModel(true, false));
 
-        blockModels.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(rack)
-                        .with(PropertyDispatch.initial(ServerRackBlock.STACK_PART)
-                                .select(RackStackPart.SINGLE, BlockModelGenerators.plainVariant(singleModel))
-                                .select(RackStackPart.BOTTOM, BlockModelGenerators.plainVariant(bottomModel))
-                                .select(RackStackPart.MIDDLE, BlockModelGenerators.plainVariant(middleModel))
-                                .select(RackStackPart.TOP, BlockModelGenerators.plainVariant(topModel)))
-                        .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
-        );
-        blockModels.registerSimpleItemModel(rack, singleModel);
+        PropertyDispatch.C2<MultiVariant, Direction, RackStackPart> dispatch =
+                PropertyDispatch.initial(ServerRackBlock.FACING, ServerRackBlock.STACK_PART);
+
+        for (Direction facing : Direction.Plane.HORIZONTAL) {
+            Quadrant yRot = switch (facing) {
+                case EAST -> Quadrant.R90;
+                case SOUTH -> Quadrant.R180;
+                case WEST -> Quadrant.R270;
+                default -> Quadrant.R0;
+            };
+            dispatch.select(facing, RackStackPart.SINGLE,
+                    MultiVariant.of(new CustomBlockStateModelBuilder.Simple(
+                            new ServerRackDynamicModel.Unbaked(new Variant(singleId).withYRot(yRot), facing))));
+            dispatch.select(facing, RackStackPart.BOTTOM,
+                    MultiVariant.of(new CustomBlockStateModelBuilder.Simple(
+                            new ServerRackDynamicModel.Unbaked(new Variant(bottomId).withYRot(yRot), facing))));
+            dispatch.select(facing, RackStackPart.MIDDLE,
+                    MultiVariant.of(new CustomBlockStateModelBuilder.Simple(
+                            new ServerRackDynamicModel.Unbaked(new Variant(middleId).withYRot(yRot), facing))));
+            dispatch.select(facing, RackStackPart.TOP,
+                    MultiVariant.of(new CustomBlockStateModelBuilder.Simple(
+                            new ServerRackDynamicModel.Unbaked(new Variant(topId).withYRot(yRot), facing))));
+        }
+
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(rack).with(dispatch));
+        blockModels.registerSimpleItemModel(rack, singleId);
     }
 
-    private static Identifier createRackModel(
-            BlockModelGenerators blockModels,
-            Block rack,
-            String partSuffix,
-            Material side,
-            Material top
+    private static JsonObject buildHollowRackFrameModel(boolean hasTop, boolean hasBottom) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", id("block/server_rack_side").toString());
+        textures.addProperty("rail_front", id("block/server_rack_rail_front").toString());
+        textures.addProperty("side", id("block/server_rack_side").toString());
+        textures.addProperty("inner", id("block/server_rack_inner").toString());
+        textures.addProperty("back_mesh", id("block/server_rack_back_mesh").toString());
+        textures.addProperty("back", id("block/server_rack_back").toString());
+        textures.addProperty("top", id("block/server_rack_top").toString());
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        // Left vertical rail [0, 0, 0] -> [1, 16, 16]
+        elements.add(rackElement(0, 0, 0, 1, 16, 16,
+                "#rail_front", "#inner", "#back", "#side", "#top", "#top"));
+        // Right vertical rail [15, 0, 0] -> [16, 16, 16]
+        elements.add(rackElement(15, 0, 0, 16, 16, 16,
+                "#rail_front", "#side", "#back", "#inner", "#top", "#top"));
+        // Rear perforated wall [1, 0, 15] -> [15, 16, 16]
+        elements.add(rackElement(1, 0, 15, 15, 16, 16,
+                "#back_mesh", "#inner", "#back", "#inner", "#top", "#top"));
+
+        if (hasBottom) {
+            // Bottom floor plate [1, 0, 1] -> [15, 0.5, 15]
+            elements.add(rackElement(1, 0, 1, 15, 0.5, 15,
+                    "#inner", "#inner", "#inner", "#inner", "#inner", "#top"));
+        }
+        if (hasTop) {
+            // Top ceiling plate [1, 15.5, 1] -> [15, 16, 15]
+            elements.add(rackElement(1, 15.5, 1, 15, 16, 15,
+                    "#inner", "#inner", "#inner", "#inner", "#top", "#inner"));
+        }
+
+        root.add("elements", elements);
+        return root;
+    }
+
+    private static JsonObject rackElement(
+            double x0, double y0, double z0,
+            double x1, double y1, double z1,
+            String north, String east, String south, String west, String up, String down
     ) {
-        TextureMapping mapping = new TextureMapping()
-                .put(TextureSlot.SIDE, side)
-                .put(TextureSlot.TOP, top)
-                .put(TextureSlot.FRONT, new Material(id("block/server_rack_front_" + partSuffix)));
-        return ModelTemplates.CUBE_ORIENTABLE.createWithSuffix(rack, "_" + partSuffix, mapping, blockModels.modelOutput);
+        JsonObject elem = new JsonObject();
+        JsonArray from = new JsonArray();
+        from.add(x0);
+        from.add(y0);
+        from.add(z0);
+        JsonArray to = new JsonArray();
+        to.add(x1);
+        to.add(y1);
+        to.add(z1);
+        elem.add("from", from);
+        elem.add("to", to);
+
+        JsonObject faces = new JsonObject();
+        addFace(faces, "north", north);
+        addFace(faces, "east", east);
+        addFace(faces, "south", south);
+        addFace(faces, "west", west);
+        addFace(faces, "up", up);
+        addFace(faces, "down", down);
+        elem.add("faces", faces);
+        return elem;
+    }
+
+    private static void addFace(JsonObject faces, String dir, String texRef) {
+        JsonObject face = new JsonObject();
+        face.addProperty("texture", texRef);
+        faces.add(dir, face);
     }
 
     private void registerCoolingTower(BlockModelGenerators blockModels) {

@@ -20,7 +20,7 @@ public final class ModBlocks {
     // Network & Rack (6)
     public static final DeferredBlock<ServerRackBlock> SERVER_RACK =
             BLOCKS.registerBlock("server_rack", ServerRackBlock::new,
-                    p -> p.strength(3.0f).requiresCorrectToolForDrops());
+                    p -> p.strength(3.0f).requiresCorrectToolForDrops().noOcclusion());
     public static final DeferredBlock<CoolingTowerBlock> COOLING_TOWER =
             BLOCKS.registerBlock("cooling_tower", CoolingTowerBlock::new,
                     p -> p.strength(3.5f).requiresCorrectToolForDrops());

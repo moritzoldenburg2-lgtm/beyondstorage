@@ -1,8 +1,0 @@
-{
-  "parent": "minecraft:block/orientable",
-  "textures": {
-    "front": "beyondstorage:block/server_rack_front_middle",
-    "side": "beyondstorage:block/server_rack_side",
-    "top": "beyondstorage:block/server_rack_top"
-  }
-}

@@ -466,11 +466,23 @@ class DataGenAuditTest {
                 assertTrue(Files.isRegularFile(png), "Missing texture PNG referenced by " + modelFile + ": " + texRef);
                 BufferedImage img = ImageIO.read(png.toFile());
                 assertNotNull(img, "Unreadable PNG: " + png);
-                assertEquals(16, img.getWidth(), "Expected 16px width for " + png);
-                assertEquals(16, img.getHeight(), "Expected 16px height for " + png);
+                if ("block/rack_modules".equals(texPath)) {
+                    assertEquals(128, img.getWidth(), "Expected 128px width for rack_modules atlas");
+                    assertEquals(64, img.getHeight(), "Expected 64px height for rack_modules atlas");
+                } else {
+                    assertEquals(16, img.getWidth(), "Expected 16px width for " + png);
+                    assertEquals(16, img.getHeight(), "Expected 16px height for " + png);
+                }
             }
         }
         assertFalse(checkedTextures.isEmpty(), "Expected models to reference beyondstorage textures");
+        // Verify rack_modules.png atlas exists and is 128x64 even when referenced solely from dynamic model.
+        Path atlasPng = texturesRoot.resolve("block/rack_modules.png");
+        assertTrue(Files.isRegularFile(atlasPng), "Missing dynamic rack_modules atlas PNG");
+        BufferedImage atlasImg = ImageIO.read(atlasPng.toFile());
+        assertNotNull(atlasImg);
+        assertEquals(128, atlasImg.getWidth(), "Expected 128px width for rack_modules atlas");
+        assertEquals(64, atlasImg.getHeight(), "Expected 64px height for rack_modules atlas");
 
         // 5. Localization completeness in both en_us.json and de_de.json
         JsonObject enUs = readJson(GENERATED_ROOT.resolve("assets/beyondstorage/lang/en_us.json"));

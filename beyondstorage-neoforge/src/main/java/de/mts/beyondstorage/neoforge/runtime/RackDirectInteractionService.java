@@ -1,0 +1,462 @@
+package de.mts.beyondstorage.neoforge.runtime;
+
+import de.mts.beyondstorage.core.CoreConstants;
+import de.mts.beyondstorage.core.network.NetworkState;
+import de.mts.beyondstorage.core.rack.RackModuleKind;
+import de.mts.beyondstorage.core.rack.RackModuleSpec;
+import de.mts.beyondstorage.core.rack.RackState;
+import de.mts.beyondstorage.core.resource.ResourceKind;
+import de.mts.beyondstorage.core.storage.StoragePartition;
+import de.mts.beyondstorage.core.storage.StoragePool;
+import de.mts.beyondstorage.neoforge.block.RackFaceRaycast;
+import de.mts.beyondstorage.neoforge.blockentity.RackRenderState;
+import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
+import de.mts.beyondstorage.neoforge.data.hardware.HardwareCategory;
+import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
+import de.mts.beyondstorage.neoforge.hardware.HardwareProfileValidator;
+import de.mts.beyondstorage.neoforge.hardware.HardwareValidationResult;
+import de.mts.beyondstorage.neoforge.hardware.ResolvedServerProfile;
+import de.mts.beyondstorage.neoforge.hardware.ScalingSnapshot;
+import de.mts.beyondstorage.neoforge.hardware.ServerProfileBuilder;
+import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Pure, headless-testable domain service driving direct 16U rack module insertion, multi-U
+ * extraction, Creative duplicate-{@code partitionId} cloning safety, and deterministic
+ * {@link RackRenderState} generation.
+ */
+public final class RackDirectInteractionService {
+    private static final int[] TIER_ACCENT_ARGB = {
+            0xFF94A3B8, // T1
+            0xFF22C55E, // T2
+            0xFF3B82F6, // T3
+            0xFFA855F7, // T4
+            0xFFF59E0B, // T5
+            0xFF06B6D4  // T6
+    };
+
+    public record ModuleData(
+            Identifier itemId,
+            @Nullable ServerHardwareComponent serverHardware,
+            long energyStoredFe
+    ) {
+    }
+
+    public record InsertOutcome(
+            boolean success,
+            int placedBaseU,
+            int heightU,
+            @Nullable ModuleData storedModuleData,
+            RackRenderState.@Nullable SlotVisual visual,
+            @Nullable String errorKey,
+            int errorHeightArg
+    ) {
+        public static InsertOutcome fail(String errorKey, int heightArg) {
+            return new InsertOutcome(false, -1, heightArg, null, null, errorKey, heightArg);
+        }
+    }
+
+    public record ExtractOutcome(
+            boolean success,
+            int removedBaseU,
+            int heightU,
+            @Nullable ModuleData extractedModuleData,
+            RackRenderState.@Nullable SlotVisual removedVisual
+    ) {
+        public static final ExtractOutcome EMPTY = new ExtractOutcome(false, -1, 0, null, null);
+    }
+
+    private RackDirectInteractionService() {
+    }
+
+    /**
+     * Resolves a module item's rack height in U ({@code 1..16}), or {@code -1} if invalid.
+     */
+    public static int resolveModuleHeightU(
+            ModuleData moduleData,
+            HardwareLookup lookup,
+            ScalingSnapshot scaling,
+            String @Nullable [] errorKeyOut
+    ) {
+        Optional<HardwareDefinition> defOpt = lookup.findByItem(moduleData.itemId());
+        if (defOpt.isPresent()) {
+            return Math.max(1, Math.min(CoreConstants.RACK_UNITS, defOpt.get().stats().heightU()));
+        }
+        ServerHardwareComponent hw = moduleData.serverHardware();
+        if (hw == null) {
+            if (errorKeyOut != null) {
+                errorKeyOut[0] = "beyondstorage.validation.missing_chassis";
+            }
+            return -1;
+        }
+        HardwareValidationResult preview = HardwareProfileValidator.validate(hw, lookup, scaling);
+        if (!preview.valid()) {
+            if (errorKeyOut != null) {
+                errorKeyOut[0] = preview.issues().getFirst().translationKey();
+            }
+            return -1;
+        }
+        return preview.profile().orElseThrow().heightU();
+    }
+
+    /**
+     * Inserts a module into {@code rack} inside {@code net}, handling nearest-fit placement,
+     * Creative duplicate-{@code partitionId} cloning, partition mounting, and UPS charge transfer.
+     */
+    public static InsertOutcome insertModule(
+            NetworkTopologyService topo,
+            ManagedNetwork net,
+            RackState rack,
+            ModuleData moduleData,
+            int targetU,
+            boolean useNearestFit,
+            HardwareLookup lookup,
+            ScalingSnapshot scaling,
+            @Nullable ModuleData[] localSlots,
+            int[] localHeights,
+            long[] localModuleIds
+    ) {
+        String[] err = new String[1];
+        int heightU = resolveModuleHeightU(moduleData, lookup, scaling, err);
+        if (heightU < 0) {
+            return InsertOutcome.fail(err[0] != null ? err[0] : "beyondstorage.validation.missing_chassis", 0);
+        }
+
+        int baseU;
+        if (useNearestFit) {
+            baseU = RackFaceRaycast.resolvePlacementBaseU(rack.getOccupiedMask(), targetU, heightU);
+        } else {
+            baseU = rack.canPlace(targetU, heightU) ? targetU : -1;
+        }
+        if (baseU < 0) {
+            return InsertOutcome.fail("beyondstorage.ui.rack.msg_no_space", heightU);
+        }
+
+        long moduleId = topo.allocateModuleId();
+        ModuleData[] storedOut = new ModuleData[1];
+        RackModuleSpec spec = buildSpecAndEnsurePartitions(
+                moduleData, moduleId, lookup, scaling, topo, new HashSet<>(), storedOut, err
+        );
+        if (spec == null) {
+            return InsertOutcome.fail(err[0] != null ? err[0] : "beyondstorage.validation.missing_chassis", heightU);
+        }
+        if (!rack.place(baseU, spec)) {
+            return InsertOutcome.fail("beyondstorage.ui.rack.msg_no_space", heightU);
+        }
+
+        topo.mountRackPartitions(rack, net.getState().getStoragePool());
+        if (spec.getKind() == RackModuleKind.POWER && moduleData.energyStoredFe() > 0L) {
+            long prev = net.getState().getPowerGrid().getStoredFe();
+            net.getState().forceRefreshTopology();
+            net.getState().getPowerGrid().setStoredFe(prev + Math.min(moduleData.energyStoredFe(), spec.getEnergyCapacityFe()));
+        }
+        topo.recomputeLinkPortsAndNotify(net);
+
+        ModuleData finalData = storedOut[0] != null ? storedOut[0] : moduleData;
+        localSlots[baseU] = finalData;
+        localHeights[baseU] = spec.getHeightU();
+        localModuleIds[baseU] = moduleId;
+
+        RackRenderState.SlotVisual visual = buildSlotVisual(baseU, spec, finalData.itemId(), net);
+        return new InsertOutcome(true, baseU, spec.getHeightU(), finalData, visual, null, 0);
+    }
+
+    /**
+     * Builds a {@link RackModuleSpec} and ensures persistent {@link StoragePartition}s exist for
+     * every server drive. Duplicate {@code partitionId}s already assigned to any rack (e.g., from
+     * Creative-mode hotbar copying) are cleanly cloned to a new empty {@code partitionId}.
+     */
+    public static @Nullable RackModuleSpec buildSpecAndEnsurePartitions(
+            ModuleData moduleData,
+            long moduleId,
+            HardwareLookup lookup,
+            ScalingSnapshot scaling,
+            NetworkTopologyService topo,
+            Set<Long> claimedInCurrentRack,
+            ModuleData[] storedOut,
+            String @Nullable [] errorKeyOut
+    ) {
+        ServerHardwareComponent hw = moduleData.serverHardware();
+        if (hw != null) {
+            boolean updatedDrives = false;
+            List<ServerHardwareComponent.DriveRef> nextDrives = new ArrayList<>(hw.drives().size());
+            for (ServerHardwareComponent.DriveRef ref : hw.drives()) {
+                long pid = ref.partitionId();
+                boolean needsNew = (pid <= 0L)
+                        || topo.isPartitionAssignedToAnyRack(pid)
+                        || claimedInCurrentRack.contains(pid);
+                if (needsNew) {
+                    pid = topo.allocatePartitionId();
+                    updatedDrives = true;
+                }
+                claimedInCurrentRack.add(pid);
+                if (topo.getPartition(pid) == null) {
+                    HardwareDefinition driveDef = lookup.findByItem(ref.driveItemId()).orElse(null);
+                    byte kind = ResourceKind.ITEM;
+                    long cap = 4_000L;
+                    int idleHu = 1;
+                    int maxHu = 2;
+                    if (driveDef != null && driveDef.parsedCategory().orElse(null) == HardwareCategory.DRIVE) {
+                        kind = "fluid".equals(driveDef.stats().driveKind().orElse("item"))
+                                ? ResourceKind.FLUID
+                                : ResourceKind.ITEM;
+                        cap = Math.max(1L, Math.round((double) driveDef.stats().driveCapacity() * scaling.driveCapacityMultiplier()));
+                        idleHu = Math.max(0, (int) Math.round((double) driveDef.stats().idleHeatHu() * scaling.heatGenerationMultiplier()));
+                        maxHu = Math.max(idleHu, (int) Math.round((double) driveDef.stats().loadHeatHu() * scaling.heatGenerationMultiplier()));
+                    }
+                    topo.registerPartition(new StoragePartition(pid, kind, cap, idleHu, maxHu));
+                }
+                nextDrives.add(new ServerHardwareComponent.DriveRef(ref.driveItemId(), pid));
+            }
+            if (updatedDrives) {
+                hw = new ServerHardwareComponent(
+                        hw.chassisId(), hw.boardId(), hw.cpuOrBladeIds(),
+                        hw.ramIds(), hw.gpuIds(), hw.cardIds(), nextDrives
+                );
+            }
+            HardwareValidationResult res = HardwareProfileValidator.validate(hw, lookup, scaling);
+            if (!res.valid()) {
+                if (errorKeyOut != null) {
+                    errorKeyOut[0] = res.issues().getFirst().translationKey();
+                }
+                return null;
+            }
+            storedOut[0] = new ModuleData(moduleData.itemId(), hw, moduleData.energyStoredFe());
+            ResolvedServerProfile profile = res.profile().orElseThrow();
+            return profile.toRackModuleSpec(moduleId);
+        }
+
+        Optional<RackModuleSpec> simple = ServerProfileBuilder.buildSimpleRackModuleSpec(moduleId, moduleData.itemId(), lookup, scaling);
+        if (simple.isEmpty()) {
+            if (errorKeyOut != null) {
+                errorKeyOut[0] = "beyondstorage.validation.missing_chassis";
+            }
+            return null;
+        }
+        storedOut[0] = moduleData;
+        return simple.get();
+    }
+
+    /**
+     * Extracts whichever module occupies {@code targetU} (works for any U row of a multi-U module),
+     * writing proportional UPS charge back onto {@code power_module_*} and unmounting server
+     * partitions without deleting their offloaded data from {@code topo}.
+     */
+    public static ExtractOutcome extractModuleAt(
+            NetworkTopologyService topo,
+            ManagedNetwork net,
+            RackState rack,
+            int targetU,
+            @Nullable ModuleData[] localSlots,
+            int[] localHeights,
+            long[] localModuleIds
+    ) {
+        if (targetU < 0 || targetU >= CoreConstants.RACK_UNITS) {
+            return ExtractOutcome.EMPTY;
+        }
+        RackModuleSpec spec = rack.getModuleAt(targetU);
+        if (spec == null) {
+            return ExtractOutcome.EMPTY;
+        }
+        int baseU = rack.getBaseUAt(targetU);
+        ModuleData existingData = localSlots[baseU];
+        if (existingData == null) {
+            return ExtractOutcome.EMPTY;
+        }
+
+        long shareFe = existingData.energyStoredFe();
+        if (spec.getKind() == RackModuleKind.POWER && spec.getEnergyCapacityFe() > 0L) {
+            net.getState().forceRefreshTopology();
+            long totalCap = net.getState().getTotalUpsCapacityFe();
+            long totalStored = net.getState().getPowerGrid().getStoredFe();
+            shareFe = 0L;
+            if (totalCap > 0L && totalStored > 0L) {
+                shareFe = (long) Math.min(totalStored,
+                        Math.min(spec.getEnergyCapacityFe(),
+                                Math.floor((double) totalStored * ((double) spec.getEnergyCapacityFe() / (double) totalCap))));
+                net.getState().getPowerGrid().setStoredFe(totalStored - shareFe);
+            }
+        }
+
+        RackRenderState.SlotVisual removedVisual = buildSlotVisual(baseU, spec, existingData.itemId(), net);
+        RackModuleSpec removed = rack.removeAt(targetU);
+        if (removed == null) {
+            return ExtractOutcome.EMPTY;
+        }
+
+        // Unmount partitions without deleting their offloaded data from globalPartitions.
+        for (long partId : removed.getPartitionIds()) {
+            net.getState().getStoragePool().unmount(partId);
+        }
+        topo.recomputeLinkPortsAndNotify(net);
+
+        ModuleData extracted = new ModuleData(existingData.itemId(), existingData.serverHardware(), shareFe);
+        localSlots[baseU] = null;
+        localHeights[baseU] = 0;
+        localModuleIds[baseU] = 0L;
+
+        return new ExtractOutcome(true, baseU, removed.getHeightU(), extracted, removedVisual);
+    }
+
+    /**
+     * Builds the compact {@link RackRenderState} snapshot for a rack's chunk mesh.
+     */
+    public static RackRenderState buildRackRenderState(
+            @Nullable ManagedNetwork net,
+            @Nullable RackState rack,
+            @Nullable Identifier[] itemIdsByBaseU,
+            int[] heightsByBaseU
+    ) {
+        if (net == null || rack == null) {
+            return RackRenderState.EMPTY;
+        }
+        NetworkState state = net.getState();
+        state.forceRefreshTopology();
+        StoragePool pool = state.getStoragePool();
+        boolean powered = state.getPowerGrid().isPowered();
+        int currentHeat = rack.getCurrentHeatHu(pool, rack.getExtraComputeHeatHu());
+        int coolingCap = rack.getTotalCoolingCapacityHu(powered);
+        boolean throttled = powered && currentHeat > coolingCap && currentHeat > 0;
+
+        List<RackRenderState.SlotVisual> visuals = new ArrayList<>(rack.getModuleCount());
+        for (int baseU = 0; baseU < CoreConstants.RACK_UNITS; baseU++) {
+            RackModuleSpec spec = rack.getModuleAtBaseU(baseU);
+            if (spec == null) {
+                continue;
+            }
+            Identifier itemId = (baseU < itemIdsByBaseU.length) ? itemIdsByBaseU[baseU] : null;
+            visuals.add(buildSlotVisual(baseU, spec, itemId, net, powered, throttled));
+        }
+        return new RackRenderState(visuals, powered, throttled, -1);
+    }
+
+    public static RackRenderState.SlotVisual buildSlotVisual(
+            int baseU,
+            RackModuleSpec spec,
+            @Nullable Identifier itemId,
+            ManagedNetwork net
+    ) {
+        NetworkState state = net.getState();
+        StoragePool pool = state.getStoragePool();
+        boolean powered = state.getPowerGrid().isPowered();
+        int currentHeat = 0;
+        int coolingCap = 0;
+        for (int i = 0; i < state.getRackCount(); i++) {
+            RackState r = state.getRackAt(i);
+            if (r.getModuleAtBaseU(baseU) == spec) {
+                currentHeat = r.getCurrentHeatHu(pool, r.getExtraComputeHeatHu());
+                coolingCap = r.getTotalCoolingCapacityHu(powered);
+                break;
+            }
+        }
+        boolean throttled = powered && currentHeat > coolingCap && currentHeat > 0;
+        return buildSlotVisual(baseU, spec, itemId, net, powered, throttled);
+    }
+
+    private static RackRenderState.SlotVisual buildSlotVisual(
+            int baseU,
+            RackModuleSpec spec,
+            @Nullable Identifier itemId,
+            ManagedNetwork net,
+            boolean powered,
+            boolean throttled
+    ) {
+        NetworkState state = net.getState();
+        StoragePool pool = state.getStoragePool();
+        byte kind = spec.getKind();
+        byte switchVariant = RackRenderState.SWITCH_NONE;
+        int tierAccent = TIER_ACCENT_ARGB[0];
+
+        if (kind == RackModuleKind.SWITCH && itemId != null) {
+            String path = itemId.getPath();
+            switchVariant = path.startsWith("switch_b") ? RackRenderState.SWITCH_B : RackRenderState.SWITCH_A;
+            tierAccent = resolveTierAccentArgb(path);
+        }
+
+        float fillRatio = 0.0f;
+        if (kind == RackModuleKind.POWER && spec.getEnergyCapacityFe() > 0L) {
+            long totalCap = state.getTotalUpsCapacityFe();
+            long totalStored = state.getPowerGrid().getStoredFe();
+            if (totalCap > 0L) {
+                fillRatio = (float) totalStored / (float) totalCap;
+            }
+        } else if (kind == RackModuleKind.SERVER) {
+            long used = 0L;
+            long cap = 0L;
+            for (long pid : spec.getPartitionIds()) {
+                StoragePartition part = pool.getPartition(pid);
+                if (part != null) {
+                    used += part.getUsedAmount();
+                    cap += part.getCapacity();
+                }
+            }
+            if (cap > 0L) {
+                fillRatio = (float) used / (float) cap;
+            }
+        }
+
+        boolean hasPortDeficit = state.getTotalPortsUsed() > state.getTotalPortsProvided();
+        boolean upsDischarging = state.getPowerGrid().isDischargingUps();
+        byte led = resolveLedState(kind, powered, throttled, hasPortDeficit, upsDischarging, spec.getCoolingCapacityHu(), fillRatio);
+
+        return new RackRenderState.SlotVisual(
+                baseU,
+                spec.getHeightU(),
+                kind,
+                spec.getFrontVariant(),
+                switchVariant,
+                tierAccent,
+                led,
+                RackRenderState.quantizeFillRatio(fillRatio)
+        );
+    }
+
+    public static int resolveTierAccentArgb(String itemPath) {
+        for (int t = 1; t <= 6; t++) {
+            if (itemPath.endsWith("_t" + t)) {
+                return TIER_ACCENT_ARGB[t - 1];
+            }
+        }
+        return TIER_ACCENT_ARGB[0];
+    }
+
+    private static byte resolveLedState(
+            byte kind,
+            boolean powered,
+            boolean throttled,
+            boolean hasPortDeficit,
+            boolean upsDischarging,
+            int coolingCap,
+            float fillRatio
+    ) {
+        if (!powered) {
+            return (kind == RackModuleKind.POWER && fillRatio > 0.0f)
+                    ? RackRenderState.LED_AMBER
+                    : RackRenderState.LED_CRIMSON;
+        }
+        if (throttled && kind == RackModuleKind.SERVER) {
+            return RackRenderState.LED_CRIMSON;
+        }
+        if (kind == RackModuleKind.SWITCH && hasPortDeficit) {
+            return RackRenderState.LED_CRIMSON;
+        }
+        if (kind == RackModuleKind.POWER) {
+            return upsDischarging ? RackRenderState.LED_AMBER : RackRenderState.LED_EMERALD;
+        }
+        if (kind == RackModuleKind.COOLING) {
+            return (coolingCap > 0) ? RackRenderState.LED_CYAN : RackRenderState.LED_OFF;
+        }
+        if (kind == RackModuleKind.ROUTER) {
+            return RackRenderState.LED_EMERALD;
+        }
+        return RackRenderState.LED_CYAN;
+    }
+}

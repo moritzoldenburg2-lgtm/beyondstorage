@@ -237,6 +237,41 @@ public final class BeyondStorageRuntimeManager {
             if (flags == 1) {
                 updateCoolingTowerBlockState(arg0, (byte) arg1);
             }
+            syncNetworkRackRenderStates(networkId);
+        }
+    }
+
+    private void syncNetworkRackRenderStates(long networkId) {
+        if (!this.simulationLock.tryLock()) {
+            return;
+        }
+        try {
+            ManagedNetwork managed = this.topology.getNetwork(networkId);
+            if (managed == null) {
+                return;
+            }
+            List<NodePos> rackPositions = new ArrayList<>(managed.getMemberRacks());
+            for (NodePos rPos : rackPositions) {
+                ServerLevel level = this.server.getLevel(rPos.toDimensionKey());
+                if (level == null || !level.isLoaded(rPos.toBlockPos())) {
+                    continue;
+                }
+                if (!(level.getBlockEntity(rPos.toBlockPos()) instanceof ServerRackBlockEntity rackBe)) {
+                    continue;
+                }
+                long rId = rackBe.getRackId();
+                RackState rack = managed.getState().getRack(rId);
+                if (rack == null) {
+                    continue;
+                }
+                de.mts.beyondstorage.neoforge.blockentity.RackRenderState nextState =
+                        RackDirectInteractionService.buildRackRenderState(
+                                managed, rack, rackBe.exportItemIdsByBaseU(), rackBe.exportHeightsByBaseU()
+                        );
+                rackBe.setRenderStateFromRuntime(nextState);
+            }
+        } finally {
+            this.simulationLock.unlock();
         }
     }
 

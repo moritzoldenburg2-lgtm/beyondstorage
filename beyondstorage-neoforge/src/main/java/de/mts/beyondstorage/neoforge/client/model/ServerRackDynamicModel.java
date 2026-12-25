@@ -1,0 +1,144 @@
+package de.mts.beyondstorage.neoforge.client.model;
+
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.blockentity.RackRenderState;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.block.dispatch.Variant;
+import net.minecraft.client.resources.model.ModelBaker;
+import net.minecraft.client.resources.model.ModelDebugName;
+import net.minecraft.client.resources.model.SimpleModelWrapper;
+import net.minecraft.client.resources.model.geometry.QuadCollection;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.client.model.DynamicBlockStateModel;
+import net.neoforged.neoforge.client.model.block.CustomUnbakedBlockStateModel;
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Dynamic chunk-mesh {@link BlockStateModel} for {@code server_rack}: renders the hollow steel
+ * frame plus every installed module from {@link RackRenderState} with zero standing BER overhead.
+ */
+public final class ServerRackDynamicModel implements DynamicBlockStateModel {
+    public static final Identifier MODEL_ID = Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "server_rack");
+    public static final Material MODULES_MATERIAL =
+            new Material(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "block/rack_modules"));
+
+    private static final int MAX_CACHE_ENTRIES = 512;
+    private static volatile Material.@Nullable Baked lastBakedModulesMaterial;
+
+    private final BlockStateModelPart framePart;
+    private final Material.Baked modulesMaterial;
+    private final Direction facing;
+    private final Map<RackRenderState, BlockStateModelPart> modulesPartCache = new ConcurrentHashMap<>();
+
+    public ServerRackDynamicModel(BlockStateModelPart framePart, Material.Baked modulesMaterial, Direction facing) {
+        this.framePart = framePart;
+        this.modulesMaterial = modulesMaterial;
+        this.facing = facing;
+        lastBakedModulesMaterial = modulesMaterial;
+    }
+
+    public static Material.@Nullable Baked getBakedModulesMaterial() {
+        return lastBakedModulesMaterial;
+    }
+
+    @Override
+    public Object createGeometryKey(BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random) {
+        RackRenderState rs = resolveRenderState(level, pos);
+        return new GeometryKey(this.framePart, this.facing, rs);
+    }
+
+    @Override
+    public void collectParts(BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random, List<BlockStateModelPart> parts) {
+        parts.add(this.framePart);
+        RackRenderState rs = resolveRenderState(level, pos);
+        if (rs.slots().isEmpty()) {
+            return;
+        }
+        BlockStateModelPart modulesPart = getOrBakeModulesPart(rs);
+        if (modulesPart != null) {
+            parts.add(modulesPart);
+        }
+    }
+
+    @Override
+    public Material.Baked particleMaterial() {
+        return this.framePart.particleMaterial();
+    }
+
+    @Override
+    public int materialFlags() {
+        return this.framePart.materialFlags();
+    }
+
+    private RackRenderState resolveRenderState(BlockAndTintGetter level, BlockPos pos) {
+        RackRenderState rs = level.getModelData(pos).get(RackRenderState.PROPERTY);
+        return (rs == null) ? RackRenderState.EMPTY : rs;
+    }
+
+    private @Nullable BlockStateModelPart getOrBakeModulesPart(RackRenderState rs) {
+        BlockStateModelPart cached = this.modulesPartCache.get(rs);
+        if (cached != null) {
+            return cached;
+        }
+        QuadCollection.Builder builder = new QuadCollection.Builder();
+        int animatingBaseU = rs.animatingBaseU();
+        int builtCount = 0;
+        for (RackRenderState.SlotVisual slot : rs.slots()) {
+            if (slot.baseU() == animatingBaseU) {
+                continue;
+            }
+            ServerRackModuleQuadBuilder.appendModuleQuads(builder, this.modulesMaterial, this.facing, slot);
+            builtCount++;
+        }
+        if (builtCount == 0) {
+            return null;
+        }
+        BlockStateModelPart built = new SimpleModelWrapper(builder.build(), true, this.framePart.particleMaterial());
+        if (this.modulesPartCache.size() > MAX_CACHE_ENTRIES) {
+            this.modulesPartCache.clear();
+        }
+        this.modulesPartCache.put(rs, built);
+        return built;
+    }
+
+    private record GeometryKey(BlockStateModelPart framePart, Direction facing, RackRenderState renderState) {
+    }
+
+    public record Unbaked(Variant frame, Direction facing) implements CustomUnbakedBlockStateModel {
+        public static final MapCodec<Unbaked> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                Variant.MAP_CODEC.fieldOf("frame").forGetter(Unbaked::frame),
+                Direction.CODEC.optionalFieldOf("facing", Direction.NORTH).forGetter(Unbaked::facing)
+        ).apply(instance, Unbaked::new));
+
+        @Override
+        public BlockStateModel bake(ModelBaker baker) {
+            BlockStateModelPart framePart = this.frame.bake(baker);
+            ModelDebugName debugName = () -> "beyondstorage:server_rack_" + this.facing.getName();
+            Material.Baked modulesMat = baker.materials().get(MODULES_MATERIAL, debugName);
+            return new ServerRackDynamicModel(framePart, modulesMat, this.facing);
+        }
+
+        @Override
+        public void resolveDependencies(Resolver resolver) {
+            this.frame.resolveDependencies(resolver);
+        }
+
+        @Override
+        public MapCodec<? extends CustomUnbakedBlockStateModel> codec() {
+            return MAP_CODEC;
+        }
+    }
+}

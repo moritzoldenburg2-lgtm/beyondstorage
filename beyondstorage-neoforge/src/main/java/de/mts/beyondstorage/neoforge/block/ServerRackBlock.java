@@ -7,13 +7,17 @@ import de.mts.beyondstorage.neoforge.runtime.NodePos;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.util.TriState;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
@@ -26,19 +30,13 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 16U physical {@code server_rack} block with vertical stacking visuals, exact front-face
- * raycast module insert/extract, and live telemetry readout. Uses <strong>zero BlockEntity ticks</strong>
- * (no {@code getTicker} override).
- *
- * <p>On real block removal in Minecraft {@code 26.1.2}, {@code LevelChunk#setBlockState} invokes
- * {@code BlockEntity#preRemoveSideEffects} before removing the BlockEntity from the chunk, and
- * then {@link #affectNeighborsAfterRemoval} (when {@code level.getBlockEntity(pos)} is already
- * {@code null}). This block runs an idempotent topology removal fallback in
- * {@link #affectNeighborsAfterRemoval} and resets any coupled {@link CoolingTowerBlock} to
- * {@link CoolingTowerMode#OFF}.
+ * Hollow 16U physical {@code server_rack} block with vertical stacking visuals, exact front-face
+ * raycast module insert/extract, and dynamic chunk-mesh slot rendering. Uses <strong>zero
+ * BlockEntity ticks</strong> (no {@code getTicker} override).
  */
 public class ServerRackBlock extends Block implements EntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
@@ -49,6 +47,50 @@ public class ServerRackBlock extends Block implements EntityBlock {
         registerDefaultState(this.stateDefinition.any()
                 .setValue(FACING, Direction.NORTH)
                 .setValue(STACK_PART, RackStackPart.SINGLE));
+    }
+
+    /**
+     * Ensures Shift+Right-Click reaches {@link #useItemOn} / {@link #useWithoutItem} even when the
+     * player holds a rack module in the main hand or an item in the offhand (vanilla normally
+     * bypasses block interaction during secondary use).
+     */
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getHand() != InteractionHand.MAIN_HAND) {
+            return;
+        }
+        Level level = event.getLevel();
+        BlockState state = level.getBlockState(event.getPos());
+        if (!(state.getBlock() instanceof ServerRackBlock)) {
+            return;
+        }
+        Player player = event.getEntity();
+        ItemStack main = player.getMainHandItem();
+        if (main.is(ModTags.Items.RACK_MODULES)) {
+            event.setUseBlock(TriState.TRUE);
+        } else if (main.isEmpty() && player.isSecondaryUseActive()) {
+            event.setUseBlock(TriState.TRUE);
+            event.setUseItem(TriState.FALSE);
+        }
+    }
+
+    @Override
+    protected boolean useShapeForLightOcclusion(BlockState state) {
+        return false;
+    }
+
+    @Override
+    protected int getLightDampening(BlockState state) {
+        return 0;
+    }
+
+    @Override
+    protected boolean propagatesSkylightDown(BlockState state) {
+        return true;
+    }
+
+    @Override
+    protected float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
+        return 1.0f;
     }
 
     @Override
@@ -139,8 +181,8 @@ public class ServerRackBlock extends Block implements EntityBlock {
             return InteractionResult.PASS;
         }
 
-        RackRaycastHelper.RaycastHit rh = RackRaycastHelper.compute(state.getValue(FACING), pos, hit);
-        if (!rh.frontFace() || rh.isRail()) {
+        RackFaceRaycast.FrontHit fh = RackFaceRaycast.resolve(state.getValue(FACING), pos, hit);
+        if (!fh.isFront() || fh.onRail()) {
             if (!level.isClientSide()
                     && level instanceof ServerLevel serverLevel
                     && serverLevel.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe) {
@@ -149,10 +191,15 @@ public class ServerRackBlock extends Block implements EntityBlock {
             return InteractionResult.SUCCESS;
         }
 
+        // Case B: direct insertion (with or without Shift) at the aimed front-face U slot.
         if (!level.isClientSide()
                 && level instanceof ServerLevel serverLevel
                 && serverLevel.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe) {
-            rackBe.tryInsertModule(serverLevel, player, stack, rh.targetU());
+            boolean inserted = rackBe.tryInsertModule(serverLevel, player, stack, fh.targetU());
+            if (!inserted) {
+                return InteractionResult.CONSUME;
+            }
+            serverLevel.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 0.5f, 1.25f);
         }
         return InteractionResult.SUCCESS;
     }
@@ -173,12 +220,18 @@ public class ServerRackBlock extends Block implements EntityBlock {
             return InteractionResult.PASS;
         }
 
-        RackRaycastHelper.RaycastHit rh = RackRaycastHelper.compute(state.getValue(FACING), pos, hit);
-        if (player.isShiftKeyDown() && rh.frontFace() && !rh.isRail() && rackBe.hasModuleAt(rh.targetU())) {
-            rackBe.tryExtractModuleAt(serverLevel, player, rh.targetU());
-            return InteractionResult.SUCCESS;
+        RackFaceRaycast.FrontHit fh = RackFaceRaycast.resolve(state.getValue(FACING), pos, hit);
+
+        // Case A: Shift + empty hand on an occupied front-face U slot extracts that module directly.
+        if (player.isSecondaryUseActive() && fh.isFront() && !fh.onRail() && rackBe.hasModuleAt(fh.targetU())) {
+            ItemStack extracted = rackBe.tryExtractModuleToHand(serverLevel, player, fh.targetU());
+            if (!extracted.isEmpty()) {
+                serverLevel.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.45f, 1.35f);
+                return InteractionResult.SUCCESS;
+            }
         }
 
+        // Case C: normal empty-hand click, empty slot under Shift, rails, or non-front face opens GUI.
         player.openMenu(rackBe, pos);
         return InteractionResult.SUCCESS;
     }

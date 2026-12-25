@@ -6,8 +6,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Pure mathematical helper mapping a {@code server_rack} hit position to local 16x16 front-face
- * coordinates ({@code pixelX: 0..15}, {@code targetU: 0..15} from bottom U0 to top U15).
+ * Compatibility wrapper delegating to {@link RackFaceRaycast}.
  */
 public final class RackRaycastHelper {
     public record RaycastHit(boolean frontFace, int pixelX, int targetU) {
@@ -37,7 +36,10 @@ public final class RackRaycastHelper {
             double localY,
             double localZ
     ) {
-        boolean frontFace = (hitFace == rackFacing);
+        RackFaceRaycast.FrontHit fh = RackFaceRaycast.resolve(rackFacing, hitFace, localX, localY, localZ);
+        if (fh.isFront()) {
+            return new RaycastHit(true, fh.frontX(), fh.targetU());
+        }
         int targetU = Math.clamp((int) Math.floor(localY * 16.0), 0, 15);
         double horiz = switch (rackFacing) {
             case NORTH -> 1.0 - localX;
@@ -47,6 +49,6 @@ public final class RackRaycastHelper {
             default -> localX;
         };
         int pixelX = Math.clamp((int) Math.floor(horiz * 16.0), 0, 15);
-        return new RaycastHit(frontFace, pixelX, targetU);
+        return new RaycastHit(false, pixelX, targetU);
     }
 }

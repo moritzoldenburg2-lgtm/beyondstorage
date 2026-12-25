@@ -67,12 +67,13 @@ public final class ModTextureProvider implements DataProvider {
         for (DeferredHolder<?, ?> entry : ModBlocks.BLOCKS.getEntries()) {
             String path = entry.getId().getPath();
             if ("server_rack".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_rail_front.png"), drawRackRailFront()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_side.png"), drawRackSide()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_inner.png"), drawRackInnerRail()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_back_mesh.png"), drawRackBackMesh()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_back.png"), drawRackBackExterior()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_top.png"), drawRackTop()));
-                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_front_single.png"), drawRackFront(true, true)));
-                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_front_bottom.png"), drawRackFront(false, true)));
-                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_front_middle.png"), drawRackFront(false, false)));
-                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_front_top.png"), drawRackFront(true, false)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/rack_modules.png"), drawRackModulesAtlas()));
             } else if ("cooling_tower".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_side.png"), drawCoolingTowerSide()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_top.png"), drawCoolingTowerTop()));
@@ -149,39 +150,223 @@ public final class ModTextureProvider implements DataProvider {
         fillRect(img, 2, 12, 12, 1, accent);
     }
 
+    private static BufferedImage drawRackRailFront() {
+        BufferedImage img = blank();
+        // Transparent interior except the 1 px vertical steel rails on x=0 and x=15.
+        fillRect(img, 0, 0, 1, 16, STEEL);
+        fillRect(img, 15, 0, 1, 16, STEEL);
+        for (int y = 0; y < 16; y += 2) {
+            fillRect(img, 0, y, 1, 1, 0xFF0F1115);
+            fillRect(img, 15, y, 1, 1, 0xFF0F1115);
+        }
+        return img;
+    }
+
     private static BufferedImage drawRackSide() {
         BufferedImage img = blank();
-        drawBevelBox(img, ANTHRACITE, STEEL, ANTHRACITE);
-        for (int y = 3; y <= 11; y += 2) {
-            fillRect(img, 3, y, 10, 1, ANTHRACITE);
+        fillRect(img, 0, 0, 16, 16, ANTHRACITE);
+        fillRect(img, 0, 0, 16, 1, 0xFF232934);
+        fillRect(img, 0, 15, 16, 1, 0xFF232934);
+        fillRect(img, 0, 0, 1, 16, STEEL);
+        fillRect(img, 15, 0, 1, 16, 0xFF232934);
+        fillRect(img, 2, 2, 12, 12, 0xFF232934);
+        fillRect(img, 3, 3, 10, 10, ANTHRACITE);
+        for (int y = 4; y <= 10; y += 3) {
+            fillRect(img, 4, y, 8, 1, 0xFF151920);
         }
+        return img;
+    }
+
+    private static BufferedImage drawRackInnerRail() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, 0xFF232934);
+        fillRect(img, 0, 0, 1, 16, STEEL);
+        for (int y = 0; y < 16; y += 2) {
+            fillRect(img, 1, y, 14, 1, 0xFF1A1E26);
+        }
+        return img;
+    }
+
+    private static BufferedImage drawRackBackMesh() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, 0xFF0C0E12);
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                if ((x + y) % 2 == 0) {
+                    img.setRGB(x, y, 0xFF1A1E26);
+                }
+            }
+        }
+        fillRect(img, 0, 0, 1, 16, 0xFF232934);
+        fillRect(img, 15, 0, 1, 16, 0xFF232934);
+        return img;
+    }
+
+    private static BufferedImage drawRackBackExterior() {
+        BufferedImage img = blank();
+        drawBevelBox(img, 0xFF0F1115, ANTHRACITE, STEEL);
+        for (int y = 3; y <= 11; y += 2) {
+            fillRect(img, 3, y, 10, 1, 0xFF0C0E12);
+        }
+        fillRect(img, 1, 0, 1, 16, STEEL);
+        fillRect(img, 14, 0, 1, 16, STEEL);
         return img;
     }
 
     private static BufferedImage drawRackTop() {
         BufferedImage img = blank();
-        drawBevelBox(img, ANTHRACITE, STEEL, COOLANT);
-        fillRect(img, 4, 4, 8, 8, ANTHRACITE);
-        fillRect(img, 5, 5, 6, 6, STEEL);
+        drawBevelBox(img, ANTHRACITE, 0xFF232934, STEEL);
+        fillRect(img, 3, 3, 10, 10, ANTHRACITE);
+        for (int y = 4; y <= 10; y += 2) {
+            fillRect(img, 4, y, 8, 1, 0xFF0C0E12);
+        }
         return img;
     }
 
-    private static BufferedImage drawRackFront(boolean topEdge, boolean bottomEdge) {
-        BufferedImage img = blank();
-        fillRect(img, 0, 0, 16, 16, STEEL);
-        fillRect(img, 1, 0, 14, 16, ANTHRACITE);
-        if (topEdge) {
-            fillRect(img, 0, 0, 16, 1, STEEL_LIGHT);
+    /**
+     * Generates the deterministic {@code 128x64} (8x4 grid of 16x16 cells) texture atlas for all
+     * dynamic {@code server_rack} modules.
+     */
+    private static BufferedImage drawRackModulesAtlas() {
+        BufferedImage atlas = new BufferedImage(128, 64, BufferedImage.TYPE_INT_ARGB);
+
+        // (0,0) Module chassis metal (sides/top/bottom/back of inserted tray)
+        fillCell(atlas, 0, 0, 0, 0, 16, 16, 0xFF232934);
+        fillCell(atlas, 0, 0, 0, 0, 16, 1, STEEL);
+        fillCell(atlas, 0, 0, 0, 15, 16, 1, ANTHRACITE);
+        fillCell(atlas, 0, 0, 2, 2, 12, 12, 0xFF1A1E26);
+        for (int y = 4; y <= 10; y += 3) {
+            fillCell(atlas, 0, 0, 3, y, 10, 1, 0xFF13171E);
         }
-        if (bottomEdge) {
-            fillRect(img, 0, 15, 16, 1, ANTHRACITE);
-        }
+
+        // (1,0) SERVER / STORAGE: left handle bar, horizontal drive caddy rows, right LED slot
+        fillCell(atlas, 1, 0, 0, 0, 16, 16, ANTHRACITE);
+        fillCell(atlas, 1, 0, 0, 0, 1, 16, STEEL_LIGHT);
+        fillCell(atlas, 1, 0, 15, 0, 1, 16, STEEL);
+        fillCell(atlas, 1, 0, 1, 1, 1, 14, STEEL); // left handle bar
         for (int y = 2; y <= 13; y += 3) {
-            fillRect(img, 2, y, 12, 2, STEEL);
-            fillRect(img, 3, y, 1, 1, COOLANT);
-            fillRect(img, 5, y, 1, 1, 0xFF22C55E);
+            fillCell(atlas, 1, 0, 3, y, 4, 2, 0xFF2A3240);
+            fillCell(atlas, 1, 0, 8, y, 4, 2, 0xFF2A3240);
+            fillCell(atlas, 1, 0, 3, y, 1, 1, 0xFF556075);
+            fillCell(atlas, 1, 0, 8, y, 1, 1, 0xFF556075);
         }
-        return img;
+        fillCell(atlas, 1, 0, 13, 2, 1, 2, 0xFF0C0E12); // LED socket
+
+        // (2,0) SERVER / COMPUTE: perforated louvers + vertical load indicator track
+        fillCell(atlas, 2, 0, 0, 0, 16, 16, ANTHRACITE);
+        fillCell(atlas, 2, 0, 0, 0, 16, 1, STEEL);
+        fillCell(atlas, 2, 0, 0, 15, 16, 1, 0xFF0F1115);
+        for (int y = 2; y <= 13; y += 2) {
+            for (int x = 1; x <= 10; x += 2) {
+                fillCell(atlas, 2, 0, x, y, 1, 1, 0xFF0C0E12);
+            }
+        }
+        fillCell(atlas, 2, 0, 11, 2, 2, 12, 0xFF141820); // vertical load track
+        fillCell(atlas, 2, 0, 13, 2, 2, 2, 0xFF0C0E12);
+
+        // (3,0) SERVER / GPU: dual air intakes + cyan accent channel
+        fillCell(atlas, 3, 0, 0, 0, 16, 16, 0xFF151920);
+        fillCell(atlas, 3, 0, 0, 0, 16, 1, STEEL);
+        fillCell(atlas, 3, 0, 0, 15, 16, 1, 0xFF0C0E12);
+        fillCell(atlas, 3, 0, 1, 2, 6, 12, 0xFF0C0E12);
+        fillCell(atlas, 3, 0, 8, 2, 5, 12, 0xFF0C0E12);
+        for (int y = 3; y <= 12; y += 2) {
+            fillCell(atlas, 3, 0, 2, y, 4, 1, 0xFF2B3444);
+            fillCell(atlas, 3, 0, 9, y, 3, 1, 0xFF2B3444);
+        }
+        fillCell(atlas, 3, 0, 1, 7, 14, 1, 0xFF0E7490); // subtle cyan groove under emissive strip
+
+        // (4,0) SERVER / SXM: copper manifold left + dark fin block + GPU LED bank
+        fillCell(atlas, 4, 0, 0, 0, 16, 16, ANTHRACITE);
+        fillCell(atlas, 4, 0, 0, 0, 16, 1, STEEL);
+        fillCell(atlas, 4, 0, 0, 1, 3, 14, COPPER);
+        fillCell(atlas, 4, 0, 1, 2, 1, 12, 0xFF9A5B32);
+        fillCell(atlas, 4, 0, 4, 2, 9, 12, 0xFF0C0E12);
+        for (int x = 5; x <= 11; x += 2) {
+            fillCell(atlas, 4, 0, x, 2, 1, 12, 0xFF2A3240);
+        }
+        fillCell(atlas, 4, 0, 14, 2, 1, 10, 0xFF0C0E12);
+
+        // (5,0) SERVER / BLADE: 4 vertical 3px blades with 1px divider seams
+        fillCell(atlas, 5, 0, 0, 0, 16, 16, 0xFF0C0E12);
+        int[] bladeXs = {0, 4, 8, 12};
+        for (int bx : bladeXs) {
+            fillCell(atlas, 5, 0, bx, 0, 3, 16, STEEL);
+            fillCell(atlas, 5, 0, bx, 1, 3, 1, 0xFF556075);
+            fillCell(atlas, 5, 0, bx + 1, 4, 1, 9, ANTHRACITE);
+            fillCell(atlas, 5, 0, bx + 1, 2, 1, 1, 0xFF0C0E12); // top LED slot
+        }
+
+        // (6,0) SWITCH (SW-A): dense port grid + left tier pixel slot + right LED socket
+        fillCell(atlas, 6, 0, 0, 0, 16, 16, STEEL);
+        fillCell(atlas, 6, 0, 0, 0, 16, 1, STEEL_LIGHT);
+        fillCell(atlas, 6, 0, 0, 15, 16, 1, ANTHRACITE);
+        fillCell(atlas, 6, 0, 0, 1, 1, 14, 0xFF1A1E26); // tier pixel column
+        for (int x = 2; x <= 12; x += 2) {
+            fillCell(atlas, 6, 0, x, 3, 1, 4, 0xFF0C0E12);
+            fillCell(atlas, 6, 0, x, 9, 1, 4, 0xFF0C0E12);
+        }
+
+        // (7,0) SWITCH (SW-B): 3 wide optical transceiver cages with cyan core
+        fillCell(atlas, 7, 0, 0, 0, 16, 16, 0xFF232934);
+        fillCell(atlas, 7, 0, 0, 0, 16, 1, STEEL_LIGHT);
+        fillCell(atlas, 7, 0, 0, 15, 16, 1, ANTHRACITE);
+        fillCell(atlas, 7, 0, 0, 1, 1, 14, 0xFF1A1E26); // tier pixel column
+        int[] cageXs = {2, 6, 10};
+        for (int cx : cageXs) {
+            fillCell(atlas, 7, 0, cx, 3, 3, 10, 0xFF0C0E12);
+            fillCell(atlas, 7, 0, cx + 1, 6, 1, 4, COOLANT);
+        }
+
+        // (0,1) ROUTER: WAN port left (amber), brushed steel center, LAN port right (cyan)
+        fillCell(atlas, 0, 1, 0, 0, 16, 16, STEEL);
+        fillCell(atlas, 0, 1, 0, 0, 16, 1, STEEL_LIGHT);
+        fillCell(atlas, 0, 1, 0, 15, 16, 1, ANTHRACITE);
+        fillCell(atlas, 0, 1, 1, 3, 3, 10, 0xFF0C0E12); // WAN socket
+        fillCell(atlas, 0, 1, 2, 6, 1, 4, 0xFFF59E0B);
+        fillCell(atlas, 0, 1, 5, 2, 6, 12, 0xFF475266); // brushed center plate
+        fillCell(atlas, 0, 1, 12, 3, 3, 10, 0xFF0C0E12); // LAN socket
+        fillCell(atlas, 0, 1, 13, 6, 1, 4, COOLANT);
+
+        // (1,1) COOLING (2U): 3 side-by-side fan openings + RPM LED slot
+        fillCell(atlas, 1, 1, 0, 0, 16, 16, ANTHRACITE);
+        fillCell(atlas, 1, 1, 0, 0, 16, 1, STEEL);
+        fillCell(atlas, 1, 1, 0, 15, 16, 1, STEEL);
+        int[] fanXs = {1, 6, 11};
+        for (int fx : fanXs) {
+            fillCell(atlas, 1, 1, fx, 3, 4, 10, 0xFF0C0E12);
+            fillCell(atlas, 1, 1, fx + 1, 4, 2, 8, 0xFF232934);
+            fillCell(atlas, 1, 1, fx, 7, 4, 2, 0xFF232934);
+            fillCell(atlas, 1, 1, fx + 1, 7, 2, 2, STEEL);
+        }
+
+        // (2,1) POWER / UPS: matte battery cassette + right vertical charge bar housing
+        fillCell(atlas, 2, 1, 0, 0, 16, 16, 0xFF1A1E26);
+        fillCell(atlas, 2, 1, 0, 0, 16, 1, STEEL);
+        fillCell(atlas, 2, 1, 0, 15, 16, 1, 0xFF0F1115);
+        fillCell(atlas, 2, 1, 1, 2, 10, 12, 0xFF232934);
+        fillCell(atlas, 2, 1, 2, 3, 8, 10, 0xFF151920);
+        for (int y = 4; y <= 11; y += 3) {
+            fillCell(atlas, 2, 1, 3, y, 6, 1, STEEL);
+        }
+        fillCell(atlas, 2, 1, 12, 2, 3, 12, 0xFF0C0E12); // vertical charge bar cavity
+
+        // (3,1) Pure white swatch for tinted full-bright emissive LEDs, bars, strips & tier pixels
+        fillCell(atlas, 3, 1, 0, 0, 16, 16, 0xFFFFFFFF);
+
+        return atlas;
+    }
+
+    private static void fillCell(BufferedImage atlas, int cellX, int cellY, int x, int y, int w, int h, int argb) {
+        int ox = cellX * 16;
+        int oy = cellY * 16;
+        for (int yy = y; yy < y + h && yy < 16; yy++) {
+            for (int xx = x; xx < x + w && xx < 16; xx++) {
+                if (xx >= 0 && yy >= 0) {
+                    atlas.setRGB(ox + xx, oy + yy, argb);
+                }
+            }
+        }
     }
 
     private static BufferedImage drawCoolingTowerSide() {
