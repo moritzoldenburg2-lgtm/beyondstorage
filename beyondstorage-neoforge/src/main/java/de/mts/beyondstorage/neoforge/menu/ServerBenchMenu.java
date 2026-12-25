@@ -2,27 +2,21 @@ package de.mts.beyondstorage.neoforge.menu;
 
 import de.mts.beyondstorage.core.storage.StoragePartition;
 import de.mts.beyondstorage.neoforge.blockentity.ServerBenchBlockEntity;
-import de.mts.beyondstorage.neoforge.component.BladeHardwareComponent;
-import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
-import de.mts.beyondstorage.neoforge.data.hardware.HardwareCategory;
-import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import de.mts.beyondstorage.neoforge.hardware.BezelCatalog;
 import de.mts.beyondstorage.neoforge.hardware.DriveStackingLogic;
 import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
 import de.mts.beyondstorage.neoforge.hardware.ScalingSnapshot;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine;
-import net.minecraft.core.component.DataComponents;
-import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.AssembledBladeResult;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.AssembledServerResult;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.BenchLayout;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.BenchMode;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.BenchSnapshot;
-import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.BladeSlotInput;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.BladeValidationSummary;
-import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.DriveSlotInput;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.NewlyAllocatedDrive;
-import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.UnpackedBladePlan;
-import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.UnpackedServerPlan;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchPersistenceLogic;
+import de.mts.beyondstorage.neoforge.hardware.ServerBenchStateController;
+import de.mts.beyondstorage.neoforge.hardware.ServerBenchStateController.SlotRange;
+import de.mts.beyondstorage.neoforge.hardware.ServerBenchStateController.UnpackBlockState;
 import de.mts.beyondstorage.neoforge.network.ServerBenchActionPayload;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModDataComponents;
@@ -43,15 +37,13 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * Container menu for {@code beyondstorage:server_bench} (98 dynamic component slots, 1 cosmetic
@@ -94,6 +86,12 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
      * {@link ServerBenchBlockEntity}.
      */
     public interface BenchStateHost {
+        ServerBenchStateController<ItemStack> getController();
+
+        boolean tryAutoUnpackIfEligible(@Nullable HardwareLookup lookup);
+
+        void notifyBenchChanged();
+
         boolean isEditingExistingServer();
 
         void setEditingExistingServer(boolean editingExistingServer);
@@ -102,35 +100,73 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
 
         void setSuppressNextUnpack(boolean suppressNextUnpack);
 
-        default void addChangeListener(java.util.function.Consumer<Container> listener) {
+        default void addChangeListener(Consumer<Container> listener) {
         }
 
-        default void removeChangeListener(java.util.function.Consumer<Container> listener) {
+        default void removeChangeListener(Consumer<Container> listener) {
         }
     }
 
     private static final class LocalBenchStateHost implements BenchStateHost {
-        private boolean editingExistingServer;
-        private boolean suppressNextUnpack;
+        private final ServerBenchStateController<ItemStack> controller;
+        private final Runnable changeNotifier;
+
+        LocalBenchStateHost(SimpleContainer container, Runnable changeNotifier) {
+            this.changeNotifier = changeNotifier;
+            this.controller = new ServerBenchStateController<>(
+                    new ServerBenchStateController.SlotStore<>() {
+                        @Override
+                        public ItemStack getItem(int slot) {
+                            return container.getItem(slot);
+                        }
+
+                        @Override
+                        public void setItemRaw(int slot, ItemStack stack) {
+                            container.getItems().set(slot, stack);
+                            stack.limitSize(container.getMaxStackSize(stack));
+                        }
+                    },
+                    ServerBenchBlockEntity.ITEM_STACK_ADAPTER
+            );
+        }
+
+        @Override
+        public ServerBenchStateController<ItemStack> getController() {
+            return this.controller;
+        }
+
+        @Override
+        public boolean tryAutoUnpackIfEligible(@Nullable HardwareLookup lookup) {
+            boolean unpacked = this.controller.tryAutoUnpackIfEligible(lookup);
+            if (unpacked) {
+                this.changeNotifier.run();
+            }
+            return unpacked;
+        }
+
+        @Override
+        public void notifyBenchChanged() {
+            this.changeNotifier.run();
+        }
 
         @Override
         public boolean isEditingExistingServer() {
-            return this.editingExistingServer;
+            return this.controller.isEditingExistingServer();
         }
 
         @Override
         public void setEditingExistingServer(boolean editingExistingServer) {
-            this.editingExistingServer = editingExistingServer;
+            this.controller.setEditingExistingServer(editingExistingServer);
         }
 
         @Override
         public boolean isSuppressNextUnpack() {
-            return this.suppressNextUnpack;
+            return this.controller.isSuppressNextUnpack();
         }
 
         @Override
         public void setSuppressNextUnpack(boolean suppressNextUnpack) {
-            this.suppressNextUnpack = suppressNextUnpack;
+            this.controller.setSuppressNextUnpack(suppressNextUnpack);
         }
     }
 
@@ -138,32 +174,28 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
     private final Player player;
     private final SimpleContainer benchContainer;
     private final BenchStateHost stateHost;
-    private final java.util.function.Consumer<Container> benchListener;
+    private final boolean localContainer;
+    private final Consumer<Container> benchListener;
 
     private @Nullable HardwareLookup cachedLookup;
-    private boolean unpacking;
-    private ItemStack lastAssembledStack = ItemStack.EMPTY;
     private int drivePage;
 
     private BenchSnapshot currentSnapshot = BenchSnapshot.empty();
     private BenchLayout currentLayout = BenchLayout.STANDBY;
     private @Nullable AssembledServerResult serverPreview;
     private @Nullable BladeValidationSummary bladePreview;
+    private UnpackBlockState unpackBlockState = UnpackBlockState.NONE;
     private int previewRevision;
 
     public ServerBenchMenu(int containerId, Inventory playerInventory) {
         this(
                 containerId,
                 playerInventory,
-                createClientBenchContainer(),
+                null,
                 ContainerLevelAccess.NULL,
-                new LocalBenchStateHost(),
+                null,
                 true
         );
-    }
-
-    private static SimpleContainer createClientBenchContainer() {
-        return new SimpleContainer(PERSISTED_SLOT_COUNT);
     }
 
     public ServerBenchMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
@@ -186,45 +218,73 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
     private ServerBenchMenu(
             int containerId,
             Inventory playerInventory,
-            SimpleContainer benchContainer,
+            @Nullable SimpleContainer providedContainer,
             ContainerLevelAccess access,
-            BenchStateHost stateHost,
+            @Nullable BenchStateHost providedHost,
             boolean localContainer
     ) {
         super(ModMenus.SERVER_BENCH.get(), containerId);
         this.access = access;
         this.player = playerInventory.player;
-        this.stateHost = stateHost;
-        if (localContainer) {
+        this.localContainer = localContainer;
+
+        if (localContainer || providedContainer == null || providedHost == null) {
+            LocalBenchStateHost[] hostRef = new LocalBenchStateHost[1];
             this.benchContainer = new SimpleContainer(PERSISTED_SLOT_COUNT) {
+                @Override
+                public void setItem(int slot, ItemStack stack) {
+                    if (hostRef[0] != null) {
+                        hostRef[0].getController().onSlotSet(slot, stack);
+                    }
+                    super.setItem(slot, stack);
+                }
+
+                @Override
+                public ItemStack removeItem(int slot, int amount) {
+                    ItemStack removed = super.removeItem(slot, amount);
+                    if (!removed.isEmpty() && hostRef[0] != null) {
+                        hostRef[0].getController().onSlotRemoved(slot);
+                    }
+                    return removed;
+                }
+
+                @Override
+                public void clearContent() {
+                    if (hostRef[0] != null) {
+                        hostRef[0].getController().onCleared();
+                    }
+                    super.clearContent();
+                }
+
                 @Override
                 public void setChanged() {
                     super.setChanged();
                     ServerBenchMenu.this.slotsChanged(this);
                 }
             };
+            LocalBenchStateHost localHost = new LocalBenchStateHost(
+                    this.benchContainer,
+                    () -> ServerBenchMenu.this.slotsChanged(this.benchContainer)
+            );
+            hostRef[0] = localHost;
+            this.stateHost = localHost;
         } else {
-            this.benchContainer = benchContainer;
-        }
-
-        // Snapshot already-assembled slot 0 when reopening with suppressNextUnpack persisted,
-        // so unrelated slot updates do not falsely clear the guard and unpack the server.
-        if (this.stateHost.isSuppressNextUnpack()) {
-            ItemStack existingBase = this.benchContainer.getItem(ServerBenchEngine.SLOT_BASE);
-            if (!existingBase.isEmpty()) {
-                this.lastAssembledStack = existingBase.copy();
-            }
-        }
-
-        this.benchListener = this::slotsChanged;
-        if (!localContainer) {
-            this.stateHost.addChangeListener(this.benchListener);
+            this.benchContainer = providedContainer;
+            this.stateHost = providedHost;
         }
 
         addBenchSlots();
         addStandardInventorySlots(playerInventory, INV_LEFT_X, INV_TOP_Y);
         registerDataSlots();
-        recomputePreview();
+
+        this.benchListener = this::slotsChanged;
+        if (!this.localContainer) {
+            this.stateHost.addChangeListener(this.benchListener);
+            if (!this.player.level().isClientSide()) {
+                this.stateHost.tryAutoUnpackIfEligible(getLookup());
+            }
+        }
+        recomputeValidation();
     }
 
     private void registerDataSlots() {
@@ -250,6 +310,18 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             public void set(int value) {
                 ServerBenchMenu.this.stateHost.setEditingExistingServer(value != 0);
                 ServerBenchMenu.this.previewRevision++;
+            }
+        });
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return ServerBenchMenu.this.stateHost.isSuppressNextUnpack() ? 1 : 0;
+            }
+
+            @Override
+            public void set(int value) {
+                ServerBenchMenu.this.stateHost.setSuppressNextUnpack(value != 0);
+                ServerBenchMenu.this.recomputeValidation();
             }
         });
     }
@@ -291,13 +363,14 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             addSlot(new BenchSlot(this.benchContainer, slotIndex, DRIVE_START_X + col * 18, DRIVE_START_Y + row * 18) {
                 @Override
                 public boolean isActive() {
-                    return driveIndex < ServerBenchMenu.this.currentLayout.activeDriveBays()
+                    // Always keep occupied drive bays visible/removable on their page even when layout shrinks.
+                    return (driveIndex < ServerBenchMenu.this.currentLayout.activeDriveBays() || this.hasItem())
                             && (driveIndex / ServerBenchEngine.DRIVES_PER_PAGE) == ServerBenchMenu.this.drivePage;
                 }
             });
         }
 
-        // Slot 98: Cosmetic front bezel (active exclusively in SERVER_MODE)
+        // Slot 98: Cosmetic front bezel (active in SERVER_MODE, or removable whenever occupied)
         addSlot(new BenchSlot(this.benchContainer, ServerBenchEngine.SLOT_BEZEL, BEZEL_SLOT_X, BEZEL_SLOT_Y));
     }
 
@@ -324,7 +397,8 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             if (this.benchIndex == ServerBenchEngine.SLOT_BASE) {
                 return true;
             }
-            return ServerBenchMenu.this.currentLayout.isBenchSlotActive(this.benchIndex);
+            // Never trap leftover items in an invisible, unclickable slot when layout shrinks to STANDBY.
+            return ServerBenchMenu.this.currentLayout.isBenchSlotActive(this.benchIndex) || this.hasItem();
         }
 
         @Override
@@ -344,6 +418,26 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
 
     public boolean isEditingExistingServer() {
         return this.stateHost.isEditingExistingServer();
+    }
+
+    public boolean isUnpackBlockedByOccupiedSlots() {
+        return this.unpackBlockState != UnpackBlockState.NONE;
+    }
+
+    public UnpackBlockState getUnpackBlockState() {
+        return this.unpackBlockState;
+    }
+
+    public boolean hasOccupiedDriveOutsideCurrentPage() {
+        for (int d = 0; d < ServerBenchEngine.DRIVE_SLOT_COUNT; d++) {
+            if ((d / ServerBenchEngine.DRIVES_PER_PAGE) == this.drivePage) {
+                continue;
+            }
+            if (!this.benchContainer.getItem(ServerBenchEngine.SLOT_DRIVE_START + d).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public BenchSnapshot getCurrentSnapshot() {
@@ -367,6 +461,9 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
     }
 
     public boolean canBuildCurrent() {
+        if (this.unpackBlockState != UnpackBlockState.NONE) {
+            return false;
+        }
         return switch (this.currentLayout.mode()) {
             case SERVER_MODE -> this.serverPreview != null && this.serverPreview.valid();
             case BLADE_MODE -> this.bladePreview != null && this.bladePreview.valid();
@@ -381,132 +478,20 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
 
     @Override
     public void slotsChanged(Container container) {
-        super.slotsChanged(container);
-        if (this.unpacking || container != this.benchContainer) {
+        if (container != this.benchContainer) {
+            super.slotsChanged(container);
             return;
         }
-        if (!this.player.level().isClientSide()) {
-            tryUnpackBaseSlot();
-        }
-        recomputePreview();
-    }
-
-    private void tryUnpackBaseSlot() {
-        ItemStack baseStack = this.benchContainer.getItem(ServerBenchEngine.SLOT_BASE);
-        if (baseStack.isEmpty()) {
-            this.stateHost.setSuppressNextUnpack(false);
-            this.lastAssembledStack = ItemStack.EMPTY;
-            this.stateHost.setEditingExistingServer(false);
+        ServerBenchStateController<ItemStack> controller = this.stateHost.getController();
+        if (controller.isUnpackingGuardActive() || controller.isLoading()) {
             return;
         }
-
-        if (this.stateHost.isSuppressNextUnpack()) {
-            if (ItemStack.isSameItemSameComponents(baseStack, this.lastAssembledStack)) {
-                return;
-            }
-            this.stateHost.setSuppressNextUnpack(false);
-            this.lastAssembledStack = ItemStack.EMPTY;
+        if (this.localContainer && !this.player.level().isClientSide()) {
+            controller.sanitizeSuppressAgainstBaseSlot();
+            controller.tryAutoUnpackIfEligible(getLookup());
         }
-
-        if (!areComponentSlotsEmpty()) {
-            return;
-        }
-
-        HardwareLookup lookup = getLookup();
-        Identifier baseId = itemIdOf(baseStack);
-
-        // 1. Assembled server (server_1u..4u + SERVER_HARDWARE)
-        ServerHardwareComponent serverHw = baseStack.get(ModDataComponents.SERVER_HARDWARE.get());
-        if (serverHw != null && ServerBenchEngine.isAssembledServerItemId(baseId)) {
-            UnpackedServerPlan plan = ServerBenchEngine.unpackServer(serverHw, lookup);
-            this.unpacking = true;
-            try {
-                this.benchContainer.setItem(ServerBenchEngine.SLOT_BASE, stackOf(plan.chassisId()));
-                if (plan.boardId() != null) {
-                    this.benchContainer.setItem(ServerBenchEngine.SLOT_BOARD, stackOf(plan.boardId()));
-                }
-                BladeSlotInput[] cpusOrBlades = plan.cpuOrBladeSlots();
-                for (int i = 0; i < cpusOrBlades.length; i++) {
-                    BladeSlotInput entry = cpusOrBlades[i];
-                    if (entry == null) {
-                        continue;
-                    }
-                    ItemStack st = stackOf(entry.itemId());
-                    if (!st.isEmpty()) {
-                        entry.bladeHardware().ifPresent(hw -> st.set(ModDataComponents.BLADE_HARDWARE.get(), hw));
-                        this.benchContainer.setItem(ServerBenchEngine.SLOT_CPU_START + i, st);
-                    }
-                }
-                Identifier[] rams = plan.ramSlots();
-                for (int i = 0; i < rams.length; i++) {
-                    if (rams[i] != null) {
-                        this.benchContainer.setItem(ServerBenchEngine.SLOT_RAM_START + i, stackOf(rams[i]));
-                    }
-                }
-                Identifier[] exps = plan.expansionSlots();
-                for (int i = 0; i < exps.length; i++) {
-                    if (exps[i] != null) {
-                        this.benchContainer.setItem(ServerBenchEngine.SLOT_EXP_START + i, stackOf(exps[i]));
-                    }
-                }
-                DriveSlotInput[] drives = plan.driveSlots();
-                for (int i = 0; i < drives.length; i++) {
-                    DriveSlotInput drive = drives[i];
-                    if (drive == null) {
-                        continue;
-                    }
-                    ItemStack st = stackOf(drive.itemId());
-                    if (!st.isEmpty()) {
-                        if (drive.partitionId() > 0L) {
-                            st.set(ModDataComponents.DRIVE_PARTITION.get(), drive.partitionId());
-                            st.set(DataComponents.MAX_STACK_SIZE, DriveStackingLogic.BOUND_DRIVE_MAX_STACK);
-                        }
-                        this.benchContainer.setItem(ServerBenchEngine.SLOT_DRIVE_START + i, st);
-                    }
-                }
-                ServerBenchEngine.bezelToMaterialize(serverHw).ifPresent(bezelId -> {
-                    ItemStack bezelStack = stackOf(bezelId);
-                    if (!bezelStack.isEmpty()) {
-                        this.benchContainer.setItem(ServerBenchEngine.SLOT_BEZEL, bezelStack);
-                    }
-                });
-                this.stateHost.setEditingExistingServer(true);
-            } finally {
-                this.unpacking = false;
-            }
-            broadcastChanges();
-            return;
-        }
-
-        // 2. Assembled blade node (blade_node_* + non-empty BLADE_HARDWARE)
-        BladeHardwareComponent bladeHw = baseStack.get(ModDataComponents.BLADE_HARDWARE.get());
-        boolean nonEmptyBlade = bladeHw != null && (!bladeHw.cpuIds().isEmpty() || !bladeHw.ramIds().isEmpty());
-        if (nonEmptyBlade && isBladeItem(baseId, lookup)) {
-            UnpackedBladePlan plan = ServerBenchEngine.unpackBlade(baseId, bladeHw);
-            this.unpacking = true;
-            try {
-                ItemStack strippedBlade = baseStack.copyWithCount(1);
-                strippedBlade.remove(ModDataComponents.BLADE_HARDWARE.get());
-                this.benchContainer.setItem(ServerBenchEngine.SLOT_BASE, strippedBlade);
-
-                Identifier[] cpus = plan.cpuSlots();
-                for (int i = 0; i < cpus.length; i++) {
-                    if (cpus[i] != null) {
-                        this.benchContainer.setItem(ServerBenchEngine.SLOT_CPU_START + i, stackOf(cpus[i]));
-                    }
-                }
-                Identifier[] rams = plan.ramSlots();
-                for (int i = 0; i < rams.length; i++) {
-                    if (rams[i] != null) {
-                        this.benchContainer.setItem(ServerBenchEngine.SLOT_RAM_START + i, stackOf(rams[i]));
-                    }
-                }
-                this.stateHost.setEditingExistingServer(true);
-            } finally {
-                this.unpacking = false;
-            }
-            broadcastChanges();
-        }
+        recomputeValidation();
+        broadcastChanges();
     }
 
     public void handleAction(ServerPlayer serverPlayer, byte action, int value) {
@@ -523,118 +508,49 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
         if (!(serverPlayer.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        HardwareLookup lookup = buildStrictRegistryLookup(serverLevel);
-        ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
-        BenchSnapshot snapshot = buildSnapshotFromContainer();
-        BenchMode mode = ServerBenchEngine.detectMode(snapshot.baseId(), lookup);
-
-        if (mode == BenchMode.SERVER_MODE) {
-            AssembledServerResult dryRun = ServerBenchEngine.previewServer(snapshot, lookup, scaling);
-            if (!dryRun.valid()) {
-                recomputePreview();
-                return;
-            }
-            BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
-            if (runtime == null) {
-                return;
-            }
-            AssembledServerResult assembled = ServerBenchEngine.assembleServer(
-                    snapshot, lookup, scaling, runtime::allocatePartitionId
-            );
-            if (!assembled.valid() || assembled.targetItemId() == null || assembled.component() == null) {
-                recomputePreview();
-                return;
-            }
-            Item targetItem = itemById(assembled.targetItemId());
-            if (targetItem == Items.AIR) {
-                return;
-            }
-
-            List<NewlyAllocatedDrive> newDrives = assembled.newlyAllocatedDrives();
-            if (!newDrives.isEmpty()) {
-                runtime.runExclusiveBarrier(topo -> {
-                    for (NewlyAllocatedDrive nd : newDrives) {
-                        topo.registerPartition(new StoragePartition(
-                                nd.partitionId(),
-                                nd.resourceKind(),
-                                nd.scaledCapacity(),
-                                nd.idleHeatHu(),
-                                nd.maxHeatHu()
-                        ));
-                    }
-                });
-            }
-
-            ItemStack bezelStack = this.benchContainer.getItem(ServerBenchEngine.SLOT_BEZEL);
-            Identifier bezelItemId = (!bezelStack.isEmpty() && bezelStack.is(ModTags.Items.SERVER_BEZELS))
-                    ? itemIdOf(bezelStack)
-                    : null;
-            ServerHardwareComponent finalComponent = ServerBenchEngine.attachBezel(assembled.component(), bezelItemId);
-            boolean bezelConsumed = finalComponent.bezelId().isPresent();
-
-            ItemStack resultStack = new ItemStack(targetItem, 1);
-            resultStack.set(ModDataComponents.SERVER_HARDWARE.get(), finalComponent);
-
-            this.unpacking = true;
-            try {
-                for (int i = 0; i < BENCH_SLOT_COUNT; i++) {
-                    this.benchContainer.setItem(i, ItemStack.EMPTY);
-                }
-                if (bezelConsumed) {
-                    this.benchContainer.setItem(ServerBenchEngine.SLOT_BEZEL, ItemStack.EMPTY);
-                }
-                this.stateHost.setSuppressNextUnpack(true);
-                this.lastAssembledStack = resultStack.copy();
-                this.stateHost.setEditingExistingServer(false);
-                this.benchContainer.setItem(ServerBenchEngine.SLOT_BASE, resultStack);
-            } finally {
-                this.unpacking = false;
-            }
-            recomputePreview();
-            broadcastChanges();
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
             return;
         }
 
-        if (mode == BenchMode.BLADE_MODE) {
-            AssembledBladeResult assembled = ServerBenchEngine.assembleBlade(snapshot, lookup, scaling);
-            if (!assembled.valid() || assembled.targetBladeId() == null || assembled.component() == null) {
-                recomputePreview();
-                return;
-            }
-            Item targetBlade = itemById(assembled.targetBladeId());
-            if (targetBlade == Items.AIR) {
-                return;
-            }
-
-            ItemStack resultStack = new ItemStack(targetBlade, 1);
-            resultStack.set(ModDataComponents.BLADE_HARDWARE.get(), assembled.component());
-
-            this.unpacking = true;
-            try {
-                // Consume only blade-relevant slots; leave any stray inactive slots (incl. bezel) intact to prevent item loss.
-                this.benchContainer.setItem(ServerBenchEngine.SLOT_BASE, ItemStack.EMPTY);
-                for (int i = ServerBenchEngine.SLOT_CPU_START; i < ServerBenchEngine.SLOT_RAM_START; i++) {
-                    this.benchContainer.setItem(i, ItemStack.EMPTY);
-                }
-                for (int i = ServerBenchEngine.SLOT_RAM_START; i < ServerBenchEngine.SLOT_EXP_START; i++) {
-                    this.benchContainer.setItem(i, ItemStack.EMPTY);
-                }
-                this.stateHost.setSuppressNextUnpack(true);
-                this.lastAssembledStack = resultStack.copy();
-                this.stateHost.setEditingExistingServer(false);
-                this.benchContainer.setItem(ServerBenchEngine.SLOT_BASE, resultStack);
-            } finally {
-                this.unpacking = false;
-            }
-            recomputePreview();
-            broadcastChanges();
+        HardwareLookup lookup = buildStrictRegistryLookup(serverLevel);
+        ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
+        boolean built = this.stateHost.getController().buildOrSave(
+                lookup,
+                scaling,
+                runtime::allocatePartitionId,
+                newDrives -> registerNewPartitions(runtime, newDrives)
+        );
+        if (built) {
+            this.stateHost.notifyBenchChanged();
         }
+        recomputeValidation();
+        broadcastChanges();
+    }
+
+    private static void registerNewPartitions(BeyondStorageRuntimeManager runtime, List<NewlyAllocatedDrive> newDrives) {
+        if (newDrives.isEmpty()) {
+            return;
+        }
+        runtime.runExclusiveBarrier(topo -> {
+            for (NewlyAllocatedDrive nd : newDrives) {
+                topo.registerPartition(new StoragePartition(
+                        nd.partitionId(),
+                        nd.resourceKind(),
+                        nd.scaledCapacity(),
+                        nd.idleHeatHu(),
+                        nd.maxHeatHu()
+                ));
+            }
+        });
     }
 
     @Override
     public void removed(Player player) {
         super.removed(player);
-        this.stateHost.removeChangeListener(this.benchListener);
+        if (!this.localContainer) {
+            this.stateHost.removeChangeListener(this.benchListener);
+        }
     }
 
     @Override
@@ -675,46 +591,12 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
     }
 
     private boolean quickMoveIntoBench(ItemStack stack) {
-        if (stack.is(ModTags.Items.SERVER_BEZELS)) {
-            if (!ServerBenchPersistenceLogic.isBezelSlotActive(this.currentLayout.mode())) {
-                return false;
-            }
-            return moveSingleToFirstEmpty(stack, ServerBenchEngine.SLOT_BEZEL, ServerBenchEngine.SLOT_BEZEL + 1);
-        }
-
-        HardwareLookup lookup = getLookup();
-        Identifier id = itemIdOf(stack);
-        if (id == null) {
+        SlotRange range = this.stateHost.getController()
+                .quickMoveTargetRange(stack, this.currentLayout, getLookup());
+        if (range == null) {
             return false;
         }
-
-        // Assembled server always targets slot 0.
-        if (stack.has(ModDataComponents.SERVER_HARDWARE.get()) && ServerBenchEngine.isAssembledServerItemId(id)) {
-            return moveSingleToFirstEmpty(stack, ServerBenchEngine.SLOT_BASE, ServerBenchEngine.SLOT_BASE + 1);
-        }
-
-        HardwareCategory cat = lookup.findByItem(id)
-                .flatMap(HardwareDefinition::parsedCategory)
-                .orElse(null);
-        if (cat == null) {
-            return false;
-        }
-
-        return switch (cat) {
-            case CHASSIS -> moveSingleToFirstEmpty(stack, ServerBenchEngine.SLOT_BASE, ServerBenchEngine.SLOT_BASE + 1);
-            case BLADE -> {
-                if (this.currentLayout.mode() == BenchMode.SERVER_MODE && this.currentLayout.bladeBackplane()) {
-                    yield moveSingleToFirstEmpty(stack, ServerBenchEngine.SLOT_CPU_START, ServerBenchEngine.SLOT_RAM_START);
-                }
-                yield moveSingleToFirstEmpty(stack, ServerBenchEngine.SLOT_BASE, ServerBenchEngine.SLOT_BASE + 1);
-            }
-            case BOARD -> moveSingleToFirstEmpty(stack, ServerBenchEngine.SLOT_BOARD, ServerBenchEngine.SLOT_BOARD + 1);
-            case CPU -> moveSingleToFirstEmpty(stack, ServerBenchEngine.SLOT_CPU_START, ServerBenchEngine.SLOT_RAM_START);
-            case RAM -> moveSingleToFirstEmpty(stack, ServerBenchEngine.SLOT_RAM_START, ServerBenchEngine.SLOT_EXP_START);
-            case GPU, EXPANSION_CARD -> moveSingleToFirstEmpty(stack, ServerBenchEngine.SLOT_EXP_START, ServerBenchEngine.SLOT_DRIVE_START);
-            case DRIVE -> moveSingleToFirstEmpty(stack, ServerBenchEngine.SLOT_DRIVE_START, BENCH_SLOT_COUNT);
-            default -> false;
-        };
+        return moveSingleToFirstEmpty(stack, range.startInclusive(), range.endExclusive());
     }
 
     /**
@@ -742,9 +624,9 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             return false;
         }
         if (slotIndex == ServerBenchEngine.SLOT_BEZEL) {
-            recomputePreviewIfNeeded();
+            recomputeValidationIfNeeded();
             return ServerBenchPersistenceLogic.isBezelSlotActive(this.currentLayout.mode())
-                    && stack.is(ModTags.Items.SERVER_BEZELS);
+                    && (stack.is(ModTags.Items.SERVER_BEZELS) || BezelCatalog.isBezelItemId(itemIdOf(stack)));
         }
         Identifier id = itemIdOf(stack);
         if (id == null) {
@@ -754,27 +636,29 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             if (stack.has(ModDataComponents.SERVER_HARDWARE.get()) && ServerBenchEngine.isAssembledServerItemId(id)) {
                 return true;
             }
-            HardwareLookup lookup = getLookup();
-            HardwareCategory cat = lookup.findByItem(id).flatMap(HardwareDefinition::parsedCategory).orElse(null);
-            return cat == HardwareCategory.CHASSIS || cat == HardwareCategory.BLADE;
+            return ServerBenchEngine.isSlotPlacementAllowed(
+                    slotIndex, id, this.currentSnapshot, this.currentLayout, getLookup()
+            );
         }
-        recomputePreviewIfNeeded();
+        recomputeValidationIfNeeded();
         return ServerBenchEngine.isSlotPlacementAllowed(
                 slotIndex, id, this.currentSnapshot, this.currentLayout, getLookup()
         );
     }
 
-    private void recomputePreviewIfNeeded() {
+    private void recomputeValidationIfNeeded() {
         if (this.currentLayout == null || this.currentSnapshot == null) {
-            recomputePreview();
+            recomputeValidation();
         }
     }
 
-    private void recomputePreview() {
+    public void recomputeValidation() {
         HardwareLookup lookup = getLookup();
         ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
-        this.currentSnapshot = buildSnapshotFromContainer();
+        ServerBenchStateController<ItemStack> controller = this.stateHost.getController();
+        this.currentSnapshot = controller.buildSnapshot();
         this.currentLayout = ServerBenchEngine.computeLayout(this.currentSnapshot, lookup);
+        this.unpackBlockState = controller.getUnpackBlockState(lookup);
         if (this.currentLayout.mode() == BenchMode.SERVER_MODE) {
             this.serverPreview = ServerBenchEngine.previewServer(this.currentSnapshot, lookup, scaling);
             this.bladePreview = null;
@@ -786,61 +670,6 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             this.bladePreview = null;
         }
         this.previewRevision++;
-    }
-
-    private BenchSnapshot buildSnapshotFromContainer() {
-        Identifier baseId = itemIdOf(this.benchContainer.getItem(ServerBenchEngine.SLOT_BASE));
-        Identifier boardId = itemIdOf(this.benchContainer.getItem(ServerBenchEngine.SLOT_BOARD));
-
-        BladeSlotInput[] cpusOrBlades = new BladeSlotInput[ServerBenchEngine.CPU_SLOT_COUNT];
-        for (int i = 0; i < ServerBenchEngine.CPU_SLOT_COUNT; i++) {
-            ItemStack st = this.benchContainer.getItem(ServerBenchEngine.SLOT_CPU_START + i);
-            if (!st.isEmpty()) {
-                Identifier id = itemIdOf(st);
-                if (id != null) {
-                    BladeHardwareComponent bladeHw = st.get(ModDataComponents.BLADE_HARDWARE.get());
-                    cpusOrBlades[i] = new BladeSlotInput(id, Optional.ofNullable(bladeHw));
-                }
-            }
-        }
-
-        Identifier[] rams = new Identifier[ServerBenchEngine.RAM_SLOT_COUNT];
-        for (int i = 0; i < ServerBenchEngine.RAM_SLOT_COUNT; i++) {
-            rams[i] = itemIdOf(this.benchContainer.getItem(ServerBenchEngine.SLOT_RAM_START + i));
-        }
-
-        Identifier[] exps = new Identifier[ServerBenchEngine.EXP_SLOT_COUNT];
-        for (int i = 0; i < ServerBenchEngine.EXP_SLOT_COUNT; i++) {
-            exps[i] = itemIdOf(this.benchContainer.getItem(ServerBenchEngine.SLOT_EXP_START + i));
-        }
-
-        DriveSlotInput[] drives = new DriveSlotInput[ServerBenchEngine.DRIVE_SLOT_COUNT];
-        for (int i = 0; i < ServerBenchEngine.DRIVE_SLOT_COUNT; i++) {
-            ItemStack st = this.benchContainer.getItem(ServerBenchEngine.SLOT_DRIVE_START + i);
-            if (!st.isEmpty()) {
-                Identifier id = itemIdOf(st);
-                if (id != null) {
-                    Long pid = st.get(ModDataComponents.DRIVE_PARTITION.get());
-                    drives[i] = new DriveSlotInput(id, pid != null ? pid : 0L);
-                }
-            }
-        }
-
-        ItemStack bezelStack = this.benchContainer.getItem(ServerBenchEngine.SLOT_BEZEL);
-        Optional<Identifier> bezelId = (!bezelStack.isEmpty() && bezelStack.is(ModTags.Items.SERVER_BEZELS))
-                ? Optional.ofNullable(itemIdOf(bezelStack))
-                : Optional.empty();
-
-        return new BenchSnapshot(baseId, boardId, cpusOrBlades, rams, exps, drives, bezelId);
-    }
-
-    private boolean areComponentSlotsEmpty() {
-        for (int i = 1; i < PERSISTED_SLOT_COUNT; i++) {
-            if (!this.benchContainer.getItem(i).isEmpty()) {
-                return false;
-            }
-        }
-        return true;
     }
 
     public HardwareLookup getHardwareLookup() {
@@ -855,10 +684,10 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
     }
 
     private static HardwareLookup buildStrictRegistryLookup(ServerLevel serverLevel) {
-        Registry<HardwareDefinition> registry =
-                serverLevel.registryAccess().lookupOrThrow(HardwareDefinition.HARDWARE_REGISTRY_KEY);
-        Map<Identifier, HardwareDefinition> map = new HashMap<>();
-        for (HardwareDefinition def : registry) {
+        Registry<de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition> registry =
+                serverLevel.registryAccess().lookupOrThrow(de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition.HARDWARE_REGISTRY_KEY);
+        Map<Identifier, de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition> map = new HashMap<>();
+        for (de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition def : registry) {
             map.put(def.item(), def);
         }
         return HardwareLookup.ofMap(map);
@@ -869,28 +698,5 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             return null;
         }
         return BuiltInRegistries.ITEM.getKey(stack.getItem());
-    }
-
-    private static Item itemById(Identifier itemId) {
-        if (!BuiltInRegistries.ITEM.containsKey(itemId)) {
-            return Items.AIR;
-        }
-        return BuiltInRegistries.ITEM.getValue(itemId);
-    }
-
-    private static ItemStack stackOf(Identifier itemId) {
-        Item item = itemById(itemId);
-        return (item == Items.AIR) ? ItemStack.EMPTY : new ItemStack(item, 1);
-    }
-
-    private static boolean isBladeItem(@Nullable Identifier itemId, HardwareLookup lookup) {
-        if (itemId == null) {
-            return false;
-        }
-        Optional<HardwareCategory> cat = lookup.findByItem(itemId).flatMap(HardwareDefinition::parsedCategory);
-        if (cat.isPresent()) {
-            return cat.get() == HardwareCategory.BLADE;
-        }
-        return itemId.getNamespace().equals("beyondstorage") && itemId.getPath().startsWith("blade_node_");
     }
 }

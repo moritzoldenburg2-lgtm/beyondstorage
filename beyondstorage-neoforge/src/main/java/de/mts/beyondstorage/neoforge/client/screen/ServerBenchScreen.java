@@ -12,6 +12,7 @@ import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.AssembledServerR
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.BenchLayout;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.BenchMode;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.BladeValidationSummary;
+import de.mts.beyondstorage.neoforge.hardware.ServerBenchStateController.UnpackBlockState;
 import de.mts.beyondstorage.neoforge.hardware.ValidationIssue;
 import de.mts.beyondstorage.neoforge.menu.ServerBenchMenu;
 import de.mts.beyondstorage.neoforge.network.ServerBenchActionPayload;
@@ -81,6 +82,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
     private String drivePageLabel = "1/3";
     private boolean synergyActive;
     private boolean noLocalRamWarning;
+    private boolean unpackBlockedWarning;
     private final List<String> fullIssueLines = new ArrayList<>(8);
     private final List<net.minecraft.util.FormattedCharSequence> wrappedIssueLines = new ArrayList<>(12);
     private final List<TelemetryRow> telemetryRows = new ArrayList<>(16);
@@ -173,11 +175,24 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         this.telemetryRows.clear();
         this.synergyActive = false;
         this.noLocalRamWarning = false;
+        this.unpackBlockedWarning = false;
 
         boolean canBuild = this.menu.canBuildCurrent();
         String btnKey = "beyondstorage.ui.bench.btn_build_server";
+        UnpackBlockState blockState = this.menu.getUnpackBlockState();
 
-        switch (mode) {
+        if (blockState != UnpackBlockState.NONE) {
+            this.unpackBlockedWarning = true;
+            this.modeBadgeText = (blockState == UnpackBlockState.BLADE)
+                    ? I18n.get("beyondstorage.ui.bench.mode_blade")
+                    : I18n.get("beyondstorage.ui.bench.mode_server");
+            this.modeBadgeColor = UiTokens.STATUS_AMBER;
+            this.statusBadgeText = "[BLOCKED]";
+            this.statusBadgeColor = UiTokens.STATUS_AMBER;
+            addWrappedIssue(blockState == UnpackBlockState.BLADE
+                    ? "Clear bench slots to unpack blade"
+                    : "Clear bench slots to unpack server");
+        } else switch (mode) {
             case NONE -> {
                 this.modeBadgeText = I18n.get("beyondstorage.ui.bench.mode_standby");
                 this.modeBadgeColor = UiTokens.TEXT_SECONDARY;
@@ -459,15 +474,16 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         String brdLbl = I18n.get("beyondstorage.ui.bench.slot_board");
         g.text(this.font, brdLbl, x + LEFT_PANEL_X + (LEFT_PANEL_W - this.font.width(brdLbl)) / 2, y + 63,
                 layout.boardActive() ? UiTokens.TEXT_SECONDARY : UiTokens.BORDER_LINE, false);
-        if (layout.mode() == BenchMode.BLADE_MODE) {
-            g.text(this.font, "—", x + LEFT_PANEL_X + (LEFT_PANEL_W - this.font.width("—")) / 2, y + 96, UiTokens.TEXT_SECONDARY, false);
-        } else if (layout.mode() == BenchMode.SERVER_MODE) {
+        Slot bezelSlot = this.menu.slots.get(ServerBenchEngine.SLOT_BEZEL);
+        if (layout.mode() == BenchMode.SERVER_MODE || bezelSlot.hasItem()) {
             String bezelLbl = I18n.get("beyondstorage.ui.server_bench.bezel");
+            boolean bezelStranded = (layout.mode() != BenchMode.SERVER_MODE) && bezelSlot.hasItem();
             g.text(this.font, bezelLbl, x + LEFT_PANEL_X + (LEFT_PANEL_W - this.font.width(bezelLbl)) / 2, y + 107,
-                    UiTokens.TEXT_SECONDARY, false);
-            Slot bezelSlot = this.menu.slots.get(ServerBenchEngine.SLOT_BEZEL);
+                    bezelStranded ? UiTokens.STATUS_AMBER : UiTokens.TEXT_SECONDARY, false);
             SharpPanel.draw(g, x + bezelSlot.x - 1, y + bezelSlot.y - 1, 18, 18,
-                    UiTokens.SLOT_SURFACE, UiTokens.BORDER_LINE, false);
+                    UiTokens.SLOT_SURFACE, bezelStranded ? UiTokens.STATUS_AMBER : UiTokens.BORDER_LINE, false);
+        } else if (layout.mode() == BenchMode.BLADE_MODE) {
+            g.text(this.font, "—", x + LEFT_PANEL_X + (LEFT_PANEL_W - this.font.width("—")) / 2, y + 96, UiTokens.TEXT_SECONDARY, false);
         }
 
         // Column 2 (Center): Dynamic Component Matrix
@@ -482,7 +498,10 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 x + ServerBenchMenu.DRIVE_START_X, y + 107, UiTokens.TEXT_SECONDARY, false);
 
         int pw = this.font.width(this.drivePageLabel);
-        g.text(this.font, this.drivePageLabel, x + PAGER_X + (34 - pw) / 2, y + 120, UiTokens.ACCENT_CYAN, false);
+        int pagerColor = (this.unpackBlockedWarning && this.menu.hasOccupiedDriveOutsideCurrentPage())
+                ? UiTokens.STATUS_AMBER
+                : UiTokens.ACCENT_CYAN;
+        g.text(this.font, this.drivePageLabel, x + PAGER_X + (34 - pw) / 2, y + 120, pagerColor, false);
 
         // Draw dynamic bench slot frames
         for (int i = 0; i < ServerBenchMenu.BENCH_SLOT_COUNT; i++) {
@@ -498,13 +517,14 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
             int sy = y + slot.y - 1;
 
             if (i == ServerBenchEngine.SLOT_BASE) {
-                SharpPanel.draw(g, sx, sy, 18, 18, UiTokens.SLOT_SURFACE, UiTokens.ACCENT_CYAN, false);
+                int baseBorder = this.unpackBlockedWarning ? UiTokens.STATUS_AMBER : UiTokens.ACCENT_CYAN;
+                SharpPanel.draw(g, sx, sy, 18, 18, UiTokens.SLOT_SURFACE, baseBorder, false);
                 continue;
             }
 
             if (i >= ServerBenchEngine.SLOT_EXP_START && i < ServerBenchEngine.SLOT_DRIVE_START) {
                 int expIdx = i - ServerBenchEngine.SLOT_EXP_START;
-                if (layout.isExpansionSlotBlockedByDualGpu(expIdx)) {
+                if (layout.isExpansionSlotBlockedByDualGpu(expIdx) && !slot.hasItem()) {
                     SharpPanel.draw(g, sx, sy, 18, 18, UiTokens.BG_DEEP, UiTokens.STATUS_AMBER, false);
                     String lockGlyph = I18n.get("beyondstorage.ui.bench.dual_gpu_locked");
                     g.text(this.font, lockGlyph, sx + (18 - this.font.width(lockGlyph)) / 2, sy + 5, UiTokens.STATUS_AMBER, false);
@@ -515,8 +535,11 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
             boolean active = (i >= ServerBenchEngine.SLOT_DRIVE_START)
                     ? (i - ServerBenchEngine.SLOT_DRIVE_START) < layout.activeDriveBays()
                     : layout.isBenchSlotActive(i);
-            int fill = active ? UiTokens.SLOT_SURFACE : UiTokens.BG_DEEP;
-            int border = active ? UiTokens.BORDER_LINE : UiTokens.GRID_LINE_SUBTLE;
+            boolean stranded = !active && slot.hasItem();
+            int fill = (active || stranded) ? UiTokens.SLOT_SURFACE : UiTokens.BG_DEEP;
+            int border = stranded
+                    ? UiTokens.STATUS_AMBER
+                    : (active ? UiTokens.BORDER_LINE : UiTokens.GRID_LINE_SUBTLE);
             SharpPanel.draw(g, sx, sy, 18, 18, fill, border, false);
         }
 
@@ -541,7 +564,9 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         } else {
             int lineY = y + STATUS_PANEL_Y + 18;
             int maxLines = 6;
-            int textColor = (layout.mode() == BenchMode.NONE) ? UiTokens.TEXT_SECONDARY : UiTokens.STATUS_CRIMSON;
+            int textColor = this.unpackBlockedWarning
+                    ? UiTokens.STATUS_AMBER
+                    : ((layout.mode() == BenchMode.NONE) ? UiTokens.TEXT_SECONDARY : UiTokens.STATUS_CRIMSON);
             int visible = Math.min(maxLines, this.wrappedIssueLines.size());
             boolean overflow = this.wrappedIssueLines.size() > maxLines;
             for (int i = 0; i < (overflow ? maxLines - 1 : visible); i++) {
