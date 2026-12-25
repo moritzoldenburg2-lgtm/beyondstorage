@@ -110,7 +110,9 @@ public final class MachineGateScreen extends AbstractContainerScreen<MachineGate
                 () -> sendAction(MachineGateActionPayload.ACTION_TOGGLE_FE_BRIDGE, 0, false)
         ));
 
-        MachineGateTelemetryPayload cached = ClientPayloadHandlers.consumeCachedGateTelemetry(this.menu.getGatePos());
+        MachineGateTelemetryPayload cached = ClientPayloadHandlers.consumeCachedGateTelemetry(
+                this.menu.getGatePos(), this.menu.getSideIndex()
+        );
         if (cached != null) {
             applyTelemetry(cached);
         } else {
@@ -120,7 +122,7 @@ public final class MachineGateScreen extends AbstractContainerScreen<MachineGate
 
     @Override
     public void removed() {
-        ClientPayloadHandlers.clearGateCache(this.menu.getGatePos());
+        ClientPayloadHandlers.clearGateCache(this.menu.getGatePos(), this.menu.getSideIndex());
         super.removed();
     }
 
@@ -162,7 +164,7 @@ public final class MachineGateScreen extends AbstractContainerScreen<MachineGate
 
     private void sendAction(byte action, int value, boolean clear) {
         ClientPacketDistributor.sendToServer(new MachineGateActionPayload(
-                this.menu.getGatePos(), action, value, clear
+                this.menu.getGatePos(), this.menu.getSideIndex(), action, value, clear
         ));
     }
 

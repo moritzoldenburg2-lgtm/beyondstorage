@@ -23,51 +23,213 @@
         }
       },
       "from": [
-        6,
-        6,
-        0
+        6.0,
+        6.0,
+        1.0
       ],
       "to": [
-        10,
-        10,
-        16
+        10.0,
+        10.0,
+        15.0
       ]
     },
     {
       "faces": {
         "down": {
-          "texture": "#cable"
+          "texture": "#collar"
         },
         "east": {
-          "texture": "#cable"
+          "texture": "#collar"
         },
         "north": {
-          "texture": "#cable"
+          "texture": "#collar"
         },
         "south": {
-          "texture": "#cable"
+          "texture": "#collar"
         },
         "up": {
-          "texture": "#cable"
+          "texture": "#collar"
         },
         "west": {
-          "texture": "#cable"
+          "texture": "#collar"
         }
       },
       "from": [
-        5,
-        5,
-        5
+        5.5,
+        5.5,
+        0.0
       ],
       "to": [
-        11,
-        11,
-        11
+        10.5,
+        10.5,
+        2.0
+      ]
+    },
+    {
+      "faces": {
+        "down": {
+          "texture": "#collar"
+        },
+        "east": {
+          "texture": "#collar"
+        },
+        "north": {
+          "texture": "#collar"
+        },
+        "south": {
+          "texture": "#collar"
+        },
+        "up": {
+          "texture": "#collar"
+        },
+        "west": {
+          "texture": "#collar"
+        }
+      },
+      "from": [
+        5.5,
+        5.5,
+        14.0
+      ],
+      "to": [
+        10.5,
+        10.5,
+        16.0
+      ]
+    },
+    {
+      "faces": {
+        "down": {
+          "texture": "#strip"
+        },
+        "east": {
+          "texture": "#strip"
+        },
+        "north": {
+          "texture": "#strip"
+        },
+        "south": {
+          "texture": "#strip"
+        },
+        "up": {
+          "texture": "#strip"
+        },
+        "west": {
+          "texture": "#strip"
+        }
+      },
+      "from": [
+        7.3,
+        9.95,
+        2.0
+      ],
+      "to": [
+        8.7,
+        10.1,
+        14.0
+      ]
+    },
+    {
+      "faces": {
+        "down": {
+          "texture": "#strip"
+        },
+        "east": {
+          "texture": "#strip"
+        },
+        "north": {
+          "texture": "#strip"
+        },
+        "south": {
+          "texture": "#strip"
+        },
+        "up": {
+          "texture": "#strip"
+        },
+        "west": {
+          "texture": "#strip"
+        }
+      },
+      "from": [
+        7.3,
+        5.9,
+        2.0
+      ],
+      "to": [
+        8.7,
+        6.05,
+        14.0
+      ]
+    },
+    {
+      "faces": {
+        "down": {
+          "texture": "#strip"
+        },
+        "east": {
+          "texture": "#strip"
+        },
+        "north": {
+          "texture": "#strip"
+        },
+        "south": {
+          "texture": "#strip"
+        },
+        "up": {
+          "texture": "#strip"
+        },
+        "west": {
+          "texture": "#strip"
+        }
+      },
+      "from": [
+        9.95,
+        7.3,
+        2.0
+      ],
+      "to": [
+        10.1,
+        8.7,
+        14.0
+      ]
+    },
+    {
+      "faces": {
+        "down": {
+          "texture": "#strip"
+        },
+        "east": {
+          "texture": "#strip"
+        },
+        "north": {
+          "texture": "#strip"
+        },
+        "south": {
+          "texture": "#strip"
+        },
+        "up": {
+          "texture": "#strip"
+        },
+        "west": {
+          "texture": "#strip"
+        }
+      },
+      "from": [
+        5.9,
+        7.3,
+        2.0
+      ],
+      "to": [
+        6.05,
+        8.7,
+        14.0
       ]
     }
   ],
   "textures": {
     "cable": "beyondstorage:block/network_cable",
-    "particle": "beyondstorage:block/network_cable"
+    "collar": "beyondstorage:block/network_cable_collar",
+    "particle": "beyondstorage:block/network_cable",
+    "strip": "beyondstorage:block/cable_white"
   }
 }

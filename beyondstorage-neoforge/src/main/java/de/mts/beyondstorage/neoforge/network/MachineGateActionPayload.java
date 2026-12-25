@@ -16,6 +16,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  */
 public record MachineGateActionPayload(
         BlockPos pos,
+        byte sideIndex,
         byte action,
         int value,
         boolean clearFilter
@@ -31,6 +32,7 @@ public record MachineGateActionPayload(
 
     public static final StreamCodec<RegistryFriendlyByteBuf, MachineGateActionPayload> STREAM_CODEC = StreamCodec.composite(
             BlockPos.STREAM_CODEC, MachineGateActionPayload::pos,
+            ByteBufCodecs.BYTE, MachineGateActionPayload::sideIndex,
             ByteBufCodecs.BYTE, MachineGateActionPayload::action,
             ByteBufCodecs.VAR_INT, MachineGateActionPayload::value,
             ByteBufCodecs.BOOL, MachineGateActionPayload::clearFilter,
@@ -50,7 +52,9 @@ public record MachineGateActionPayload(
             if (!(player.containerMenu instanceof MachineGateMenu menu)) {
                 return;
             }
-            if (!menu.getGatePos().equals(payload.pos()) || !menu.stillValid(player)) {
+            if (!menu.getGatePos().equals(payload.pos())
+                    || menu.getSideIndex() != payload.sideIndex()
+                    || !menu.stillValid(player)) {
                 return;
             }
             menu.handleAction(player, payload.action(), payload.value(), payload.clearFilter());

@@ -127,7 +127,10 @@ public class MachineGateBlock extends Block implements EntityBlock {
             return InteractionResult.SUCCESS;
         }
         if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof MachineGateBlockEntity gateBe) {
-            serverPlayer.openMenu(gateBe, pos);
+            serverPlayer.openMenu(gateBe, buf -> {
+                buf.writeBlockPos(pos);
+                buf.writeByte((byte) -1);
+            });
             return InteractionResult.CONSUME;
         }
         return InteractionResult.PASS;
@@ -150,7 +153,10 @@ public class MachineGateBlock extends Block implements EntityBlock {
             return InteractionResult.SUCCESS;
         }
         if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof MachineGateBlockEntity gateBe) {
-            serverPlayer.openMenu(gateBe, pos);
+            serverPlayer.openMenu(gateBe, buf -> {
+                buf.writeBlockPos(pos);
+                buf.writeByte((byte) -1);
+            });
             return InteractionResult.CONSUME;
         }
         return InteractionResult.PASS;

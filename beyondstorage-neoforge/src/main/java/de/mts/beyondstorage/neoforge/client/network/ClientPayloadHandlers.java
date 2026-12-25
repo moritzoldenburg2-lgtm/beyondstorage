@@ -20,7 +20,6 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ClientPayloadHandlers {
     private static @Nullable RackTelemetryPayload cachedRackTelemetry;
-    private static @Nullable MachineGateTelemetryPayload cachedGateTelemetry;
     private static @Nullable ExtractorTelemetryPayload cachedExtractorTelemetry;
     private static @Nullable AccessPointTelemetryPayload cachedApTelemetry;
 
@@ -48,25 +47,35 @@ public final class ClientPayloadHandlers {
         }
     }
 
+    public record GateKey(BlockPos pos, byte sideIndex) {
+    }
+
+    private static final java.util.Map<GateKey, MachineGateTelemetryPayload> cachedGateTelemetry = new java.util.HashMap<>();
+
     public static void handleGateTelemetry(MachineGateTelemetryPayload payload, IPayloadContext context) {
-        cachedGateTelemetry = payload;
+        cachedGateTelemetry.put(new GateKey(payload.pos(), payload.sideIndex()), payload);
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.screen instanceof MachineGateScreen screen
-                && screen.getMenu().getGatePos().equals(payload.pos())) {
+                && screen.getMenu().getGatePos().equals(payload.pos())
+                && screen.getMenu().getSideIndex() == payload.sideIndex()) {
             screen.applyTelemetry(payload);
         }
     }
 
+    public static @Nullable MachineGateTelemetryPayload consumeCachedGateTelemetry(BlockPos pos, byte sideIndex) {
+        return cachedGateTelemetry.get(new GateKey(pos, sideIndex));
+    }
+
     public static @Nullable MachineGateTelemetryPayload consumeCachedGateTelemetry(BlockPos pos) {
-        MachineGateTelemetryPayload cached = cachedGateTelemetry;
-        return (cached != null && cached.pos().equals(pos)) ? cached : null;
+        return consumeCachedGateTelemetry(pos, (byte) -1);
+    }
+
+    public static void clearGateCache(BlockPos pos, byte sideIndex) {
+        cachedGateTelemetry.remove(new GateKey(pos, sideIndex));
     }
 
     public static void clearGateCache(BlockPos pos) {
-        MachineGateTelemetryPayload cached = cachedGateTelemetry;
-        if (cached != null && cached.pos().equals(pos)) {
-            cachedGateTelemetry = null;
-        }
+        cachedGateTelemetry.keySet().removeIf(k -> k.pos().equals(pos));
     }
 
     public static void handleExtractorTelemetry(ExtractorTelemetryPayload payload, IPayloadContext context) {

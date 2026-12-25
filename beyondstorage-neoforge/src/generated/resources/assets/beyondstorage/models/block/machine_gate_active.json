@@ -13,7 +13,7 @@
           "texture": "#face"
         },
         "south": {
-          "texture": "#face"
+          "texture": "#plate"
         },
         "up": {
           "texture": "#side"
@@ -36,40 +36,40 @@
     {
       "faces": {
         "down": {
-          "texture": "#cable"
+          "texture": "#side"
         },
         "east": {
-          "texture": "#cable"
+          "texture": "#side"
         },
         "north": {
-          "texture": "#cable"
+          "texture": "#side"
         },
         "south": {
-          "texture": "#cable"
+          "texture": "#side"
         },
         "up": {
-          "texture": "#cable"
+          "texture": "#side"
         },
         "west": {
-          "texture": "#cable"
+          "texture": "#side"
         }
       },
       "from": [
-        6,
-        6,
-        2
+        6.0,
+        6.0,
+        2.0
       ],
       "to": [
-        10,
-        10,
-        6
+        10.0,
+        10.0,
+        6.0
       ]
     }
   ],
   "textures": {
-    "cable": "beyondstorage:block/network_cable",
     "face": "beyondstorage:block/machine_gate_active",
     "particle": "beyondstorage:block/machine_gate",
+    "plate": "beyondstorage:block/machine_gate_plate",
     "side": "beyondstorage:block/machine_gate"
   }
 }

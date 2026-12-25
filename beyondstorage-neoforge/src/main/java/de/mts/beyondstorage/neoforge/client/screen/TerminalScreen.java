@@ -101,7 +101,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
 
         // Tab 1 toolbar widgets
         this.searchBox = addRenderableWidget(new EditBox(
-                this.font, x + 16, y + 42, 92, 12,
+                this.font, x + 13, y + 42, 104, 12,
                 Component.translatable("beyondstorage.ui.terminal.search_hint")
         ));
         this.searchBox.setMaxLength(64);
@@ -116,7 +116,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         });
 
         this.filterButton = addRenderableWidget(new FlatButton(
-                x + 111, y + 42, 34, 12,
+                x + 119, y + 42, 29, 12,
                 Component.literal(filterLabel()),
                 () -> {
                     this.filterKind = (this.filterKind + 1) % 3;
@@ -129,7 +129,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         ));
 
         this.sortButton = addRenderableWidget(new FlatButton(
-                x + 147, y + 42, 34, 12,
+                x + 150, y + 42, 29, 12,
                 Component.literal(sortLabel()),
                 () -> {
                     this.sortByName = !this.sortByName;

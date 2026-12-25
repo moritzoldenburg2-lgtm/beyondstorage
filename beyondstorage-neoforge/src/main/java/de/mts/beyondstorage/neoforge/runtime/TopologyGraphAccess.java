@@ -22,6 +22,14 @@ public interface TopologyGraphAccess {
     }
 
     /**
+     * Checks whether {@code pos} hosts a {@code machine_gate} clamp plate pointing along {@code side}.
+     * Defaults to matching {@link #getGateFacing(NodePos)} for single-gate legacy implementations.
+     */
+    default boolean hasGateOnSide(NodePos pos, Direction side) {
+        return getGateFacing(pos) == side;
+    }
+
+    /**
      * Checks whether two adjacent positions may link as part of the same Beyond Storage network.
      * Enforces the 1:1 {@code cooling_tower} back-face blockade and {@code machine_gate} front
      * clamp face isolation symmetrically.
@@ -33,12 +41,10 @@ public interface TopologyGraphAccess {
         if (!isNetworkNode(a) || !isNetworkNode(b)) {
             return false;
         }
-        Direction gateFacingA = getGateFacing(a);
-        if (gateFacingA != null && dirFromAToB == gateFacingA) {
+        if (hasGateOnSide(a, dirFromAToB)) {
             return false;
         }
-        Direction gateFacingB = getGateFacing(b);
-        if (gateFacingB != null && dirFromAToB.getOpposite() == gateFacingB) {
+        if (hasGateOnSide(b, dirFromAToB.getOpposite())) {
             return false;
         }
         if (isServerRack(a) && rackHasCoolingTower(a)) {

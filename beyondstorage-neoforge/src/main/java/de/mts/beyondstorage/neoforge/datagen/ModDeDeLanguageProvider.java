@@ -175,6 +175,8 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.gate.filter_blacklist_tooltip", "Blockiert gelistete IDs (leer exportiert alle Items & Fluids)");
         add("beyondstorage.ui.gate.filter_set_hint", "Klick mit Item/Eimer setzt Filter");
         add("beyondstorage.ui.gate.filter_clear_hint", "Rechtsklick löscht Filter");
+        add("beyondstorage.ui.gate.msg_attach_to_cable", "An ein Netzwerkkabel anflanschen");
+        add("beyondstorage.ui.gate.msg_side_occupied", "Kabelseite bereits belegt");
 
         // Condensate Extractor UI
         add("beyondstorage.ui.extractor.title", "KONDENSAT-EXTRAKTOR");
@@ -209,7 +211,7 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.terminal.tab_storage", "SPEICHER");
         add("beyondstorage.ui.terminal.tab_crafting", "CRAFTING");
         add("beyondstorage.ui.terminal.tab_network", "NETZ-INFO");
-        add("beyondstorage.ui.terminal.search_hint", "Suche (@mod, Name)...");
+        add("beyondstorage.ui.terminal.search_hint", "Suche (@mod, #tag)");
         add("beyondstorage.ui.terminal.filter_all", "ALLE");
         add("beyondstorage.ui.terminal.filter_items", "ITEMS");
         add("beyondstorage.ui.terminal.filter_fluids", "FLUIDS");

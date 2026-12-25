@@ -185,6 +185,8 @@ class DataGenAuditTest {
             "beyondstorage.ui.gate.filter_blacklist_tooltip",
             "beyondstorage.ui.gate.filter_set_hint",
             "beyondstorage.ui.gate.filter_clear_hint",
+            "beyondstorage.ui.gate.msg_attach_to_cable",
+            "beyondstorage.ui.gate.msg_side_occupied",
             "beyondstorage.ui.extractor.title",
             "beyondstorage.ui.extractor.batch_cycle",
             "beyondstorage.ui.extractor.status_offline",
@@ -576,6 +578,21 @@ class DataGenAuditTest {
         assertNotNull(atlasImg);
         assertEquals(128, atlasImg.getWidth(), "Expected 128px width for rack_modules atlas");
         assertEquals(64, atlasImg.getHeight(), "Expected 64px height for rack_modules atlas");
+        // Verify dynamic-model and standalone BlockItem 16x16 textures exist.
+        for (String requiredTex : List.of(
+                "item/machine_gate.png",
+                "block/network_cable_collar.png",
+                "block/cable_white.png",
+                "block/machine_gate_plate.png",
+                "block/access_point_side.png"
+        )) {
+            Path png = texturesRoot.resolve(requiredTex);
+            assertTrue(Files.isRegularFile(png), "Missing required 16x16 texture: " + requiredTex);
+            BufferedImage img = ImageIO.read(png.toFile());
+            assertNotNull(img, "Unreadable PNG: " + png);
+            assertEquals(16, img.getWidth(), "Expected 16px width for " + requiredTex);
+            assertEquals(16, img.getHeight(), "Expected 16px height for " + requiredTex);
+        }
 
         // 5. Localization completeness in both en_us.json and de_de.json
         JsonObject enUs = readJson(GENERATED_ROOT.resolve("assets/beyondstorage/lang/en_us.json"));

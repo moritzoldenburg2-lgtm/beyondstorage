@@ -9,6 +9,7 @@ import de.mts.beyondstorage.neoforge.registry.ModBlockEntities;
 import de.mts.beyondstorage.neoforge.registry.ModDataComponents;
 import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
 import de.mts.beyondstorage.neoforge.runtime.GateFilterMatcher;
+import de.mts.beyondstorage.neoforge.runtime.LoadedGateEndpoint;
 import de.mts.beyondstorage.neoforge.runtime.ManagedNetwork;
 import de.mts.beyondstorage.neoforge.runtime.NetworkTopologyService;
 import de.mts.beyondstorage.neoforge.runtime.NodePos;
@@ -40,7 +41,7 @@ import java.util.Optional;
  * Loaded gates register centrally in {@link BeyondStorageRuntimeManager} for prioritized 4-tick
  * item/fluid transfers, {@code ExternalGateRegistry} chunk-load tracking, and subnet uplinks.
  */
-public class MachineGateBlockEntity extends BlockEntity implements MenuProvider {
+public class MachineGateBlockEntity extends BlockEntity implements MenuProvider, LoadedGateEndpoint {
     public static final int FILTER_SLOT_COUNT = GateConfigComponent.MAX_FILTERS;
 
     private long gateId;
@@ -55,39 +56,68 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider 
         super(ModBlockEntities.MACHINE_GATE.get(), pos, state);
     }
 
+    @Override
     public long getGateId() {
         return this.gateId;
     }
 
+    @Override
+    public BlockPos getHostPos() {
+        return this.worldPosition;
+    }
+
+    @Override
+    public byte getSideIndex() {
+        return -1;
+    }
+
+    @Override
+    public @Nullable ServerLevel getServerLevel() {
+        return (this.level instanceof ServerLevel serverLevel) ? serverLevel : null;
+    }
+
+    @Override
+    public boolean isEndpointValid() {
+        return !isRemoved();
+    }
+
+    @Override
     public byte getMode() {
         return this.mode;
     }
 
+    @Override
     public byte getFilterMode() {
         return this.filterMode;
     }
 
+    @Override
     public int getPriority() {
         return this.priority;
     }
 
+    @Override
     public boolean isFeBridgeEnabled() {
         return this.feBridgeEnabled;
     }
 
+    @Override
     public long getMaxFeBridgePerTick() {
         return this.maxFeBridgePerTick;
     }
 
+    @Override
     public Direction getFacing() {
         BlockState state = getBlockState();
         return state.hasProperty(MachineGateBlock.FACING) ? state.getValue(MachineGateBlock.FACING) : Direction.NORTH;
     }
 
+    @Override
     public @Nullable Identifier getFilterSlot(int index) {
         return (index >= 0 && index < FILTER_SLOT_COUNT) ? this.filterSlots[index] : null;
     }
 
+    @Override
     public List<Optional<Identifier>> exportOptionalFilters() {
         List<Optional<Identifier>> out = new ArrayList<>(FILTER_SLOT_COUNT);
         for (int i = 0; i < FILTER_SLOT_COUNT; i++) {
@@ -96,6 +126,7 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider 
         return out;
     }
 
+    @Override
     public List<Identifier> getActiveFilterIds() {
         List<Identifier> out = new ArrayList<>(FILTER_SLOT_COUNT);
         for (int i = 0; i < FILTER_SLOT_COUNT; i++) {
@@ -106,6 +137,7 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider 
         return out;
     }
 
+    @Override
     public List<String> getActiveFilterStrings() {
         List<String> out = new ArrayList<>(FILTER_SLOT_COUNT);
         for (int i = 0; i < FILTER_SLOT_COUNT; i++) {
@@ -116,32 +148,39 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider 
         return out;
     }
 
+    @Override
     public void setMode(byte mode, ServerLevel level) {
         byte clamped = GateMode.clamp(mode);
         if (this.mode != clamped) {
             this.mode = clamped;
             setChanged();
             syncToRuntime(level);
+            refreshStatus(level);
         }
     }
 
+    @Override
     public void toggleFilterMode(ServerLevel level) {
         this.filterMode = (this.filterMode == GateConfigComponent.FILTER_MODE_BLACKLIST)
                 ? GateConfigComponent.FILTER_MODE_WHITELIST
                 : GateConfigComponent.FILTER_MODE_BLACKLIST;
         setChanged();
         syncToRuntime(level);
+        refreshStatus(level);
     }
 
+    @Override
     public void adjustPriority(int delta, ServerLevel level) {
         int next = GateFilterMatcher.clampPriority(this.priority + delta);
         if (this.priority != next) {
             this.priority = next;
             setChanged();
             syncToRuntime(level);
+            refreshStatus(level);
         }
     }
 
+    @Override
     public void setFilterSlot(int index, @Nullable Identifier id, ServerLevel level) {
         if (index < 0 || index >= FILTER_SLOT_COUNT) {
             return;
@@ -153,12 +192,35 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider 
         this.filterSlots[index] = id;
         setChanged();
         syncToRuntime(level);
+        refreshStatus(level);
     }
 
+    @Override
     public void toggleFeBridge(ServerLevel level) {
         this.feBridgeEnabled = !this.feBridgeEnabled;
         setChanged();
         syncToRuntime(level);
+        refreshStatus(level);
+    }
+
+    private void refreshStatus(ServerLevel level) {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime != null) {
+            runtime.refreshEndpointStatus(level, this);
+        }
+    }
+
+    @Override
+    public MachineGateStatus getRuntimeStatus() {
+        BlockState state = getBlockState();
+        return state.hasProperty(MachineGateBlock.STATUS)
+                ? state.getValue(MachineGateBlock.STATUS)
+                : MachineGateStatus.OFFLINE;
+    }
+
+    @Override
+    public void setRuntimeStatus(ServerLevel level, MachineGateStatus status) {
+        setStatusState(level, status);
     }
 
     public void setStatusState(ServerLevel level, MachineGateStatus status) {

@@ -10,10 +10,10 @@ import de.mts.beyondstorage.neoforge.block.CoolingTowerBlock;
 import de.mts.beyondstorage.neoforge.block.CoolingTowerMode;
 import de.mts.beyondstorage.neoforge.block.MachineGateBlock;
 import de.mts.beyondstorage.neoforge.block.MachineGateStatus;
-import de.mts.beyondstorage.neoforge.block.NetworkCableBlock;
 import de.mts.beyondstorage.neoforge.block.RackStackPart;
 import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
 import de.mts.beyondstorage.neoforge.block.SiliconStalactiteBlock;
+import de.mts.beyondstorage.neoforge.client.model.NetworkCableDynamicModel;
 import de.mts.beyondstorage.neoforge.client.model.ServerRackDynamicModel;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModFluids;
@@ -22,7 +22,6 @@ import net.minecraft.client.data.models.BlockModelGenerators;
 import net.minecraft.client.data.models.ItemModelGenerators;
 import net.minecraft.client.data.models.ModelProvider;
 import net.minecraft.client.data.models.MultiVariant;
-import net.minecraft.client.data.models.blockstates.MultiPartGenerator;
 import net.minecraft.client.data.models.blockstates.MultiVariantGenerator;
 import net.minecraft.client.data.models.blockstates.PropertyDispatch;
 import net.minecraft.client.data.models.model.ModelTemplates;
@@ -45,9 +44,10 @@ import java.util.stream.Stream;
 /**
  * Minecraft {@code 26.1.2} {@link ModelProvider} generating blockstates, block models,
  * {@code assets/beyondstorage/items/*.json} client items, and item models for all 15 gameplay
- * blocks (including {@code server_rack}, {@code cooling_tower}, multipart {@code network_cable},
- * 6-way {@code machine_gate}, 6-way {@code access_point}, and orientable {@code condensate_extractor}),
- * 3 fluid {@code LiquidBlock}s, and 165 items.
+ * blocks (including {@code server_rack}, {@code cooling_tower}, dynamic {@code network_cable},
+ * 6-way {@code machine_gate}, chamfered 6-way {@code access_point}, orientable
+ * {@code condensate_extractor}, and 6-way {@code terminal}), 3 fluid {@code LiquidBlock}s,
+ * and 166 items.
  */
 public final class ModModelProvider extends ModelProvider {
     private static final Material WATER_STILL = new Material(Identifier.withDefaultNamespace("block/water_still"));
@@ -64,13 +64,14 @@ public final class ModModelProvider extends ModelProvider {
         // 2. Cooling Tower (facing x stack_part x cooling_mode)
         registerCoolingTower(blockModels);
 
-        // 3. Network Cable (6-way multipart cuboid models)
+        // 3. Network Cable (dynamic chunk-mesh model + braided inventory model)
         registerNetworkCable(blockModels);
 
-        // 4. Machine Gate (6-way clamp + neck x 4 status LEDs)
+        // 4. Machine Gate (6-way clamp + neck x 4 status LEDs; flat bus icon item model)
         registerMachineGate(blockModels);
+        itemModels.generateFlatItem(ModItems.MACHINE_GATE.get(), ModelTemplates.FLAT_ITEM);
 
-        // 5. Access Point (6-way flat 12x3x12 housing)
+        // 5. Access Point (6-way chamfered 12x3x12 housing)
         registerAccessPoint(blockModels);
 
         // 6. Condensate Extractor (orientable horizontal facing)
@@ -103,7 +104,7 @@ public final class ModModelProvider extends ModelProvider {
         blockModels.createAirLikeBlock(ModFluids.DOPED_PHOTONIC_FLUID_BLOCK.get(), WATER_STILL);
         blockModels.createAirLikeBlock(ModFluids.DIELECTRIC_COOLANT_BLOCK.get(), WATER_STILL);
 
-        // 7. All 151 non-BlockItem items (the 14 BlockItems auto-bind via block registration)
+        // 7. All non-BlockItem items (MACHINE_GATE BlockItem explicitly uses flat item/machine_gate.png)
         for (DeferredHolder<Item, ? extends Item> entry : ModItems.ITEMS.getEntries()) {
             Item item = entry.get();
             if (item instanceof BlockItem) {
@@ -272,66 +273,48 @@ public final class ModModelProvider extends ModelProvider {
 
     private void registerNetworkCable(BlockModelGenerators blockModels) {
         Block cable = ModBlocks.NETWORK_CABLE.get();
-        Identifier coreId = id("block/network_cable_core");
-        Identifier armId = id("block/network_cable_arm");
         Identifier invId = id("block/network_cable_inventory");
 
-        String tex = id("block/network_cable").toString();
-        blockModels.modelOutput.accept(coreId, () -> buildCableElementModel(tex, 6, 6, 6, 10, 10, 10));
-        // Base arm points NORTH (z: 0..6)
-        blockModels.modelOutput.accept(armId, () -> buildCableElementModel(tex, 6, 6, 0, 10, 10, 6));
-        blockModels.modelOutput.accept(invId, () -> buildCableInventoryModel(tex));
-
-        MultiVariant coreVar = BlockModelGenerators.plainVariant(coreId);
-        MultiVariant armVar = BlockModelGenerators.plainVariant(armId);
+        String cableTex = id("block/network_cable").toString();
+        String collarTex = id("block/network_cable_collar").toString();
+        String stripTex = id("block/cable_white").toString();
+        blockModels.modelOutput.accept(invId, () -> buildCableInventoryModel(cableTex, collarTex, stripTex));
 
         blockModels.blockStateOutput.accept(
-                MultiPartGenerator.multiPart(cable)
-                        .with(coreVar)
-                        .with(BlockModelGenerators.condition().term(NetworkCableBlock.NORTH, true), armVar)
-                        .with(BlockModelGenerators.condition().term(NetworkCableBlock.EAST, true),
-                                armVar.with(BlockModelGenerators.Y_ROT_90))
-                        .with(BlockModelGenerators.condition().term(NetworkCableBlock.SOUTH, true),
-                                armVar.with(BlockModelGenerators.Y_ROT_180))
-                        .with(BlockModelGenerators.condition().term(NetworkCableBlock.WEST, true),
-                                armVar.with(BlockModelGenerators.Y_ROT_270))
-                        .with(BlockModelGenerators.condition().term(NetworkCableBlock.UP, true),
-                                armVar.with(BlockModelGenerators.X_ROT_270))
-                        .with(BlockModelGenerators.condition().term(NetworkCableBlock.DOWN, true),
-                                armVar.with(BlockModelGenerators.X_ROT_90))
+                MultiVariantGenerator.dispatch(
+                        cable,
+                        MultiVariant.of(new CustomBlockStateModelBuilder.Simple(new NetworkCableDynamicModel.Unbaked()))
+                )
         );
         blockModels.registerSimpleItemModel(cable, invId);
     }
 
-    private static JsonObject buildCableElementModel(String texture, int x0, int y0, int z0, int x1, int y1, int z1) {
-        JsonObject root = new JsonObject();
-        JsonObject textures = new JsonObject();
-        textures.addProperty("particle", texture);
-        textures.addProperty("cable", texture);
-        root.add("textures", textures);
-
-        JsonArray elements = new JsonArray();
-        elements.add(cuboid(x0, y0, z0, x1, y1, z1, "#cable"));
-        root.add("elements", elements);
-        return root;
-    }
-
-    private static JsonObject buildCableInventoryModel(String texture) {
+    private static JsonObject buildCableInventoryModel(String cableTex, String collarTex, String stripTex) {
         JsonObject root = new JsonObject();
         root.addProperty("parent", "minecraft:block/block");
         JsonObject textures = new JsonObject();
-        textures.addProperty("particle", texture);
-        textures.addProperty("cable", texture);
+        textures.addProperty("particle", cableTex);
+        textures.addProperty("cable", cableTex);
+        textures.addProperty("collar", collarTex);
+        textures.addProperty("strip", stripTex);
         root.add("textures", textures);
 
         JsonArray elements = new JsonArray();
-        elements.add(cuboid(6, 6, 0, 10, 10, 16, "#cable"));
-        elements.add(cuboid(5, 5, 5, 11, 11, 11, "#cable"));
+        // Braided anthracite cable sleeve
+        elements.add(cuboid(6, 6, 1, 10, 10, 15, "#cable"));
+        // Brushed steel coupling cuffs at both ends
+        elements.add(cuboid(5.5, 5.5, 0, 10.5, 10.5, 2, "#collar"));
+        elements.add(cuboid(5.5, 5.5, 14, 10.5, 10.5, 16, "#collar"));
+        // Center indicator fiber strip along sleeve
+        elements.add(cuboid(7.3, 9.95, 2, 8.7, 10.1, 14, "#strip"));
+        elements.add(cuboid(7.3, 5.9, 2, 8.7, 6.05, 14, "#strip"));
+        elements.add(cuboid(9.95, 7.3, 2, 10.1, 8.7, 14, "#strip"));
+        elements.add(cuboid(5.9, 7.3, 2, 6.05, 8.7, 14, "#strip"));
         root.add("elements", elements);
         return root;
     }
 
-    private static JsonObject cuboid(int x0, int y0, int z0, int x1, int y1, int z1, String texRef) {
+    private static JsonObject cuboid(double x0, double y0, double z0, double x1, double y1, double z1, String texRef) {
         JsonObject elem = new JsonObject();
         JsonArray from = new JsonArray();
         from.add(x0);
@@ -352,6 +335,52 @@ public final class ModModelProvider extends ModelProvider {
         }
         elem.add("faces", faces);
         return elem;
+    }
+
+    private static JsonObject rackElementUv(
+            double x0, double y0, double z0,
+            double x1, double y1, double z1,
+            String north, double[] northUv,
+            String east, double[] eastUv,
+            String south, double[] southUv,
+            String west, double[] westUv,
+            String up, double[] upUv,
+            String down, double[] downUv
+    ) {
+        JsonObject elem = new JsonObject();
+        JsonArray from = new JsonArray();
+        from.add(x0);
+        from.add(y0);
+        from.add(z0);
+        JsonArray to = new JsonArray();
+        to.add(x1);
+        to.add(y1);
+        to.add(z1);
+        elem.add("from", from);
+        elem.add("to", to);
+
+        JsonObject faces = new JsonObject();
+        addFaceUv(faces, "north", north, northUv);
+        addFaceUv(faces, "east", east, eastUv);
+        addFaceUv(faces, "south", south, southUv);
+        addFaceUv(faces, "west", west, westUv);
+        addFaceUv(faces, "up", up, upUv);
+        addFaceUv(faces, "down", down, downUv);
+        elem.add("faces", faces);
+        return elem;
+    }
+
+    private static void addFaceUv(JsonObject faces, String dir, String texRef, double[] uv) {
+        JsonObject face = new JsonObject();
+        face.addProperty("texture", texRef);
+        if (uv != null) {
+            JsonArray arr = new JsonArray();
+            for (double v : uv) {
+                arr.add(v);
+            }
+            face.add("uv", arr);
+        }
+        faces.add(dir, face);
     }
 
     private void registerSiliconStalactite(BlockModelGenerators blockModels) {
@@ -375,17 +404,16 @@ public final class ModModelProvider extends ModelProvider {
     private void registerMachineGate(BlockModelGenerators blockModels) {
         Block gate = ModBlocks.MACHINE_GATE.get();
         String sideTex = id("block/machine_gate").toString();
-        String cableTex = id("block/network_cable").toString();
+        String plateTex = id("block/machine_gate_plate").toString();
 
         PropertyDispatch.C2<MultiVariant, Direction, MachineGateStatus> dispatch =
                 PropertyDispatch.initial(MachineGateBlock.FACING, MachineGateBlock.STATUS);
 
-        Identifier activeModelId = id("block/machine_gate_active");
         for (MachineGateStatus status : MachineGateStatus.values()) {
             String suffix = status.getSerializedName();
             Identifier modelId = id("block/machine_gate_" + suffix);
             String faceTex = id("block/machine_gate_" + suffix).toString();
-            blockModels.modelOutput.accept(modelId, () -> buildMachineGateModel(faceTex, sideTex, cableTex));
+            blockModels.modelOutput.accept(modelId, () -> buildMachineGateModel(faceTex, sideTex, plateTex));
 
             MultiVariant baseVar = BlockModelGenerators.plainVariant(modelId);
             dispatch.select(Direction.NORTH, status, baseVar);
@@ -397,25 +425,25 @@ public final class ModModelProvider extends ModelProvider {
         }
 
         blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(gate).with(dispatch));
-        blockModels.registerSimpleItemModel(gate, activeModelId);
+        // Item model is generated via itemModels.generateFlatItem(ModItems.MACHINE_GATE.get(), ModelTemplates.FLAT_ITEM).
     }
 
-    private static JsonObject buildMachineGateModel(String faceTex, String sideTex, String cableTex) {
+    private static JsonObject buildMachineGateModel(String faceTex, String sideTex, String plateTex) {
         JsonObject root = new JsonObject();
         root.addProperty("parent", "minecraft:block/block");
         JsonObject textures = new JsonObject();
         textures.addProperty("particle", sideTex);
         textures.addProperty("face", faceTex);
         textures.addProperty("side", sideTex);
-        textures.addProperty("cable", cableTex);
+        textures.addProperty("plate", plateTex);
         root.add("textures", textures);
 
         JsonArray elements = new JsonArray();
-        // Clamp plate facing NORTH [3,3,0] -> [13,13,2]
+        // Clamp plate facing NORTH [3,3,0] -> [13,13,2]: #face front, #plate back, #side rim
         elements.add(rackElement(3, 3, 0, 13, 13, 2,
-                "#face", "#side", "#face", "#side", "#side", "#side"));
-        // Cable neck [6,6,2] -> [10,10,6]
-        elements.add(cuboid(6, 6, 2, 10, 10, 6, "#cable"));
+                "#face", "#side", "#plate", "#side", "#side", "#side"));
+        // Ribbed heatsink neck [6,6,2] -> [10,10,6]
+        elements.add(cuboid(6, 6, 2, 10, 10, 6, "#side"));
         root.add("elements", elements);
         return root;
     }
@@ -424,11 +452,12 @@ public final class ModModelProvider extends ModelProvider {
         Block ap = ModBlocks.ACCESS_POINT.get();
         Identifier modelId = id("block/access_point");
         Identifier invId = id("block/access_point_inventory");
-        String tex = id("block/access_point").toString();
+        String topTex = id("block/access_point").toString();
+        String sideTex = id("block/access_point_side").toString();
 
-        // Base model faces NORTH (mounted on SOUTH wall z: 13..16), matching AccessPointBlock.buildShapes().
-        blockModels.modelOutput.accept(modelId, () -> buildAccessPointModel(tex, 2, 2, 13, 14, 14, 16));
-        blockModels.modelOutput.accept(invId, () -> buildAccessPointModel(tex, 2, 6, 2, 14, 9, 14));
+        // Base model faces NORTH (mounted on SOUTH wall z: 13..16), 2-element chamfered housing inside 12x3x12.
+        blockModels.modelOutput.accept(modelId, () -> buildAccessPointWallModel(topTex, sideTex));
+        blockModels.modelOutput.accept(invId, () -> buildAccessPointInventoryModel(topTex, sideTex));
 
         MultiVariant baseVar = BlockModelGenerators.plainVariant(modelId);
         PropertyDispatch.C1<MultiVariant, Direction> dispatch = PropertyDispatch.initial(AccessPointBlock.FACING)
@@ -443,16 +472,68 @@ public final class ModModelProvider extends ModelProvider {
         blockModels.registerSimpleItemModel(ap, invId);
     }
 
-    private static JsonObject buildAccessPointModel(String tex, int x0, int y0, int z0, int x1, int y1, int z1) {
+    private static JsonObject buildAccessPointWallModel(String topTex, String sideTex) {
         JsonObject root = new JsonObject();
         root.addProperty("parent", "minecraft:block/block");
         JsonObject textures = new JsonObject();
-        textures.addProperty("particle", tex);
-        textures.addProperty("ap", tex);
+        textures.addProperty("particle", topTex);
+        textures.addProperty("ap", topTex);
+        textures.addProperty("side", sideTex);
         root.add("textures", textures);
 
+        double[] full = {0, 0, 16, 16};
+        double[] baseSide = {0, 6, 16, 16};
+        double[] capSide = {0, 0, 16, 4};
         JsonArray elements = new JsonArray();
-        elements.add(cuboid(x0, y0, z0, x1, y1, z1, "#ap"));
+        // Base flange [2,2,14] -> [14,14,16]
+        elements.add(rackElementUv(2, 2, 14, 14, 14, 16,
+                "#side", full,
+                "#side", baseSide,
+                "#side", full,
+                "#side", baseSide,
+                "#side", baseSide,
+                "#side", baseSide));
+        // Raised chamfered top [3,3,13] -> [13,13,14]
+        elements.add(rackElementUv(3, 3, 13, 13, 13, 14,
+                "#ap", full,
+                "#side", capSide,
+                "#side", full,
+                "#side", capSide,
+                "#side", capSide,
+                "#side", capSide));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private static JsonObject buildAccessPointInventoryModel(String topTex, String sideTex) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", topTex);
+        textures.addProperty("ap", topTex);
+        textures.addProperty("side", sideTex);
+        root.add("textures", textures);
+
+        double[] full = {0, 0, 16, 16};
+        double[] baseSide = {0, 6, 16, 16};
+        double[] capSide = {0, 0, 16, 4};
+        JsonArray elements = new JsonArray();
+        // Base flange [2,6,2] -> [14,8,14]
+        elements.add(rackElementUv(2, 6, 2, 14, 8, 14,
+                "#side", baseSide,
+                "#side", baseSide,
+                "#side", baseSide,
+                "#side", baseSide,
+                "#side", full,
+                "#side", full));
+        // Raised chamfered top [3,8,3] -> [13,9,13]
+        elements.add(rackElementUv(3, 8, 3, 13, 9, 13,
+                "#side", capSide,
+                "#side", capSide,
+                "#side", capSide,
+                "#side", capSide,
+                "#ap", full,
+                "#side", full));
         root.add("elements", elements);
         return root;
     }
@@ -480,9 +561,10 @@ public final class ModModelProvider extends ModelProvider {
         String frontOff = id("block/terminal_front_offline").toString();
         String sideTex = id("block/terminal_side").toString();
         String backTex = id("block/terminal_back").toString();
+        String collarTex = id("block/network_cable_collar").toString();
 
-        blockModels.modelOutput.accept(onlineId, () -> buildTerminalModel(frontOn, sideTex, backTex));
-        blockModels.modelOutput.accept(offlineId, () -> buildTerminalModel(frontOff, sideTex, backTex));
+        blockModels.modelOutput.accept(onlineId, () -> buildTerminalModel(frontOn, sideTex, backTex, collarTex));
+        blockModels.modelOutput.accept(offlineId, () -> buildTerminalModel(frontOff, sideTex, backTex, collarTex));
 
         PropertyDispatch.C2<MultiVariant, Direction, Boolean> dispatch =
                 PropertyDispatch.initial(
@@ -503,7 +585,7 @@ public final class ModModelProvider extends ModelProvider {
         blockModels.registerSimpleItemModel(terminal, onlineId);
     }
 
-    private static JsonObject buildTerminalModel(String frontTex, String sideTex, String backTex) {
+    private static JsonObject buildTerminalModel(String frontTex, String sideTex, String backTex, String collarTex) {
         JsonObject root = new JsonObject();
         root.addProperty("parent", "minecraft:block/block");
         JsonObject textures = new JsonObject();
@@ -511,15 +593,30 @@ public final class ModModelProvider extends ModelProvider {
         textures.addProperty("front", frontTex);
         textures.addProperty("side", sideTex);
         textures.addProperty("back", backTex);
+        textures.addProperty("collar", collarTex);
         root.add("textures", textures);
 
+        double[] full = {0, 0, 16, 16};
+        double[] edgeV = {0, 0, 2, 16};
+        double[] edgeH = {0, 0, 16, 2};
+        double[] backCore = {4, 4, 12, 12};
         JsonArray elements = new JsonArray();
         // Monitor panel facing NORTH [1,1,10] -> [15,15,12]
-        elements.add(rackElement(1, 1, 10, 15, 15, 12,
-                "#front", "#side", "#back", "#side", "#side", "#side"));
-        // Rear cable adapter [6,6,12] -> [10,10,16]
-        elements.add(rackElement(6, 6, 12, 10, 10, 16,
-                "#side", "#side", "#back", "#side", "#side", "#side"));
+        elements.add(rackElementUv(1, 1, 10, 15, 15, 12,
+                "#front", full,
+                "#side", edgeV,
+                "#back", full,
+                "#side", edgeV,
+                "#side", edgeH,
+                "#side", edgeH));
+        // Rear steel coupling adapter [6,6,12] -> [10,10,16]
+        elements.add(rackElementUv(6, 6, 12, 10, 10, 16,
+                "#collar", full,
+                "#collar", full,
+                "#back", backCore,
+                "#collar", full,
+                "#collar", full,
+                "#collar", full));
         root.add("elements", elements);
         return root;
     }

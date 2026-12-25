@@ -1,14 +1,14 @@
 package de.mts.beyondstorage.neoforge.menu;
 
 import de.mts.beyondstorage.neoforge.block.GateMode;
-import de.mts.beyondstorage.neoforge.block.MachineGateBlock;
-import de.mts.beyondstorage.neoforge.block.MachineGateStatus;
 import de.mts.beyondstorage.neoforge.blockentity.MachineGateBlockEntity;
+import de.mts.beyondstorage.neoforge.blockentity.NetworkCableBlockEntity;
 import de.mts.beyondstorage.neoforge.network.MachineGateActionPayload;
 import de.mts.beyondstorage.neoforge.network.MachineGateTelemetryPayload;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModMenus;
 import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
+import de.mts.beyondstorage.neoforge.runtime.LoadedGateEndpoint;
 import de.mts.beyondstorage.neoforge.runtime.ManagedNetwork;
 import de.mts.beyondstorage.neoforge.runtime.NodePos;
 import net.minecraft.core.BlockPos;
@@ -24,6 +24,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -33,8 +34,9 @@ import org.jspecify.annotations.Nullable;
 import java.util.Objects;
 
 /**
- * Container menu for {@code machine_gate} with 36 player inventory slots, 5-tick pull-delta
- * telemetry sync, mode/priority controls, and 9 phantom filter slots.
+ * Container menu for both cable-bus {@code machine_gate} attachments ({@code sideIndex 0..5}) and
+ * legacy standalone {@code machine_gate} blocks ({@code sideIndex -1}). Provides 36 player inventory
+ * slots, 5-tick pull-delta telemetry sync, mode/priority controls, and 9 phantom filter slots.
  */
 public final class MachineGateMenu extends AbstractContainerMenu {
     public static final int IMAGE_WIDTH = 224;
@@ -46,7 +48,8 @@ public final class MachineGateMenu extends AbstractContainerMenu {
     public static final int POLL_INTERVAL_TICKS = 5;
 
     private final BlockPos gatePos;
-    private final @Nullable MachineGateBlockEntity gateBe;
+    private final byte sideIndex;
+    private final @Nullable LoadedGateEndpoint endpoint;
     private final ContainerLevelAccess access;
     private final Player player;
 
@@ -54,13 +57,15 @@ public final class MachineGateMenu extends AbstractContainerMenu {
     private boolean initialSent;
     private @Nullable MachineGateTelemetryPayload lastSentPayload;
 
-    public MachineGateMenu(int containerId, Inventory playerInventory, MachineGateBlockEntity gateBe) {
+    public MachineGateMenu(int containerId, Inventory playerInventory, LoadedGateEndpoint endpoint) {
         super(ModMenus.MACHINE_GATE.get(), containerId);
-        this.gateBe = gateBe;
-        this.gatePos = gateBe.getBlockPos();
+        this.endpoint = endpoint;
+        this.gatePos = endpoint.getHostPos();
+        this.sideIndex = endpoint.getSideIndex();
         this.player = playerInventory.player;
-        this.access = (gateBe.getLevel() != null)
-                ? ContainerLevelAccess.create(gateBe.getLevel(), this.gatePos)
+        ServerLevel sl = endpoint.getServerLevel();
+        this.access = (sl != null)
+                ? ContainerLevelAccess.create(sl, this.gatePos)
                 : ContainerLevelAccess.NULL;
         addStandardInventorySlots(playerInventory, INV_LEFT_X, INV_TOP_Y);
     }
@@ -68,10 +73,16 @@ public final class MachineGateMenu extends AbstractContainerMenu {
     public MachineGateMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         super(ModMenus.MACHINE_GATE.get(), containerId);
         this.gatePos = extraData.readBlockPos();
+        this.sideIndex = extraData.readByte();
         this.player = playerInventory.player;
-        this.gateBe = (playerInventory.player.level().getBlockEntity(this.gatePos) instanceof MachineGateBlockEntity be)
-                ? be
-                : null;
+        BlockEntity be = playerInventory.player.level().getBlockEntity(this.gatePos);
+        if (this.sideIndex >= 0 && this.sideIndex < 6 && be instanceof NetworkCableBlockEntity cableBe) {
+            this.endpoint = cableBe.getAttachment(Direction.from3DDataValue(this.sideIndex));
+        } else if (be instanceof MachineGateBlockEntity gateBe) {
+            this.endpoint = gateBe;
+        } else {
+            this.endpoint = null;
+        }
         this.access = ContainerLevelAccess.NULL;
         addStandardInventorySlots(playerInventory, INV_LEFT_X, INV_TOP_Y);
     }
@@ -80,8 +91,18 @@ public final class MachineGateMenu extends AbstractContainerMenu {
         return this.gatePos;
     }
 
+    public byte getSideIndex() {
+        return this.sideIndex;
+    }
+
     @Override
     public boolean stillValid(Player player) {
+        if (this.endpoint != null && !this.endpoint.isEndpointValid()) {
+            return false;
+        }
+        if (this.sideIndex >= 0 && this.sideIndex < 6) {
+            return AbstractContainerMenu.stillValid(this.access, player, ModBlocks.NETWORK_CABLE.get());
+        }
         return AbstractContainerMenu.stillValid(this.access, player, ModBlocks.MACHINE_GATE.get());
     }
 
@@ -95,8 +116,12 @@ public final class MachineGateMenu extends AbstractContainerMenu {
     public void broadcastChanges() {
         super.broadcastChanges();
         if (!(this.player instanceof ServerPlayer serverPlayer)
-                || this.gateBe == null
-                || !(this.gateBe.getLevel() instanceof ServerLevel serverLevel)) {
+                || this.endpoint == null
+                || !this.endpoint.isEndpointValid()) {
+            return;
+        }
+        ServerLevel serverLevel = this.endpoint.getServerLevel();
+        if (serverLevel == null) {
             return;
         }
         this.ticksSinceLastPoll++;
@@ -108,18 +133,21 @@ public final class MachineGateMenu extends AbstractContainerMenu {
 
     public void forcePushTelemetry() {
         if (this.player instanceof ServerPlayer serverPlayer
-                && this.gateBe != null
-                && this.gateBe.getLevel() instanceof ServerLevel serverLevel) {
-            this.ticksSinceLastPoll = 0;
-            pushTelemetryIfChanged(serverPlayer, serverLevel);
+                && this.endpoint != null
+                && this.endpoint.isEndpointValid()) {
+            ServerLevel serverLevel = this.endpoint.getServerLevel();
+            if (serverLevel != null) {
+                this.ticksSinceLastPoll = 0;
+                pushTelemetryIfChanged(serverPlayer, serverLevel);
+            }
         }
     }
 
     private void pushTelemetryIfChanged(ServerPlayer serverPlayer, ServerLevel serverLevel) {
-        if (this.gateBe == null) {
+        if (this.endpoint == null) {
             return;
         }
-        MachineGateTelemetryPayload payload = buildTelemetry(serverLevel, this.gateBe);
+        MachineGateTelemetryPayload payload = buildTelemetry(serverLevel, this.endpoint);
         if (!this.initialSent || !Objects.equals(payload, this.lastSentPayload)) {
             this.initialSent = true;
             this.lastSentPayload = payload;
@@ -127,29 +155,27 @@ public final class MachineGateMenu extends AbstractContainerMenu {
         }
     }
 
-    private static MachineGateTelemetryPayload buildTelemetry(ServerLevel level, MachineGateBlockEntity be) {
-        Direction facing = be.getFacing();
-        BlockPos targetPos = be.getBlockPos().relative(facing);
+    private static MachineGateTelemetryPayload buildTelemetry(ServerLevel level, LoadedGateEndpoint ep) {
+        Direction facing = ep.getFacing();
+        BlockPos hostPos = ep.getHostPos();
+        BlockPos targetPos = hostPos.relative(facing);
         BlockState targetState = level.getBlockState(targetPos);
         String targetName = targetState.isAir()
                 ? "AIR"
                 : targetState.getBlock().getName().getString();
-        BlockState selfState = be.getBlockState();
-        byte status = selfState.hasProperty(MachineGateBlock.STATUS)
-                ? selfState.getValue(MachineGateBlock.STATUS).code()
-                : MachineGateStatus.OFFLINE.code();
+        byte status = ep.getRuntimeStatus().code();
 
         long[] stats = {0L, 0L, 0L}; // [networkId, linkedSubnetId, routerPresent]
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime != null) {
-            NodePos gPos = NodePos.of(level.dimension(), be.getBlockPos());
+            NodePos gPos = NodePos.of(level.dimension(), hostPos);
             NodePos tPos = NodePos.of(level.dimension(), targetPos);
             runtime.withExclusiveBarrier(topo -> {
                 ManagedNetwork net = topo.getNetworkAt(gPos);
                 if (net != null) {
                     stats[0] = net.getNetworkId();
                 }
-                if (be.getMode() == GateMode.SUBNET_UPLINK) {
+                if (ep.getMode() == GateMode.SUBNET_UPLINK) {
                     ManagedNetwork sub = topo.getNetworkAt(tPos);
                     if (sub != null && sub.getNetworkId() != stats[0]) {
                         stats[1] = sub.getNetworkId();
@@ -161,63 +187,62 @@ public final class MachineGateMenu extends AbstractContainerMenu {
         }
 
         return new MachineGateTelemetryPayload(
-                be.getBlockPos(),
+                hostPos,
+                ep.getSideIndex(),
                 stats[0],
-                be.getGateId(),
-                be.getMode(),
-                be.getFilterMode(),
-                be.getPriority(),
-                be.exportOptionalFilters(),
+                ep.getGateId(),
+                ep.getMode(),
+                ep.getFilterMode(),
+                ep.getPriority(),
+                ep.exportOptionalFilters(),
                 status,
                 targetName,
                 facing.getName().toUpperCase(),
-                be.isFeBridgeEnabled(),
-                be.getMaxFeBridgePerTick(),
+                ep.isFeBridgeEnabled(),
+                ep.getMaxFeBridgePerTick(),
                 stats[1],
                 stats[2] != 0L
         );
     }
 
     public void handleAction(ServerPlayer player, byte action, int value, boolean clearFilter) {
-        if (this.gateBe == null || !(this.gateBe.getLevel() instanceof ServerLevel serverLevel)) {
+        if (this.endpoint == null || !this.endpoint.isEndpointValid()) {
             return;
         }
+        ServerLevel serverLevel = this.endpoint.getServerLevel();
+        if (serverLevel == null) {
+            return;
+        }
+        boolean handled = true;
         switch (action) {
-            case MachineGateActionPayload.ACTION_SET_MODE -> {
-                this.gateBe.setMode((byte) value, serverLevel);
-                forcePushTelemetry();
-            }
-            case MachineGateActionPayload.ACTION_TOGGLE_FILTER_MODE -> {
-                this.gateBe.toggleFilterMode(serverLevel);
-                forcePushTelemetry();
-            }
-            case MachineGateActionPayload.ACTION_ADJUST_PRIORITY -> {
-                this.gateBe.adjustPriority(value, serverLevel);
-                forcePushTelemetry();
-            }
-            case MachineGateActionPayload.ACTION_TOGGLE_FE_BRIDGE -> {
-                this.gateBe.toggleFeBridge(serverLevel);
-                forcePushTelemetry();
-            }
+            case MachineGateActionPayload.ACTION_SET_MODE -> this.endpoint.setMode((byte) value, serverLevel);
+            case MachineGateActionPayload.ACTION_TOGGLE_FILTER_MODE -> this.endpoint.toggleFilterMode(serverLevel);
+            case MachineGateActionPayload.ACTION_ADJUST_PRIORITY -> this.endpoint.adjustPriority(value, serverLevel);
+            case MachineGateActionPayload.ACTION_TOGGLE_FE_BRIDGE -> this.endpoint.toggleFeBridge(serverLevel);
             case MachineGateActionPayload.ACTION_CLICK_FILTER_SLOT -> {
                 if (clearFilter) {
-                    this.gateBe.setFilterSlot(value, null, serverLevel);
+                    this.endpoint.setFilterSlot(value, null, serverLevel);
                 } else {
                     ItemStack carried = getCarried();
                     if (carried.isEmpty()) {
-                        this.gateBe.setFilterSlot(value, null, serverLevel);
+                        this.endpoint.setFilterSlot(value, null, serverLevel);
                     } else {
                         FluidStack fluid = FluidUtil.getFirstStackContained(carried);
                         Identifier id = !fluid.isEmpty()
                                 ? BuiltInRegistries.FLUID.getKey(fluid.getFluid())
                                 : BuiltInRegistries.ITEM.getKey(carried.getItem());
-                        this.gateBe.setFilterSlot(value, id, serverLevel);
+                        this.endpoint.setFilterSlot(value, id, serverLevel);
                     }
                 }
-                forcePushTelemetry();
             }
-            default -> {
+            default -> handled = false;
+        }
+        if (handled) {
+            BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+            if (runtime != null) {
+                runtime.refreshEndpointStatus(serverLevel, this.endpoint);
             }
+            forcePushTelemetry();
         }
     }
 

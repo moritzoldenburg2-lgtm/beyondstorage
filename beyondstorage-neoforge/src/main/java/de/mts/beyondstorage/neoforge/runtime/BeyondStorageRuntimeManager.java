@@ -20,13 +20,15 @@ import de.mts.beyondstorage.core.resource.ResourceKind;
 import de.mts.beyondstorage.core.storage.StoragePartition;
 import de.mts.beyondstorage.core.storage.StoragePool;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.block.CableStatus;
 import de.mts.beyondstorage.neoforge.block.CoolingTowerBlock;
 import de.mts.beyondstorage.neoforge.block.CoolingTowerMode;
 import de.mts.beyondstorage.neoforge.block.GateMode;
 import de.mts.beyondstorage.neoforge.block.MachineGateBlock;
 import de.mts.beyondstorage.neoforge.block.MachineGateStatus;
 import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
-import de.mts.beyondstorage.neoforge.blockentity.MachineGateBlockEntity;
+import de.mts.beyondstorage.neoforge.blockentity.MachineGateAttachment;
+import de.mts.beyondstorage.neoforge.blockentity.NetworkCableBlockEntity;
 import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
 import de.mts.beyondstorage.neoforge.client.ui.UiNumberFormatter;
 import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
@@ -122,7 +124,8 @@ public final class BeyondStorageRuntimeManager {
     private final ReentrantLock simulationLock = new ReentrantLock();
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final ServerTopologyAccess worldAccess;
-    private final Map<Long, MachineGateBlockEntity> loadedGates = new LinkedHashMap<>();
+    private final Map<Long, LoadedGateEndpoint> loadedGates = new LinkedHashMap<>();
+    private final Map<NodePos, Byte> lastCableStatusByPos = new LinkedHashMap<>();
     private long[] exportScratchKeys = new long[256];
 
     private volatile long serverTickCounter;
@@ -325,12 +328,12 @@ public final class BeyondStorageRuntimeManager {
         }
     }
 
-    public void registerLoadedGate(MachineGateBlockEntity gateBe) {
-        long gateId = gateBe.getGateId();
+    public void registerLoadedGate(LoadedGateEndpoint endpoint) {
+        long gateId = endpoint.getGateId();
         if (gateId <= 0L) {
             return;
         }
-        this.loadedGates.put(gateId, gateBe);
+        this.loadedGates.put(gateId, endpoint);
         runExclusiveBarrier(topo -> topo.setGateChunkLoaded(gateId, true));
     }
 
@@ -342,20 +345,95 @@ public final class BeyondStorageRuntimeManager {
         runExclusiveBarrier(topo -> topo.setGateChunkLoaded(gateId, false));
     }
 
+    public byte resolveCableStatusAt(NodePos pos) {
+        Byte status = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetworkAt(pos);
+            return (net == null) ? CableStatus.OFFLINE : CableStatus.fromNetworkState(net.getState());
+        });
+        return (status == null) ? CableStatus.OFFLINE : status;
+    }
+
+    /**
+     * Immediately recomputes and applies the visual {@link MachineGateStatus} of a single gate
+     * endpoint (used after GUI actions so badges/LEDs update without waiting for the 4-tick loop).
+     */
+    public void refreshEndpointStatus(ServerLevel level, LoadedGateEndpoint endpoint) {
+        if (!endpoint.isEndpointValid()) {
+            return;
+        }
+        BlockPos hostPos = endpoint.getHostPos();
+        if (!level.isLoaded(hostPos)) {
+            return;
+        }
+        MachineGateStatus computed = withExclusiveBarrier(topo -> computeEndpointStatusLocked(topo, level, endpoint));
+        if (computed != null) {
+            endpoint.setRuntimeStatus(level, computed);
+        }
+    }
+
+    private MachineGateStatus computeEndpointStatusLocked(
+            NetworkTopologyService topo,
+            ServerLevel level,
+            LoadedGateEndpoint endpoint
+    ) {
+        BlockPos hostPos = endpoint.getHostPos();
+        NodePos gPos = NodePos.of(level.dimension(), hostPos);
+        ManagedNetwork managed = topo.getNetworkAt(gPos);
+        if (managed == null) {
+            return MachineGateStatus.OFFLINE;
+        }
+        NetworkState state = managed.getState();
+        boolean powered = state.getPowerGrid().isPowered();
+        boolean hasPortDeficit = state.hasPortDeficit();
+        byte mode = endpoint.getMode();
+        byte filterMode = endpoint.getFilterMode();
+        List<Identifier> filters = endpoint.getActiveFilterIds();
+        boolean targetReady = isEndpointTargetReady(topo, level, gPos, endpoint, managed, mode);
+        return MachineGateAttachment.computeExpectedStatus(
+                true, powered, hasPortDeficit, targetReady, mode, filterMode, filters
+        );
+    }
+
+    private boolean isEndpointTargetReady(
+            NetworkTopologyService topo,
+            ServerLevel level,
+            NodePos gPos,
+            LoadedGateEndpoint endpoint,
+            ManagedNetwork managed,
+            byte mode
+    ) {
+        Direction facing = endpoint.getFacing();
+        if (mode == GateMode.SUBNET_UPLINK) {
+            NetworkTopologyService.GateNodeMeta meta = topo.getGateMetaAt(gPos, facing);
+            if (meta == null) {
+                return false;
+            }
+            return topo.syncSubnetUplink(meta, managed) != null;
+        }
+        BlockPos targetPos = endpoint.getHostPos().relative(facing);
+        if (!level.isLoaded(targetPos)) {
+            return false;
+        }
+        Direction accessSide = facing.getOpposite();
+        return level.getCapability(Capabilities.Item.BLOCK, targetPos, accessSide) != null
+                || level.getCapability(Capabilities.Fluid.BLOCK, targetPos, accessSide) != null;
+    }
+
     private void handleExternalNodeDispatch(long networkId, long jobId, long gateId, long recipeId, int batches) {
-        MachineGateBlockEntity gateBe = this.loadedGates.get(gateId);
-        if (gateBe == null || !(gateBe.getLevel() instanceof ServerLevel level)) {
+        LoadedGateEndpoint endpoint = this.loadedGates.get(gateId);
+        if (endpoint == null || !endpoint.isEndpointValid()) {
             return;
         }
-        if (gateBe.getMode() != GateMode.CRAFTING_PROVIDER) {
+        ServerLevel level = endpoint.getServerLevel();
+        if (level == null || endpoint.getMode() != GateMode.CRAFTING_PROVIDER) {
             return;
         }
-        BlockPos targetPos = gateBe.getBlockPos().relative(gateBe.getFacing());
+        BlockPos targetPos = endpoint.getHostPos().relative(endpoint.getFacing());
         if (!level.isLoaded(targetPos)) {
             return;
         }
         // Confirm target machine capability exists before signaling completion back to worker.
-        Direction accessSide = gateBe.getFacing().getOpposite();
+        Direction accessSide = endpoint.getFacing().getOpposite();
         ResourceHandler<ItemResource> itemHandler = level.getCapability(Capabilities.Item.BLOCK, targetPos, accessSide);
         ResourceHandler<FluidResource> fluidHandler = level.getCapability(Capabilities.Fluid.BLOCK, targetPos, accessSide);
         if (itemHandler == null && fluidHandler == null) {
@@ -374,76 +452,80 @@ public final class BeyondStorageRuntimeManager {
             return;
         }
         try {
-            List<MachineGateBlockEntity> gates = new ArrayList<>(this.loadedGates.values());
-            gates.sort(Comparator.comparingInt(MachineGateBlockEntity::getPriority).reversed()
-                    .thenComparingLong(MachineGateBlockEntity::getGateId));
+            List<LoadedGateEndpoint> gates = new ArrayList<>(this.loadedGates.values());
+            gates.sort(Comparator.comparingInt(LoadedGateEndpoint::getPriority).reversed()
+                    .thenComparingLong(LoadedGateEndpoint::getGateId));
 
-            for (MachineGateBlockEntity gateBe : gates) {
-                if (gateBe.isRemoved() || !(gateBe.getLevel() instanceof ServerLevel level)) {
+            for (LoadedGateEndpoint gate : gates) {
+                if (!gate.isEndpointValid()) {
                     continue;
                 }
-                BlockPos gatePos = gateBe.getBlockPos();
+                ServerLevel level = gate.getServerLevel();
+                if (level == null) {
+                    continue;
+                }
+                BlockPos gatePos = gate.getHostPos();
                 if (!level.isLoaded(gatePos)) {
                     continue;
                 }
                 NodePos gPos = NodePos.of(level.dimension(), gatePos);
                 ManagedNetwork managed = this.topology.getNetworkAt(gPos);
                 if (managed == null) {
-                    gateBe.setStatusState(level, MachineGateStatus.OFFLINE);
+                    gate.setRuntimeStatus(level, MachineGateStatus.OFFLINE);
                     continue;
                 }
                 NetworkState state = managed.getState();
                 if (state.hasPortDeficit()) {
-                    gateBe.setStatusState(level, MachineGateStatus.NO_PORT);
+                    gate.setRuntimeStatus(level, MachineGateStatus.NO_PORT);
                     continue;
                 }
                 if (!state.getPowerGrid().isPowered()) {
-                    gateBe.setStatusState(level, MachineGateStatus.OFFLINE);
+                    gate.setRuntimeStatus(level, MachineGateStatus.OFFLINE);
                     continue;
                 }
 
-                byte mode = gateBe.getMode();
-                byte filterMode = gateBe.getFilterMode();
+                byte mode = gate.getMode();
+                byte filterMode = gate.getFilterMode();
+                Direction facing = gate.getFacing();
                 if (mode == GateMode.SUBNET_UPLINK) {
-                    NetworkTopologyService.GateNodeMeta meta = this.topology.getGateMetaAt(gPos);
+                    NetworkTopologyService.GateNodeMeta meta = this.topology.getGateMetaAt(gPos, facing);
                     if (meta == null) {
-                        gateBe.setStatusState(level, MachineGateStatus.PAUSED);
+                        gate.setRuntimeStatus(level, MachineGateStatus.PAUSED);
                         continue;
                     }
                     RouterLink link = this.topology.syncSubnetUplink(meta, managed);
                     if (link == null) {
-                        gateBe.setStatusState(level, MachineGateStatus.PAUSED);
+                        gate.setRuntimeStatus(level, MachineGateStatus.PAUSED);
                         continue;
                     }
-                    boolean transferred = executeSubnetUplink(link, managed, filterMode, gateBe.getActiveFilterIds());
-                    gateBe.setStatusState(level, transferred ? MachineGateStatus.ACTIVE : MachineGateStatus.PAUSED);
+                    boolean transferred = executeSubnetUplink(link, managed, filterMode, gate.getActiveFilterIds());
+                    gate.setRuntimeStatus(level, transferred ? MachineGateStatus.ACTIVE : MachineGateStatus.PAUSED);
                     continue;
                 }
 
-                Direction facing = gateBe.getFacing();
                 BlockPos targetPos = gatePos.relative(facing);
                 if (!level.isLoaded(targetPos)) {
-                    gateBe.setStatusState(level, MachineGateStatus.PAUSED);
+                    gate.setRuntimeStatus(level, MachineGateStatus.PAUSED);
                     continue;
                 }
                 Direction accessSide = facing.getOpposite();
                 if (mode == GateMode.CRAFTING_PROVIDER) {
                     boolean hasCap = level.getCapability(Capabilities.Item.BLOCK, targetPos, accessSide) != null
                             || level.getCapability(Capabilities.Fluid.BLOCK, targetPos, accessSide) != null;
-                    gateBe.setStatusState(level, hasCap ? MachineGateStatus.ACTIVE : MachineGateStatus.PAUSED);
+                    gate.setRuntimeStatus(level, hasCap ? MachineGateStatus.ACTIVE : MachineGateStatus.PAUSED);
                     continue;
                 }
 
-                List<Identifier> filters = gateBe.getActiveFilterIds();
+                List<Identifier> filters = gate.getActiveFilterIds();
                 if (mode == GateMode.EXPORTER && GateFilterMatcher.isExporterPaused(filterMode, filters)) {
-                    gateBe.setStatusState(level, MachineGateStatus.PAUSED);
+                    gate.setRuntimeStatus(level, MachineGateStatus.PAUSED);
                     continue;
                 }
 
                 ResourceHandler<ItemResource> itemHandler = level.getCapability(Capabilities.Item.BLOCK, targetPos, accessSide);
                 ResourceHandler<FluidResource> fluidHandler = level.getCapability(Capabilities.Fluid.BLOCK, targetPos, accessSide);
                 if (itemHandler == null && fluidHandler == null) {
-                    gateBe.setStatusState(level, MachineGateStatus.PAUSED);
+                    gate.setRuntimeStatus(level, MachineGateStatus.PAUSED);
                     continue;
                 }
 
@@ -453,7 +535,7 @@ public final class BeyondStorageRuntimeManager {
                 if (didTransfer) {
                     this.savedData.setDirty();
                 }
-                gateBe.setStatusState(level, MachineGateStatus.ACTIVE);
+                gate.setRuntimeStatus(level, MachineGateStatus.ACTIVE);
             }
         } finally {
             this.simulationLock.unlock();
@@ -799,8 +881,22 @@ public final class BeyondStorageRuntimeManager {
                     );
                 }
             }
+            syncNetworkCableStatuses(managed);
         } finally {
             this.simulationLock.unlock();
+        }
+    }
+
+    private void syncNetworkCableStatuses(ManagedNetwork managed) {
+        byte cableStatus = CableStatus.fromNetworkState(managed.getState());
+        for (NodePos nodePos : managed.getMemberNodes()) {
+            ServerLevel level = this.server.getLevel(nodePos.toDimensionKey());
+            if (level == null || !level.isLoaded(nodePos.toBlockPos())) {
+                continue;
+            }
+            if (level.getBlockEntity(nodePos.toBlockPos()) instanceof NetworkCableBlockEntity cableBe) {
+                cableBe.updateCableStatusFromRuntime(cableStatus);
+            }
         }
     }
 
@@ -916,15 +1012,54 @@ public final class BeyondStorageRuntimeManager {
             BeyondStorageMod.LOGGER.warn("Timed out after {} ms waiting for BeyondStorage simulation barrier", BARRIER_TIMEOUT_MS);
             return null;
         }
+        T result;
+        Map<NodePos, Byte> cableStatusUpdates = null;
         try {
             drainInboundCommandsOnWorker();
-            T result = action.apply(this.topology);
+            result = action.apply(this.topology);
             rebuildTickSnapshot();
             this.savedData.setDirty();
-            return result;
+            ManagedNetwork[] snap = this.tickSnapshotNetworks;
+            if (snap.length > 0 || !this.lastCableStatusByPos.isEmpty()) {
+                Map<NodePos, Byte> current = new LinkedHashMap<>();
+                for (ManagedNetwork net : snap) {
+                    byte status = CableStatus.fromNetworkState(net.getState());
+                    for (NodePos nodePos : net.getMemberNodes()) {
+                        current.put(nodePos, status);
+                        Byte prev = this.lastCableStatusByPos.get(nodePos);
+                        if (prev == null || prev != status) {
+                            if (cableStatusUpdates == null) {
+                                cableStatusUpdates = new LinkedHashMap<>();
+                            }
+                            cableStatusUpdates.put(nodePos, status);
+                        }
+                    }
+                }
+                for (NodePos prevPos : this.lastCableStatusByPos.keySet()) {
+                    if (!current.containsKey(prevPos)) {
+                        if (cableStatusUpdates == null) {
+                            cableStatusUpdates = new LinkedHashMap<>();
+                        }
+                        cableStatusUpdates.put(prevPos, CableStatus.OFFLINE);
+                    }
+                }
+                this.lastCableStatusByPos.clear();
+                this.lastCableStatusByPos.putAll(current);
+            }
         } finally {
             this.simulationLock.unlock();
         }
+        if (cableStatusUpdates != null && this.server.isSameThread()) {
+            for (Map.Entry<NodePos, Byte> entry : cableStatusUpdates.entrySet()) {
+                NodePos nodePos = entry.getKey();
+                ServerLevel level = this.server.getLevel(nodePos.toDimensionKey());
+                if (level != null && level.isLoaded(nodePos.toBlockPos())
+                        && level.getBlockEntity(nodePos.toBlockPos()) instanceof NetworkCableBlockEntity cableBe) {
+                    cableBe.updateCableStatusFromRuntime(entry.getValue());
+                }
+            }
+        }
+        return result;
     }
 
     public void runExclusiveBarrier(Consumer<NetworkTopologyService> action) {
@@ -1047,7 +1182,7 @@ public final class BeyondStorageRuntimeManager {
             }
 
             List<BeyondStorageSavedData.PersistedGateRecord> gateRecords = new ArrayList<>();
-            for (NetworkTopologyService.GateNodeMeta gm : this.topology.getGatesByPos().values()) {
+            for (NetworkTopologyService.GateNodeMeta gm : this.topology.getAllGates()) {
                 gateRecords.add(new BeyondStorageSavedData.PersistedGateRecord(
                         gm.gateId(), gm.pos(), gm.mode(), gm.priority(),
                         gm.filterIds(), gm.feBridgeEnabled(), gm.maxFeBridgePerTick(),
@@ -1946,6 +2081,23 @@ public final class BeyondStorageRuntimeManager {
             }
             NetworkTopologyService.GateNodeMeta meta = this.topology.getGateMetaAt(pos);
             return (meta != null) ? meta.facing() : null;
+        }
+
+        @Override
+        public boolean hasGateOnSide(NodePos pos, Direction side) {
+            ServerLevel level = this.server.getLevel(pos.toDimensionKey());
+            if (level != null && level.isLoaded(pos.toBlockPos())) {
+                BlockEntity be = level.getBlockEntity(pos.toBlockPos());
+                if (be instanceof NetworkCableBlockEntity cableBe) {
+                    return cableBe.hasAttachment(side);
+                }
+                BlockState state = level.getBlockState(pos.toBlockPos());
+                if (state.getBlock() instanceof MachineGateBlock) {
+                    return state.getValue(MachineGateBlock.FACING) == side;
+                }
+                return false;
+            }
+            return this.topology.getGateMetaAt(pos, side) != null;
         }
     }
 }

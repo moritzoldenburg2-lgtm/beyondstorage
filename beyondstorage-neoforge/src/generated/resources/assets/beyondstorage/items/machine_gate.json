@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "beyondstorage:block/machine_gate_active"
+    "model": "beyondstorage:item/machine_gate"
   }
 }

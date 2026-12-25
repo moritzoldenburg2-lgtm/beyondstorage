@@ -2,9 +2,11 @@ package de.mts.beyondstorage.neoforge.client;
 
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
 import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
+import de.mts.beyondstorage.neoforge.client.model.NetworkCableDynamicModel;
 import de.mts.beyondstorage.neoforge.client.model.ServerRackDynamicModel;
 import de.mts.beyondstorage.neoforge.client.network.ClientPayloadHandlers;
 import de.mts.beyondstorage.neoforge.client.renderer.AccessPointRangeRenderer;
+import de.mts.beyondstorage.neoforge.client.renderer.CableBusHighlightRenderer;
 import de.mts.beyondstorage.neoforge.client.renderer.ClientRackAnimationTracker;
 import de.mts.beyondstorage.neoforge.client.renderer.RackFrontHighlightRenderer;
 import de.mts.beyondstorage.neoforge.client.renderer.ServerRackBlockEntityRenderer;
@@ -55,12 +57,14 @@ public final class BeyondStorageClient {
         ServerRackBlockEntity.setClientAnimationRegistrar(ClientRackAnimationTracker::track);
         NeoForge.EVENT_BUS.addListener(ClientRackAnimationTracker::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(RackFrontHighlightRenderer::onExtractBlockOutline);
+        NeoForge.EVENT_BUS.addListener(CableBusHighlightRenderer::onExtractBlockOutline);
         NeoForge.EVENT_BUS.addListener(AccessPointRangeRenderer::onExtractLevelRenderState);
         NeoForge.EVENT_BUS.addListener(AccessPointRangeRenderer::onSubmitCustomGeometry);
     }
 
     private static void onRegisterBlockStateModels(RegisterBlockStateModels event) {
         event.registerModel(ServerRackDynamicModel.MODEL_ID, ServerRackDynamicModel.Unbaked.MAP_CODEC);
+        event.registerModel(NetworkCableDynamicModel.MODEL_ID, NetworkCableDynamicModel.Unbaked.MAP_CODEC);
     }
 
     private static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {

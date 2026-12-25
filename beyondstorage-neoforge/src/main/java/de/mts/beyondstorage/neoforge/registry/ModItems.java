@@ -33,7 +33,8 @@ public final class ModItems {
     public static final DeferredItem<BlockItem> SERVER_RACK = ITEMS.registerSimpleBlockItem(ModBlocks.SERVER_RACK);
     public static final DeferredItem<BlockItem> COOLING_TOWER = ITEMS.registerSimpleBlockItem(ModBlocks.COOLING_TOWER);
     public static final DeferredItem<BlockItem> NETWORK_CABLE = ITEMS.registerSimpleBlockItem(ModBlocks.NETWORK_CABLE);
-    public static final DeferredItem<BlockItem> MACHINE_GATE = ITEMS.registerSimpleBlockItem(ModBlocks.MACHINE_GATE);
+    public static final DeferredItem<BlockItem> MACHINE_GATE =
+            ITEMS.registerItem("machine_gate", props -> new de.mts.beyondstorage.neoforge.item.MachineGateItem(ModBlocks.MACHINE_GATE.get(), props));
     public static final DeferredItem<BlockItem> TERMINAL = ITEMS.registerSimpleBlockItem(ModBlocks.TERMINAL);
     public static final DeferredItem<BlockItem> ACCESS_POINT = ITEMS.registerSimpleBlockItem(ModBlocks.ACCESS_POINT);
     public static final DeferredItem<BlockItem> SERVER_BENCH = ITEMS.registerSimpleBlockItem(ModBlocks.SERVER_BENCH);

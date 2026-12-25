@@ -19,6 +19,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -83,8 +84,8 @@ public final class NetworkTopologyService {
     private final Map<Long, StoragePartition> globalPartitions = new LinkedHashMap<>();
 
     // Chunk-independent peripheral registries (survive even when detached from any rack).
-    private final Map<NodePos, GateNodeMeta> gatesByPos = new LinkedHashMap<>();
-    private final Map<Long, NodePos> gateIdToPos = new LinkedHashMap<>();
+    private final Map<NodePos, EnumMap<Direction, GateNodeMeta>> gatesByPosAndSide = new LinkedHashMap<>();
+    private final Map<Long, GateNodeMeta> gatesById = new LinkedHashMap<>();
     private final Set<Long> loadedGateIds = new HashSet<>();
     private final Map<NodePos, ExtractorNode> extractorsByPos = new LinkedHashMap<>();
     private final AccessPointRegistry accessPointRegistry = new AccessPointRegistry();
@@ -192,8 +193,8 @@ public final class NetworkTopologyService {
         this.rackPosToRackId.clear();
         this.rackIdToPos.clear();
         this.globalPartitions.clear();
-        this.gatesByPos.clear();
-        this.gateIdToPos.clear();
+        this.gatesByPosAndSide.clear();
+        this.gatesById.clear();
         this.loadedGateIds.clear();
         this.extractorsByPos.clear();
         this.accessPointRegistry.clear();
@@ -274,36 +275,155 @@ public final class NetworkTopologyService {
         return this.accessPointRegistry;
     }
 
+    /**
+     * Compatibility snapshot mapping each node position to its first registered gate.
+     * Prefer {@link #getAllGates()} or {@link #getGatesAt(NodePos)} for multi-bus cables.
+     */
     public Map<NodePos, GateNodeMeta> getGatesByPos() {
-        return Collections.unmodifiableMap(this.gatesByPos);
+        Map<NodePos, GateNodeMeta> snapshot = new LinkedHashMap<>();
+        for (Map.Entry<NodePos, EnumMap<Direction, GateNodeMeta>> entry : this.gatesByPosAndSide.entrySet()) {
+            EnumMap<Direction, GateNodeMeta> bySide = entry.getValue();
+            if (!bySide.isEmpty()) {
+                snapshot.put(entry.getKey(), bySide.values().iterator().next());
+            }
+        }
+        return Collections.unmodifiableMap(snapshot);
+    }
+
+    public Collection<GateNodeMeta> getAllGates() {
+        return Collections.unmodifiableCollection(this.gatesById.values());
+    }
+
+    public Collection<GateNodeMeta> getGatesAt(NodePos pos) {
+        EnumMap<Direction, GateNodeMeta> bySide = this.gatesByPosAndSide.get(pos);
+        return (bySide == null || bySide.isEmpty())
+                ? List.of()
+                : Collections.unmodifiableCollection(bySide.values());
     }
 
     public @Nullable GateNodeMeta getGateMetaAt(NodePos pos) {
-        return this.gatesByPos.get(pos);
+        EnumMap<Direction, GateNodeMeta> bySide = this.gatesByPosAndSide.get(pos);
+        return (bySide == null || bySide.isEmpty()) ? null : bySide.values().iterator().next();
+    }
+
+    public @Nullable GateNodeMeta getGateMetaAt(NodePos pos, Direction side) {
+        EnumMap<Direction, GateNodeMeta> bySide = this.gatesByPosAndSide.get(pos);
+        return (bySide == null) ? null : bySide.get(side);
     }
 
     public @Nullable GateNodeMeta getGateMetaById(long gateId) {
-        NodePos pos = this.gateIdToPos.get(gateId);
-        return (pos == null) ? null : this.gatesByPos.get(pos);
+        return this.gatesById.get(gateId);
     }
 
     public @Nullable NodePos getGatePos(long gateId) {
-        return this.gateIdToPos.get(gateId);
+        GateNodeMeta meta = this.gatesById.get(gateId);
+        return (meta == null) ? null : meta.pos();
     }
 
-    public void upsertGate(GateNodeMeta meta) {
-        GateNodeMeta prev = this.gatesByPos.put(meta.pos(), meta);
-        if (prev != null && prev.gateId() != meta.gateId()) {
-            this.gateIdToPos.remove(prev.gateId());
+    private void putGateInternal(GateNodeMeta meta) {
+        GateNodeMeta prevById = this.gatesById.remove(meta.gateId());
+        if (prevById != null && (!prevById.pos().equals(meta.pos()) || prevById.facing() != meta.facing())) {
+            EnumMap<Direction, GateNodeMeta> oldMap = this.gatesByPosAndSide.get(prevById.pos());
+            if (oldMap != null) {
+                GateNodeMeta current = oldMap.get(prevById.facing());
+                if (current != null && current.gateId() == prevById.gateId()) {
+                    oldMap.remove(prevById.facing());
+                }
+                if (oldMap.isEmpty()) {
+                    this.gatesByPosAndSide.remove(prevById.pos());
+                }
+            }
         }
-        this.gateIdToPos.put(meta.gateId(), meta.pos());
+        EnumMap<Direction, GateNodeMeta> bySide =
+                this.gatesByPosAndSide.computeIfAbsent(meta.pos(), k -> new EnumMap<>(Direction.class));
+        GateNodeMeta prevAtSide = bySide.put(meta.facing(), meta);
+        if (prevAtSide != null && prevAtSide.gateId() != meta.gateId()) {
+            this.gatesById.remove(prevAtSide.gateId());
+            this.loadedGateIds.remove(prevAtSide.gateId());
+        }
+        this.gatesById.put(meta.gateId(), meta);
         if (meta.gateId() >= this.nextGateId) {
             this.nextGateId = meta.gateId() + 1L;
         }
+    }
+
+    public void upsertGate(GateNodeMeta meta) {
+        putGateInternal(meta);
         ManagedNetwork net = getNetworkAt(meta.pos());
         if (net != null) {
             recomputeLinkPortsAndNotify(net);
         }
+    }
+
+    public @Nullable GateNodeMeta removeGate(NodePos pos, Direction side) {
+        EnumMap<Direction, GateNodeMeta> bySide = this.gatesByPosAndSide.get(pos);
+        if (bySide == null) {
+            return null;
+        }
+        GateNodeMeta removed = bySide.remove(side);
+        if (bySide.isEmpty()) {
+            this.gatesByPosAndSide.remove(pos);
+        }
+        if (removed != null) {
+            this.gatesById.remove(removed.gateId());
+            this.loadedGateIds.remove(removed.gateId());
+            ManagedNetwork net = getNetworkAt(pos);
+            if (net != null) {
+                net.getState().getExternalGateRegistry().setGateChunkLoaded(removed.gateId(), false);
+                net.getState().removeRouterLink(removed.gateId());
+            }
+        }
+        return removed;
+    }
+
+    /**
+     * Registers a newly attached gate bus on {@code meta.pos()} facing {@code meta.facing()}.
+     * Enforces clamp-face isolation by checking for network splits if the host node is connected.
+     */
+    public void onGateAttached(GateNodeMeta meta, TopologyGraphAccess world) {
+        putGateInternal(meta);
+        ManagedNetwork net = getNetworkAt(meta.pos());
+        if (net != null) {
+            splitIfDisconnected(net, world);
+        }
+    }
+
+    /**
+     * Removes the gate bus on {@code side} of {@code pos}, cleans up its port/router/external state,
+     * and checks whether removing the clamp plate allows merging with the adjacent node along {@code side}.
+     */
+    public void onGateDetached(NodePos pos, Direction side, TopologyGraphAccess world) {
+        removeGate(pos, side);
+        NodePos neighborPos = pos.relative(side);
+        ManagedNetwork net = getNetworkAt(pos);
+        if (net == null) {
+            if (world.canConnect(pos, side, neighborPos)) {
+                ManagedNetwork neighborNet = getNetworkAt(neighborPos);
+                if (neighborNet != null) {
+                    absorbUnassignedFrom(neighborNet, pos, world);
+                    recomputeLinkPortsAndNotify(neighborNet);
+                }
+            }
+            return;
+        }
+        if (world.canConnect(pos, side, neighborPos)) {
+            Long otherNetId = this.posToNetworkId.get(neighborPos);
+            if (otherNetId != null && otherNetId != net.getNetworkId()) {
+                ManagedNetwork other = this.networksById.get(otherNetId);
+                if (other != null) {
+                    long keepId = Math.min(net.getNetworkId(), otherNetId);
+                    ManagedNetwork target = (keepId == net.getNetworkId()) ? net : other;
+                    ManagedNetwork absorbed = (keepId == net.getNetworkId()) ? other : net;
+                    this.networksById.remove(absorbed.getNetworkId());
+                    mergeInto(target, absorbed);
+                    recomputeLinkPortsAndNotify(target);
+                    return;
+                }
+            } else if (otherNetId == null) {
+                absorbUnassignedFrom(net, neighborPos, world);
+            }
+        }
+        recomputeLinkPortsAndNotify(net);
     }
 
     public void setGateChunkLoaded(long gateId, boolean loaded) {
@@ -315,11 +435,10 @@ public final class NetworkTopologyService {
         } else {
             this.loadedGateIds.remove(gateId);
         }
-        NodePos pos = this.gateIdToPos.get(gateId);
-        if (pos != null) {
-            ManagedNetwork net = getNetworkAt(pos);
-            GateNodeMeta meta = this.gatesByPos.get(pos);
-            if (net != null && meta != null) {
+        GateNodeMeta meta = this.gatesById.get(gateId);
+        if (meta != null) {
+            ManagedNetwork net = getNetworkAt(meta.pos());
+            if (net != null) {
                 net.getState().getExternalGateRegistry().setGateChunkLoaded(
                         gateId, loaded && meta.mode() == GateMode.CRAFTING_PROVIDER
                 );
@@ -578,10 +697,12 @@ public final class NetworkTopologyService {
      */
     public void onNodeRemoved(NodePos pos, TopologyGraphAccess world) {
         // Always clean up any peripheral metadata anchored directly at the removed block.
-        GateNodeMeta removedGate = this.gatesByPos.remove(pos);
-        if (removedGate != null) {
-            this.gateIdToPos.remove(removedGate.gateId());
-            this.loadedGateIds.remove(removedGate.gateId());
+        EnumMap<Direction, GateNodeMeta> removedGates = this.gatesByPosAndSide.remove(pos);
+        if (removedGates != null) {
+            for (GateNodeMeta removedGate : removedGates.values()) {
+                this.gatesById.remove(removedGate.gateId());
+                this.loadedGateIds.remove(removedGate.gateId());
+            }
         }
         ExtractorNode removedExtractor = this.extractorsByPos.remove(pos);
         this.accessPointRegistry.remove(pos);
@@ -599,8 +720,11 @@ public final class NetworkTopologyService {
         if (removedExtractor != null) {
             net.getState().removeExtractor(removedExtractor.getNodeId());
         }
-        if (removedGate != null) {
-            net.getState().getExternalGateRegistry().setGateChunkLoaded(removedGate.gateId(), false);
+        if (removedGates != null) {
+            for (GateNodeMeta removedGate : removedGates.values()) {
+                net.getState().getExternalGateRegistry().setGateChunkLoaded(removedGate.gateId(), false);
+                net.getState().removeRouterLink(removedGate.gateId());
+            }
         }
 
         net.getMemberNodes().remove(pos);
@@ -739,9 +863,12 @@ public final class NetworkTopologyService {
             if (ext != null) {
                 net.getState().removeExtractor(ext.getNodeId());
             }
-            GateNodeMeta gate = this.gatesByPos.get(nodePos);
-            if (gate != null) {
-                net.getState().getExternalGateRegistry().setGateChunkLoaded(gate.gateId(), false);
+            EnumMap<Direction, GateNodeMeta> gates = this.gatesByPosAndSide.get(nodePos);
+            if (gates != null) {
+                for (GateNodeMeta gate : gates.values()) {
+                    net.getState().getExternalGateRegistry().setGateChunkLoaded(gate.gateId(), false);
+                    net.getState().removeRouterLink(gate.gateId());
+                }
             }
         }
         net.getMemberNodes().clear();
@@ -893,9 +1020,12 @@ public final class NetworkTopologyService {
                     if (ext != null) {
                         net.getState().removeExtractor(ext.getNodeId());
                     }
-                    GateNodeMeta gate = this.gatesByPos.get(nodePos);
-                    if (gate != null) {
-                        net.getState().getExternalGateRegistry().setGateChunkLoaded(gate.gateId(), false);
+                    EnumMap<Direction, GateNodeMeta> gates = this.gatesByPosAndSide.get(nodePos);
+                    if (gates != null) {
+                        for (GateNodeMeta gate : gates.values()) {
+                            net.getState().getExternalGateRegistry().setGateChunkLoaded(gate.gateId(), false);
+                            net.getState().removeRouterLink(gate.gateId());
+                        }
                     }
                 }
                 continue;
@@ -976,12 +1106,14 @@ public final class NetworkTopologyService {
             if (this.terminalsByPos.contains(nodePos)) {
                 terminalCount++;
             }
-            GateNodeMeta gate = this.gatesByPos.get(nodePos);
-            if (gate != null) {
-                gateCount++;
-                boolean activeCraftGate = this.loadedGateIds.contains(gate.gateId())
-                        && gate.mode() == GateMode.CRAFTING_PROVIDER;
-                state.getExternalGateRegistry().setGateChunkLoaded(gate.gateId(), activeCraftGate);
+            EnumMap<Direction, GateNodeMeta> gates = this.gatesByPosAndSide.get(nodePos);
+            if (gates != null) {
+                for (GateNodeMeta gate : gates.values()) {
+                    gateCount++;
+                    boolean activeCraftGate = this.loadedGateIds.contains(gate.gateId())
+                            && gate.mode() == GateMode.CRAFTING_PROVIDER;
+                    state.getExternalGateRegistry().setGateChunkLoaded(gate.gateId(), activeCraftGate);
+                }
             }
             ExtractorNode ext = this.extractorsByPos.get(nodePos);
             if (ext != null && state.getExtractor(ext.getNodeId()) == null) {

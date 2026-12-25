@@ -41,6 +41,10 @@ public final class ModBlockEntities {
             BLOCK_ENTITIES.register("terminal",
                     () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.TerminalBlockEntity::new, ModBlocks.TERMINAL.get()));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.NetworkCableBlockEntity>> NETWORK_CABLE =
+            BLOCK_ENTITIES.register("network_cable",
+                    () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.NetworkCableBlockEntity::new, ModBlocks.NETWORK_CABLE.get()));
+
     private ModBlockEntities() {
     }
 

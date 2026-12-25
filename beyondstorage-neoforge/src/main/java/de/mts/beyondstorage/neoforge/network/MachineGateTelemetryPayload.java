@@ -18,6 +18,7 @@ import java.util.Optional;
  */
 public record MachineGateTelemetryPayload(
         BlockPos pos,
+        byte sideIndex,
         long networkId,
         long gateId,
         byte mode,
@@ -42,6 +43,7 @@ public record MachineGateTelemetryPayload(
         @Override
         public MachineGateTelemetryPayload decode(RegistryFriendlyByteBuf buf) {
             BlockPos pos = BlockPos.STREAM_CODEC.decode(buf);
+            byte sideIndex = ByteBufCodecs.BYTE.decode(buf);
             long networkId = ByteBufCodecs.VAR_LONG.decode(buf);
             long gateId = ByteBufCodecs.VAR_LONG.decode(buf);
             byte mode = ByteBufCodecs.BYTE.decode(buf);
@@ -56,7 +58,7 @@ public record MachineGateTelemetryPayload(
             long subnetId = ByteBufCodecs.VAR_LONG.decode(buf);
             boolean routerPresent = ByteBufCodecs.BOOL.decode(buf);
             return new MachineGateTelemetryPayload(
-                    pos, networkId, gateId, mode, filterMode, priority, filters, status,
+                    pos, sideIndex, networkId, gateId, mode, filterMode, priority, filters, status,
                     targetBlock, targetFace, feBridge, maxFe, subnetId, routerPresent
             );
         }
@@ -64,6 +66,7 @@ public record MachineGateTelemetryPayload(
         @Override
         public void encode(RegistryFriendlyByteBuf buf, MachineGateTelemetryPayload p) {
             BlockPos.STREAM_CODEC.encode(buf, p.pos);
+            ByteBufCodecs.BYTE.encode(buf, p.sideIndex);
             ByteBufCodecs.VAR_LONG.encode(buf, p.networkId);
             ByteBufCodecs.VAR_LONG.encode(buf, p.gateId);
             ByteBufCodecs.BYTE.encode(buf, p.mode);

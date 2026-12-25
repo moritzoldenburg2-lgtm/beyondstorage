@@ -4,38 +4,143 @@
     {
       "faces": {
         "down": {
-          "texture": "#ap"
+          "texture": "#side",
+          "uv": [
+            0.0,
+            6.0,
+            16.0,
+            16.0
+          ]
         },
         "east": {
-          "texture": "#ap"
+          "texture": "#side",
+          "uv": [
+            0.0,
+            6.0,
+            16.0,
+            16.0
+          ]
         },
         "north": {
-          "texture": "#ap"
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
         },
         "south": {
-          "texture": "#ap"
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
         },
         "up": {
-          "texture": "#ap"
+          "texture": "#side",
+          "uv": [
+            0.0,
+            6.0,
+            16.0,
+            16.0
+          ]
         },
         "west": {
-          "texture": "#ap"
+          "texture": "#side",
+          "uv": [
+            0.0,
+            6.0,
+            16.0,
+            16.0
+          ]
         }
       },
       "from": [
-        2,
-        2,
-        13
+        2.0,
+        2.0,
+        14.0
       ],
       "to": [
-        14,
-        14,
-        16
+        14.0,
+        14.0,
+        16.0
+      ]
+    },
+    {
+      "faces": {
+        "down": {
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            4.0
+          ]
+        },
+        "east": {
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            4.0
+          ]
+        },
+        "north": {
+          "texture": "#ap",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
+        },
+        "south": {
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
+        },
+        "up": {
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            4.0
+          ]
+        },
+        "west": {
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            4.0
+          ]
+        }
+      },
+      "from": [
+        3.0,
+        3.0,
+        13.0
+      ],
+      "to": [
+        13.0,
+        13.0,
+        14.0
       ]
     }
   ],
   "textures": {
     "ap": "beyondstorage:block/access_point",
-    "particle": "beyondstorage:block/access_point"
+    "particle": "beyondstorage:block/access_point",
+    "side": "beyondstorage:block/access_point_side"
   }
 }

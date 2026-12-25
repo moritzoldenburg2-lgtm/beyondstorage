@@ -164,6 +164,8 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.gate.filter_blacklist_tooltip", "Blocks listed IDs (empty exports all items & fluids)");
         add("beyondstorage.ui.gate.filter_set_hint", "Click with item/bucket to set filter");
         add("beyondstorage.ui.gate.filter_clear_hint", "Right-click to clear filter");
+        add("beyondstorage.ui.gate.msg_attach_to_cable", "Attach to a Network Cable");
+        add("beyondstorage.ui.gate.msg_side_occupied", "Cable side already has an attachment");
 
         // Condensate Extractor UI
         add("beyondstorage.ui.extractor.title", "CONDENSATE EXTRACTOR");
@@ -198,7 +200,7 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.terminal.tab_storage", "STORAGE");
         add("beyondstorage.ui.terminal.tab_crafting", "CRAFTING");
         add("beyondstorage.ui.terminal.tab_network", "NETWORK INFO");
-        add("beyondstorage.ui.terminal.search_hint", "Search (@mod, name)...");
+        add("beyondstorage.ui.terminal.search_hint", "Search (@mod, #tag)");
         add("beyondstorage.ui.terminal.filter_all", "ALL");
         add("beyondstorage.ui.terminal.filter_items", "ITEMS");
         add("beyondstorage.ui.terminal.filter_fluids", "FLUIDS");
