@@ -251,6 +251,15 @@ public final class ModItems {
     public static final DeferredItem<Item> SWITCH_FABRIC_T5 = simple("switch_fabric_t5");
     public static final DeferredItem<Item> SWITCH_FABRIC_T6 = simple("switch_fabric_t6");
 
+    // -------------------------------------------------------------------------
+    // Cosmetic Server Front Bezels (5)
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> BEZEL_PROLINE = simple("bezel_proline");
+    public static final DeferredItem<Item> BEZEL_POWEREDGE = simple("bezel_poweredge");
+    public static final DeferredItem<Item> BEZEL_THINKSYS = simple("bezel_thinksys");
+    public static final DeferredItem<Item> BEZEL_UNIFI_ALU = simple("bezel_unifi_alu");
+    public static final DeferredItem<Item> BEZEL_OBSIDIAN_MESH = simple("bezel_obsidian_mesh");
+
     // Ordered display lists for CreativeModeTabs matching Design-Freeze v1.0
     // (excluding silicon_stalactite and empty server_1u..4u).
     public static final List<DeferredItem<? extends Item>> HARDWARE_TAB_ITEMS = List.of(
@@ -297,7 +306,9 @@ public final class ModItems {
             GPU_VIDIA_B200, GPU_VIDIA_V100_SXM2, GPU_VIDIA_A100_SXM, GPU_VIDIA_H100_SXM, GPU_VIDIA_B200_SXM,
             // 11. PCIe-Erweiterungskarten (7)
             CARD_HBA_8, CARD_HBA_16, CARD_HBA_24, CARD_CLOCK_OVERDRIVE,
-            CARD_NIC_OFFLOAD, CARD_ECO_CONTROLLER, CARD_RESEARCH_COPROC
+            CARD_NIC_OFFLOAD, CARD_ECO_CONTROLLER, CARD_RESEARCH_COPROC,
+            // 12. Server-Kosmetik / Bezels (5)
+            BEZEL_PROLINE, BEZEL_POWEREDGE, BEZEL_THINKSYS, BEZEL_UNIFI_ALU, BEZEL_OBSIDIAN_MESH
     );
 
     public static final List<DeferredItem<? extends Item>> MATERIALS_TAB_ITEMS = List.of(

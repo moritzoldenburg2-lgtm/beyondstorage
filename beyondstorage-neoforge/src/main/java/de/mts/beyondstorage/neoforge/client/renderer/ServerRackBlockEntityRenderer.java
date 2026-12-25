@@ -83,6 +83,7 @@ public final class ServerRackBlockEntityRenderer
         if (modulesMat == null) {
             return;
         }
+        Material.Baked emissiveMat = ServerRackDynamicModel.getBakedEmissiveMaterial();
 
         float t = state.progress;
         float inv = 1.0f - t;
@@ -92,7 +93,7 @@ public final class ServerRackBlockEntityRenderer
                 || state.animMode == ServerRackBlockEntity.ANIM_KVM_RETRACT) {
             float deployProgress = (state.animMode == ServerRackBlockEntity.ANIM_KVM_DEPLOY) ? eased : (1.0f - eased);
             QuadCollection.Builder builder = new QuadCollection.Builder();
-            ServerRackModuleQuadBuilder.appendKvmQuads(builder, modulesMat, state.facing, state.slot, deployProgress);
+            ServerRackModuleQuadBuilder.appendKvmQuads(builder, modulesMat, emissiveMat, state.facing, state.slot, deployProgress);
             BlockStateModelPart part = new SimpleModelWrapper(builder.build(), true, modulesMat);
             collector.submitBlockModel(
                     poseStack,
@@ -111,7 +112,7 @@ public final class ServerRackBlockEntityRenderer
                 : eased * SLIDE_DISTANCE;
 
         QuadCollection.Builder builder = new QuadCollection.Builder();
-        ServerRackModuleQuadBuilder.appendModuleQuads(builder, modulesMat, state.facing, state.slot);
+        ServerRackModuleQuadBuilder.appendModuleQuads(builder, modulesMat, emissiveMat, state.facing, state.slot);
         BlockStateModelPart part = new SimpleModelWrapper(builder.build(), true, modulesMat);
 
         poseStack.pushPose();

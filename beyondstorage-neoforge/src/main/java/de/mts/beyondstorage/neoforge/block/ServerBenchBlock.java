@@ -1,21 +1,20 @@
 package de.mts.beyondstorage.neoforge.block;
 
 import com.mojang.serialization.MapCodec;
-import de.mts.beyondstorage.neoforge.menu.ServerBenchMenu;
+import de.mts.beyondstorage.neoforge.blockentity.ServerBenchBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -25,15 +24,17 @@ import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jspecify.annotations.Nullable;
 
 import java.util.EnumMap;
 import java.util.Map;
 
 /**
  * Tickless ESD hardware configurator workbench ({@code beyondstorage:server_bench}).
- * No BlockEntity and zero tickers; opens {@link ServerBenchMenu} via {@link SimpleMenuProvider}.
+ * Backed by {@link ServerBenchBlockEntity} (99 persistent slots, zero tickers); stored items
+ * are dropped in {@link ServerBenchBlockEntity#preRemoveSideEffects}.
  */
-public class ServerBenchBlock extends Block {
+public class ServerBenchBlock extends Block implements EntityBlock {
     public static final MapCodec<ServerBenchBlock> CODEC = simpleCodec(ServerBenchBlock::new);
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
 
@@ -47,6 +48,11 @@ public class ServerBenchBlock extends Block {
     @Override
     protected MapCodec<? extends Block> codec() {
         return CODEC;
+    }
+
+    @Override
+    public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new ServerBenchBlockEntity(pos, state);
     }
 
     @Override
@@ -85,15 +91,9 @@ public class ServerBenchBlock extends Block {
         if (level.isClientSide()) {
             return InteractionResult.SUCCESS;
         }
-        if (player instanceof ServerPlayer serverPlayer) {
-            serverPlayer.openMenu(new SimpleMenuProvider(
-                    (containerId, playerInventory, ignoredPlayer) -> new ServerBenchMenu(
-                            containerId,
-                            playerInventory,
-                            ContainerLevelAccess.create(level, pos)
-                    ),
-                    Component.translatable("block.beyondstorage.server_bench")
-            ));
+        if (player instanceof ServerPlayer serverPlayer
+                && level.getBlockEntity(pos) instanceof ServerBenchBlockEntity benchBe) {
+            serverPlayer.openMenu(benchBe);
             return InteractionResult.CONSUME;
         }
         return InteractionResult.PASS;

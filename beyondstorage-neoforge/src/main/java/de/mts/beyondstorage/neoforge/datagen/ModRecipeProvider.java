@@ -790,6 +790,33 @@ public final class ModRecipeProvider extends RecipeProvider {
         extractorCoreRecipe("extractor_core_t4", ModItems.PROCESSOR_T4.get(), ModItems.DOPED_PHOTONIC_FLUID_BUCKET.get(), M_COMPUTE, ModItems.COMPUTE_DIE.get());
         extractorCoreRecipe("extractor_core_t5", ModItems.PROCESSOR_T5.get(), ModItems.DIELECTRIC_COOLANT_BUCKET.get(), M_OPTIC, ModItems.OPTIC_DIE.get());
         extractorCoreRecipe("extractor_core_t6", ModItems.PROCESSOR_T6.get(), ModItems.INTERPOSER_3D.get(), M_INTERPOSER, ModItems.INTERPOSER_3D.get());
+
+        // ---------------------------------------------------------------------
+        // Cosmetic Server Front Bezels (5 recipes)
+        // ---------------------------------------------------------------------
+        bezelRecipe("bezel_proline", Items.GREEN_DYE, Items.IRON_BARS);
+        bezelRecipe("bezel_poweredge", Items.LIGHT_GRAY_DYE, Items.IRON_BARS);
+        bezelRecipe("bezel_thinksys", Items.RED_DYE, Items.IRON_BARS);
+        bezelRecipe("bezel_obsidian_mesh", Items.BLACK_DYE, Items.IRON_BARS);
+
+        shaped(RecipeCategory.MISC, ModItems.BEZEL_UNIFI_ALU.get())
+                .pattern("IDI")
+                .pattern("III")
+                .define('I', net.neoforged.neoforge.common.Tags.Items.INGOTS_IRON)
+                .define('D', Items.WHITE_DYE)
+                .unlockedBy("has_iron_ingot", has(net.neoforged.neoforge.common.Tags.Items.INGOTS_IRON))
+                .save(this.output, key("bezel_unifi_alu"));
+    }
+
+    private void bezelRecipe(String name, ItemLike dye, ItemLike bars) {
+        shaped(RecipeCategory.MISC, itemByName(name))
+                .pattern("IDI")
+                .pattern("IBI")
+                .define('I', net.neoforged.neoforge.common.Tags.Items.INGOTS_IRON)
+                .define('D', dye)
+                .define('B', bars)
+                .unlockedBy("has_iron_ingot", has(net.neoforged.neoforge.common.Tags.Items.INGOTS_IRON))
+                .save(this.output, key(name));
     }
 
     private void dieMask(String name, ItemLike center) {

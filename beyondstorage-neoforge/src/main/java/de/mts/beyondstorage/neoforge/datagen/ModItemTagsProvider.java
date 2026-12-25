@@ -67,5 +67,13 @@ public final class ModItemTagsProvider extends ItemTagsProvider {
                 ModItems.POWER_MODULE_4U.get(),
                 ModItems.POWER_MODULE_8U.get()
         );
+
+        tag(ModTags.Items.SERVER_BEZELS).add(
+                ModItems.BEZEL_PROLINE.get(),
+                ModItems.BEZEL_POWEREDGE.get(),
+                ModItems.BEZEL_THINKSYS.get(),
+                ModItems.BEZEL_UNIFI_ALU.get(),
+                ModItems.BEZEL_OBSIDIAN_MESH.get()
+        );
     }
 }

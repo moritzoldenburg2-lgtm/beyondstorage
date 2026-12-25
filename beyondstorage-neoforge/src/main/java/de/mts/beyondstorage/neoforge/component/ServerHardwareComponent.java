@@ -24,7 +24,8 @@ public record ServerHardwareComponent(
         List<Identifier> ramIds,
         List<Identifier> gpuIds,
         List<Identifier> cardIds,
-        List<DriveRef> drives
+        List<DriveRef> drives,
+        Optional<Identifier> bezelId
 ) {
     public static final Codec<ServerHardwareComponent> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Identifier.CODEC.fieldOf("chassis_id").forGetter(ServerHardwareComponent::chassisId),
@@ -33,7 +34,8 @@ public record ServerHardwareComponent(
             Identifier.CODEC.listOf().optionalFieldOf("ram_ids", List.of()).forGetter(ServerHardwareComponent::ramIds),
             Identifier.CODEC.listOf().optionalFieldOf("gpu_ids", List.of()).forGetter(ServerHardwareComponent::gpuIds),
             Identifier.CODEC.listOf().optionalFieldOf("card_ids", List.of()).forGetter(ServerHardwareComponent::cardIds),
-            DriveRef.CODEC.listOf().optionalFieldOf("drives", List.of()).forGetter(ServerHardwareComponent::drives)
+            DriveRef.CODEC.listOf().optionalFieldOf("drives", List.of()).forGetter(ServerHardwareComponent::drives),
+            Identifier.CODEC.optionalFieldOf("bezel_id").forGetter(ServerHardwareComponent::bezelId)
     ).apply(instance, ServerHardwareComponent::new));
 
     public static final StreamCodec<ByteBuf, ServerHardwareComponent> STREAM_CODEC = StreamCodec.composite(
@@ -44,8 +46,21 @@ public record ServerHardwareComponent(
             Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()), ServerHardwareComponent::gpuIds,
             Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()), ServerHardwareComponent::cardIds,
             DriveRef.STREAM_CODEC.apply(ByteBufCodecs.list()), ServerHardwareComponent::drives,
+            ByteBufCodecs.optional(Identifier.STREAM_CODEC), ServerHardwareComponent::bezelId,
             ServerHardwareComponent::new
     );
+
+    public ServerHardwareComponent(
+            Identifier chassisId,
+            Identifier boardId,
+            List<InstalledBlade> cpuOrBladeIds,
+            List<Identifier> ramIds,
+            List<Identifier> gpuIds,
+            List<Identifier> cardIds,
+            List<DriveRef> drives
+    ) {
+        this(chassisId, boardId, cpuOrBladeIds, ramIds, gpuIds, cardIds, drives, Optional.empty());
+    }
 
     public ServerHardwareComponent {
         Objects.requireNonNull(chassisId, "chassisId");
@@ -55,6 +70,24 @@ public record ServerHardwareComponent(
         gpuIds = List.copyOf(gpuIds);
         cardIds = List.copyOf(cardIds);
         drives = List.copyOf(drives);
+        Objects.requireNonNull(bezelId, "bezelId");
+    }
+
+    public ServerHardwareComponent withBezel(Optional<Identifier> bezel) {
+        Optional<Identifier> normalized = Objects.requireNonNull(bezel, "bezel");
+        if (this.bezelId.equals(normalized)) {
+            return this;
+        }
+        return new ServerHardwareComponent(
+                this.chassisId,
+                this.boardId,
+                this.cpuOrBladeIds,
+                this.ramIds,
+                this.gpuIds,
+                this.cardIds,
+                this.drives,
+                normalized
+        );
     }
 
     /**

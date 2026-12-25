@@ -39,6 +39,8 @@ public final class ServerBenchEngine {
     public static final int SLOT_DRIVE_START = 38;
     public static final int DRIVE_SLOT_COUNT = 60;
     public static final int TOTAL_BENCH_SLOTS = 98;
+    public static final int SLOT_BEZEL = 98;
+    public static final int TOTAL_PERSISTED_SLOTS = 99;
 
     public static final int DRIVES_PER_ROW = 10;
     public static final int DRIVE_ROWS_PER_PAGE = 2;
@@ -211,6 +213,9 @@ public final class ServerBenchEngine {
             }
             if (slotIndex >= SLOT_DRIVE_START && slotIndex < TOTAL_BENCH_SLOTS) {
                 return isDriveSlotActive(slotIndex - SLOT_DRIVE_START);
+            }
+            if (slotIndex == SLOT_BEZEL) {
+                return this.mode == BenchMode.SERVER_MODE;
             }
             return false;
         }
@@ -638,6 +643,31 @@ public final class ServerBenchEngine {
         }
 
         return new UnpackedServerPlan(hw.chassisId(), hw.boardId(), cpuOrBladeSlots, ramSlots, expansionSlots, driveSlots);
+    }
+
+    /**
+     * Attaches a cosmetic front bezel item ID to {@code component} only if {@link BezelCatalog#isBezelItemId}
+     * recognizes it; otherwise clears the bezel to {@link Optional#empty()}.
+     */
+    public static ServerHardwareComponent attachBezel(ServerHardwareComponent component, @Nullable Identifier bezelItemId) {
+        Objects.requireNonNull(component, "component");
+        Optional<Identifier> normalized = (bezelItemId != null && BezelCatalog.isBezelItemId(bezelItemId))
+                ? Optional.of(bezelItemId)
+                : Optional.empty();
+        return component.withBezel(normalized);
+    }
+
+    /**
+     * Returns the bezel item ID to materialize into {@link #SLOT_BEZEL} when unpacking a server,
+     * if present and recognized by {@link BezelCatalog#isBezelItemId}.
+     */
+    public static Optional<Identifier> bezelToMaterialize(ServerHardwareComponent component) {
+        Objects.requireNonNull(component, "component");
+        Optional<Identifier> bezelId = component.bezelId();
+        if (bezelId.isPresent() && BezelCatalog.isBezelItemId(bezelId.get())) {
+            return bezelId;
+        }
+        return Optional.empty();
     }
 
     public static UnpackedBladePlan unpackBlade(Identifier bladeId, BladeHardwareComponent bladeHw) {

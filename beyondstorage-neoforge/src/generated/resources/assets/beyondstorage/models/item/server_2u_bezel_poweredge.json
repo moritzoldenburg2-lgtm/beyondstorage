@@ -1,0 +1,6 @@
+{
+  "parent": "beyondstorage:item/server_2u",
+  "textures": {
+    "front": "beyondstorage:item/server/server_front_poweredge"
+  }
+}

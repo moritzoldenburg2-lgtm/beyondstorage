@@ -1,0 +1,6 @@
+{
+  "parent": "beyondstorage:item/server_3u",
+  "textures": {
+    "front": "beyondstorage:item/server/server_front_obsidian_mesh"
+  }
+}

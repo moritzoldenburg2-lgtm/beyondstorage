@@ -396,6 +396,13 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 layout.boardActive() ? UiTokens.TEXT_SECONDARY : UiTokens.BORDER_LINE, false);
         if (layout.mode() == BenchMode.BLADE_MODE) {
             g.text(this.font, "—", x + LEFT_PANEL_X + (LEFT_PANEL_W - this.font.width("—")) / 2, y + 96, UiTokens.TEXT_SECONDARY, false);
+        } else if (layout.mode() == BenchMode.SERVER_MODE) {
+            String bezelLbl = I18n.get("beyondstorage.ui.server_bench.bezel");
+            g.text(this.font, bezelLbl, x + LEFT_PANEL_X + (LEFT_PANEL_W - this.font.width(bezelLbl)) / 2, y + 107,
+                    UiTokens.TEXT_SECONDARY, false);
+            Slot bezelSlot = this.menu.slots.get(ServerBenchEngine.SLOT_BEZEL);
+            SharpPanel.draw(g, x + bezelSlot.x - 1, y + bezelSlot.y - 1, 18, 18,
+                    UiTokens.SLOT_SURFACE, UiTokens.BORDER_LINE, false);
         }
 
         // Column 2 (Center): Dynamic Component Matrix
@@ -451,7 +458,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         // Bottom-Left: Player Inventory
         SharpPanel.draw(g, x + INV_PANEL_X, y + INV_PANEL_Y, INV_PANEL_W, INV_PANEL_H,
                 UiTokens.PANEL_SURFACE, UiTokens.BORDER_LINE, false);
-        for (int i = ServerBenchMenu.BENCH_SLOT_COUNT; i < ServerBenchMenu.PLAYER_SLOT_END; i++) {
+        for (int i = ServerBenchMenu.PERSISTED_SLOT_COUNT; i < ServerBenchMenu.PLAYER_SLOT_END; i++) {
             Slot slot = this.menu.slots.get(i);
             SharpPanel.drawSlotFrame(g, x + slot.x, y + slot.y);
         }
@@ -537,6 +544,19 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 g.setComponentTooltipForNextFrame(
                         this.font,
                         List.of(Component.literal(I18n.get("beyondstorage.ui.bench.blade_no_board"))),
+                        mouseX,
+                        mouseY
+                );
+                return;
+            }
+        } else if (layout.mode() == BenchMode.SERVER_MODE) {
+            Slot bezelSlot = this.menu.slots.get(ServerBenchEngine.SLOT_BEZEL);
+            int bx = this.leftPos + bezelSlot.x - 1;
+            int by = this.topPos + bezelSlot.y - 1;
+            if (mouseX >= bx && mouseX < bx + 18 && mouseY >= by && mouseY < by + 18 && !bezelSlot.hasItem()) {
+                g.setComponentTooltipForNextFrame(
+                        this.font,
+                        List.of(Component.literal(I18n.get("beyondstorage.ui.server_bench.bezel_tooltip"))),
                         mouseX,
                         mouseY
                 );

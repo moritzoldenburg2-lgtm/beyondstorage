@@ -1,6 +1,7 @@
 {
-  "parent": "minecraft:item/generated",
+  "parent": "beyondstorage:item/template_module_2u",
   "textures": {
-    "layer0": "beyondstorage:item/power_module_2u"
+    "front": "beyondstorage:item/module/power_module_2u",
+    "particle": "beyondstorage:item/module/power_module_2u"
   }
 }

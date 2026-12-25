@@ -9,8 +9,10 @@ import de.mts.beyondstorage.neoforge.block.CoolingTowerBlock;
 import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
 import de.mts.beyondstorage.neoforge.component.RackContentsComponent;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
+import de.mts.beyondstorage.neoforge.hardware.BezelCatalog;
 import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
 import de.mts.beyondstorage.neoforge.hardware.ScalingSnapshot;
+import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine;
 import de.mts.beyondstorage.neoforge.menu.ServerRackMenu;
 import de.mts.beyondstorage.neoforge.network.RackTelemetryPayload;
 import de.mts.beyondstorage.neoforge.registry.ModBlockEntities;
@@ -19,6 +21,7 @@ import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
 import de.mts.beyondstorage.neoforge.runtime.ManagedNetwork;
 import de.mts.beyondstorage.neoforge.runtime.NetworkTopologyService;
 import de.mts.beyondstorage.neoforge.runtime.NodePos;
+import de.mts.beyondstorage.neoforge.runtime.RackBezelLogic;
 import de.mts.beyondstorage.neoforge.runtime.RackDirectInteractionService;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -36,13 +39,17 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -60,6 +67,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -211,12 +219,32 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         syncToClients(Block.UPDATE_ALL);
     }
 
+    private byte[] computeBezelKindsByBaseU() {
+        byte[] kinds = new byte[CoreConstants.RACK_UNITS];
+        for (int baseU = 0; baseU < CoreConstants.RACK_UNITS; baseU++) {
+            ItemStack stack = this.modulesByBaseU[baseU];
+            if (!stack.isEmpty()) {
+                ServerHardwareComponent hw = stack.get(ModDataComponents.SERVER_HARDWARE.get());
+                if (hw != null) {
+                    kinds[baseU] = BezelCatalog.kindOf(hw.bezelId());
+                }
+            }
+        }
+        return kinds;
+    }
+
+    private RackRenderState decorateWithBezels(RackRenderState rs) {
+        return (rs == null) ? RackRenderState.EMPTY : rs.withBezelKinds(computeBezelKindsByBaseU());
+    }
+
     /**
      * Updates the visual {@link RackRenderState} from runtime telemetry (both {@code HOST} and
      * {@code FOLLOWER} racks) and pushes a client chunk-mesh rebuild only on real visible changes.
      */
     public void setRenderStateFromRuntime(RackRenderState nextState) {
-        RackRenderState normalized = (nextState == null) ? RackRenderState.EMPTY : nextState.withoutAnimating();
+        RackRenderState normalized = decorateWithBezels(
+                (nextState == null) ? RackRenderState.EMPTY : nextState.withoutAnimating()
+        );
         if (Objects.equals(this.renderState, normalized)) {
             return;
         }
@@ -232,11 +260,17 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             byte mode,
             RackRenderState.@Nullable SlotVisual slotVisual
     ) {
-        this.renderState = (nextState == null) ? RackRenderState.EMPTY : nextState.withoutAnimating();
+        byte[] bezelKinds = computeBezelKindsByBaseU();
+        RackRenderState base = (nextState == null) ? RackRenderState.EMPTY : nextState.withoutAnimating();
+        this.renderState = base.withBezelKinds(bezelKinds);
         if (mode != ANIM_NONE && slotVisual != null) {
+            int bU = slotVisual.baseU();
+            byte bezelKind = (mode == ANIM_EXTRACT)
+                    ? slotVisual.bezelKind()
+                    : ((bU >= 0 && bU < bezelKinds.length) ? bezelKinds[bU] : BezelCatalog.NONE);
             this.animNonce++;
             this.animMode = mode;
-            this.animSlot = slotVisual;
+            this.animSlot = slotVisual.withBezelKind(bezelKind);
         } else {
             this.animMode = ANIM_NONE;
             this.animSlot = null;
@@ -463,7 +497,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                     net, rackState, exportItemIdsByBaseU(), this.heightByBaseU, this.kvmDeployedMask
             );
         });
-        this.renderState = updatedRenderState[0];
+        this.renderState = decorateWithBezels(updatedRenderState[0]);
         this.animMode = ANIM_NONE;
         this.animSlot = null;
         setChanged();
@@ -707,8 +741,123 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         if (outcome == null || !outcome.success() || stackHolder[0].isEmpty()) {
             return ItemStack.EMPTY;
         }
-        commitRenderStateWithAnimation(nextRenderHolder[0], ANIM_EXTRACT, outcome.removedVisual());
+        RackRenderState.SlotVisual animVisual = outcome.removedVisual();
+        if (animVisual != null
+                && outcome.extractedModuleData() != null
+                && outcome.extractedModuleData().serverHardware() != null) {
+            animVisual = animVisual.withBezelKind(
+                    BezelCatalog.kindOf(outcome.extractedModuleData().serverHardware().bezelId())
+            );
+        }
+        commitRenderStateWithAnimation(nextRenderHolder[0], ANIM_EXTRACT, animVisual);
         return stackHolder[0];
+    }
+
+    /**
+     * Diegetic front-face cosmetic bezel mounting/swapping on an installed server.
+     */
+    public boolean tryMountBezel(ServerLevel serverLevel, Player player, ItemStack heldStack, int targetU) {
+        int baseU = findBaseUAt(targetU);
+        if (baseU < 0) {
+            return false;
+        }
+        ItemStack targetStack = this.modulesByBaseU[baseU];
+        if (targetStack.isEmpty()) {
+            return false;
+        }
+        Identifier targetId = BuiltInRegistries.ITEM.getKey(targetStack.getItem());
+        ServerHardwareComponent hw = targetStack.get(ModDataComponents.SERVER_HARDWARE.get());
+        boolean isServer = ServerBenchEngine.isAssembledServerItemId(targetId) && hw != null;
+        Identifier heldId = BuiltInRegistries.ITEM.getKey(heldStack.getItem());
+        boolean creative = player.getAbilities().instabuild;
+
+        RackBezelLogic.Result result = RackBezelLogic.evaluate(
+                isServer,
+                isServer ? hw.bezelId().orElse(null) : null,
+                heldId,
+                creative
+        );
+
+        switch (result.outcome()) {
+            case NOT_A_SERVER -> {
+                player.sendOverlayMessage(
+                        Component.translatable("beyondstorage.ui.rack.msg_bezel_not_server")
+                                .withStyle(ChatFormatting.RED)
+                );
+                return false;
+            }
+            case NO_OP_IDENTICAL -> {
+                player.sendOverlayMessage(
+                        Component.translatable("beyondstorage.ui.rack.msg_bezel_identical")
+                                .withStyle(ChatFormatting.YELLOW)
+                );
+                return false;
+            }
+            case MOUNTED, SWAPPED -> {
+                if (hw == null || result.newBezel() == null) {
+                    return false;
+                }
+                Component heldName = heldStack.getHoverName().copy();
+                targetStack.set(
+                        ModDataComponents.SERVER_HARDWARE.get(),
+                        hw.withBezel(Optional.of(result.newBezel()))
+                );
+                if (result.consumeHeld()) {
+                    heldStack.shrink(1);
+                }
+
+                Component oldName = null;
+                if (result.returnedBezel() != null) {
+                    oldName = Component.literal(result.returnedBezel().getPath());
+                    Item oldItem = BuiltInRegistries.ITEM.getValue(result.returnedBezel());
+                    if (oldItem != null && oldItem != Items.AIR) {
+                        ItemStack oldStack = new ItemStack(oldItem);
+                        oldName = oldStack.getHoverName().copy();
+                        if (!creative && !player.getInventory().add(oldStack)) {
+                            Direction facing = getBlockState().getValue(ServerRackBlock.FACING);
+                            BlockPos front = this.worldPosition.relative(facing);
+                            Block.popResource(serverLevel, front, oldStack);
+                        }
+                    }
+                }
+
+                int heightU = Math.max(1, this.heightByBaseU[baseU]);
+                String span = heightU > 1
+                        ? "U" + baseU + "–U" + (baseU + heightU - 1)
+                        : "U" + baseU;
+                if (result.outcome() == RackBezelLogic.Outcome.MOUNTED) {
+                    player.sendOverlayMessage(
+                            Component.translatable("beyondstorage.ui.rack.msg_bezel_mounted", heldName, span)
+                                    .withStyle(ChatFormatting.GREEN)
+                    );
+                } else {
+                    player.sendOverlayMessage(
+                            Component.translatable(
+                                            "beyondstorage.ui.rack.msg_bezel_swapped",
+                                            oldName != null ? oldName : Component.empty(),
+                                            heldName
+                                    )
+                                    .withStyle(ChatFormatting.AQUA)
+                    );
+                }
+
+                serverLevel.playSound(
+                        null,
+                        this.worldPosition,
+                        SoundEvents.IRON_TRAPDOOR_CLOSE,
+                        SoundSource.BLOCKS,
+                        0.4f,
+                        1.35f
+                );
+                this.renderState = decorateWithBezels(this.renderState);
+                this.animMode = ANIM_NONE;
+                this.animSlot = null;
+                setChanged();
+                syncToClients(Block.UPDATE_ALL);
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -1,6 +1,7 @@
 {
-  "parent": "minecraft:item/generated",
+  "parent": "beyondstorage:item/template_switch_1u",
   "textures": {
-    "layer0": "beyondstorage:item/router_module"
+    "body": "beyondstorage:item/switch/router_module",
+    "particle": "beyondstorage:item/switch/router_module"
   }
 }

@@ -49,6 +49,7 @@ public final class BeyondStorageClient {
     public BeyondStorageClient(IEventBus modEventBus) {
         modEventBus.addListener(BeyondStorageClient::onRegisterFluidModels);
         modEventBus.addListener(BeyondStorageClient::onRegisterBlockStateModels);
+        modEventBus.addListener(BeyondStorageClient::onRegisterSelectItemModelProperties);
         modEventBus.addListener(BeyondStorageClient::onRegisterRenderers);
         modEventBus.addListener(BeyondStorageClient::onRegisterMenuScreens);
         modEventBus.addListener(BeyondStorageClient::onRegisterClientPayloads);
@@ -71,6 +72,28 @@ public final class BeyondStorageClient {
                             .withColor(de.mts.beyondstorage.neoforge.client.ui.UiTokens.ACCENT_CYAN)
             );
         }
+        de.mts.beyondstorage.neoforge.component.ServerHardwareComponent serverHardware =
+                event.getItemStack().get(de.mts.beyondstorage.neoforge.registry.ModDataComponents.SERVER_HARDWARE.get());
+        if (serverHardware != null && serverHardware.bezelId().isPresent()) {
+            Identifier bezelId = serverHardware.bezelId().get();
+            if (de.mts.beyondstorage.neoforge.hardware.BezelCatalog.isBezelItemId(bezelId)) {
+                event.getToolTip().add(
+                        net.minecraft.network.chat.Component.translatable(
+                                "tooltip.beyondstorage.server_bezel",
+                                net.minecraft.network.chat.Component.translatable("item.beyondstorage." + bezelId.getPath())
+                        ).withStyle(net.minecraft.ChatFormatting.GRAY)
+                );
+            }
+        }
+    }
+
+    private static void onRegisterSelectItemModelProperties(
+            net.neoforged.neoforge.client.event.RegisterSelectItemModelPropertyEvent event
+    ) {
+        event.register(
+                de.mts.beyondstorage.neoforge.client.item.ServerBezelSelectProperty.ID,
+                de.mts.beyondstorage.neoforge.client.item.ServerBezelSelectProperty.TYPE
+        );
     }
 
     private static void onRegisterBlockStateModels(RegisterBlockStateModels event) {

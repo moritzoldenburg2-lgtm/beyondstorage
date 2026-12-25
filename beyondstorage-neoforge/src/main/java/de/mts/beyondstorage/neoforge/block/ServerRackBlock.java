@@ -177,6 +177,20 @@ public class ServerRackBlock extends Block implements EntityBlock {
         if (stack.isEmpty()) {
             return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
+        if (stack.is(ModTags.Items.SERVER_BEZELS)) {
+            RackFaceRaycast.FrontHit fh = RackFaceRaycast.resolve(state.getValue(FACING), pos, hit);
+            if (!fh.isFront() || fh.onRail()) {
+                return InteractionResult.PASS;
+            }
+            if (!(level.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe)
+                    || !rackBe.hasModuleAt(fh.targetU())) {
+                return InteractionResult.PASS;
+            }
+            if (!level.isClientSide() && level instanceof ServerLevel serverLevel) {
+                rackBe.tryMountBezel(serverLevel, player, stack, fh.targetU());
+            }
+            return InteractionResult.SUCCESS;
+        }
         if (!stack.is(ModTags.Items.RACK_MODULES)) {
             return InteractionResult.PASS;
         }

@@ -60,6 +60,40 @@ public final class ModTextureProvider implements DataProvider {
             0xFF06B6D4  // T6
     };
 
+    private static final int[] SWITCH_BODY_COLORS = {
+            0xFF1E3A5F, // T1 Netgear
+            0xFFC8D0DA, // T2 UniFi
+            0xFF232730, // T3 HPE Aruba
+            0xFF1F4E5F, // T4 Cisco
+            0xFF384152, // T5 Arista
+            0xFF12151C  // T6 Core
+    };
+
+    private static final int[] SWITCH_ACCENT_COLORS = {
+            0xFF38BDF8, // T1 Netgear
+            0xFF22D3EE, // T2 UniFi
+            0xFFF97316, // T3 HPE Aruba
+            0xFF06B6D4, // T4 Cisco
+            0xFF8B5CF6, // T5 Arista
+            0xFFE11D48  // T6 Core
+    };
+
+    private static final int BEZEL_PROLINE_EMERALD = 0xFF10B981;
+    private static final int BEZEL_POWEREDGE_DARK = 0xFF1E242E;
+    private static final int BEZEL_POWEREDGE_MID = 0xFF64748B;
+    private static final int BEZEL_POWEREDGE_LIGHT = 0xFF94A3B8;
+    private static final int BEZEL_POWEREDGE_BLUE = 0xFF38BDF8;
+    private static final int BEZEL_THINKSYS_RED = 0xFFDC2626;
+    private static final int BEZEL_UNIFI_ALU = 0xFFD1D8E2;
+    private static final int COPPER_SPECULAR = 0xFFD99566;
+    private static final int CHASSIS_INNER_DARK = 0xFF101319;
+    private static final int OBSIDIAN_MESH_DARK = 0xFF0E1117;
+    private static final int OBSIDIAN_MESH_MID = 0xFF1B2029;
+    private static final int TRANSPARENT = 0x00000000;
+
+    private record RackModuleAtlases(BufferedImage base, BufferedImage emissive) {
+    }
+
     private final PackOutput output;
 
     public ModTextureProvider(PackOutput output) {
@@ -83,7 +117,9 @@ public final class ModTextureProvider implements DataProvider {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_back_mesh.png"), drawRackBackMesh()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_back.png"), drawRackBackExterior()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_rack_top.png"), drawRackTop()));
-                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/rack_modules.png"), drawRackModulesAtlas()));
+                RackModuleAtlases atlases = drawRackModulesAtlases();
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/rack_modules.png"), atlases.base()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/rack_modules_emissive.png"), atlases.emissive()));
             } else if ("cooling_tower".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_side.png"), drawCoolingTowerSide()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_top.png"), drawCoolingTowerTop()));
@@ -163,6 +199,51 @@ public final class ModTextureProvider implements DataProvider {
             tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/" + path + ".png"), drawItem(path)));
         }
 
+        // 3D switch & router textures (13)
+        for (int t = 0; t < 6; t++) {
+            int tier = t + 1;
+            tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/switch/switch_a_t" + tier + ".png"),
+                    drawSwitchItemTexture(false, t)));
+            tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/switch/switch_b_t" + tier + ".png"),
+                    drawSwitchItemTexture(true, t)));
+        }
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/switch/router_module.png"),
+                drawRouterItemTexture()));
+
+        // 3D cooling & power module textures (4)
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/module/cooling_module_2u.png"),
+                drawCoolingModuleItemTexture()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/module/power_module_2u.png"),
+                drawPowerModuleItemTexture(2)));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/module/power_module_4u.png"),
+                drawPowerModuleItemTexture(4)));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/module/power_module_8u.png"),
+                drawPowerModuleItemTexture(8)));
+
+        // 3D chassis material textures (4)
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/chassis/chassis_outer.png"),
+                drawChassisOuterTexture()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/chassis/chassis_inner.png"),
+                drawChassisInnerTexture()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/chassis/chassis_rail.png"),
+                drawChassisRailTexture()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/chassis/chassis_copper.png"),
+                drawChassisCopperTexture()));
+
+        // 3D assembled server front textures (6)
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/server/server_front_bare.png"),
+                drawServerFrontBare()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/server/server_front_proline.png"),
+                drawServerFrontProline()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/server/server_front_poweredge.png"),
+                drawServerFrontPoweredge()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/server/server_front_thinksys.png"),
+                drawServerFrontThinksys()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/server/server_front_unifi_alu.png"),
+                drawServerFrontUnifiAlu()));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/server/server_front_obsidian_mesh.png"),
+                drawServerFrontObsidianMesh()));
+
         return CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new));
     }
 
@@ -197,6 +278,82 @@ public final class ModTextureProvider implements DataProvider {
                 }
             }
         }
+    }
+
+    private static BufferedImage blank(int w, int h) {
+        return new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+    }
+
+    private static void setPxAny(BufferedImage img, int x, int y, int color) {
+        if (x >= 0 && x < img.getWidth() && y >= 0 && y < img.getHeight()) {
+            img.setRGB(x, y, color);
+        }
+    }
+
+    private static void fillRectAny(BufferedImage img, int x, int y, int w, int h, int color) {
+        int maxX = Math.min(img.getWidth(), x + w);
+        int maxY = Math.min(img.getHeight(), y + h);
+        int minX = Math.max(0, x);
+        int minY = Math.max(0, y);
+        for (int yy = minY; yy < maxY; yy++) {
+            for (int xx = minX; xx < maxX; xx++) {
+                img.setRGB(xx, yy, color);
+            }
+        }
+    }
+
+    /**
+     * Repeats strip edges for mipmap safety: 1 px top/bottom vertical repeat and 2 px left/right
+     * horizontal repeat (covering the padded top/bottom rows as well). Preserves alpha verbatim.
+     */
+    private static void padStrip(BufferedImage img, int x0, int y0, int w, int h) {
+        int imgW = img.getWidth();
+        int imgH = img.getHeight();
+        int xEnd = x0 + w;
+        int yEnd = y0 + h;
+        // 1 px top and bottom padding
+        if (y0 - 1 >= 0) {
+            for (int x = x0; x < xEnd && x < imgW; x++) {
+                img.setRGB(x, y0 - 1, img.getRGB(x, y0));
+            }
+        }
+        if (yEnd < imgH) {
+            for (int x = x0; x < xEnd && x < imgW; x++) {
+                img.setRGB(x, yEnd, img.getRGB(x, yEnd - 1));
+            }
+        }
+        // 2 px left and right edge repeat across active + top/bottom padded rows
+        int py0 = Math.max(0, y0 - 1);
+        int pyEnd = Math.min(imgH, yEnd + 1);
+        for (int y = py0; y < pyEnd; y++) {
+            int left = img.getRGB(x0, y);
+            int right = img.getRGB(xEnd - 1, y);
+            if (x0 - 1 >= 0) {
+                img.setRGB(x0 - 1, y, left);
+            }
+            if (x0 - 2 >= 0) {
+                img.setRGB(x0 - 2, y, left);
+            }
+            if (xEnd < imgW) {
+                img.setRGB(xEnd, y, right);
+            }
+            if (xEnd + 1 < imgW) {
+                img.setRGB(xEnd + 1, y, right);
+            }
+        }
+    }
+
+    private static void padStripPair(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        padStrip(base, x0, y0, w, h);
+        padStrip(emissive, x0, y0, w, h);
+    }
+
+    private static int shadeColor(int argb, float factor) {
+        int a = (argb >>> 24) & 0xFF;
+        int r = Math.clamp(Math.round(((argb >>> 16) & 0xFF) * factor), 0, 255);
+        int g = Math.clamp(Math.round(((argb >>> 8) & 0xFF) * factor), 0, 255);
+        int b = Math.clamp(Math.round((argb & 0xFF) * factor), 0, 255);
+        return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
     private static void drawBevelBox(BufferedImage img, int outer, int inner, int accent) {
@@ -310,222 +467,582 @@ public final class ModTextureProvider implements DataProvider {
     }
 
     /**
-     * Generates the deterministic {@code 128x64} (8x4 grid of 16x16 cells) texture atlas for all
-     * dynamic {@code server_rack} modules.
+     * Generates the paired {@code 128x128} ARGB atlases for all dynamic {@code server_rack} modules:
+     * base ({@code rack_modules.png}) and emissive ({@code rack_modules_emissive.png}, transparent
+     * {@code 0x00000000} everywhere except glowing LED/strip pixels).
+     * <p>
+     * Layout: 2 px per 1U height, 4 columns x 32 px stride, active width 28 px, 2 px left/right
+     * edge repeat, and 1 px top/bottom padding repeat on every strip. Legacy 16x16 helper cells
+     * reside in Column 3 at {@code Y=32..64}.
      */
-    private static BufferedImage drawRackModulesAtlas() {
-        BufferedImage atlas = new BufferedImage(128, 64, BufferedImage.TYPE_INT_ARGB);
+    private static RackModuleAtlases drawRackModulesAtlases() {
+        BufferedImage base = blank(128, 128);
+        BufferedImage emissive = blank(128, 128);
 
-        // (0,0) Module chassis metal (sides/top/bottom/back of inserted tray)
-        fillCell(atlas, 0, 0, 0, 0, 16, 16, SLATE);
-        fillCell(atlas, 0, 0, 0, 0, 16, 1, STEEL_LIGHT);
-        fillCell(atlas, 0, 0, 0, 15, 16, 1, VOID_DARK);
-        fillCell(atlas, 0, 0, 1, 1, 14, 14, ANTHRACITE);
+        final int w = 28;
+        final int col0X = 2;
+        final int col1X = 34;
+        final int col2X = 66;
+        final int col3X = 98;
+
+        final int[] offsets1to4 = {1, 5, 11, 19};
+        final int[] heights1to4 = {2, 4, 6, 8};
+        final int[] offsets2to4 = {1, 7, 15};
+        final int[] heights2to4 = {4, 6, 8};
+
+        // ---------------------------------------------------------------------
+        // Column 0 (X=2..30): Server faces (STORAGE, COMPUTE, GPU, SXM, BLADE)
+        // ---------------------------------------------------------------------
+        for (int i = 0; i < 4; i++) {
+            int y = offsets1to4[i];
+            int h = heights1to4[i];
+            drawAtlasStorage(base, emissive, col0X, y, w, h);
+            padStripPair(base, emissive, col0X, y, w, h);
+        }
+        for (int i = 0; i < 4; i++) {
+            int y = 28 + offsets1to4[i];
+            int h = heights1to4[i];
+            drawAtlasCompute(base, emissive, col0X, y, w, h);
+            padStripPair(base, emissive, col0X, y, w, h);
+        }
+        for (int i = 0; i < 3; i++) {
+            int y = 56 + offsets2to4[i];
+            int h = heights2to4[i];
+            drawAtlasGpu(base, emissive, col0X, y, w, h);
+            padStripPair(base, emissive, col0X, y, w, h);
+        }
+        for (int i = 0; i < 3; i++) {
+            int y = 80 + offsets2to4[i];
+            int h = heights2to4[i];
+            drawAtlasSxm(base, emissive, col0X, y, w, h);
+            padStripPair(base, emissive, col0X, y, w, h);
+        }
+        drawAtlasBlade4u(base, emissive, col0X, 105, w, 8);
+        padStripPair(base, emissive, col0X, 105, w, 8);
+
+        // ---------------------------------------------------------------------
+        // Column 1 (X=34..62): Switches, Router, Cooling (4f), Power, Reserve
+        // ---------------------------------------------------------------------
+        for (int t = 0; t < 6; t++) {
+            int ya = t * 4 + 1;
+            drawAtlasSwitchA(base, emissive, col1X, ya, w, 2, SWITCH_BODY_COLORS[t], SWITCH_ACCENT_COLORS[t]);
+            padStripPair(base, emissive, col1X, ya, w, 2);
+
+            int yb = 24 + t * 4 + 1;
+            drawAtlasSwitchB(base, emissive, col1X, yb, w, 2, SWITCH_BODY_COLORS[t], SWITCH_ACCENT_COLORS[t]);
+            padStripPair(base, emissive, col1X, yb, w, 2);
+        }
+        drawAtlasRouter(base, emissive, col1X, 49, w, 2);
+        padStripPair(base, emissive, col1X, 49, w, 2);
+
+        for (int f = 0; f < 4; f++) {
+            int yc = 52 + f * 6 + 1;
+            drawAtlasCoolingFrame(base, emissive, col1X, yc, w, 4, f);
+            padStripPair(base, emissive, col1X, yc, w, 4);
+        }
+
+        drawAtlasPower(base, emissive, col1X, 77, w, 4);
+        padStripPair(base, emissive, col1X, 77, w, 4);
+        drawAtlasPower(base, emissive, col1X, 83, w, 8);
+        padStripPair(base, emissive, col1X, 83, w, 8);
+        drawAtlasPower(base, emissive, col1X, 93, w, 16);
+        padStripPair(base, emissive, col1X, 93, w, 16);
+
+        // Reserve Y=110..113 (dark empty placeholder for future 1U KVM)
+        fillRectAny(base, col1X, 111, w, 2, PANEL_DARK);
+        fillRectAny(base, col1X, 111, w, 1, ANTHRACITE);
+        padStripPair(base, emissive, col1X, 111, w, 2);
+
+        // ---------------------------------------------------------------------
+        // Column 2 (X=66..94): Bezel overlays (Proline, Poweredge, ThinkSys, UniFi Alu)
+        // ---------------------------------------------------------------------
+        for (int i = 0; i < 4; i++) {
+            int h = heights1to4[i];
+            int yPro = offsets1to4[i];
+            drawAtlasBezelProline(base, emissive, col2X, yPro, w, h);
+            padStripPair(base, emissive, col2X, yPro, w, h);
+
+            int yPe = 28 + offsets1to4[i];
+            drawAtlasBezelPoweredge(base, emissive, col2X, yPe, w, h);
+            padStripPair(base, emissive, col2X, yPe, w, h);
+
+            int yTs = 56 + offsets1to4[i];
+            drawAtlasBezelThinksys(base, emissive, col2X, yTs, w, h);
+            padStripPair(base, emissive, col2X, yTs, w, h);
+
+            int yUa = 84 + offsets1to4[i];
+            drawAtlasBezelUnifiAlu(base, emissive, col2X, yUa, w, h);
+            padStripPair(base, emissive, col2X, yUa, w, h);
+        }
+
+        // ---------------------------------------------------------------------
+        // Column 3 (X=98..126): Obsidian Mesh bezel + Legacy 16x16 helper cells
+        // ---------------------------------------------------------------------
+        for (int i = 0; i < 4; i++) {
+            int y = offsets1to4[i];
+            int h = heights1to4[i];
+            drawAtlasBezelObsidianMesh(base, emissive, col3X, y, w, h);
+            padStripPair(base, emissive, col3X, y, w, h);
+        }
+
+        // Legacy 16x16 helper cells in Col 3 Y=32..64 (untouched by strip padding):
+        // (96,32)..(112,48) -> cell (6,2): CHASSIS
+        fillCell(base, 6, 2, 0, 0, 16, 16, SLATE);
+        fillCell(base, 6, 2, 0, 0, 16, 1, STEEL_LIGHT);
+        fillCell(base, 6, 2, 0, 15, 16, 1, VOID_DARK);
+        fillCell(base, 6, 2, 1, 1, 14, 14, ANTHRACITE);
         for (int y = 3; y <= 11; y += 3) {
-            fillCell(atlas, 0, 0, 2, y, 12, 1, PANEL_DARK);
-            fillCell(atlas, 0, 0, 2, y + 1, 12, 1, 0xFF202631);
+            fillCell(base, 6, 2, 2, y, 12, 1, PANEL_DARK);
+            fillCell(base, 6, 2, 2, y + 1, 12, 1, 0xFF202631);
         }
-        atlas.setRGB(1, 1, CERAMIC);
-        atlas.setRGB(14, 1, CERAMIC);
-        atlas.setRGB(1, 14, STEEL);
-        atlas.setRGB(14, 14, STEEL);
+        setPxAny(base, 96 + 1, 32 + 1, CERAMIC);
+        setPxAny(base, 96 + 14, 32 + 1, CERAMIC);
+        setPxAny(base, 96 + 1, 32 + 14, STEEL);
+        setPxAny(base, 96 + 14, 32 + 14, STEEL);
 
-        // (1,0) SERVER / STORAGE: left handle bar, high-contrast drive caddies w/ pull latches, right LED slot
-        fillCell(atlas, 1, 0, 0, 0, 16, 16, ANTHRACITE);
-        fillCell(atlas, 1, 0, 0, 0, 16, 1, STEEL_LIGHT);
-        fillCell(atlas, 1, 0, 0, 15, 16, 1, VOID_DARK);
-        fillCell(atlas, 1, 0, 0, 1, 1, 14, STEEL_LIGHT);
-        fillCell(atlas, 1, 0, 15, 1, 1, 14, STEEL);
-        fillCell(atlas, 1, 0, 1, 2, 1, 12, STEEL); // left rack ear handle
-        for (int y = 2; y <= 12; y += 3) {
-            // Left & right drive caddy bays with dark divider seam
-            fillCell(atlas, 1, 0, 3, y, 4, 2, SLATE);
-            fillCell(atlas, 1, 0, 8, y, 4, 2, SLATE);
-            fillCell(atlas, 1, 0, 4, y + 1, 3, 1, PANEL_DARK);
-            fillCell(atlas, 1, 0, 9, y + 1, 3, 1, PANEL_DARK);
-            // High-contrast ceramic/steel pull latches
-            atlas.setRGB(16 + 3, y, CERAMIC);
-            atlas.setRGB(16 + 3, y + 1, STEEL_LIGHT);
-            atlas.setRGB(16 + 8, y, CERAMIC);
-            atlas.setRGB(16 + 8, y + 1, STEEL_LIGHT);
-            // Drive bay micro vents
-            atlas.setRGB(16 + 5, y, VOID_DARK);
-            atlas.setRGB(16 + 10, y, VOID_DARK);
+        // (112,32)..(128,48) -> cell (7,2): WHITE (pure opaque 0xFFFFFFFF)
+        fillCell(base, 7, 2, 0, 0, 16, 16, 0xFFFFFFFF);
+
+        // (96,48)..(112,64) -> cell (6,3): KVM_FRONT
+        fillCell(base, 6, 3, 0, 0, 16, 16, ANTHRACITE);
+        fillCell(base, 6, 3, 0, 0, 16, 1, STEEL_LIGHT);
+        fillCell(base, 6, 3, 0, 1, 16, 1, STEEL);
+        fillCell(base, 6, 3, 0, 14, 16, 1, SLATE);
+        fillCell(base, 6, 3, 0, 15, 16, 1, VOID_DARK);
+        fillCell(base, 6, 3, 4, 6, 8, 3, STEEL_LIGHT);
+        fillCell(base, 6, 3, 5, 7, 6, 1, VOID_DARK);
+        fillCell(base, 6, 3, 1, 5, 1, 5, SLATE);
+        setPxAny(base, 96 + 1, 48 + 7, CERAMIC);
+        fillCell(base, 6, 3, 13, 6, 2, 3, VOID_DARK);
+        fillCell(base, 6, 3, 13, 7, 2, 1, LED_CYAN);
+
+        // (112,48)..(128,64) -> cell (7,3): KVM_KEYBOARD
+        fillCell(base, 7, 3, 0, 0, 16, 16, ANTHRACITE);
+        fillCell(base, 7, 3, 0, 0, 16, 1, STEEL_LIGHT);
+        fillCell(base, 7, 3, 0, 15, 16, 1, VOID_DARK);
+        fillCell(base, 7, 3, 0, 0, 1, 16, STEEL);
+        fillCell(base, 7, 3, 15, 0, 1, 16, STEEL);
+        for (int ky = 2; ky <= 6; ky += 2) {
+            for (int kx = 2; kx <= 12; kx += 2) {
+                fillCell(base, 7, 3, kx, ky, 1, 1, STEEL_LIGHT);
+            }
         }
-        fillCell(atlas, 1, 0, 13, 2, 1, 3, VOID_DARK); // LED socket
+        fillCell(base, 7, 3, 2, 8, 2, 1, STEEL);
+        fillCell(base, 7, 3, 5, 8, 6, 1, STEEL_LIGHT);
+        fillCell(base, 7, 3, 12, 8, 2, 1, STEEL);
+        fillCell(base, 7, 3, 6, 10, 4, 3, SLATE);
+        fillCell(base, 7, 3, 6, 13, 4, 1, COOLANT_DIM);
 
-        // (2,0) SERVER / COMPUTE: fine perforation matrix + vertical load indicator track
-        fillCell(atlas, 2, 0, 0, 0, 16, 16, ANTHRACITE);
-        fillCell(atlas, 2, 0, 0, 0, 16, 1, STEEL_LIGHT);
-        fillCell(atlas, 2, 0, 0, 15, 16, 1, VOID_DARK);
-        fillCell(atlas, 2, 0, 0, 1, 1, 14, STEEL);
-        fillCell(atlas, 2, 0, 15, 1, 1, 14, STEEL);
-        for (int y = 2; y <= 13; y++) {
-            for (int x = 1; x <= 10; x++) {
-                if ((x + y) % 2 == 0) {
-                    atlas.setRGB(32 + x, y, VOID_DARK);
-                } else if (y % 2 == 0) {
-                    atlas.setRGB(32 + x, y, SLATE);
+        return new RackModuleAtlases(base, emissive);
+    }
+
+    private static void drawAtlasStorage(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        fillRectAny(base, x0, y0, w, h, ANTHRACITE);
+        fillRectAny(base, x0, y0, 1, h, STEEL_LIGHT);
+        fillRectAny(base, x0 + w - 1, y0, 1, h, STEEL);
+        // Left rack handle
+        fillRectAny(base, x0 + 1, y0, 1, h, STEEL);
+        if (h >= 4) {
+            fillRectAny(base, x0, y0, w, 1, STEEL_LIGHT);
+            fillRectAny(base, x0, y0 + h - 1, w, 1, VOID_DARK);
+            setPxAny(base, x0 + 1, y0 + 1, CERAMIC);
+        }
+        // Drive caddies (4 columns across x=3..24)
+        int rows = Math.max(1, h / 2);
+        int caddyStartX = x0 + 3;
+        for (int r = 0; r < rows; r++) {
+            int ry = y0 + r * 2;
+            for (int c = 0; c < 4; c++) {
+                int cx = caddyStartX + c * 5 + (c >= 2 ? 1 : 0);
+                fillRectAny(base, cx, ry, 4, 1, SLATE);
+                setPxAny(base, cx, ry, CERAMIC);
+                setPxAny(base, cx + 2, ry, VOID_DARK);
+                if (ry + 1 < y0 + h) {
+                    fillRectAny(base, cx, ry + 1, 4, 1, PANEL_DARK);
+                    setPxAny(base, cx, ry + 1, STEEL_LIGHT);
                 }
             }
         }
-        fillCell(atlas, 2, 0, 11, 2, 2, 12, BG_DEEP); // vertical load track
-        for (int y = 3; y <= 12; y += 2) {
-            fillCell(atlas, 2, 0, 11, y, 2, 1, PANEL_DARK);
+        // Status LED right (local x=26..27)
+        fillRectAny(base, x0 + 26, y0, 2, Math.min(2, h), VOID_DARK);
+        fillRectAny(emissive, x0 + 26, y0, 2, 1, LED_EMERALD);
+    }
+
+    private static void drawAtlasCompute(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        fillRectAny(base, x0, y0, w, h, ANTHRACITE);
+        fillRectAny(base, x0, y0, 1, h, STEEL);
+        fillRectAny(base, x0 + w - 1, y0, 1, h, STEEL);
+        if (h >= 4) {
+            fillRectAny(base, x0, y0, w, 1, STEEL_LIGHT);
+            fillRectAny(base, x0, y0 + h - 1, w, 1, VOID_DARK);
         }
-        fillCell(atlas, 2, 0, 13, 2, 1, 3, VOID_DARK);
-
-        // (3,0) SERVER / GPU: dual deep air intakes + louver slats + cyan accent channel
-        fillCell(atlas, 3, 0, 0, 0, 16, 16, PANEL_DARK);
-        fillCell(atlas, 3, 0, 0, 0, 16, 1, STEEL_LIGHT);
-        fillCell(atlas, 3, 0, 0, 15, 16, 1, VOID_DARK);
-        fillCell(atlas, 3, 0, 0, 1, 1, 14, STEEL);
-        fillCell(atlas, 3, 0, 15, 1, 1, 14, STEEL);
-        fillCell(atlas, 3, 0, 1, 2, 6, 12, VOID_DARK);
-        fillCell(atlas, 3, 0, 8, 2, 6, 12, VOID_DARK);
-        for (int y = 3; y <= 12; y += 2) {
-            fillCell(atlas, 3, 0, 2, y, 4, 1, STEEL);
-            fillCell(atlas, 3, 0, 9, y, 4, 1, STEEL);
-        }
-        fillCell(atlas, 3, 0, 1, 7, 14, 1, COOLANT_DIM); // cyan accent groove
-        atlas.setRGB(48 + 7, 7, LED_CYAN);
-
-        // (4,0) SERVER / SXM: copper manifold left + deep fin channels + GPU LED bank
-        fillCell(atlas, 4, 0, 0, 0, 16, 16, ANTHRACITE);
-        fillCell(atlas, 4, 0, 0, 0, 16, 1, STEEL_LIGHT);
-        fillCell(atlas, 4, 0, 0, 15, 16, 1, VOID_DARK);
-        fillCell(atlas, 4, 0, 0, 1, 3, 14, COPPER);
-        fillCell(atlas, 4, 0, 0, 1, 1, 14, 0xFFD99566); // copper edge specular
-        fillCell(atlas, 4, 0, 1, 2, 1, 12, COPPER_DARK);
-        fillCell(atlas, 4, 0, 2, 3, 1, 1, GOLD);
-        fillCell(atlas, 4, 0, 2, 12, 1, 1, GOLD);
-        fillCell(atlas, 4, 0, 4, 2, 9, 12, VOID_DARK);
-        for (int x = 4; x <= 12; x += 2) {
-            fillCell(atlas, 4, 0, x, 2, 1, 12, SLATE);
-            atlas.setRGB(64 + x, 2, STEEL_LIGHT);
-        }
-        fillCell(atlas, 4, 0, 14, 2, 1, 11, VOID_DARK);
-
-        // (5,0) SERVER / BLADE: 4 distinct 3px vertical blades with crisp 1px dividers
-        fillCell(atlas, 5, 0, 0, 0, 16, 16, VOID_DARK);
-        int[] bladeXs = {0, 4, 8, 12};
-        for (int bx : bladeXs) {
-            fillCell(atlas, 5, 0, bx, 0, 3, 1, STEEL_LIGHT); // top seam
-            fillCell(atlas, 5, 0, bx, 1, 3, 14, STEEL);
-            fillCell(atlas, 5, 0, bx, 15, 3, 1, BG_DEEP); // bottom seam
-            fillCell(atlas, 5, 0, bx + 1, 4, 1, 9, ANTHRACITE);
-            fillCell(atlas, 5, 0, bx + 1, 2, 1, 1, VOID_DARK); // top LED slot
-            atlas.setRGB(80 + bx, 13, CERAMIC); // pull latch dot
-        }
-
-        // (6,0) SWITCH (SW-A): dense RJ45 port matrix + left tier pixel slot
-        fillCell(atlas, 6, 0, 0, 0, 16, 16, STEEL);
-        fillCell(atlas, 6, 0, 0, 0, 16, 1, STEEL_LIGHT);
-        fillCell(atlas, 6, 0, 0, 15, 16, 1, VOID_DARK);
-        fillCell(atlas, 6, 0, 0, 1, 1, 14, ANTHRACITE); // tier pixel column
-        for (int x = 2; x <= 12; x += 2) {
-            fillCell(atlas, 6, 0, x, 3, 1, 4, VOID_DARK);
-            fillCell(atlas, 6, 0, x, 9, 1, 4, VOID_DARK);
-            atlas.setRGB(96 + x, 3, GOLD); // tiny contact lip
-            atlas.setRGB(96 + x, 12, GOLD);
-        }
-        fillCell(atlas, 6, 0, 14, 2, 1, 2, VOID_DARK); // status LED slot
-
-        // (7,0) SWITCH (SW-B): 3 optical transceiver cages with cyan fiber core
-        fillCell(atlas, 7, 0, 0, 0, 16, 16, SLATE);
-        fillCell(atlas, 7, 0, 0, 0, 16, 1, STEEL_LIGHT);
-        fillCell(atlas, 7, 0, 0, 15, 16, 1, VOID_DARK);
-        fillCell(atlas, 7, 0, 0, 1, 1, 14, ANTHRACITE); // tier pixel column
-        int[] cageXs = {2, 6, 10};
-        for (int cx : cageXs) {
-            fillCell(atlas, 7, 0, cx, 2, 3, 1, STEEL_LIGHT); // cage lip
-            fillCell(atlas, 7, 0, cx, 3, 3, 10, VOID_DARK);
-            fillCell(atlas, 7, 0, cx + 1, 5, 1, 6, COOLANT);
-            atlas.setRGB(112 + cx + 1, 7, LED_CYAN);
-            fillCell(atlas, 7, 0, cx, 13, 3, 1, STEEL);
-        }
-        fillCell(atlas, 7, 0, 14, 2, 1, 2, VOID_DARK);
-
-        // (0,1) ROUTER: WAN port left (amber), brushed steel center plate, LAN port right (cyan)
-        fillCell(atlas, 0, 1, 0, 0, 16, 16, STEEL);
-        fillCell(atlas, 0, 1, 0, 0, 16, 1, STEEL_LIGHT);
-        fillCell(atlas, 0, 1, 0, 15, 16, 1, VOID_DARK);
-        fillCell(atlas, 0, 1, 1, 3, 3, 10, VOID_DARK); // WAN socket
-        fillCell(atlas, 0, 1, 2, 5, 1, 6, LED_AMBER);
-        fillCell(atlas, 0, 1, 5, 2, 6, 12, 0xFF475266); // brushed steel center plate
-        fillCell(atlas, 0, 1, 5, 7, 6, 1, STEEL_LIGHT);
-        fillCell(atlas, 0, 1, 5, 8, 6, 1, SLATE);
-        atlas.setRGB(5, 16 + 2, CERAMIC);
-        atlas.setRGB(10, 16 + 2, CERAMIC);
-        atlas.setRGB(5, 16 + 13, CERAMIC);
-        atlas.setRGB(10, 16 + 13, CERAMIC);
-        fillCell(atlas, 0, 1, 12, 3, 3, 10, VOID_DARK); // LAN socket
-        fillCell(atlas, 0, 1, 13, 5, 1, 6, LED_CYAN);
-
-        // (1,1) COOLING (2U): 3 side-by-side fan grilles with dark shroud and cross blades
-        fillCell(atlas, 1, 1, 0, 0, 16, 16, ANTHRACITE);
-        fillCell(atlas, 1, 1, 0, 0, 16, 1, STEEL_LIGHT);
-        fillCell(atlas, 1, 1, 0, 15, 16, 1, VOID_DARK);
-        int[] fanXs = {1, 6, 11};
-        for (int fx : fanXs) {
-            fillCell(atlas, 1, 1, fx, 2, 4, 1, SLATE);
-            fillCell(atlas, 1, 1, fx, 3, 4, 10, VOID_DARK);
-            fillCell(atlas, 1, 1, fx + 1, 4, 2, 8, SLATE);
-            fillCell(atlas, 1, 1, fx, 7, 4, 2, SLATE);
-            fillCell(atlas, 1, 1, fx + 1, 7, 2, 2, STEEL_LIGHT);
-            fillCell(atlas, 1, 1, fx, 13, 4, 1, SLATE);
-        }
-
-        // (2,1) POWER / UPS: matte battery cassette + copper seam + crisp charge scale
-        fillCell(atlas, 2, 1, 0, 0, 16, 16, ANTHRACITE);
-        fillCell(atlas, 2, 1, 0, 0, 16, 1, STEEL_LIGHT);
-        fillCell(atlas, 2, 1, 0, 15, 16, 1, VOID_DARK);
-        fillCell(atlas, 2, 1, 1, 2, 10, 12, SLATE);
-        fillCell(atlas, 2, 1, 2, 3, 8, 10, PANEL_DARK);
-        fillCell(atlas, 2, 1, 2, 3, 8, 1, COPPER); // terminal bus bar
-        for (int y = 5; y <= 11; y += 3) {
-            fillCell(atlas, 2, 1, 3, y, 6, 1, STEEL);
-        }
-        fillCell(atlas, 2, 1, 12, 2, 3, 12, VOID_DARK); // vertical charge bar cavity
-        for (int y = 3; y <= 12; y += 2) {
-            atlas.setRGB(32 + 12, y, STEEL); // crisp charge scale ticks
-        }
-
-        // (3,1) Pure white swatch for tinted full-bright emissive LEDs, bars, strips & tier pixels
-        fillCell(atlas, 3, 1, 0, 0, 16, 16, 0xFFFFFFFF);
-
-        // (4,1) RACK_TERMINAL / KVM retracted 1U front bezel (steel handle + latch + LED socket)
-        fillCell(atlas, 4, 1, 0, 0, 16, 16, ANTHRACITE);
-        fillCell(atlas, 4, 1, 0, 0, 16, 1, STEEL_LIGHT);
-        fillCell(atlas, 4, 1, 0, 1, 16, 1, STEEL);
-        fillCell(atlas, 4, 1, 0, 14, 16, 1, SLATE);
-        fillCell(atlas, 4, 1, 0, 15, 16, 1, VOID_DARK);
-        fillCell(atlas, 4, 1, 4, 6, 8, 3, STEEL_LIGHT); // center pull handle
-        fillCell(atlas, 4, 1, 5, 7, 6, 1, VOID_DARK);
-        fillCell(atlas, 4, 1, 1, 5, 1, 5, SLATE); // left release latch
-        atlas.setRGB(64 + 1, 7, CERAMIC);
-        fillCell(atlas, 4, 1, 13, 6, 2, 3, VOID_DARK); // status LED cavity
-
-        // (5,1) RACK_TERMINAL / KVM keyboard deck (anthracite body + key grid + trackpad)
-        fillCell(atlas, 5, 1, 0, 0, 16, 16, ANTHRACITE);
-        fillCell(atlas, 5, 1, 0, 0, 16, 1, STEEL_LIGHT);
-        fillCell(atlas, 5, 1, 0, 15, 16, 1, VOID_DARK);
-        fillCell(atlas, 5, 1, 0, 0, 1, 16, STEEL);
-        fillCell(atlas, 5, 1, 15, 0, 1, 16, STEEL);
-        for (int ky = 2; ky <= 6; ky += 2) {
-            for (int kx = 2; kx <= 12; kx += 2) {
-                fillCell(atlas, 5, 1, kx, ky, 1, 1, STEEL_LIGHT);
+        // Perforated vent field (local x=2..20)
+        for (int y = 0; y < h; y++) {
+            for (int x = 2; x < 21; x++) {
+                if ((x + y) % 2 == 0) {
+                    setPxAny(base, x0 + x, y0 + y, VOID_DARK);
+                } else if (y % 2 == 0) {
+                    setPxAny(base, x0 + x, y0 + y, SLATE);
+                }
             }
         }
-        // Spacebar row
-        fillCell(atlas, 5, 1, 2, 8, 2, 1, STEEL);
-        fillCell(atlas, 5, 1, 5, 8, 6, 1, STEEL_LIGHT);
-        fillCell(atlas, 5, 1, 12, 8, 2, 1, STEEL);
-        // Trackpad with crisp cyan bottom line
-        fillCell(atlas, 5, 1, 6, 10, 4, 3, SLATE);
-        fillCell(atlas, 5, 1, 6, 13, 4, 1, COOLANT_DIM);
+        // Load indicator bar cavity (local x=22..24) + emissive cyan fill
+        fillRectAny(base, x0 + 22, y0, 3, h, BG_DEEP);
+        for (int y = 0; y < h; y++) {
+            if (y % 2 == 0) {
+                fillRectAny(base, x0 + 22, y0 + y, 3, 1, PANEL_DARK);
+            }
+        }
+        if (h == 2) {
+            fillRectAny(emissive, x0 + 22, y0, 2, 1, LED_CYAN);
+            setPxAny(emissive, x0 + 22, y0 + 1, COOLANT_DIM);
+        } else {
+            int litRows = Math.max(2, (h * 2) / 3);
+            fillRectAny(emissive, x0 + 23, y0 + h - litRows, 1, litRows, LED_CYAN);
+            setPxAny(emissive, x0 + 23, y0 + h - litRows, LED_EMERALD);
+        }
+        // Status LED right (local x=26..27)
+        fillRectAny(base, x0 + 26, y0, 2, Math.min(2, h), VOID_DARK);
+        fillRectAny(emissive, x0 + 26, y0, 2, 1, LED_EMERALD);
+    }
 
-        return atlas;
+    private static void drawAtlasGpu(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        fillRectAny(base, x0, y0, w, h, PANEL_DARK);
+        fillRectAny(base, x0, y0, 1, h, STEEL);
+        fillRectAny(base, x0 + w - 1, y0, 1, h, STEEL);
+        if (h >= 4) {
+            fillRectAny(base, x0, y0, w, 1, STEEL_LIGHT);
+            fillRectAny(base, x0, y0 + h - 1, w, 1, VOID_DARK);
+        }
+        // Dual deep air intakes (local x=2..12 and x=14..24)
+        int topY = (h >= 6) ? y0 + 1 : y0;
+        int intakeH = (h >= 6) ? h - 2 : h;
+        fillRectAny(base, x0 + 2, topY, 10, intakeH, VOID_DARK);
+        fillRectAny(base, x0 + 14, topY, 10, intakeH, VOID_DARK);
+        for (int y = topY; y < topY + intakeH; y += 2) {
+            fillRectAny(base, x0 + 3, y, 8, 1, STEEL);
+            fillRectAny(base, x0 + 15, y, 8, 1, STEEL);
+        }
+        // Horizontal emissive cyan strip
+        int stripY = y0 + h / 2;
+        fillRectAny(base, x0 + 2, stripY, 22, 1, COOLANT_DIM);
+        fillRectAny(emissive, x0 + 2, stripY, 22, 1, LED_CYAN);
+        // Status LED right (local x=26..27)
+        fillRectAny(base, x0 + 26, y0, 2, Math.min(2, h), VOID_DARK);
+        fillRectAny(emissive, x0 + 26, y0, 2, 1, LED_CYAN);
+    }
+
+    private static void drawAtlasSxm(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        fillRectAny(base, x0, y0, w, h, ANTHRACITE);
+        if (h >= 4) {
+            fillRectAny(base, x0, y0, w, 1, STEEL_LIGHT);
+            fillRectAny(base, x0, y0 + h - 1, w, 1, VOID_DARK);
+        }
+        // Copper manifold (#C87D4B) left (local x=0..4)
+        fillRectAny(base, x0, y0, 5, h, COPPER);
+        fillRectAny(base, x0, y0, 1, h, COPPER_SPECULAR);
+        fillRectAny(base, x0 + 2, y0, 1, h, COPPER_DARK);
+        setPxAny(base, x0 + 3, y0, GOLD);
+        setPxAny(base, x0 + 3, y0 + h - 1, GOLD);
+        // Fin channels middle (local x=6..23)
+        fillRectAny(base, x0 + 6, y0, 18, h, VOID_DARK);
+        for (int x = 6; x < 24; x += 2) {
+            fillRectAny(base, x0 + x, y0, 1, h, SLATE);
+            setPxAny(base, x0 + x, y0, STEEL_LIGHT);
+        }
+        // Vertical GPU LED bank right (local x=25..27)
+        fillRectAny(base, x0 + 25, y0, 3, h, VOID_DARK);
+        for (int y = 0; y < h; y++) {
+            int color = (y % 2 == 0) ? LED_CYAN : LED_EMERALD;
+            fillRectAny(emissive, x0 + 26, y0 + y, 1, 1, color);
+        }
+    }
+
+    private static void drawAtlasBlade4u(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        // 4 vertical 6px blade bays separated by 1px dark dividers (1 + 6 + 1 + 6 + 1 + 6 + 1 + 6 = 28 exact)
+        fillRectAny(base, x0, y0, w, h, VOID_DARK);
+        int[] bladeXs = {1, 8, 15, 22};
+        for (int bx : bladeXs) {
+            fillRectAny(base, x0 + bx, y0, 6, h, STEEL);
+            fillRectAny(base, x0 + bx, y0, 6, 1, STEEL_LIGHT);
+            fillRectAny(base, x0 + bx, y0 + h - 1, 6, 1, BG_DEEP);
+            // Center vertical vent slot
+            fillRectAny(base, x0 + bx + 2, y0 + 2, 2, h - 3, ANTHRACITE);
+            fillRectAny(base, x0 + bx + 2, y0 + 3, 2, 1, VOID_DARK);
+            fillRectAny(base, x0 + bx + 2, y0 + 5, 2, 1, VOID_DARK);
+            // Pull latch dot
+            setPxAny(base, x0 + bx, y0 + h - 2, CERAMIC);
+            // Top status LED per blade
+            fillRectAny(base, x0 + bx + 2, y0 + 1, 2, 1, VOID_DARK);
+            fillRectAny(emissive, x0 + bx + 2, y0 + 1, 2, 1, LED_EMERALD);
+        }
+    }
+
+    private static void drawAtlasSwitchA(
+            BufferedImage base,
+            BufferedImage emissive,
+            int x0, int y0, int w, int h,
+            int bodyColor,
+            int accentColor
+    ) {
+        int portDark = VOID_DARK;
+        int lipColor = shadeColor(bodyColor, 0.72f);
+        fillRectAny(base, x0, y0, w, h, bodyColor);
+        // Left accent stripe
+        fillRectAny(base, x0, y0, 2, h, accentColor);
+        fillRectAny(emissive, x0, y0, 1, h, accentColor);
+        // Dense RJ45 port grid (2 rows, 11 pairs across x=3..24)
+        for (int x = 3; x <= 23; x += 2) {
+            setPxAny(base, x0 + x, y0, portDark);
+            setPxAny(base, x0 + x + 1, y0, lipColor);
+            setPxAny(base, x0 + x, y0 + 1, portDark);
+            setPxAny(base, x0 + x + 1, y0 + 1, (x % 4 == 3) ? GOLD : lipColor);
+        }
+        // Emissive status LED right
+        fillRectAny(base, x0 + 26, y0, 2, h, VOID_DARK);
+        setPxAny(emissive, x0 + 26, y0, accentColor);
+        setPxAny(emissive, x0 + 27, y0, LED_EMERALD);
+    }
+
+    private static void drawAtlasSwitchB(
+            BufferedImage base,
+            BufferedImage emissive,
+            int x0, int y0, int w, int h,
+            int bodyColor,
+            int accentColor
+    ) {
+        fillRectAny(base, x0, y0, w, h, bodyColor);
+        // Left accent stripe
+        fillRectAny(base, x0, y0, 2, h, accentColor);
+        fillRectAny(emissive, x0, y0, 1, h, accentColor);
+        // 3 wide optical transceiver cages with cyan core
+        int[] cageXs = {4, 11, 18};
+        for (int cx : cageXs) {
+            fillRectAny(base, x0 + cx, y0, 6, h, VOID_DARK);
+            fillRectAny(base, x0 + cx, y0, 1, h, STEEL_LIGHT);
+            fillRectAny(base, x0 + cx + 5, y0, 1, h, STEEL);
+            fillRectAny(base, x0 + cx + 2, y0, 2, h, COOLANT);
+            fillRectAny(emissive, x0 + cx + 2, y0, 2, 1, LED_CYAN);
+            fillRectAny(emissive, x0 + cx + 2, y0 + 1, 2, 1, COOLANT);
+        }
+        // Emissive status LED right
+        fillRectAny(base, x0 + 26, y0, 2, h, VOID_DARK);
+        setPxAny(emissive, x0 + 26, y0, accentColor);
+        setPxAny(emissive, x0 + 27, y0, LED_CYAN);
+    }
+
+    private static void drawAtlasRouter(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        fillRectAny(base, x0, y0, w, h, STEEL);
+        // Amber WAN port left
+        fillRectAny(base, x0 + 2, y0, 4, h, VOID_DARK);
+        fillRectAny(base, x0 + 3, y0, 2, h, LED_AMBER);
+        fillRectAny(emissive, x0 + 3, y0, 2, h, LED_AMBER);
+        // Brushed steel center plate
+        fillRectAny(base, x0 + 8, y0, 12, h, 0xFF475266);
+        fillRectAny(base, x0 + 8, y0, 12, 1, STEEL_LIGHT);
+        setPxAny(base, x0 + 8, y0, CERAMIC);
+        setPxAny(base, x0 + 19, y0, CERAMIC);
+        setPxAny(base, x0 + 8, y0 + 1, SLATE);
+        setPxAny(base, x0 + 19, y0 + 1, SLATE);
+        // Cyan LAN port right
+        fillRectAny(base, x0 + 22, y0, 4, h, VOID_DARK);
+        fillRectAny(base, x0 + 23, y0, 2, h, LED_CYAN);
+        fillRectAny(emissive, x0 + 23, y0, 2, h, LED_CYAN);
+    }
+
+    private static void drawAtlasCoolingFrame(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h, int frame) {
+        fillRectAny(base, x0, y0, w, h, ANTHRACITE);
+        fillRectAny(base, x0, y0, w, 1, SLATE);
+        int[] fanXs = {2, 9, 16};
+        for (int fx : fanXs) {
+            fillRectAny(base, x0 + fx, y0, 6, h, VOID_DARK);
+            // Rotating fan blade angle per frame (0: +, 1: \, 2: X-skew, 3: /)
+            int bladeColor = STEEL_LIGHT;
+            int hubColor = CERAMIC;
+            switch (frame & 3) {
+                case 0 -> {
+                    fillRectAny(base, x0 + fx + 2, y0, 2, h, STEEL);
+                    fillRectAny(base, x0 + fx, y0 + 1, 6, 2, SLATE);
+                    setPxAny(base, x0 + fx + 2, y0 + 1, bladeColor);
+                    setPxAny(base, x0 + fx + 3, y0 + 2, bladeColor);
+                }
+                case 1 -> {
+                    setPxAny(base, x0 + fx + 1, y0, bladeColor);
+                    setPxAny(base, x0 + fx + 2, y0 + 1, STEEL);
+                    setPxAny(base, x0 + fx + 3, y0 + 2, STEEL);
+                    setPxAny(base, x0 + fx + 4, y0 + 3, bladeColor);
+                    setPxAny(base, x0 + fx + 4, y0 + 1, SLATE);
+                    setPxAny(base, x0 + fx + 1, y0 + 2, SLATE);
+                }
+                case 2 -> {
+                    fillRectAny(base, x0 + fx, y0 + 1, 6, 1, bladeColor);
+                    fillRectAny(base, x0 + fx, y0 + 2, 6, 1, STEEL);
+                    setPxAny(base, x0 + fx + 2, y0, SLATE);
+                    setPxAny(base, x0 + fx + 3, y0 + 3, SLATE);
+                }
+                default -> {
+                    setPxAny(base, x0 + fx + 4, y0, bladeColor);
+                    setPxAny(base, x0 + fx + 3, y0 + 1, STEEL);
+                    setPxAny(base, x0 + fx + 2, y0 + 2, STEEL);
+                    setPxAny(base, x0 + fx + 1, y0 + 3, bladeColor);
+                    setPxAny(base, x0 + fx + 1, y0 + 1, SLATE);
+                    setPxAny(base, x0 + fx + 4, y0 + 2, SLATE);
+                }
+            }
+            // Center rotor hub
+            setPxAny(base, x0 + fx + 2, y0 + 1, hubColor);
+            setPxAny(base, x0 + fx + 3, y0 + 2, hubColor);
+        }
+        // Cyan/emerald RPM LED on right
+        fillRectAny(base, x0 + 24, y0 + 1, 2, 2, VOID_DARK);
+        int rpmColor = ((frame & 1) == 0) ? LED_CYAN : LED_EMERALD;
+        setPxAny(emissive, x0 + 25, y0 + 1, rpmColor);
+        setPxAny(emissive, x0 + 25, y0 + 2, (rpmColor == LED_CYAN) ? LED_EMERALD : LED_CYAN);
+    }
+
+    private static void drawAtlasPower(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        fillRectAny(base, x0, y0, w, h, ANTHRACITE);
+        fillRectAny(base, x0, y0, w, 1, STEEL_LIGHT);
+        fillRectAny(base, x0, y0 + h - 1, w, 1, VOID_DARK);
+        // Matte battery cassette body
+        fillRectAny(base, x0 + 1, y0 + 1, 21, h - 2, SLATE);
+        fillRectAny(base, x0 + 2, y0 + 1, 19, h - 2, PANEL_DARK);
+        fillRectAny(base, x0 + 2, y0 + 1, 19, 1, COPPER);
+        int step = (h >= 16) ? 3 : 2;
+        for (int y = y0 + 3; y < y0 + h - 1; y += step) {
+            fillRectAny(base, x0 + 3, y, 17, 1, STEEL);
+        }
+        // Vertical charge bar cavity right (local x=23..26)
+        fillRectAny(base, x0 + 23, y0 + 1, 4, h - 2, VOID_DARK);
+        int barH = Math.max(2, h - 2);
+        for (int i = 0; i < barH; i++) {
+            int yy = y0 + 1 + i;
+            if (h >= 8 && i % 2 == 1 && i < barH - 1) {
+                continue;
+            }
+            float fracFromBottom = (float) (barH - i) / (float) barH;
+            int barColor = (fracFromBottom > 0.65f)
+                    ? LED_EMERALD
+                    : (fracFromBottom > 0.35f ? LED_CYAN : LED_AMBER);
+            fillRectAny(emissive, x0 + 24, yy, 2, 1, barColor);
+        }
+    }
+
+    private static void drawAtlasBezelProline(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        // Dark perforated mesh body
+        fillRectAny(base, x0, y0, w, h, PANEL_DARK);
+        for (int y = 0; y < h; y++) {
+            for (int x = 4; x < w; x++) {
+                if ((x + y) % 2 == 0) {
+                    setPxAny(base, x0 + x, y0 + y, VOID_DARK);
+                } else {
+                    setPxAny(base, x0 + x, y0 + y, ANTHRACITE);
+                }
+            }
+        }
+        // Brushed silver handle left (local x=0..3)
+        fillRectAny(base, x0, y0, 4, h, STEEL_LIGHT);
+        fillRectAny(base, x0 + 1, y0, 2, h, CERAMIC);
+        fillRectAny(base, x0 + 3, y0, 1, h, STEEL);
+        // Sharp emerald #10B981 rectangle at local x=20..25 (solid 1U, hollow 1px outline 2U..4U)
+        for (int x = 20; x <= 25; x++) {
+            setPxAny(base, x0 + x, y0, BEZEL_PROLINE_EMERALD);
+            setPxAny(base, x0 + x, y0 + h - 1, BEZEL_PROLINE_EMERALD);
+            setPxAny(emissive, x0 + x, y0, BEZEL_PROLINE_EMERALD);
+            setPxAny(emissive, x0 + x, y0 + h - 1, BEZEL_PROLINE_EMERALD);
+        }
+        if (h >= 4) {
+            for (int y = 1; y < h - 1; y++) {
+                setPxAny(base, x0 + 20, y0 + y, BEZEL_PROLINE_EMERALD);
+                setPxAny(base, x0 + 25, y0 + y, BEZEL_PROLINE_EMERALD);
+                setPxAny(emissive, x0 + 20, y0 + y, BEZEL_PROLINE_EMERALD);
+                setPxAny(emissive, x0 + 25, y0 + y, BEZEL_PROLINE_EMERALD);
+            }
+        }
+    }
+
+    private static void drawAtlasBezelPoweredge(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        // Staggered silver-gray honeycomb pattern (#64748B / #94A3B8 / #1E242E)
+        fillRectAny(base, x0, y0, w, h, BEZEL_POWEREDGE_DARK);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int phase = (x + (y & 1) * 2) & 3;
+                int c = switch (phase) {
+                    case 0 -> BEZEL_POWEREDGE_LIGHT;
+                    case 1, 3 -> BEZEL_POWEREDGE_MID;
+                    default -> BEZEL_POWEREDGE_DARK;
+                };
+                setPxAny(base, x0 + x, y0 + y, c);
+            }
+        }
+        // Dark outer side trim
+        fillRectAny(base, x0, y0, 1, h, SLATE);
+        fillRectAny(base, x0 + w - 1, y0, 1, h, SLATE);
+        // Blue dot #38BDF8 left (emissive)
+        int dotY = y0 + Math.max(0, (h - 1) / 2);
+        fillRectAny(base, x0 + 1, dotY, 3, 1, BEZEL_POWEREDGE_DARK);
+        setPxAny(base, x0 + 2, dotY, BEZEL_POWEREDGE_BLUE);
+        setPxAny(emissive, x0 + 2, dotY, BEZEL_POWEREDGE_BLUE);
+        // Real alpha cutout (0x00000000) at local x=26 for underlying server status LED
+        for (int y = 0; y < h; y++) {
+            setPxAny(base, x0 + 26, y0 + y, TRANSPARENT);
+            setPxAny(emissive, x0 + 26, y0 + y, TRANSPARENT);
+        }
+    }
+
+    private static void drawAtlasBezelThinksys(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        // Fine black perforated mesh body
+        fillRectAny(base, x0, y0, w, h, VOID_DARK);
+        for (int y = 0; y < h; y++) {
+            for (int x = 3; x < w; x++) {
+                setPxAny(base, x0 + x, y0 + y, ((x + y) % 2 == 0) ? OBSIDIAN_MESH_MID : OBSIDIAN_MESH_DARK);
+            }
+        }
+        // Crimson vertical bar #DC2626 left (local x=0..1) + silver divider (local x=2)
+        fillRectAny(base, x0, y0, 2, h, BEZEL_THINKSYS_RED);
+        fillRectAny(base, x0 + 2, y0, 1, h, CERAMIC);
+        // Cyan slot right (emissive)
+        int slotY = (h >= 4) ? y0 + 1 : y0;
+        int slotH = (h >= 4) ? h - 2 : 1;
+        fillRectAny(base, x0 + 25, slotY, 1, slotH, LED_CYAN);
+        fillRectAny(emissive, x0 + 25, slotY, 1, slotH, LED_CYAN);
+    }
+
+    private static void drawAtlasBezelUnifiAlu(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        // Bright brushed silver-aluminum #D1D8E2
+        for (int y = 0; y < h; y++) {
+            int rowCol = switch (y % 3) {
+                case 0 -> 0xFFDCE2EA;
+                case 1 -> BEZEL_UNIFI_ALU;
+                default -> 0xFFC5CDD8;
+            };
+            fillRectAny(base, x0, y0 + y, w, 1, rowCol);
+        }
+        // Subtle chamfer edge shading
+        fillRectAny(base, x0, y0, 1, h, 0xFFE6ECF3);
+        fillRectAny(base, x0 + w - 1, y0, 1, h, 0xFF9AA3B0);
+        // 4x1 px cyan LED slot #22D3EE mid-left (emissive)
+        int ledY = y0 + Math.max(0, (h - 1) / 2);
+        fillRectAny(base, x0 + 5, ledY, 4, 1, LED_CYAN);
+        fillRectAny(emissive, x0 + 5, ledY, 4, 1, LED_CYAN);
+    }
+
+    private static void drawAtlasBezelObsidianMesh(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        // Matte black perforated mesh
+        fillRectAny(base, x0, y0, w, h, 0xFF090B0F);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < 26; x++) {
+                setPxAny(base, x0 + x, y0 + y, ((x + y) % 2 == 0) ? OBSIDIAN_MESH_MID : OBSIDIAN_MESH_DARK);
+            }
+        }
+        fillRectAny(base, x0, y0, 1, h, ANTHRACITE);
+        // Real alpha cutout (0x00000000) at local x=26..27 for underlying server status LED
+        for (int y = 0; y < h; y++) {
+            setPxAny(base, x0 + 26, y0 + y, TRANSPARENT);
+            setPxAny(base, x0 + 27, y0 + y, TRANSPARENT);
+            setPxAny(emissive, x0 + 26, y0 + y, TRANSPARENT);
+            setPxAny(emissive, x0 + 27, y0 + y, TRANSPARENT);
+        }
     }
 
     private static BufferedImage drawTerminalFront(boolean online) {
@@ -926,6 +1443,21 @@ public final class ModTextureProvider implements DataProvider {
                 fillRect(img, x, 8, 1, 2, ANTHRACITE);
             }
             return img;
+        }
+        if (name.equals("bezel_proline")) {
+            return drawBezelIconProline();
+        }
+        if (name.equals("bezel_poweredge")) {
+            return drawBezelIconPoweredge();
+        }
+        if (name.equals("bezel_thinksys")) {
+            return drawBezelIconThinksys();
+        }
+        if (name.equals("bezel_unifi_alu")) {
+            return drawBezelIconUnifiAlu();
+        }
+        if (name.equals("bezel_obsidian_mesh")) {
+            return drawBezelIconObsidianMesh();
         }
         if (name.equals("network_tablet") || name.startsWith("ap_transceiver_") || name.startsWith("extractor_core_")) {
             fillRect(img, 3, 2, 10, 12, ANTHRACITE);
@@ -1377,6 +1909,459 @@ public final class ModTextureProvider implements DataProvider {
         fillRect(img, 7, 4, 2, 8, COOLANT_DIM);
         fillRect(img, 4, 7, 8, 2, COOLANT_DIM);
         fillRect(img, 7, 7, 2, 2, LED_CYAN);
+        return img;
+    }
+
+    // -------------------------------------------------------------------------
+    // 3D Switch & Router Textures (Y=0..10 lid, Y=10..13 front, Y=13..16 flank)
+    // -------------------------------------------------------------------------
+    private static BufferedImage drawSwitchItemTexture(boolean optical, int tierIndex) {
+        BufferedImage img = blank();
+        int body = SWITCH_BODY_COLORS[tierIndex];
+        int accent = SWITCH_ACCENT_COLORS[tierIndex];
+        int bodyDark = shadeColor(body, 0.78f);
+        int bodyLight = shadeColor(body, 1.15f);
+
+        // Y=0..10: top/bottom brushed metal lid matching tier color
+        fillRect(img, 0, 0, 16, 10, body);
+        fillRect(img, 0, 0, 16, 1, bodyLight);
+        fillRect(img, 0, 9, 16, 1, bodyDark);
+        for (int y = 2; y <= 8; y += 2) {
+            fillRect(img, 1, y, 14, 1, bodyDark);
+        }
+        // Subtle rack corner rivets on lid
+        img.setRGB(1, 1, CERAMIC);
+        img.setRGB(14, 1, CERAMIC);
+        img.setRGB(1, 8, STEEL_LIGHT);
+        img.setRGB(14, 8, STEEL_LIGHT);
+        fillRect(img, 3, 4, 10, 1, accent);
+
+        // Y=10..13: front faceplate + rack ears
+        fillRect(img, 0, 10, 16, 3, body);
+        fillRect(img, 0, 10, 1, 3, STEEL_LIGHT); // left rack ear
+        fillRect(img, 15, 10, 1, 3, STEEL_LIGHT); // right rack ear
+        img.setRGB(0, 11, VOID_DARK);
+        img.setRGB(15, 11, VOID_DARK);
+        fillRect(img, 1, 10, 1, 3, accent); // left accent stripe
+
+        if (optical) {
+            // 3 wide optical transceiver cages with cyan core
+            int[] cages = {3, 7, 11};
+            for (int cx : cages) {
+                fillRect(img, cx, 10, 3, 3, VOID_DARK);
+                fillRect(img, cx + 1, 11, 1, 1, LED_CYAN);
+                img.setRGB(cx + 1, 12, COOLANT);
+            }
+            img.setRGB(14, 10, LED_CYAN);
+            img.setRGB(14, 12, accent);
+        } else {
+            // Dense RJ45 port grid
+            for (int x = 3; x <= 12; x += 2) {
+                img.setRGB(x, 10, VOID_DARK);
+                img.setRGB(x, 12, VOID_DARK);
+                img.setRGB(x + 1, 11, bodyDark);
+                if (x % 4 == 3) {
+                    img.setRGB(x, 11, GOLD);
+                }
+            }
+            img.setRGB(14, 10, LED_EMERALD);
+            img.setRGB(14, 11, accent);
+        }
+
+        // Y=13..16: side flank with vents
+        fillRect(img, 0, 13, 16, 3, bodyDark);
+        fillRect(img, 0, 13, 16, 1, body);
+        for (int x = 2; x <= 13; x += 2) {
+            img.setRGB(x, 14, VOID_DARK);
+        }
+        fillRect(img, 0, 15, 16, 1, VOID_DARK);
+        return img;
+    }
+
+    private static BufferedImage drawRouterItemTexture() {
+        BufferedImage img = blank();
+        // Y=0..10: brushed steel top/bottom lid
+        fillRect(img, 0, 0, 16, 10, STEEL);
+        fillRect(img, 0, 0, 16, 1, STEEL_LIGHT);
+        fillRect(img, 0, 9, 16, 1, ANTHRACITE);
+        fillRect(img, 2, 2, 12, 6, SLATE);
+        fillRect(img, 3, 4, 4, 1, LED_AMBER);
+        fillRect(img, 9, 4, 4, 1, LED_CYAN);
+        img.setRGB(1, 1, CERAMIC);
+        img.setRGB(14, 1, CERAMIC);
+        img.setRGB(1, 8, CERAMIC);
+        img.setRGB(14, 8, CERAMIC);
+
+        // Y=10..13: front faceplate (amber WAN left, brushed steel center, cyan LAN right)
+        fillRect(img, 0, 10, 16, 3, STEEL);
+        fillRect(img, 0, 10, 1, 3, STEEL_LIGHT);
+        fillRect(img, 15, 10, 1, 3, STEEL_LIGHT);
+        // WAN amber socket
+        fillRect(img, 2, 10, 3, 3, VOID_DARK);
+        fillRect(img, 3, 11, 1, 1, LED_AMBER);
+        // Center brushed plate
+        fillRect(img, 6, 10, 4, 3, 0xFF475266);
+        fillRect(img, 6, 10, 4, 1, STEEL_LIGHT);
+        img.setRGB(6, 11, CERAMIC);
+        img.setRGB(9, 11, CERAMIC);
+        // LAN cyan socket
+        fillRect(img, 11, 10, 3, 3, VOID_DARK);
+        fillRect(img, 12, 11, 1, 1, LED_CYAN);
+
+        // Y=13..16: side flank with vents
+        fillRect(img, 0, 13, 16, 3, ANTHRACITE);
+        fillRect(img, 0, 13, 16, 1, SLATE);
+        for (int x = 2; x <= 13; x += 2) {
+            img.setRGB(x, 14, VOID_DARK);
+        }
+        fillRect(img, 0, 15, 16, 1, VOID_DARK);
+        return img;
+    }
+
+    // -------------------------------------------------------------------------
+    // 3D Cooling & Power Module Textures (Y=0..8 top lid, Y=8..16 front panel)
+    // -------------------------------------------------------------------------
+    private static BufferedImage drawCoolingModuleItemTexture() {
+        BufferedImage img = blank();
+        // Y=0..8: top lid
+        fillRect(img, 0, 0, 16, 8, SLATE);
+        fillRect(img, 0, 0, 16, 1, STEEL_LIGHT);
+        fillRect(img, 1, 2, 14, 4, ANTHRACITE);
+        for (int x = 2; x <= 12; x += 2) {
+            fillRect(img, x, 3, 1, 2, VOID_DARK);
+        }
+        fillRect(img, 0, 7, 16, 1, VOID_DARK);
+
+        // Y=8..16: front panel with 3 distinct fan openings
+        fillRect(img, 0, 8, 16, 8, ANTHRACITE);
+        fillRect(img, 0, 8, 16, 1, STEEL_LIGHT);
+        fillRect(img, 0, 15, 16, 1, VOID_DARK);
+        int[] fanXs = {1, 6, 11};
+        for (int fx : fanXs) {
+            fillRect(img, fx, 9, 4, 6, VOID_DARK);
+            fillRect(img, fx + 1, 10, 2, 4, SLATE);
+            fillRect(img, fx, 11, 4, 2, SLATE);
+            fillRect(img, fx + 1, 11, 2, 2, STEEL_LIGHT);
+            img.setRGB(fx + 1, 11, CERAMIC);
+        }
+        // RPM LED on right edge
+        img.setRGB(15, 10, LED_CYAN);
+        img.setRGB(15, 11, LED_EMERALD);
+        return img;
+    }
+
+    private static BufferedImage drawPowerModuleItemTexture(int units) {
+        BufferedImage img = blank();
+        // Y=0..8: top lid
+        fillRect(img, 0, 0, 16, 8, SLATE);
+        fillRect(img, 0, 0, 16, 1, STEEL_LIGHT);
+        fillRect(img, 1, 2, 14, 4, PANEL_DARK);
+        fillRect(img, 2, 3, 12, 1, COPPER);
+        fillRect(img, 0, 7, 16, 1, VOID_DARK);
+
+        // Y=8..16: front panel (matte battery cassette + vertical charge bar)
+        fillRect(img, 0, 8, 16, 8, ANTHRACITE);
+        fillRect(img, 0, 8, 16, 1, STEEL_LIGHT);
+        fillRect(img, 0, 15, 16, 1, VOID_DARK);
+        fillRect(img, 1, 9, 10, 6, SLATE);
+        fillRect(img, 2, 10, 8, 4, PANEL_DARK);
+        fillRect(img, 2, 10, 8, 1, COPPER);
+        if (units >= 4) {
+            fillRect(img, 2, 12, 8, 1, STEEL);
+        }
+        if (units >= 8) {
+            fillRect(img, 2, 13, 8, 1, COPPER_DARK);
+        }
+        // Vertical charge bar right
+        fillRect(img, 12, 9, 3, 6, VOID_DARK);
+        fillRect(img, 13, 10, 1, 1, LED_EMERALD);
+        fillRect(img, 13, 11, 1, 1, LED_EMERALD);
+        fillRect(img, 13, 12, 1, 1, LED_CYAN);
+        fillRect(img, 13, 13, 1, 1, units >= 4 ? LED_CYAN : LED_AMBER);
+        fillRect(img, 13, 14, 1, 1, LED_AMBER);
+        return img;
+    }
+
+    // -------------------------------------------------------------------------
+    // 3D Chassis Material Textures
+    // -------------------------------------------------------------------------
+    private static BufferedImage drawChassisOuterTexture() {
+        BufferedImage img = blank();
+        // Matte brushed #232934 outer casing
+        for (int y = 0; y < 16; y++) {
+            int rowCol = switch (y % 4) {
+                case 0 -> 0xFF28303C;
+                case 2 -> 0xFF1F252F;
+                default -> SLATE;
+            };
+            fillRect(img, 0, y, 16, 1, rowCol);
+        }
+        fillRect(img, 0, 0, 16, 1, STEEL);
+        fillRect(img, 0, 15, 16, 1, ANTHRACITE);
+        fillRect(img, 0, 0, 1, 16, STEEL);
+        fillRect(img, 15, 0, 1, 16, ANTHRACITE);
+        img.setRGB(1, 1, STEEL_LIGHT);
+        img.setRGB(14, 1, STEEL_LIGHT);
+        img.setRGB(1, 14, STEEL_LIGHT);
+        img.setRGB(14, 14, STEEL_LIGHT);
+        return img;
+    }
+
+    private static BufferedImage drawChassisInnerTexture() {
+        BufferedImage img = blank();
+        // Dark #101319 perforated interior
+        fillRect(img, 0, 0, 16, 16, CHASSIS_INNER_DARK);
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                if ((x + y) % 2 == 0) {
+                    img.setRGB(x, y, VOID_DARK);
+                } else if (x % 4 == 1 && y % 4 == 1) {
+                    img.setRGB(x, y, ANTHRACITE);
+                }
+            }
+        }
+        return img;
+    }
+
+    private static BufferedImage drawChassisRailTexture() {
+        BufferedImage img = blank();
+        // Brushed #556175 rack rail/ear with subtle mounting holes
+        for (int y = 0; y < 16; y++) {
+            int rowCol = (y % 3 == 0) ? 0xFF616E84 : ((y % 3 == 1) ? STEEL_LIGHT : 0xFF4B5669);
+            fillRect(img, 0, y, 16, 1, rowCol);
+        }
+        fillRect(img, 0, 0, 1, 16, CERAMIC);
+        fillRect(img, 15, 0, 1, 16, STEEL);
+        int[] holeYs = {2, 5, 8, 11, 14};
+        for (int hy : holeYs) {
+            fillRect(img, 6, hy, 4, 1, ANTHRACITE);
+            img.setRGB(7, hy, VOID_DARK);
+            img.setRGB(8, hy, VOID_DARK);
+        }
+        return img;
+    }
+
+    private static BufferedImage drawChassisCopperTexture() {
+        BufferedImage img = blank();
+        // Metallic #C87D4B copper manifold pipe with specular highlight
+        for (int y = 0; y < 16; y++) {
+            int rowCol = switch (y % 6) {
+                case 0 -> COPPER_SPECULAR;
+                case 1 -> 0xFFCF8756;
+                case 2, 3 -> COPPER;
+                case 4 -> COPPER_DARK;
+                default -> 0xFF7D4826;
+            };
+            fillRect(img, 0, y, 16, 1, rowCol);
+        }
+        // Subtle pipe clamp collars
+        fillRect(img, 4, 0, 1, 16, GOLD);
+        fillRect(img, 11, 0, 1, 16, GOLD);
+        fillRect(img, 0, 1, 16, 1, 0xFFE5AB82);
+        return img;
+    }
+
+    // -------------------------------------------------------------------------
+    // 3D Assembled Server Front Textures (16x16)
+    // -------------------------------------------------------------------------
+    private static BufferedImage drawServerFrontBare() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, ANTHRACITE);
+        fillRect(img, 0, 0, 16, 1, STEEL_LIGHT);
+        fillRect(img, 0, 15, 16, 1, VOID_DARK);
+        fillRect(img, 0, 0, 1, 16, STEEL_LIGHT);
+        fillRect(img, 15, 0, 1, 16, STEEL);
+        // Handle bar left
+        fillRect(img, 1, 2, 1, 12, STEEL);
+        // 4 rows of twin drive caddies
+        for (int y = 2; y <= 11; y += 3) {
+            fillRect(img, 3, y, 4, 2, SLATE);
+            fillRect(img, 8, y, 4, 2, SLATE);
+            fillRect(img, 4, y + 1, 3, 1, PANEL_DARK);
+            fillRect(img, 9, y + 1, 3, 1, PANEL_DARK);
+            img.setRGB(3, y, CERAMIC);
+            img.setRGB(8, y, CERAMIC);
+            img.setRGB(5, y, VOID_DARK);
+            img.setRGB(10, y, VOID_DARK);
+        }
+        // Status LED top-right
+        fillRect(img, 13, 2, 1, 3, VOID_DARK);
+        img.setRGB(13, 2, LED_EMERALD);
+        return img;
+    }
+
+    private static BufferedImage drawServerFrontProline() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, PANEL_DARK);
+        for (int y = 0; y < 16; y++) {
+            for (int x = 3; x < 16; x++) {
+                img.setRGB(x, y, ((x + y) % 2 == 0) ? VOID_DARK : ANTHRACITE);
+            }
+        }
+        // Brushed silver handle left
+        fillRect(img, 0, 0, 3, 16, STEEL_LIGHT);
+        fillRect(img, 1, 0, 1, 16, CERAMIC);
+        // Sharp emerald outline rectangle right-ish
+        fillRect(img, 10, 4, 4, 8, BEZEL_PROLINE_EMERALD);
+        fillRect(img, 11, 5, 2, 6, PANEL_DARK);
+        return img;
+    }
+
+    private static BufferedImage drawServerFrontPoweredge() {
+        BufferedImage img = blank();
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                int phase = (x + (y & 1) * 2) & 3;
+                int c = switch (phase) {
+                    case 0 -> BEZEL_POWEREDGE_LIGHT;
+                    case 1, 3 -> BEZEL_POWEREDGE_MID;
+                    default -> BEZEL_POWEREDGE_DARK;
+                };
+                img.setRGB(x, y, c);
+            }
+        }
+        fillRect(img, 0, 0, 1, 16, SLATE);
+        fillRect(img, 15, 0, 1, 16, SLATE);
+        // Blue dot left
+        fillRect(img, 1, 6, 3, 3, BEZEL_POWEREDGE_DARK);
+        img.setRGB(2, 7, BEZEL_POWEREDGE_BLUE);
+        // Status LED visible through cutout on right
+        fillRect(img, 13, 2, 1, 3, VOID_DARK);
+        img.setRGB(13, 2, LED_EMERALD);
+        return img;
+    }
+
+    private static BufferedImage drawServerFrontThinksys() {
+        BufferedImage img = blank();
+        for (int y = 0; y < 16; y++) {
+            for (int x = 3; x < 16; x++) {
+                img.setRGB(x, y, ((x + y) % 2 == 0) ? OBSIDIAN_MESH_MID : OBSIDIAN_MESH_DARK);
+            }
+        }
+        // Crimson vertical bar left + silver divider
+        fillRect(img, 0, 0, 2, 16, BEZEL_THINKSYS_RED);
+        fillRect(img, 2, 0, 1, 16, CERAMIC);
+        // Cyan LED slot right
+        fillRect(img, 13, 3, 1, 10, LED_CYAN);
+        return img;
+    }
+
+    private static BufferedImage drawServerFrontUnifiAlu() {
+        BufferedImage img = blank();
+        for (int y = 0; y < 16; y++) {
+            int rowCol = switch (y % 3) {
+                case 0 -> 0xFFDCE2EA;
+                case 1 -> BEZEL_UNIFI_ALU;
+                default -> 0xFFC5CDD8;
+            };
+            fillRect(img, 0, y, 16, 1, rowCol);
+        }
+        fillRect(img, 0, 0, 1, 16, 0xFFE6ECF3);
+        fillRect(img, 15, 0, 1, 16, 0xFF9AA3B0);
+        // 4x1 cyan LED slot mid-left
+        fillRect(img, 3, 7, 4, 2, LED_CYAN);
+        return img;
+    }
+
+    private static BufferedImage drawServerFrontObsidianMesh() {
+        BufferedImage img = blank();
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                img.setRGB(x, y, ((x + y) % 2 == 0) ? OBSIDIAN_MESH_MID : OBSIDIAN_MESH_DARK);
+            }
+        }
+        fillRect(img, 0, 0, 1, 16, ANTHRACITE);
+        fillRect(img, 15, 0, 1, 16, ANTHRACITE);
+        // Visible underlying emerald LED through mesh cutout on right
+        fillRect(img, 13, 2, 2, 3, VOID_DARK);
+        fillRect(img, 13, 2, 2, 1, LED_EMERALD);
+        return img;
+    }
+
+    // -------------------------------------------------------------------------
+    // Flat 16x16 Bezel Item Icons
+    // -------------------------------------------------------------------------
+    private static BufferedImage drawBezelIconProline() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 4, 16, 8, VOID_DARK);
+        fillRect(img, 1, 5, 14, 6, PANEL_DARK);
+        for (int y = 5; y < 11; y++) {
+            for (int x = 4; x < 15; x++) {
+                img.setRGB(x, y, ((x + y) % 2 == 0) ? VOID_DARK : ANTHRACITE);
+            }
+        }
+        // Silver handle left
+        fillRect(img, 1, 5, 2, 6, CERAMIC);
+        fillRect(img, 3, 5, 1, 6, STEEL_LIGHT);
+        // Emerald hollow rectangle right
+        fillRect(img, 10, 6, 4, 4, BEZEL_PROLINE_EMERALD);
+        fillRect(img, 11, 7, 2, 2, PANEL_DARK);
+        return img;
+    }
+
+    private static BufferedImage drawBezelIconPoweredge() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 4, 16, 8, VOID_DARK);
+        for (int y = 5; y < 11; y++) {
+            for (int x = 1; x < 15; x++) {
+                int phase = (x + (y & 1) * 2) & 3;
+                int c = switch (phase) {
+                    case 0 -> BEZEL_POWEREDGE_LIGHT;
+                    case 1, 3 -> BEZEL_POWEREDGE_MID;
+                    default -> BEZEL_POWEREDGE_DARK;
+                };
+                img.setRGB(x, y, c);
+            }
+        }
+        // Blue dot left
+        fillRect(img, 2, 7, 2, 2, BEZEL_POWEREDGE_DARK);
+        img.setRGB(2, 7, BEZEL_POWEREDGE_BLUE);
+        // Small transparent LED window right
+        fillRect(img, 13, 6, 1, 4, TRANSPARENT);
+        return img;
+    }
+
+    private static BufferedImage drawBezelIconThinksys() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 4, 16, 8, VOID_DARK);
+        for (int y = 5; y < 11; y++) {
+            for (int x = 4; x < 15; x++) {
+                img.setRGB(x, y, ((x + y) % 2 == 0) ? OBSIDIAN_MESH_MID : OBSIDIAN_MESH_DARK);
+            }
+        }
+        // Crimson vertical bar left + silver divider
+        fillRect(img, 1, 5, 2, 6, BEZEL_THINKSYS_RED);
+        fillRect(img, 3, 5, 1, 6, CERAMIC);
+        // Cyan slot right
+        fillRect(img, 13, 6, 1, 4, LED_CYAN);
+        return img;
+    }
+
+    private static BufferedImage drawBezelIconUnifiAlu() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 4, 16, 8, VOID_DARK);
+        for (int y = 5; y < 11; y++) {
+            int rowCol = (y % 2 == 0) ? BEZEL_UNIFI_ALU : 0xFFC5CDD8;
+            fillRect(img, 1, y, 14, 1, rowCol);
+        }
+        fillRect(img, 1, 5, 14, 1, 0xFFE6ECF3);
+        fillRect(img, 1, 10, 14, 1, 0xFF9AA3B0);
+        // 4x1 cyan LED slot mid-left
+        fillRect(img, 3, 7, 4, 1, LED_CYAN);
+        return img;
+    }
+
+    private static BufferedImage drawBezelIconObsidianMesh() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 4, 16, 8, VOID_DARK);
+        for (int y = 5; y < 11; y++) {
+            for (int x = 1; x < 13; x++) {
+                img.setRGB(x, y, ((x + y) % 2 == 0) ? OBSIDIAN_MESH_MID : OBSIDIAN_MESH_DARK);
+            }
+        }
+        fillRect(img, 1, 5, 1, 6, ANTHRACITE);
+        // Alpha cutout window right for status LED
+        fillRect(img, 13, 5, 2, 6, TRANSPARENT);
         return img;
     }
 }

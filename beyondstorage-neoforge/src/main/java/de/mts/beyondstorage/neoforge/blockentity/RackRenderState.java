@@ -80,6 +80,31 @@ public record RackRenderState(
         return new RackRenderState(this.slots, this.powered, this.throttled, this.animatingBaseU, mask);
     }
 
+    public RackRenderState withBezelKinds(byte[] bezelKindByBaseU) {
+        if (bezelKindByBaseU == null || this.slots.isEmpty()) {
+            return this;
+        }
+        boolean changed = false;
+        java.util.ArrayList<SlotVisual> updated = null;
+        for (int i = 0; i < this.slots.size(); i++) {
+            SlotVisual slot = this.slots.get(i);
+            byte desired = (slot.baseU >= 0 && slot.baseU < bezelKindByBaseU.length)
+                    ? bezelKindByBaseU[slot.baseU]
+                    : 0;
+            if (desired != slot.bezelKind) {
+                if (!changed) {
+                    updated = new java.util.ArrayList<>(this.slots);
+                    changed = true;
+                }
+                updated.set(i, slot.withBezelKind(desired));
+            }
+        }
+        if (!changed) {
+            return this;
+        }
+        return new RackRenderState(updated, this.powered, this.throttled, this.animatingBaseU, this.kvmDeployedMask);
+    }
+
     public RackRenderState withoutAnimating() {
         return withAnimatingBaseU(-1);
     }
@@ -111,7 +136,9 @@ public record RackRenderState(
             byte switchVariant,
             int tierAccentArgb,
             byte ledState,
-            float fillRatio
+            float fillRatio,
+            byte bezelKind,
+            byte switchTier
     ) {
         public static final Codec<SlotVisual> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.intRange(0, CoreConstants.RACK_UNITS - 1).fieldOf("base_u").forGetter(SlotVisual::baseU),
@@ -121,11 +148,44 @@ public record RackRenderState(
                 Codec.BYTE.optionalFieldOf("switch_variant", SWITCH_NONE).forGetter(SlotVisual::switchVariant),
                 Codec.INT.optionalFieldOf("tier_argb", 0xFF94A3B8).forGetter(SlotVisual::tierAccentArgb),
                 Codec.BYTE.optionalFieldOf("led", LED_OFF).forGetter(SlotVisual::ledState),
-                Codec.FLOAT.optionalFieldOf("fill", 0.0f).forGetter(SlotVisual::fillRatio)
+                Codec.FLOAT.optionalFieldOf("fill", 0.0f).forGetter(SlotVisual::fillRatio),
+                Codec.BYTE.optionalFieldOf("bezel", (byte) 0).forGetter(SlotVisual::bezelKind),
+                Codec.BYTE.optionalFieldOf("switch_tier", (byte) 0).forGetter(SlotVisual::switchTier)
         ).apply(instance, SlotVisual::new));
+
+        public SlotVisual(
+                int baseU,
+                int heightU,
+                byte moduleKind,
+                byte frontVariant,
+                byte switchVariant,
+                int tierAccentArgb,
+                byte ledState,
+                float fillRatio
+        ) {
+            this(baseU, heightU, moduleKind, frontVariant, switchVariant, tierAccentArgb, ledState, fillRatio, (byte) 0, (byte) 0);
+        }
 
         public SlotVisual {
             fillRatio = quantizeFillRatio(fillRatio);
+        }
+
+        public SlotVisual withBezelKind(byte bezelKind) {
+            if (this.bezelKind == bezelKind) {
+                return this;
+            }
+            return new SlotVisual(
+                    this.baseU,
+                    this.heightU,
+                    this.moduleKind,
+                    this.frontVariant,
+                    this.switchVariant,
+                    this.tierAccentArgb,
+                    this.ledState,
+                    this.fillRatio,
+                    bezelKind,
+                    this.switchTier
+            );
         }
     }
 }

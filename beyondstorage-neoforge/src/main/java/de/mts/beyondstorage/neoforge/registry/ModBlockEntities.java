@@ -57,6 +57,10 @@ public final class ModBlockEntities {
             BLOCK_ENTITIES.register("research_bay",
                     () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.ResearchBayBlockEntity::new, ModBlocks.RESEARCH_BAY.get()));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.ServerBenchBlockEntity>> SERVER_BENCH =
+            BLOCK_ENTITIES.register("server_bench",
+                    () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.ServerBenchBlockEntity::new, ModBlocks.SERVER_BENCH.get()));
+
     private ModBlockEntities() {
     }
 

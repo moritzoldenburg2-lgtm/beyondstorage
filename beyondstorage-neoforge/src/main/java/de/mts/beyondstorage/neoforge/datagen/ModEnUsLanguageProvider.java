@@ -48,7 +48,16 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
                 continue;
             }
             String path = entry.getId().getPath();
-            add(item, "rack_terminal".equals(path) ? "1U Rack KVM Terminal" : humanize(path));
+            String label = switch (path) {
+                case "rack_terminal" -> "1U Rack KVM Terminal";
+                case "bezel_proline" -> "ProLine Bezel";
+                case "bezel_poweredge" -> "PowerEdge Bezel";
+                case "bezel_thinksys" -> "ThinkSys Bezel";
+                case "bezel_unifi_alu" -> "UniFi Aluminum Bezel";
+                case "bezel_obsidian_mesh" -> "Obsidian Mesh Bezel";
+                default -> humanize(path);
+            };
+            add(item, label);
         }
 
         // Hardware validation keys
@@ -345,6 +354,15 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.router.tooltip_perm_v", "Visible in terminal");
         add("beyondstorage.ui.router.tooltip_perm_t", "Transfer allowed");
         add("beyondstorage.ui.router.tooltip_perm_c", "Crafting access allowed");
+
+        // Phase 2.4C-1: Server Bench bezel slot, server tooltip & rack bezel messages
+        add("beyondstorage.ui.server_bench.bezel", "BEZEL");
+        add("beyondstorage.ui.server_bench.bezel_tooltip", "Optional cosmetic server front bezel");
+        add("tooltip.beyondstorage.server_bezel", "Bezel: %s");
+        add("beyondstorage.ui.rack.msg_bezel_mounted", "Mounted %s on %s");
+        add("beyondstorage.ui.rack.msg_bezel_swapped", "Swapped bezel: %s → %s");
+        add("beyondstorage.ui.rack.msg_bezel_identical", "That bezel is already mounted");
+        add("beyondstorage.ui.rack.msg_bezel_not_server", "Bezels only fit server modules");
     }
 
     static String humanize(String path) {

@@ -33,6 +33,7 @@ public final class ModTags {
         public static final TagKey<Item> COMMON_RAW_SILICATE = tag("c", "raw_materials/silicate");
         public static final TagKey<Item> COMMON_QUARTZ_GEMS = tag("c", "gems/quartz");
         public static final TagKey<Item> RACK_MODULES = tag(BeyondStorageMod.MOD_ID, "rack_modules");
+        public static final TagKey<Item> SERVER_BEZELS = tag(BeyondStorageMod.MOD_ID, "server_bezels");
 
         private Items() {
         }

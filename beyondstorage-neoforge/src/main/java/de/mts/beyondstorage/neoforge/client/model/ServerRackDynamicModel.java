@@ -34,24 +34,43 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
     public static final Identifier MODEL_ID = Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "server_rack");
     public static final Material MODULES_MATERIAL =
             new Material(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "block/rack_modules"));
+    public static final Material EMISSIVE_MATERIAL =
+            new Material(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "block/rack_modules_emissive"));
 
     private static final int MAX_CACHE_ENTRIES = 512;
     private static volatile Material.@Nullable Baked lastBakedModulesMaterial;
+    private static volatile Material.@Nullable Baked lastBakedEmissiveMaterial;
 
     private final BlockStateModelPart framePart;
     private final Material.Baked modulesMaterial;
+    private final Material.@Nullable Baked emissiveMaterial;
     private final Direction facing;
     private final Map<RackRenderState, BlockStateModelPart> modulesPartCache = new ConcurrentHashMap<>();
 
     public ServerRackDynamicModel(BlockStateModelPart framePart, Material.Baked modulesMaterial, Direction facing) {
+        this(framePart, modulesMaterial, null, facing);
+    }
+
+    public ServerRackDynamicModel(
+            BlockStateModelPart framePart,
+            Material.Baked modulesMaterial,
+            Material.@Nullable Baked emissiveMaterial,
+            Direction facing
+    ) {
         this.framePart = framePart;
         this.modulesMaterial = modulesMaterial;
+        this.emissiveMaterial = emissiveMaterial;
         this.facing = facing;
         lastBakedModulesMaterial = modulesMaterial;
+        lastBakedEmissiveMaterial = emissiveMaterial;
     }
 
     public static Material.@Nullable Baked getBakedModulesMaterial() {
         return lastBakedModulesMaterial;
+    }
+
+    public static Material.@Nullable Baked getBakedEmissiveMaterial() {
+        return lastBakedEmissiveMaterial;
     }
 
     @Override
@@ -102,9 +121,13 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
             }
             if (slot.moduleKind() == de.mts.beyondstorage.core.rack.RackModuleKind.TERMINAL) {
                 float deployed = rs.isKvmDeployed(slot.baseU()) ? 1.0f : 0.0f;
-                ServerRackModuleQuadBuilder.appendKvmQuads(builder, this.modulesMaterial, this.facing, slot, deployed);
+                ServerRackModuleQuadBuilder.appendKvmQuads(
+                        builder, this.modulesMaterial, this.emissiveMaterial, this.facing, slot, deployed
+                );
             } else {
-                ServerRackModuleQuadBuilder.appendModuleQuads(builder, this.modulesMaterial, this.facing, slot);
+                ServerRackModuleQuadBuilder.appendModuleQuads(
+                        builder, this.modulesMaterial, this.emissiveMaterial, this.facing, slot
+                );
             }
             builtCount++;
         }
@@ -133,7 +156,8 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
             BlockStateModelPart framePart = this.frame.bake(baker);
             ModelDebugName debugName = () -> "beyondstorage:server_rack_" + this.facing.getName();
             Material.Baked modulesMat = baker.materials().get(MODULES_MATERIAL, debugName);
-            return new ServerRackDynamicModel(framePart, modulesMat, this.facing);
+            Material.Baked emissiveMat = baker.materials().get(EMISSIVE_MATERIAL, debugName);
+            return new ServerRackDynamicModel(framePart, modulesMat, emissiveMat, this.facing);
         }
 
         @Override

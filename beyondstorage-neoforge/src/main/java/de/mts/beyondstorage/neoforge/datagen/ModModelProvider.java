@@ -13,8 +13,10 @@ import de.mts.beyondstorage.neoforge.block.MachineGateStatus;
 import de.mts.beyondstorage.neoforge.block.RackStackPart;
 import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
 import de.mts.beyondstorage.neoforge.block.SiliconStalactiteBlock;
+import de.mts.beyondstorage.neoforge.client.item.ServerBezelSelectProperty;
 import de.mts.beyondstorage.neoforge.client.model.NetworkCableDynamicModel;
 import de.mts.beyondstorage.neoforge.client.model.ServerRackDynamicModel;
+import de.mts.beyondstorage.neoforge.hardware.BezelCatalog;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModFluids;
 import de.mts.beyondstorage.neoforge.registry.ModItems;
@@ -24,10 +26,12 @@ import net.minecraft.client.data.models.ModelProvider;
 import net.minecraft.client.data.models.MultiVariant;
 import net.minecraft.client.data.models.blockstates.MultiVariantGenerator;
 import net.minecraft.client.data.models.blockstates.PropertyDispatch;
+import net.minecraft.client.data.models.model.ItemModelUtils;
 import net.minecraft.client.data.models.model.ModelTemplates;
 import net.minecraft.client.data.models.model.TextureMapping;
 import net.minecraft.client.data.models.model.TextureSlot;
 import net.minecraft.client.renderer.block.dispatch.Variant;
+import net.minecraft.client.renderer.item.SelectItemModel;
 import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -39,6 +43,9 @@ import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.client.model.generators.blockstate.CustomBlockStateModelBuilder;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -124,10 +131,33 @@ public final class ModModelProvider extends ModelProvider {
         blockModels.createAirLikeBlock(ModFluids.DOPED_PHOTONIC_FLUID_BLOCK.get(), WATER_STILL);
         blockModels.createAirLikeBlock(ModFluids.DIELECTRIC_COOLANT_BLOCK.get(), WATER_STILL);
 
-        // 7. All non-BlockItem items (MACHINE_GATE BlockItem explicitly uses flat item/machine_gate.png)
+        // 7. 3D Hardware Item Models (29 items: 13 switches/router, 4 cooling/power, 8 chassis, 4 servers)
+        Set<Item> custom3dItems = Set.of(
+                // 13 switches & router
+                ModItems.SWITCH_A_T1.get(), ModItems.SWITCH_A_T2.get(), ModItems.SWITCH_A_T3.get(),
+                ModItems.SWITCH_A_T4.get(), ModItems.SWITCH_A_T5.get(), ModItems.SWITCH_A_T6.get(),
+                ModItems.SWITCH_B_T1.get(), ModItems.SWITCH_B_T2.get(), ModItems.SWITCH_B_T3.get(),
+                ModItems.SWITCH_B_T4.get(), ModItems.SWITCH_B_T5.get(), ModItems.SWITCH_B_T6.get(),
+                ModItems.ROUTER_MODULE.get(),
+                // 4 cooling & power modules
+                ModItems.COOLING_MODULE_2U.get(),
+                ModItems.POWER_MODULE_2U.get(), ModItems.POWER_MODULE_4U.get(), ModItems.POWER_MODULE_8U.get(),
+                // 8 hollow chassis
+                ModItems.CHASSIS_1U.get(), ModItems.CHASSIS_2U.get(), ModItems.CHASSIS_3U.get(), ModItems.CHASSIS_4U.get(),
+                ModItems.CHASSIS_2U_SXM.get(), ModItems.CHASSIS_3U_SXM.get(), ModItems.CHASSIS_4U_SXM.get(),
+                ModItems.CHASSIS_4U_BLADE.get(),
+                // 4 assembled servers
+                ModItems.SERVER_1U.get(), ModItems.SERVER_2U.get(), ModItems.SERVER_3U.get(), ModItems.SERVER_4U.get()
+        );
+        registerSwitches(itemModels);
+        registerModules(itemModels);
+        registerChassis(itemModels);
+        registerServers(itemModels);
+
+        // 8. All remaining non-BlockItem items (including the 5 flat bezel_* items; MACHINE_GATE explicitly uses flat item/machine_gate.png)
         for (DeferredHolder<Item, ? extends Item> entry : ModItems.ITEMS.getEntries()) {
             Item item = entry.get();
-            if (item instanceof BlockItem) {
+            if (item instanceof BlockItem || custom3dItems.contains(item)) {
                 continue;
             }
             itemModels.generateFlatItem(item, ModelTemplates.FLAT_ITEM);
@@ -891,6 +921,360 @@ public final class ModModelProvider extends ModelProvider {
         elements.add(rackElement(14, 4, 0, 16, 13, 13, "#front", "#side", "#side", "#inner", "#inner", "#inner"));
         root.add("elements", elements);
         return root;
+    }
+
+    private void registerSwitches(ItemModelGenerators itemModels) {
+        Identifier templateId = id("item/template_switch_1u");
+        itemModels.modelOutput.accept(templateId, ModModelProvider::buildSwitchTemplate);
+
+        List<DeferredHolder<Item, ? extends Item>> switches = List.of(
+                ModItems.SWITCH_A_T1, ModItems.SWITCH_A_T2, ModItems.SWITCH_A_T3,
+                ModItems.SWITCH_A_T4, ModItems.SWITCH_A_T5, ModItems.SWITCH_A_T6,
+                ModItems.SWITCH_B_T1, ModItems.SWITCH_B_T2, ModItems.SWITCH_B_T3,
+                ModItems.SWITCH_B_T4, ModItems.SWITCH_B_T5, ModItems.SWITCH_B_T6,
+                ModItems.ROUTER_MODULE
+        );
+        for (DeferredHolder<Item, ? extends Item> holder : switches) {
+            String path = holder.getId().getPath();
+            Identifier modelId = id("item/" + path);
+            String tex = id("item/switch/" + path).toString();
+            itemModels.modelOutput.accept(modelId, () -> buildSwitchChild(templateId, tex));
+            itemModels.itemModelOutput.accept(holder.get(), ItemModelUtils.plainModel(modelId));
+        }
+    }
+
+    private static JsonObject buildSwitchTemplate() {
+        JsonObject root = new JsonObject();
+        root.add("display", buildDisplay(0.78));
+
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", "#body");
+        root.add("textures", textures);
+
+        double[] topBottomUv = {0, 0, 16, 10};
+        double[] frontUv = {0, 10, 16, 13};
+        double[] backUv = {0, 13, 16, 16};
+        double[] flankUv = {0, 13, 10, 16};
+        double[] leftEarFaceUv = {0, 10, 1, 13};
+        double[] rightEarFaceUv = {15, 10, 16, 13};
+        double[] leftEarFlankUv = {0, 13, 1, 16};
+        double[] rightEarFlankUv = {15, 13, 16, 16};
+        double[] leftEarCapUv = {0, 13, 1, 14};
+        double[] rightEarCapUv = {15, 13, 16, 14};
+
+        JsonArray elements = new JsonArray();
+        // Main 1U body (SOUTH = front faceplate facing GUI camera at [30, 315, 0])
+        elements.add(rackElementUv(1, 6.5, 3, 15, 9.5, 13,
+                "#body", backUv,
+                "#body", flankUv,
+                "#body", frontUv,
+                "#body", flankUv,
+                "#body", topBottomUv,
+                "#body", topBottomUv));
+        // Left & right mounting rack ears
+        elements.add(rackElementUv(0, 6.5, 12.25, 1, 9.5, 13,
+                "#body", leftEarFaceUv,
+                "#body", leftEarFlankUv,
+                "#body", leftEarFaceUv,
+                "#body", leftEarFlankUv,
+                "#body", leftEarCapUv,
+                "#body", leftEarCapUv));
+        elements.add(rackElementUv(15, 6.5, 12.25, 16, 9.5, 13,
+                "#body", rightEarFaceUv,
+                "#body", rightEarFlankUv,
+                "#body", rightEarFaceUv,
+                "#body", rightEarFlankUv,
+                "#body", rightEarCapUv,
+                "#body", rightEarCapUv));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private static JsonObject buildSwitchChild(Identifier templateId, String bodyTex) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", templateId.toString());
+        JsonObject textures = new JsonObject();
+        textures.addProperty("body", bodyTex);
+        textures.addProperty("particle", bodyTex);
+        root.add("textures", textures);
+        return root;
+    }
+
+    private void registerModules(ItemModelGenerators itemModels) {
+        Identifier template2u = id("item/template_module_2u");
+        Identifier template4u = id("item/template_module_4u");
+        Identifier template8u = id("item/template_module_8u");
+        itemModels.modelOutput.accept(template2u, () -> buildModuleTemplate(5.5, 10.5));
+        itemModels.modelOutput.accept(template4u, () -> buildModuleTemplate(3.5, 12.5));
+        itemModels.modelOutput.accept(template8u, () -> buildModuleTemplate(1.0, 15.0));
+
+        registerModuleChild(itemModels, ModItems.COOLING_MODULE_2U, template2u);
+        registerModuleChild(itemModels, ModItems.POWER_MODULE_2U, template2u);
+        registerModuleChild(itemModels, ModItems.POWER_MODULE_4U, template4u);
+        registerModuleChild(itemModels, ModItems.POWER_MODULE_8U, template8u);
+    }
+
+    private void registerModuleChild(
+            ItemModelGenerators itemModels,
+            DeferredHolder<Item, ? extends Item> holder,
+            Identifier templateId
+    ) {
+        String path = holder.getId().getPath();
+        Identifier modelId = id("item/" + path);
+        String frontTex = id("item/module/" + path).toString();
+        itemModels.modelOutput.accept(modelId, () -> buildModuleChild(templateId, frontTex));
+        itemModels.itemModelOutput.accept(holder.get(), ItemModelUtils.plainModel(modelId));
+    }
+
+    private static JsonObject buildModuleTemplate(double y0, double y1) {
+        JsonObject root = new JsonObject();
+        root.add("display", buildDisplay(0.68));
+
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", "#front");
+        textures.addProperty("outer", id("item/chassis/chassis_outer").toString());
+        root.add("textures", textures);
+
+        double[] frontUv = {0, 8, 16, 16};
+        double[] topUv = {0, 0, 16, 8};
+
+        JsonArray elements = new JsonArray();
+        // Module body (SOUTH = front, UP = top grille/vents)
+        elements.add(rackElementUv(1, y0, 3, 15, y1, 13,
+                "#outer", null,
+                "#outer", null,
+                "#front", frontUv,
+                "#outer", null,
+                "#front", topUv,
+                "#outer", null));
+        // Left & right rack ears
+        elements.add(cuboid(0, y0, 12.25, 1, y1, 13, "#outer"));
+        elements.add(cuboid(15, y0, 12.25, 16, y1, 13, "#outer"));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private static JsonObject buildModuleChild(Identifier templateId, String frontTex) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", templateId.toString());
+        JsonObject textures = new JsonObject();
+        textures.addProperty("front", frontTex);
+        textures.addProperty("particle", frontTex);
+        root.add("textures", textures);
+        return root;
+    }
+
+    private void registerChassis(ItemModelGenerators itemModels) {
+        registerChassisItem(itemModels, ModItems.CHASSIS_1U, 6.5, 9.5, 0.78, false, false, null, false);
+        registerChassisItem(itemModels, ModItems.CHASSIS_2U, 5.5, 10.5, 0.74, true, false, null, false);
+        registerChassisItem(itemModels, ModItems.CHASSIS_3U, 4.5, 11.5, 0.70, true, false, null, false);
+        registerChassisItem(itemModels, ModItems.CHASSIS_4U, 3.5, 12.5, 0.68, true, false, null, false);
+        registerChassisItem(itemModels, ModItems.CHASSIS_2U_SXM, 5.5, 10.5, 0.74, true, false, new double[][]{
+                {1.5, 6.0, 4.0, 2.25, 7.0, 12.8},
+                {13.75, 6.0, 4.0, 14.5, 7.0, 12.8}
+        }, false);
+        registerChassisItem(itemModels, ModItems.CHASSIS_3U_SXM, 4.5, 11.5, 0.70, true, false, new double[][]{
+                {1.5, 5.0, 4.0, 2.25, 6.25, 12.8},
+                {13.75, 5.0, 4.0, 14.5, 6.25, 12.8}
+        }, false);
+        registerChassisItem(itemModels, ModItems.CHASSIS_4U_SXM, 3.5, 12.5, 0.68, true, false, new double[][]{
+                {1.5, 4.0, 4.0, 2.25, 5.0, 12.8},
+                {13.75, 4.0, 4.0, 14.5, 5.0, 12.8},
+                {1.5, 6.5, 4.0, 2.25, 7.5, 12.8},
+                {13.75, 6.5, 4.0, 14.5, 7.5, 12.8}
+        }, false);
+        registerChassisItem(itemModels, ModItems.CHASSIS_4U_BLADE, 3.5, 12.5, 0.68, false, true, null, true);
+    }
+
+    private void registerChassisItem(
+            ItemModelGenerators itemModels,
+            DeferredHolder<Item, ? extends Item> holder,
+            double y0,
+            double y1,
+            double guiScale,
+            boolean rearBrace,
+            boolean closedLid,
+            double[][] copperPipes,
+            boolean bladeDividers
+    ) {
+        Identifier modelId = id("item/" + holder.getId().getPath());
+        itemModels.modelOutput.accept(modelId,
+                () -> buildChassisModel(y0, y1, guiScale, rearBrace, closedLid, copperPipes, bladeDividers));
+        itemModels.itemModelOutput.accept(holder.get(), ItemModelUtils.plainModel(modelId));
+    }
+
+    private static JsonObject buildChassisModel(
+            double y0,
+            double y1,
+            double guiScale,
+            boolean rearBrace,
+            boolean closedLid,
+            double[][] copperPipes,
+            boolean bladeDividers
+    ) {
+        JsonObject root = new JsonObject();
+        root.add("display", buildDisplay(guiScale));
+
+        String outerTex = id("item/chassis/chassis_outer").toString();
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", outerTex);
+        textures.addProperty("outer", outerTex);
+        textures.addProperty("inner", id("item/chassis/chassis_inner").toString());
+        textures.addProperty("rail", id("item/chassis/chassis_rail").toString());
+        textures.addProperty("copper", id("item/chassis/chassis_copper").toString());
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        // Floor plate
+        elements.add(rackElement(1, y0, 3, 15, y0 + 0.5, 13,
+                "#outer", "#outer", "#outer", "#outer", "#inner", "#outer"));
+        // Left & right 0.5px side walls
+        elements.add(rackElement(1, y0 + 0.5, 3, 1.5, y1, 13,
+                "#outer", "#inner", "#outer", "#outer", "#outer", "#outer"));
+        elements.add(rackElement(14.5, y0 + 0.5, 3, 15, y1, 13,
+                "#outer", "#outer", "#outer", "#inner", "#outer", "#outer"));
+        // Back wall
+        elements.add(rackElement(1.5, y0 + 0.5, 3, 14.5, y1, 3.5,
+                "#outer", "#outer", "#inner", "#outer", "#outer", "#outer"));
+        // 2 inner floor guide rails
+        elements.add(cuboid(2.5, y0 + 0.5, 3.5, 3.5, y0 + 1.0, 12.5, "#rail"));
+        elements.add(cuboid(12.5, y0 + 0.5, 3.5, 13.5, y0 + 1.0, 12.5, "#rail"));
+        // Left & right rack ears
+        elements.add(cuboid(0, y0, 12.25, 1, y1, 13, "#rail"));
+        elements.add(cuboid(15, y0, 12.25, 16, y1, 13, "#rail"));
+
+        if (closedLid) {
+            elements.add(rackElement(1.5, y1 - 0.5, 3.5, 14.5, y1, 13,
+                    "#outer", "#outer", "#outer", "#outer", "#outer", "#inner"));
+        } else if (rearBrace) {
+            elements.add(rackElement(1.5, y1 - 0.5, 3.5, 14.5, y1, 5.0,
+                    "#outer", "#outer", "#outer", "#outer", "#outer", "#inner"));
+        }
+
+        if (copperPipes != null) {
+            for (double[] p : copperPipes) {
+                elements.add(cuboid(p[0], p[1], p[2], p[3], p[4], p[5], "#copper"));
+            }
+        }
+
+        if (bladeDividers) {
+            elements.add(cuboid(4.25, 4.0, 3.5, 4.75, 12.0, 12.8, "#rail"));
+            elements.add(cuboid(7.75, 4.0, 3.5, 8.25, 12.0, 12.8, "#rail"));
+            elements.add(cuboid(11.25, 4.0, 3.5, 11.75, 12.0, 12.8, "#rail"));
+        }
+
+        root.add("elements", elements);
+        return root;
+    }
+
+    private void registerServers(ItemModelGenerators itemModels) {
+        registerServerItem(itemModels, ModItems.SERVER_1U, 6.5, 9.5, 0.78);
+        registerServerItem(itemModels, ModItems.SERVER_2U, 5.5, 10.5, 0.74);
+        registerServerItem(itemModels, ModItems.SERVER_3U, 4.5, 11.5, 0.70);
+        registerServerItem(itemModels, ModItems.SERVER_4U, 3.5, 12.5, 0.68);
+    }
+
+    private void registerServerItem(
+            ItemModelGenerators itemModels,
+            DeferredHolder<Item, ? extends Item> holder,
+            double y0,
+            double y1,
+            double guiScale
+    ) {
+        String name = holder.getId().getPath();
+        Identifier bareId = id("item/" + name);
+        String bareFrontTex = id("item/server/server_front_bare").toString();
+        itemModels.modelOutput.accept(bareId, () -> buildServerModel(y0, y1, guiScale, bareFrontTex));
+
+        List<SelectItemModel.SwitchCase<String>> cases = new ArrayList<>(BezelCatalog.PATHS.size());
+        for (String bezelPath : BezelCatalog.PATHS) {
+            String shortName = bezelPath.substring("bezel_".length());
+            Identifier variantId = id("item/" + name + "_bezel_" + shortName);
+            String frontTex = id("item/server/server_front_" + shortName).toString();
+            itemModels.modelOutput.accept(variantId, () -> buildServerBezelChild(bareId, frontTex));
+            cases.add(ItemModelUtils.when(bezelPath, ItemModelUtils.plainModel(variantId)));
+        }
+
+        itemModels.itemModelOutput.accept(
+                holder.get(),
+                ItemModelUtils.select(
+                        new ServerBezelSelectProperty(),
+                        ItemModelUtils.plainModel(bareId),
+                        cases
+                )
+        );
+    }
+
+    private static JsonObject buildServerModel(double y0, double y1, double guiScale, String frontTex) {
+        JsonObject root = new JsonObject();
+        root.add("display", buildDisplay(guiScale));
+
+        String outerTex = id("item/chassis/chassis_outer").toString();
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", outerTex);
+        textures.addProperty("outer", outerTex);
+        textures.addProperty("rail", id("item/chassis/chassis_rail").toString());
+        textures.addProperty("front", frontTex);
+        root.add("textures", textures);
+
+        double[] fullFrontUv = {0, 0, 16, 16};
+        JsonArray elements = new JsonArray();
+        // Closed server body (SOUTH = front faceplate)
+        elements.add(rackElementUv(1, y0, 3, 15, y1, 13,
+                "#outer", null,
+                "#outer", null,
+                "#front", fullFrontUv,
+                "#outer", null,
+                "#outer", null,
+                "#outer", null));
+        // Left & right rack ears
+        elements.add(cuboid(0, y0, 12.25, 1, y1, 13, "#rail"));
+        elements.add(cuboid(15, y0, 12.25, 16, y1, 13, "#rail"));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private static JsonObject buildServerBezelChild(Identifier parentId, String frontTex) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", parentId.toString());
+        JsonObject textures = new JsonObject();
+        textures.addProperty("front", frontTex);
+        root.add("textures", textures);
+        return root;
+    }
+
+    private static JsonObject buildDisplay(double guiScale) {
+        JsonObject display = new JsonObject();
+        display.add("gui", displayTransform(30, 315, 0, 0, 0, 0, guiScale, guiScale, guiScale));
+        display.add("ground", displayTransform(0, 0, 0, 0, 3, 0, 0.25, 0.25, 0.25));
+        display.add("fixed", displayTransform(0, 0, 0, 0, 0, 0, 0.5, 0.5, 0.5));
+        display.add("thirdperson_righthand", displayTransform(75, 45, 0, 0, 2.5, 0, 0.375, 0.375, 0.375));
+        display.add("firstperson_righthand", displayTransform(0, 45, 0, 0, 0, 0, 0.4, 0.4, 0.4));
+        return display;
+    }
+
+    private static JsonObject displayTransform(
+            double rx, double ry, double rz,
+            double tx, double ty, double tz,
+            double sx, double sy, double sz
+    ) {
+        JsonObject obj = new JsonObject();
+        JsonArray rot = new JsonArray();
+        rot.add(rx);
+        rot.add(ry);
+        rot.add(rz);
+        JsonArray trans = new JsonArray();
+        trans.add(tx);
+        trans.add(ty);
+        trans.add(tz);
+        JsonArray scale = new JsonArray();
+        scale.add(sx);
+        scale.add(sy);
+        scale.add(sz);
+        obj.add("rotation", rot);
+        obj.add("translation", trans);
+        obj.add("scale", scale);
+        return obj;
     }
 
     @Override

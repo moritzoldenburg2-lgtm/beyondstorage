@@ -434,11 +434,13 @@ public final class RackDirectInteractionService {
         StoragePool pool = state.getStoragePool();
         byte kind = spec.getKind();
         byte switchVariant = RackRenderState.SWITCH_NONE;
+        byte switchTier = 0;
         int tierAccent = TIER_ACCENT_ARGB[0];
 
         if (kind == RackModuleKind.SWITCH && itemId != null) {
             String path = itemId.getPath();
             switchVariant = path.startsWith("switch_b") ? RackRenderState.SWITCH_B : RackRenderState.SWITCH_A;
+            switchTier = resolveSwitchTier(path);
             tierAccent = resolveTierAccentArgb(path);
         }
 
@@ -476,8 +478,19 @@ public final class RackDirectInteractionService {
                 switchVariant,
                 tierAccent,
                 led,
-                RackRenderState.quantizeFillRatio(fillRatio)
+                RackRenderState.quantizeFillRatio(fillRatio),
+                (byte) 0,
+                switchTier
         );
+    }
+
+    private static byte resolveSwitchTier(String itemPath) {
+        for (int t = 1; t <= 6; t++) {
+            if (itemPath.endsWith("_t" + t)) {
+                return (byte) t;
+            }
+        }
+        return 0;
     }
 
     public static int resolveTierAccentArgb(String itemPath) {

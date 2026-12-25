@@ -356,6 +356,15 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.router.tooltip_perm_v", "Im Terminal sichtbar");
         add("beyondstorage.ui.router.tooltip_perm_t", "Transfer erlaubt");
         add("beyondstorage.ui.router.tooltip_perm_c", "Crafting-Zugriff erlaubt");
+
+        // Phase 2.4C-1: Server Bench bezel slot, server tooltip & rack bezel messages
+        add("beyondstorage.ui.server_bench.bezel", "BLENDE");
+        add("beyondstorage.ui.server_bench.bezel_tooltip", "Optionale kosmetische Server-Frontblende");
+        add("tooltip.beyondstorage.server_bezel", "Blende: %s");
+        add("beyondstorage.ui.rack.msg_bezel_mounted", "%s an %s montiert");
+        add("beyondstorage.ui.rack.msg_bezel_swapped", "Blende gewechselt: %s → %s");
+        add("beyondstorage.ui.rack.msg_bezel_identical", "Diese Blende ist bereits montiert");
+        add("beyondstorage.ui.rack.msg_bezel_not_server", "Blenden passen nur auf Server-Module");
     }
 
     private static String translateItem(String path) {
@@ -389,6 +398,11 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
             case "power_module_4u" -> "USV-Modul 4U";
             case "power_module_8u" -> "USV-Modul 8U";
             case "network_tablet" -> "Netzwerk-Tablet";
+            case "bezel_proline" -> "ProLine-Blende";
+            case "bezel_poweredge" -> "PowerEdge-Blende";
+            case "bezel_thinksys" -> "ThinkSys-Blende";
+            case "bezel_unifi_alu" -> "UniFi-Alu-Blende";
+            case "bezel_obsidian_mesh" -> "Obsidian-Mesh-Blende";
             default -> ModEnUsLanguageProvider.humanize(path);
         };
     }

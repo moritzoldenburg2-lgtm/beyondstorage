@@ -1,6 +1,47 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "beyondstorage:item/server_4u"
+    "type": "minecraft:select",
+    "cases": [
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "beyondstorage:item/server_4u_bezel_proline"
+        },
+        "when": "bezel_proline"
+      },
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "beyondstorage:item/server_4u_bezel_poweredge"
+        },
+        "when": "bezel_poweredge"
+      },
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "beyondstorage:item/server_4u_bezel_thinksys"
+        },
+        "when": "bezel_thinksys"
+      },
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "beyondstorage:item/server_4u_bezel_unifi_alu"
+        },
+        "when": "bezel_unifi_alu"
+      },
+      {
+        "model": {
+          "type": "minecraft:model",
+          "model": "beyondstorage:item/server_4u_bezel_obsidian_mesh"
+        },
+        "when": "bezel_obsidian_mesh"
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "beyondstorage:item/server_4u"
+    },
+    "property": "beyondstorage:server_bezel"
   }
 }

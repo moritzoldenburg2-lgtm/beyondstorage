@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "D": "minecraft:white_dye",
+    "I": "#c:ingots/iron"
+  },
+  "pattern": [
+    "IDI",
+    "III"
+  ],
+  "result": {
+    "id": "beyondstorage:bezel_unifi_alu"
+  }
+}
