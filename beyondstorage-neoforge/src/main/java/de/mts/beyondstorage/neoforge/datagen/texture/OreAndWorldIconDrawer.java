@@ -20,35 +20,60 @@ public final class OreAndWorldIconDrawer {
     private static final String VANILLA_STONE_PATH = "assets/minecraft/textures/block/stone.png";
     private static final String VANILLA_DEEPSLATE_PATH = "assets/minecraft/textures/block/deepslate.png";
 
-    // Ore cluster mask (16x16): '.' preserves underlying rock pixel.
+    // Angular, diagonally branching silicate crystal vein mask (16x16):
+    // '.' preserves underlying rock pixel; no clipped pixels on outer borders (x=0/15, y=0/15).
+    // Every mineral column (H/M/S) has a hard 1px embedding shadow 'D' directly at y + 1.
     private static final String[] ORE_MASK = {
             "................",
-            "..HM............",
-            ".HMS......HM....",
-            ".DDD.....HMSM...",
-            ".........DSDD...",
-            "..........D.....",
-            ".............HM.",
-            "....HM......HSS.",
-            "...HMS......DDD.",
-            "...SSD..........",
-            "...DD...........",
-            "........HMM.....",
-            ".HM....HMSS.....",
-            ".SD....DSDD.....",
-            ".D......D.......",
+            "..HM......HM....",
+            "..MSM....HMS....",
+            "..DSD....DSD....",
+            "...D......D.....",
+            "............HM..",
+            "....HM.....HSM..",
+            "....MSM....SDD..",
+            "....DSD....D....",
+            ".....D..........",
+            ".HM......HM.....",
+            ".HSM.....MSM....",
+            ".DSD....HSSD....",
+            "..D.....DDD.....",
+            "................",
             "................"
     };
 
-    // Silicate ore palettes (no neon cyan).
+    // Staggered horizontal 3-6 px vanilla-style deepslate strata (brightened ~12.5% vs previous fallback).
+    // Bright ledges: L=#68686E, l=#636369, e=#5E5E64
+    // Base slate:    B=#535358, b=#4F4F54, m=#4C4C51, n=#4A4A4F
+    // Dark seams:    c=#3E3E43, s=#3B3B40, d=#36363B
+    private static final String[] DEEPSLATE_STRATA = {
+            "LLllBBBBBBbbccLL",
+            "bmmnBBLLllBBbbmm",
+            "ccsdccBbmmnnbbcc",
+            "eLLllBBLLlleeeeB",
+            "bmmnnbbBBmmnnbBB",
+            "dcscddcbBBccsddB",
+            "LLlleeeBBLLllBBL",
+            "bmmnnbbmmBBmnnbb",
+            "sddccBBLlleeeccc",
+            "BBLLllBBBBLLllee",
+            "bmmnnbBBmmnnBBmm",
+            "ccsdccbBBccsddcc",
+            "LLlleeeLLllBBBBL",
+            "bmmnnbbmmnnbbmmn",
+            "sddccBBLlleeeccb",
+            "BBBBLLlleeeeLLBB"
+    };
+
+    // Silicate ore palettes (cool quartz-silicate, no neon cyan, no emissive).
     private static final int STONE_ORE_H = 0xFFE8EEF5;
-    private static final int STONE_ORE_M = 0xFF9FB2C7;
-    private static final int STONE_ORE_S = 0xFF6B7E94;
+    private static final int STONE_ORE_M = 0xFF9BB1C9;
+    private static final int STONE_ORE_S = 0xFF667B94;
     private static final int STONE_ORE_D = 0xFF4A4E54;
 
     private static final int DEEPSLATE_ORE_H = 0xFFDCE6F2;
-    private static final int DEEPSLATE_ORE_M = 0xFF8EA4BC;
-    private static final int DEEPSLATE_ORE_S = 0xFF5B6F86;
+    private static final int DEEPSLATE_ORE_M = 0xFF8DA4BE;
+    private static final int DEEPSLATE_ORE_S = 0xFF586E87;
     private static final int DEEPSLATE_ORE_D = 0xFF26282D;
 
     // Iron bucket palette.
@@ -166,27 +191,21 @@ public final class OreAndWorldIconDrawer {
     }
 
     /**
-     * Draws an opaque 16x16 {@code silicate_ore} block texture using vanilla stone when
-     * available (and sufficiently shaded) or a deterministic multi-tone stone fallback.
+     * Draws an opaque 16x16 {@code silicate_ore} block texture preserving the approved
+     * stone background grain and brightness.
      */
     public static BufferedImage drawSilicateOre() {
-        BufferedImage img = loadVanillaBase(VANILLA_STONE_PATH);
-        if (img == null) {
-            img = generateStoneFallback();
-        }
+        BufferedImage img = generateStoneFallback();
         applyOreMask(img, STONE_ORE_H, STONE_ORE_M, STONE_ORE_S, STONE_ORE_D);
         return img;
     }
 
     /**
-     * Draws an opaque 16x16 {@code deepslate_silicate_ore} block texture using vanilla
-     * deepslate when available (and sufficiently shaded) or a deterministic layered fallback.
+     * Draws an opaque 16x16 {@code deepslate_silicate_ore} block texture with staggered
+     * horizontal vanilla-style slate strata and cool quartz-silicate crystal veins.
      */
     public static BufferedImage drawDeepslateSilicateOre() {
-        BufferedImage img = loadVanillaBase(VANILLA_DEEPSLATE_PATH);
-        if (img == null) {
-            img = generateDeepslateFallback();
-        }
+        BufferedImage img = generateDeepslateBackground();
         applyOreMask(img, DEEPSLATE_ORE_H, DEEPSLATE_ORE_M, DEEPSLATE_ORE_S, DEEPSLATE_ORE_D);
         return img;
     }
@@ -299,24 +318,24 @@ public final class OreAndWorldIconDrawer {
         return img;
     }
 
-    private static BufferedImage generateDeepslateFallback() {
-        // Layered horizontal strata across #3B3B3F..#5C5C61 around #4D4D50.
-        int[] strataBase = {
-                0x52, 0x4A, 0x3F, 0x4D, 0x56, 0x4E, 0x42, 0x3D,
-                0x49, 0x55, 0x51, 0x46, 0x3C, 0x4B, 0x54, 0x43
-        };
+    private static BufferedImage generateDeepslateBackground() {
         BufferedImage img = blank16();
         for (int y = 0; y < SIZE; y++) {
-            int band = strataBase[y];
+            String row = DEEPSLATE_STRATA[y];
             for (int x = 0; x < SIZE; x++) {
-                int h = hash(x, y, 0xD33B);
-                int wave = ((x + (y * 2)) % 6 == 0) ? -5 : (((x + y) % 5 == 0) ? 4 : 0);
-                int crevice = (y % 4 == 2 && (x % 6 == 1 || x % 6 == 2)) ? -6 : 0;
-                int delta = ((h & 15) - 8) + wave + crevice;
-                int r = clamp(band + delta, 0x3B, 0x5C);
-                int g = clamp(band + delta, 0x3B, 0x5C);
-                int b = clamp(band + delta + 3 + ((h >> 4) & 1), 0x3F, 0x61);
-                setPixel(img, x, y, 0xFF000000 | (r << 16) | (g << 8) | b);
+                int color = switch (row.charAt(x)) {
+                    case 'L' -> 0xFF68686E;
+                    case 'l' -> 0xFF636369;
+                    case 'e' -> 0xFF5E5E64;
+                    case 'B' -> 0xFF535358;
+                    case 'b' -> 0xFF4F4F54;
+                    case 'm' -> 0xFF4C4C51;
+                    case 'n' -> 0xFF4A4A4F;
+                    case 'c' -> 0xFF3E3E43;
+                    case 's' -> 0xFF3B3B40;
+                    default -> 0xFF36363B;
+                };
+                setPixel(img, x, y, color);
             }
         }
         return img;

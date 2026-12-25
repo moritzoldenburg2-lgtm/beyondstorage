@@ -62,34 +62,34 @@ class TextureOverhaulAuditTest {
 
     private static final String[] ORE_MASK = {
             "................",
-            "..HM............",
-            ".HMS......HM....",
-            ".DDD.....HMSM...",
-            ".........DSDD...",
-            "..........D.....",
-            ".............HM.",
-            "....HM......HSS.",
-            "...HMS......DDD.",
-            "...SSD..........",
-            "...DD...........",
-            "........HMM.....",
-            ".HM....HMSS.....",
-            ".SD....DSDD.....",
-            ".D......D.......",
+            "..HM......HM....",
+            "..MSM....HMS....",
+            "..DSD....DSD....",
+            "...D......D.....",
+            "............HM..",
+            "....HM.....HSM..",
+            "....MSM....SDD..",
+            "....DSD....D....",
+            ".....D..........",
+            ".HM......HM.....",
+            ".HSM.....MSM....",
+            ".DSD....HSSD....",
+            "..D.....DDD.....",
+            "................",
             "................"
     };
 
     private static final Map<Character, Integer> SILICATE_ORE_PALETTE = Map.of(
             'H', 0xFFE8EEF5,
-            'M', 0xFF9FB2C7,
-            'S', 0xFF6B7E94,
+            'M', 0xFF9BB1C9,
+            'S', 0xFF667B94,
             'D', 0xFF4A4E54
     );
 
     private static final Map<Character, Integer> DEEPSLATE_SILICATE_ORE_PALETTE = Map.of(
             'H', 0xFFDCE6F2,
-            'M', 0xFF8EA4BC,
-            'S', 0xFF5B6F86,
+            'M', 0xFF8DA4BE,
+            'S', 0xFF586E87,
             'D', 0xFF26282D
     );
 
@@ -132,6 +132,46 @@ class TextureOverhaulAuditTest {
     void silicateOresHaveExactClusterMaskOpacityAndRichHostTexture() throws IOException {
         assertOreMatchesSpec("silicate_ore.png", SILICATE_ORE_PALETTE);
         assertOreMatchesSpec("deepslate_silicate_ore.png", DEEPSLATE_SILICATE_ORE_PALETTE);
+
+        // No emissive layers or animated .mcmeta files.
+        for (String name : List.of("silicate_ore", "deepslate_silicate_ore")) {
+            assertFalse(Files.exists(BLOCK_DIR.resolve(name + "_emissive.png")),
+                    "Ore must not have an emissive layer: " + name);
+            assertFalse(Files.exists(BLOCK_DIR.resolve(name + ".png.mcmeta")),
+                    "Ore must not have a .mcmeta animation: " + name);
+        }
+
+        // Outer borders must stay free of ore/shadow pixels for seamless tiling.
+        for (int i = 0; i < 16; i++) {
+            assertEquals('.', ORE_MASK[0].charAt(i), "Top edge must be clear");
+            assertEquals('.', ORE_MASK[15].charAt(i), "Bottom edge must be clear");
+            assertEquals('.', ORE_MASK[i].charAt(0), "Left edge must be clear");
+            assertEquals('.', ORE_MASK[i].charAt(15), "Right edge must be clear");
+        }
+
+        // Verify deepslate host strata cover dark seams (#36..#3E), base slate (#4A..#53), and bright ledges (#5E..#68).
+        BufferedImage deepslate = readPng(BLOCK_DIR.resolve("deepslate_silicate_ore.png"));
+        boolean hasDarkSeam = false;
+        boolean hasBaseSlate = false;
+        boolean hasBrightLedge = false;
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                if (ORE_MASK[y].charAt(x) != '.') {
+                    continue;
+                }
+                int r = (deepslate.getRGB(x, y) >>> 16) & 0xFF;
+                if (r >= 0x36 && r <= 0x3E) {
+                    hasDarkSeam = true;
+                } else if (r >= 0x4A && r <= 0x53) {
+                    hasBaseSlate = true;
+                } else if (r >= 0x5E && r <= 0x68) {
+                    hasBrightLedge = true;
+                }
+            }
+        }
+        assertTrue(hasDarkSeam, "Expected dark slate cleavage seams (#36363B..#3E3E43)");
+        assertTrue(hasBaseSlate, "Expected base slate plates (#4A4A4F..#535358)");
+        assertTrue(hasBrightLedge, "Expected bright slate ledge highlights (#5E5E64..#68686E)");
     }
 
     @Test
