@@ -2,7 +2,7 @@ package de.mts.beyondstorage.neoforge.block;
 
 import com.mojang.serialization.MapCodec;
 import de.mts.beyondstorage.neoforge.blockentity.TerminalBlockEntity;
-import de.mts.beyondstorage.neoforge.menu.TerminalAccessContext;
+import de.mts.beyondstorage.neoforge.menu.TerminalAccessSource;
 import de.mts.beyondstorage.neoforge.menu.TerminalMenu;
 import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
 import de.mts.beyondstorage.neoforge.runtime.NodePos;
@@ -155,7 +155,7 @@ public class TerminalBlock extends Block implements EntityBlock {
             }
             TerminalMenu.open(
                     serverPlayer,
-                    TerminalAccessContext.terminalBlock(pos),
+                    TerminalAccessSource.blockTerminal(pos),
                     Component.translatable("block.beyondstorage.terminal")
             );
             return InteractionResult.CONSUME;
@@ -185,7 +185,7 @@ public class TerminalBlock extends Block implements EntityBlock {
             }
             TerminalMenu.open(
                     serverPlayer,
-                    TerminalAccessContext.terminalBlock(pos),
+                    TerminalAccessSource.blockTerminal(pos),
                     Component.translatable("block.beyondstorage.terminal")
             );
             return InteractionResult.CONSUME;

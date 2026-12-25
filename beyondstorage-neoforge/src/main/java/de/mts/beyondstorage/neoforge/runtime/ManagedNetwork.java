@@ -115,6 +115,23 @@ public final class ManagedNetwork {
         return this.cachedFeDemand;
     }
 
+    public record RecentJobEntry(long jobId, long targetKey, byte status, int progressPercent) {
+    }
+
+    private final java.util.ArrayDeque<RecentJobEntry> recentJobs = new java.util.ArrayDeque<>(5);
+
+    public synchronized void recordRecentJob(long jobId, long targetKey, byte status, int progressPercent) {
+        this.recentJobs.removeIf(e -> e.jobId() == jobId);
+        this.recentJobs.addFirst(new RecentJobEntry(jobId, targetKey, status, Math.clamp(progressPercent, 0, 100)));
+        while (this.recentJobs.size() > 5) {
+            this.recentJobs.removeLast();
+        }
+    }
+
+    public synchronized java.util.List<RecentJobEntry> snapshotRecentJobs() {
+        return java.util.List.copyOf(this.recentJobs);
+    }
+
     public void refreshCachedPowerHints() {
         this.cachedStoredFe = this.state.getPowerGrid().getStoredFe();
         this.cachedUpsCapacityFe = this.state.getTotalUpsCapacityFe();

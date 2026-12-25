@@ -1,8 +1,9 @@
 package de.mts.beyondstorage.neoforge.item;
 
-import de.mts.beyondstorage.neoforge.client.ui.UiNumberFormatter;
 import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
 import de.mts.beyondstorage.neoforge.component.TabletBindingComponent;
+import de.mts.beyondstorage.neoforge.menu.TerminalAccessSource;
+import de.mts.beyondstorage.neoforge.menu.TerminalMenu;
 import de.mts.beyondstorage.neoforge.registry.ModDataComponents;
 import de.mts.beyondstorage.neoforge.runtime.AccessPointRegistry;
 import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
@@ -10,6 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -65,7 +67,7 @@ public class NetworkTabletItem extends Item {
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
             serverPlayer.sendOverlayMessage(
-                    Component.literal("BEYOND STORAGE RUNTIME OFFLINE").withColor(UiTokens.STATUS_CRIMSON)
+                    Component.translatable("beyondstorage.ui.terminal.tablet.runtime_offline").withColor(UiTokens.STATUS_CRIMSON)
             );
             return InteractionResult.FAIL;
         }
@@ -74,41 +76,44 @@ public class NetworkTabletItem extends Item {
         int pChunkZ = serverPlayer.blockPosition().getZ() >> 4;
         String pDim = serverPlayer.level().dimension().identifier().toString();
         BeyondStorageRuntimeManager.WirelessCheckResult check =
-                runtime.checkWirelessAccess(binding.networkId(), pDim, pChunkX, pChunkZ);
+                runtime.checkWirelessAccess(binding.networkId(), binding.dimensionId(), true, pDim, pChunkX, pChunkZ);
 
         AccessPointRegistry.WirelessQueryResult q = check.query();
         switch (q.status()) {
             case CONNECTED -> {
-                de.mts.beyondstorage.neoforge.menu.TerminalMenu.open(
+                int slot = (hand == InteractionHand.MAIN_HAND)
+                        ? serverPlayer.getInventory().getSelectedSlot()
+                        : Inventory.SLOT_OFFHAND;
+                TerminalMenu.open(
                         serverPlayer,
-                        de.mts.beyondstorage.neoforge.menu.TerminalAccessContext.tablet(binding.networkId(), binding.dimensionId()),
+                        TerminalAccessSource.wirelessTablet(binding.networkId(), binding.dimensionId(), slot, hand),
                         Component.translatable("beyondstorage.ui.terminal.title_tablet")
                 );
                 return InteractionResult.SUCCESS;
             }
             case OUT_OF_RANGE -> serverPlayer.sendOverlayMessage(
-                    Component.literal("OUT OF RANGE — AP-SIGNAL: " + q.chebyshevDistance() + "/" + q.nearestRangeChunks() + " Chunks")
-                            .withColor(UiTokens.STATUS_AMBER)
+                    Component.translatable("beyondstorage.ui.terminal.tablet.out_of_range",
+                            q.chebyshevDistance(), q.nearestRangeChunks()).withColor(UiTokens.STATUS_AMBER)
             );
             case WRONG_DIMENSION -> serverPlayer.sendOverlayMessage(
-                    Component.literal("WRONG DIMENSION — No AP for NET #" + binding.networkId() + " in " + pDim)
-                            .withColor(UiTokens.STATUS_CRIMSON)
+                    Component.translatable("beyondstorage.ui.terminal.tablet.wrong_dimension",
+                            binding.networkId(), pDim).withColor(UiTokens.STATUS_CRIMSON)
             );
             case NO_ACCESS_POINT -> serverPlayer.sendOverlayMessage(
-                    Component.literal("NO ACCESS POINT registered on NET #" + binding.networkId())
-                            .withColor(UiTokens.STATUS_CRIMSON)
+                    Component.translatable("beyondstorage.ui.terminal.tablet.no_ap",
+                            binding.networkId()).withColor(UiTokens.STATUS_CRIMSON)
             );
             case PORT_DEFICIT -> serverPlayer.sendOverlayMessage(
-                    Component.literal("PORT DEFICIT — Switch ports exceeded on NET #" + binding.networkId())
-                            .withColor(UiTokens.STATUS_CRIMSON)
+                    Component.translatable("beyondstorage.ui.terminal.tablet.port_deficit",
+                            binding.networkId()).withColor(UiTokens.STATUS_CRIMSON)
             );
             case UNPOWERED -> serverPlayer.sendOverlayMessage(
-                    Component.literal("NETWORK UNPOWERED — NET #" + binding.networkId())
-                            .withColor(UiTokens.STATUS_CRIMSON)
+                    Component.translatable("beyondstorage.ui.terminal.tablet.unpowered",
+                            binding.networkId()).withColor(UiTokens.STATUS_CRIMSON)
             );
             default -> serverPlayer.sendOverlayMessage(
-                    Component.literal("NETWORK OFFLINE — NET #" + binding.networkId())
-                            .withColor(UiTokens.STATUS_CRIMSON)
+                    Component.translatable("beyondstorage.ui.terminal.tablet.offline",
+                            binding.networkId()).withColor(UiTokens.STATUS_CRIMSON)
             );
         }
         return InteractionResult.FAIL;

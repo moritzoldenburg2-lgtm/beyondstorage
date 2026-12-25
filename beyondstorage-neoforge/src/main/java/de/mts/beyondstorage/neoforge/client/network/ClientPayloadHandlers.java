@@ -9,7 +9,11 @@ import de.mts.beyondstorage.neoforge.network.AccessPointTelemetryPayload;
 import de.mts.beyondstorage.neoforge.network.ExtractorTelemetryPayload;
 import de.mts.beyondstorage.neoforge.network.MachineGateTelemetryPayload;
 import de.mts.beyondstorage.neoforge.network.RackTelemetryPayload;
-import de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload;
+import de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload;
+import de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload;
+import de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload;
+import de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload;
+import de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -120,25 +124,78 @@ public final class ClientPayloadHandlers {
         }
     }
 
-    private static @Nullable TerminalSnapshotPayload cachedTerminalSnapshot;
+    private static @Nullable TerminalStorageDeltaPayload cachedTerminalStorage;
+    private static @Nullable TerminalComputeDeltaPayload cachedTerminalCompute;
+    private static @Nullable TerminalTopologyDeltaPayload cachedTerminalTopology;
+    private static @Nullable TerminalRecipesDeltaPayload cachedTerminalRecipes;
+    private static @Nullable TerminalPlanPreviewPayload cachedTerminalPlanPreview;
 
-    public static void handleTerminalSnapshot(
-            TerminalSnapshotPayload payload,
-            IPayloadContext context
-    ) {
-        cachedTerminalSnapshot = payload;
+    public static void handleTerminalStorageDelta(TerminalStorageDeltaPayload payload, IPayloadContext context) {
+        cachedTerminalStorage = payload;
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.screen instanceof TerminalScreen screen) {
-            screen.applySnapshot(payload);
+            screen.applyStorageDelta(payload);
         }
     }
 
-    public static @Nullable TerminalSnapshotPayload consumeCachedTerminalSnapshot() {
-        return cachedTerminalSnapshot;
+    public static void handleTerminalComputeDelta(TerminalComputeDeltaPayload payload, IPayloadContext context) {
+        cachedTerminalCompute = payload;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof TerminalScreen screen) {
+            screen.applyComputeDelta(payload);
+        }
+    }
+
+    public static void handleTerminalTopologyDelta(TerminalTopologyDeltaPayload payload, IPayloadContext context) {
+        cachedTerminalTopology = payload;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof TerminalScreen screen) {
+            screen.applyTopologyDelta(payload);
+        }
+    }
+
+    public static void handleTerminalRecipesDelta(TerminalRecipesDeltaPayload payload, IPayloadContext context) {
+        cachedTerminalRecipes = payload;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof TerminalScreen screen) {
+            screen.applyRecipesDelta(payload);
+        }
+    }
+
+    public static void handleTerminalPlanPreview(TerminalPlanPreviewPayload payload, IPayloadContext context) {
+        cachedTerminalPlanPreview = payload;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof TerminalScreen screen) {
+            screen.applyPlanPreview(payload);
+        }
+    }
+
+    public static @Nullable TerminalStorageDeltaPayload consumeCachedTerminalStorage() {
+        return cachedTerminalStorage;
+    }
+
+    public static @Nullable TerminalComputeDeltaPayload consumeCachedTerminalCompute() {
+        return cachedTerminalCompute;
+    }
+
+    public static @Nullable TerminalTopologyDeltaPayload consumeCachedTerminalTopology() {
+        return cachedTerminalTopology;
+    }
+
+    public static @Nullable TerminalRecipesDeltaPayload consumeCachedTerminalRecipes() {
+        return cachedTerminalRecipes;
+    }
+
+    public static @Nullable TerminalPlanPreviewPayload consumeCachedTerminalPlanPreview() {
+        return cachedTerminalPlanPreview;
     }
 
     public static void clearTerminalCache() {
-        cachedTerminalSnapshot = null;
+        cachedTerminalStorage = null;
+        cachedTerminalCompute = null;
+        cachedTerminalTopology = null;
+        cachedTerminalRecipes = null;
+        cachedTerminalPlanPreview = null;
     }
 
     private static de.mts.beyondstorage.neoforge.network.@Nullable WaferPressTelemetryPayload cachedWaferPressTelemetry;

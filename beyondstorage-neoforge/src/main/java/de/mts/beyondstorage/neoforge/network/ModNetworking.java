@@ -24,8 +24,31 @@ public final class ModNetworking {
         registrar.playToServer(ExtractorActionPayload.TYPE, ExtractorActionPayload.STREAM_CODEC, ExtractorActionPayload::handleOnServer);
         registrar.playToClient(AccessPointTelemetryPayload.TYPE, AccessPointTelemetryPayload.STREAM_CODEC);
         registrar.playToServer(AccessPointActionPayload.TYPE, AccessPointActionPayload.STREAM_CODEC, AccessPointActionPayload::handleOnServer);
-        registrar.playToClient(TerminalSnapshotPayload.TYPE, TerminalSnapshotPayload.STREAM_CODEC);
-        registrar.playToServer(TerminalActionPayload.TYPE, TerminalActionPayload.STREAM_CODEC, TerminalActionPayload::handleOnServer);
+        registrar.playToClient(
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload.STREAM_CODEC
+        );
+        registrar.playToClient(
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload.STREAM_CODEC
+        );
+        registrar.playToClient(
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.STREAM_CODEC
+        );
+        registrar.playToClient(
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload.STREAM_CODEC
+        );
+        registrar.playToClient(
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload.STREAM_CODEC
+        );
+        registrar.playToServer(
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalActionPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalActionPayload.STREAM_CODEC,
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalActionPayload::handleOnServer
+        );
         registrar.playToClient(WaferPressTelemetryPayload.TYPE, WaferPressTelemetryPayload.STREAM_CODEC);
         registrar.playToServer(ServerBenchActionPayload.TYPE, ServerBenchActionPayload.STREAM_CODEC, ServerBenchActionPayload::handleOnServer);
         registrar.playToClient(ResearchBayTelemetryPayload.TYPE, ResearchBayTelemetryPayload.STREAM_CODEC);

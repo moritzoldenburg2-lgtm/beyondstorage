@@ -1115,39 +1115,54 @@ public final class BeyondStorageRuntimeManager {
     }
 
     public WirelessCheckResult checkWirelessAccess(long networkId, String playerDimension, int playerChunkX, int playerChunkZ) {
+        Identifier dimId = Identifier.tryParse(playerDimension);
+        return checkWirelessAccess(networkId, dimId, true, playerDimension, playerChunkX, playerChunkZ);
+    }
+
+    public WirelessCheckResult checkWirelessAccess(
+            long networkId,
+            @Nullable Identifier boundDimensionId,
+            boolean hasMatchingTablet,
+            String playerDimension,
+            int playerChunkX,
+            int playerChunkZ
+    ) {
         WirelessCheckResult res = withExclusiveBarrier(topo -> {
             ManagedNetwork net = topo.getNetwork(networkId);
-            if (net == null) {
-                return new WirelessCheckResult(
-                        new AccessPointRegistry.WirelessQueryResult(AccessPointRegistry.WirelessStatus.NETWORK_OFFLINE, null, -1, 0),
-                        0L, 0L, 0L, 0L, 0L
-                );
+            boolean exists = (net != null);
+            boolean powered = false;
+            boolean portDeficit = false;
+            long itemUsed = 0L;
+            long itemCap = 0L;
+            long fluidUsed = 0L;
+            long fluidCap = 0L;
+            long feDemand = 0L;
+            if (net != null) {
+                NetworkState state = net.getState();
+                state.forceRefreshTopology();
+                powered = state.getPowerGrid().isPowered();
+                portDeficit = state.hasPortDeficit();
+                StoragePool pool = state.getStoragePool();
+                itemUsed = pool.getTotalUsed(ResourceKind.ITEM);
+                itemCap = pool.getTotalCapacity(ResourceKind.ITEM);
+                fluidUsed = pool.getTotalUsed(ResourceKind.FLUID);
+                fluidCap = pool.getTotalCapacity(ResourceKind.FLUID);
+                feDemand = state.getTotalFeDemand();
             }
-            NetworkState state = net.getState();
-            state.forceRefreshTopology();
-            if (!state.getPowerGrid().isPowered()) {
-                return new WirelessCheckResult(
-                        new AccessPointRegistry.WirelessQueryResult(AccessPointRegistry.WirelessStatus.UNPOWERED, null, -1, 0),
-                        0L, 0L, 0L, 0L, state.getTotalFeDemand()
-                );
-            }
-            if (state.hasPortDeficit()) {
-                return new WirelessCheckResult(
-                        new AccessPointRegistry.WirelessQueryResult(AccessPointRegistry.WirelessStatus.PORT_DEFICIT, null, -1, 0),
-                        0L, 0L, 0L, 0L, state.getTotalFeDemand()
-                );
-            }
-            AccessPointRegistry.WirelessQueryResult q =
-                    topo.getAccessPointRegistry().querySignal(networkId, playerDimension, playerChunkX, playerChunkZ);
-            StoragePool pool = state.getStoragePool();
-            return new WirelessCheckResult(
-                    q,
-                    pool.getTotalUsed(ResourceKind.ITEM),
-                    pool.getTotalCapacity(ResourceKind.ITEM),
-                    pool.getTotalUsed(ResourceKind.FLUID),
-                    pool.getTotalCapacity(ResourceKind.FLUID),
-                    state.getTotalFeDemand()
-            );
+            AccessPointRegistry.WirelessQueryResult q = de.mts.beyondstorage.neoforge.menu.TerminalAccessSource
+                    .evaluateWirelessRoaming(
+                            topo.getAccessPointRegistry(),
+                            networkId,
+                            boundDimensionId,
+                            hasMatchingTablet,
+                            exists,
+                            powered,
+                            portDeficit,
+                            playerDimension,
+                            playerChunkX,
+                            playerChunkZ
+                    );
+            return new WirelessCheckResult(q, itemUsed, itemCap, fluidUsed, fluidCap, feDemand);
         });
         return (res != null)
                 ? res
@@ -1831,6 +1846,86 @@ public final class BeyondStorageRuntimeManager {
         return (inserted == null) ? 0L : inserted;
     }
 
+    /**
+     * Bandwidth-enforced item insert for Terminal UI interactions.
+     */
+    public long terminalInsertItem(long networkId, ItemStack stack, net.minecraft.core.HolderLookup.Provider registries) {
+        if (networkId <= 0L || stack.isEmpty()) {
+            return 0L;
+        }
+        long key = this.variantRegistry.internItemStack(stack, registries);
+        if (key == ResourceKey.EMPTY) {
+            return 0L;
+        }
+        Long inserted = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return 0L;
+            }
+            NetworkState state = net.getState();
+            if (!state.getPowerGrid().isPowered() || state.hasPortDeficit()) {
+                return 0L;
+            }
+            BandwidthPool bw = state.getBandwidthPool();
+            long bwAllowed = bw.getRemainingSubUnits() / (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
+            long maxAttempt = Math.min(stack.getCount(), bwAllowed);
+            if (maxAttempt <= 0L) {
+                return 0L;
+            }
+            long fit = state.getStoragePool().insert(key, maxAttempt, true);
+            if (fit <= 0L) {
+                return 0L;
+            }
+            long cost = fit * (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
+            if (!bw.tryConsumeExact(cost)) {
+                return 0L;
+            }
+            return state.getStoragePool().insert(key, fit, false);
+        });
+        return (inserted == null) ? 0L : inserted;
+    }
+
+    /**
+     * Bandwidth-enforced fluid insert (in mB) for Terminal UI bucket interactions.
+     */
+    public long terminalInsertFluid(
+            long networkId,
+            net.neoforged.neoforge.fluids.FluidStack fluidStack,
+            net.minecraft.core.HolderLookup.Provider registries
+    ) {
+        if (networkId <= 0L || fluidStack.isEmpty()) {
+            return 0L;
+        }
+        long key = this.variantRegistry.internFluidStack(fluidStack, registries);
+        if (key == ResourceKey.EMPTY) {
+            return 0L;
+        }
+        Long inserted = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return 0L;
+            }
+            NetworkState state = net.getState();
+            if (!state.getPowerGrid().isPowered() || state.hasPortDeficit()) {
+                return 0L;
+            }
+            BandwidthPool bw = state.getBandwidthPool();
+            long maxAttempt = Math.min(fluidStack.getAmount(), bw.getRemainingSubUnits());
+            if (maxAttempt < fluidStack.getAmount()) {
+                return 0L;
+            }
+            long fit = state.getStoragePool().insert(key, fluidStack.getAmount(), true);
+            if (fit < fluidStack.getAmount()) {
+                return 0L;
+            }
+            if (!bw.tryConsumeExact(fit)) {
+                return 0L;
+            }
+            return state.getStoragePool().insert(key, fit, false);
+        });
+        return (inserted == null) ? 0L : inserted;
+    }
+
     public ItemStack extractItemFromNetwork(long networkId, long resourceKey, int requestedAmount) {
         if (networkId <= 0L || requestedAmount <= 0 || resourceKey == ResourceKey.EMPTY
                 || ResourceKey.kindOf(resourceKey) != ResourceKind.ITEM) {
@@ -1853,15 +1948,228 @@ public final class BeyondStorageRuntimeManager {
         return this.variantRegistry.createItemStack(resourceKey, (int) Math.min(Integer.MAX_VALUE, extracted));
     }
 
+    /**
+     * Bandwidth-enforced and cross-subnet-aware item extraction for Terminal UI interactions.
+     */
+    public ItemStack terminalExtractItem(long networkId, long resourceKey, int requestedAmount) {
+        if (networkId <= 0L || requestedAmount <= 0 || resourceKey == ResourceKey.EMPTY
+                || ResourceKey.kindOf(resourceKey) != ResourceKind.ITEM) {
+            return ItemStack.EMPTY;
+        }
+        Long extracted = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return 0L;
+            }
+            NetworkState state = net.getState();
+            if (!state.getPowerGrid().isPowered() || state.hasPortDeficit()) {
+                return 0L;
+            }
+            BandwidthPool bw = state.getBandwidthPool();
+            StoragePool pool = state.getStoragePool();
+            long bwAllowed = bw.getRemainingSubUnits() / (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
+            long want = Math.min(requestedAmount, bwAllowed);
+            if (want <= 0L) {
+                return 0L;
+            }
+            long localTaken = pool.extract(resourceKey, want, true);
+            long totalTaken = 0L;
+            if (localTaken > 0L) {
+                long cost = localTaken * (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
+                if (bw.tryConsumeExact(cost)) {
+                    totalTaken = pool.extract(resourceKey, localTaken, false);
+                }
+            }
+            long shortfall = want - totalTaken;
+            if (shortfall > 0L && !topo.getAllRouterLinks().isEmpty()) {
+                SubnetAccessService subnetService = buildSubnetAccessServiceLocked(topo);
+                for (ManagedNetwork candidate : topo.getAllNetworks()) {
+                    if (shortfall <= 0L || candidate.getNetworkId() == networkId) {
+                        continue;
+                    }
+                    long moved = subnetService.transferAcrossSubnets(
+                            candidate.getNetworkId(),
+                            networkId,
+                            resourceKey,
+                            shortfall,
+                            de.mts.beyondstorage.core.network.RouterCycleGuard.DEFAULT_MAX_HOPS
+                    );
+                    if (moved > 0L) {
+                        long pulled = pool.extract(resourceKey, moved, false);
+                        totalTaken += pulled;
+                        shortfall -= pulled;
+                    }
+                }
+            }
+            return totalTaken;
+        });
+        if (extracted == null || extracted <= 0L) {
+            return ItemStack.EMPTY;
+        }
+        return this.variantRegistry.createItemStack(resourceKey, (int) Math.min(Integer.MAX_VALUE, extracted));
+    }
+
+    /**
+     * Bandwidth-enforced extraction of 1000 mB fluid into a filled bucket ItemStack for Terminal UI.
+     */
+    public ItemStack terminalExtractFluidBucket(long networkId, long resourceKey) {
+        if (networkId <= 0L || resourceKey == ResourceKey.EMPTY
+                || ResourceKey.kindOf(resourceKey) != ResourceKind.FLUID) {
+            return ItemStack.EMPTY;
+        }
+        FluidResource fr = this.variantRegistry.getFluidResource(resourceKey);
+        if (fr == null || fr.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        Item bucketItem = fr.getFluid().getBucket();
+        if (bucketItem == Items.AIR) {
+            return ItemStack.EMPTY;
+        }
+        Boolean ok = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return Boolean.FALSE;
+            }
+            NetworkState state = net.getState();
+            if (!state.getPowerGrid().isPowered() || state.hasPortDeficit()) {
+                return Boolean.FALSE;
+            }
+            StoragePool pool = state.getStoragePool();
+            BandwidthPool bw = state.getBandwidthPool();
+            long avail = pool.getAmount(resourceKey);
+            if (avail < 1_000L && !topo.getAllRouterLinks().isEmpty()) {
+                SubnetAccessService subnetService = buildSubnetAccessServiceLocked(topo);
+                long shortfall = 1_000L - avail;
+                for (ManagedNetwork candidate : topo.getAllNetworks()) {
+                    if (shortfall <= 0L || candidate.getNetworkId() == networkId) {
+                        continue;
+                    }
+                    long moved = subnetService.transferAcrossSubnets(
+                            candidate.getNetworkId(),
+                            networkId,
+                            resourceKey,
+                            shortfall,
+                            de.mts.beyondstorage.core.network.RouterCycleGuard.DEFAULT_MAX_HOPS
+                    );
+                    shortfall -= moved;
+                }
+            }
+            if (pool.extract(resourceKey, 1_000L, true) < 1_000L) {
+                return Boolean.FALSE;
+            }
+            if (!bw.tryConsumeExact(1_000L)) {
+                return Boolean.FALSE;
+            }
+            return pool.extract(resourceKey, 1_000L, false) == 1_000L;
+        });
+        return Boolean.TRUE.equals(ok) ? new ItemStack(bucketItem) : ItemStack.EMPTY;
+    }
+
+    public PlanRequestSnapshot terminalRequestCraftPlanAsync(long networkId, long targetKey, long amount) {
+        if (!this.acceptingNewRequests.get() || networkId <= 0L || amount <= 0L || !ResourceKey.isValid(targetKey)) {
+            return PlanRequestSnapshot.failed(
+                    0L, networkId, targetKey, amount,
+                    CompileStatus.INVALID_AMOUNT, 0L, this.serverTickCounter, "Invalid craft request"
+            );
+        }
+        if (this.allRecipesDirty || isNetworkRecipesDirty(networkId)) {
+            triggerRecipeSync(networkId);
+        }
+        PlanRequestSnapshot req = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return PlanRequestSnapshot.failed(
+                        0L, networkId, targetKey, amount,
+                        CompileStatus.UNKNOWN_TARGET, 0L, this.serverTickCounter, "Network not found"
+                );
+            }
+            return this.craftingPlanCoordinator.requestPlan(
+                    networkId, targetKey, amount, this.serverTickCounter, net.getState()
+            );
+        });
+        return (req != null) ? req : PlanRequestSnapshot.failed(
+                0L, networkId, targetKey, amount,
+                CompileStatus.NO_GPU_AVAILABLE, 0L, this.serverTickCounter, "Simulation barrier timed out"
+        );
+    }
+
+    public long terminalConfirmCraftPlan(long networkId, long requestId, boolean pinInRam) {
+        if (!this.acceptingNewRequests.get() || networkId <= 0L || requestId <= 0L) {
+            return 0L;
+        }
+        PlanRequestSnapshot snap = this.craftingPlanCoordinator.getSnapshot(requestId);
+        Long jobId = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return 0L;
+            }
+            long id = this.craftingPlanCoordinator.confirmAndStartPlan(requestId, pinInRam, net.getState());
+            if (id > 0L && snap != null) {
+                net.recordRecentJob(id, snap.targetKey(), JobStatus.RUNNING, 0);
+            }
+            return id;
+        });
+        return (jobId == null) ? 0L : jobId;
+    }
+
+    public void terminalCancelPlanRequest(long requestId) {
+        if (requestId > 0L) {
+            this.craftingPlanCoordinator.removeRequest(requestId);
+        }
+    }
+
+    public long terminalStartPinnedPlan(long networkId, long planId) {
+        if (!this.acceptingNewRequests.get() || networkId <= 0L || planId <= 0L) {
+            return 0L;
+        }
+        Long jobId = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return 0L;
+            }
+            CompiledCraftingPlan pinned = net.getState().getPinnedPlanCache().getPinnedPlan(planId);
+            long id = this.craftingPlanCoordinator.startPinnedPlan(planId, net.getState());
+            if (id > 0L && pinned != null) {
+                net.recordRecentJob(id, pinned.getTargetKey(), JobStatus.RUNNING, 0);
+            }
+            return id;
+        });
+        return (jobId == null) ? 0L : jobId;
+    }
+
+    public boolean terminalUnpinPlan(long networkId, long planId) {
+        if (networkId <= 0L || planId <= 0L) {
+            return false;
+        }
+        Boolean ok = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return Boolean.FALSE;
+            }
+            return this.craftingPlanCoordinator.unpinPlan(
+                    planId, net.getState().getPinnedPlanCache(), net.getState().getComputePool()
+            );
+        });
+        return Boolean.TRUE.equals(ok);
+    }
+
     public boolean cancelCraftingJob(long networkId, long jobId) {
         Boolean ok = withExclusiveBarrier(topo -> {
             ManagedNetwork net = topo.getNetwork(networkId);
             if (net == null) {
                 return Boolean.FALSE;
             }
-            return this.craftingPlanCoordinator.cancelJob(
+            CraftingJobSlot existing = net.getState().getCraftingJobManager().getSlotByJobId(jobId);
+            long targetKey = (existing != null && existing.getPlan() != null)
+                    ? existing.getPlan().getTargetKey()
+                    : ResourceKey.EMPTY;
+            boolean cancelled = this.craftingPlanCoordinator.cancelJob(
                     networkId, jobId, net.getState(), this.externalCraftingDispatchManager
             );
+            if (cancelled && targetKey != ResourceKey.EMPTY) {
+                net.recordRecentJob(jobId, targetKey, JobStatus.CANCELLED, 0);
+            }
+            return cancelled;
         });
         return Boolean.TRUE.equals(ok);
     }
@@ -2135,210 +2443,609 @@ public final class BeyondStorageRuntimeManager {
         }
     }
 
-    public de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload buildTerminalSnapshotPayload(
-            byte accessMode,
-            long networkId,
-            int apDistanceChunks,
-            int apRangeChunks
+    private SubnetAccessService buildSubnetAccessServiceLocked(NetworkTopologyService topo) {
+        Map<Long, NetworkState> statesSnapshot = new LinkedHashMap<>();
+        for (ManagedNetwork net : topo.getAllNetworks()) {
+            statesSnapshot.put(net.getNetworkId(), net.getState());
+        }
+        List<RouterLink> linksSnapshot = new ArrayList<>(topo.getAllRouterLinks());
+        return new SubnetAccessService(statesSnapshot, linksSnapshot, topo.getRouterCycleGuard());
+    }
+
+    private static de.mts.beyondstorage.neoforge.network.terminal.TerminalHeaderSnapshot buildTerminalHeader(
+            @Nullable ManagedNetwork managed,
+            boolean wireless,
+            int apDist,
+            int apRange
     ) {
-        de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload payload = withExclusiveBarrier(topo -> {
+        if (managed == null) {
+            return new de.mts.beyondstorage.neoforge.network.terminal.TerminalHeaderSnapshot(
+                    0L, false, false, false, false, wireless, apDist, apRange, 0L
+            );
+        }
+        NetworkState state = managed.getState();
+        state.forceRefreshTopology();
+        boolean powered = state.getPowerGrid().isPowered();
+        boolean portDeficit = state.hasPortDeficit();
+        boolean ramOvercommit = state.getComputePool().isRamOvercommitted();
+        boolean hasThrottled = false;
+        StoragePool pool = state.getStoragePool();
+        for (int i = 0; i < state.getRackCount(); i++) {
+            RackState rack = state.getRackAt(i);
+            int curHeat = rack.getCurrentHeatHu(pool, rack.getExtraComputeHeatHu());
+            int coolCap = rack.getTotalCoolingCapacityHu(powered);
+            if (curHeat > coolCap && curHeat > 0) {
+                hasThrottled = true;
+                break;
+            }
+        }
+        return new de.mts.beyondstorage.neoforge.network.terminal.TerminalHeaderSnapshot(
+                state.getNetworkId(),
+                powered,
+                portDeficit,
+                ramOvercommit,
+                hasThrottled,
+                wireless,
+                apDist,
+                apRange,
+                state.getRevision()
+        );
+    }
+
+    private Identifier resolveResourceIdentifier(long resourceKey) {
+        Identifier id = this.variantRegistry.getRegistryId(resourceKey);
+        return (id != null) ? id : Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "unknown");
+    }
+
+    private static int computeJobProgressPercent(CraftingJobSlot slot) {
+        CompiledCraftingPlan plan = slot.getPlan();
+        if (plan == null || plan.getNodeCount() <= 0) {
+            return 0;
+        }
+        int totalNodes = plan.getNodeCount();
+        int doneNodes = Math.clamp(slot.getCurrentNodeIndex(), 0, totalNodes);
+        long batchesTotal = Math.max(1L, plan.getNodeCraftBatches(Math.min(doneNodes, totalNodes - 1)));
+        long batchesRem = Math.clamp(slot.getRemainingBatchesInNode(), 0L, batchesTotal);
+        double nodeFrac = (doneNodes < totalNodes) ? (1.0 - (double) batchesRem / (double) batchesTotal) : 0.0;
+        double progress = (doneNodes + nodeFrac) / (double) totalNodes;
+        return (int) Math.clamp(Math.round(progress * 100.0), 0L, 100L);
+    }
+
+    private static long computeJobEtaTicks(CraftingJobSlot slot) {
+        CompiledCraftingPlan plan = slot.getPlan();
+        if (plan == null || plan.getNodeCount() <= 0) {
+            return 0L;
+        }
+        int cur = Math.clamp(slot.getCurrentNodeIndex(), 0, plan.getNodeCount());
+        if (cur >= plan.getNodeCount()) {
+            return 0L;
+        }
+        long eta = Math.max(0L, slot.getCurrentStepTicksRemaining());
+        long remBatches = Math.max(0L, slot.getRemainingBatchesInNode() - 1L);
+        eta += remBatches * (long) Math.max(0, plan.getNodeStepTicks(cur));
+        for (int n = cur + 1; n < plan.getNodeCount(); n++) {
+            eta += Math.max(0L, plan.getNodeCraftBatches(n)) * (long) Math.max(0, plan.getNodeStepTicks(n));
+        }
+        return eta;
+    }
+
+    private static void syncActiveJobsIntoRecentHistory(ManagedNetwork managed) {
+        CraftingJobManager jobsMgr = managed.getState().getCraftingJobManager();
+        for (int i = 0; i < jobsMgr.getMaxSlots(); i++) {
+            CraftingJobSlot slot = jobsMgr.getSlotAt(i);
+            byte s = slot.getStatus();
+            if (s == JobStatus.IDLE) {
+                continue;
+            }
+            CompiledCraftingPlan plan = slot.getPlan();
+            long targetKey = (plan != null) ? plan.getTargetKey() : ResourceKey.EMPTY;
+            if (targetKey != ResourceKey.EMPTY) {
+                managed.recordRecentJob(slot.getJobId(), targetKey, s, computeJobProgressPercent(slot));
+            }
+        }
+    }
+
+    public de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload buildTerminalStorageDelta(
+            long networkId,
+            boolean wireless,
+            int apDist,
+            int apRange
+    ) {
+        if (networkId > 0L && (this.allRecipesDirty || isNetworkRecipesDirty(networkId))) {
+            triggerRecipeSync(networkId);
+        }
+        var payload = withExclusiveBarrier(topo -> {
             ManagedNetwork managed = (networkId > 0L) ? topo.getNetwork(networkId) : null;
+            var header = buildTerminalHeader(managed, wireless, apDist, apRange);
             if (managed == null) {
-                return new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload(
-                        accessMode, 0L, false, false, false, apDistanceChunks, apRangeChunks,
-                        List.of(), 0L, 0L, 0L, 0L, 0, 0L, 0L,
-                        0, 0, 0, 0, 0L, 0L, 0L, 0L, 1, 0L, 0, List.of(),
-                        0, 0, 0, 0, 0, 0, 0, 0, 0,
-                        0L, 0L, 0L, 0L, false, 0L,
-                        List.of(), List.of()
+                return new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload(
+                        header, List.of(), 0L, 0L, 0L, 0L, 0L, 0L, List.of()
                 );
             }
             NetworkState state = managed.getState();
-            state.forceRefreshTopology();
+            StoragePool pool = state.getStoragePool();
+            RecipeTable recipeTable = state.getRecipeTable();
+
+            Map<Long, Long> localAmounts = new LinkedHashMap<>();
+            pool.forEachEntry((byte) 0, (key, amount) -> {
+                if (amount > 0L) {
+                    localAmounts.merge(key, amount, Long::sum);
+                }
+            });
+
+            // Collect keys from local stock, visible subnets, and craftable recipe outputs.
+            Set<Long> allKeys = new LinkedHashSet<>(localAmounts.keySet());
+            Map<Long, Long> subnetVisibleTotal = new LinkedHashMap<>();
+            if (!topo.getAllRouterLinks().isEmpty()) {
+                SubnetAccessService subnetService = buildSubnetAccessServiceLocked(topo);
+                Set<Long> candidateSubnetKeys = new LinkedHashSet<>();
+                for (ManagedNetwork other : topo.getAllNetworks()) {
+                    if (other.getNetworkId() == networkId) {
+                        continue;
+                    }
+                    other.getState().getStoragePool().forEachEntry((byte) 0, (key, amount) -> {
+                        if (amount > 0L && candidateSubnetKeys.size() < 2_048) {
+                            candidateSubnetKeys.add(key);
+                        }
+                    });
+                }
+                int maxHops = de.mts.beyondstorage.core.network.RouterCycleGuard.DEFAULT_MAX_HOPS;
+                for (long key : candidateSubnetKeys) {
+                    long vis = subnetService.getVisibleAmount(networkId, key, maxHops);
+                    long local = localAmounts.getOrDefault(key, 0L);
+                    if (vis > local) {
+                        subnetVisibleTotal.put(key, vis);
+                        allKeys.add(key);
+                    }
+                }
+            }
+
+            recipeTable.forEachRecipe(entry -> {
+                long outKey = entry.getOutputKey();
+                if (ResourceKey.isValid(outKey)) {
+                    allKeys.add(outKey);
+                }
+            });
+
+            int maxEntries = de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload.MAX_ENTRIES;
+            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload.StorageEntryView> entries =
+                    new ArrayList<>(Math.min(allKeys.size(), maxEntries));
+            for (long key : allKeys) {
+                if (entries.size() >= maxEntries) {
+                    break;
+                }
+                byte kind = ResourceKey.kindOf(key);
+                long localAmt = localAmounts.getOrDefault(key, 0L);
+                long totalAmt = subnetVisibleTotal.getOrDefault(key, localAmt);
+                boolean fromSubnet = totalAmt > localAmt;
+                boolean craftable = recipeTable.getRecipeCountForOutput(key) > 0;
+                Identifier regId = resolveResourceIdentifier(key);
+
+                // Omit ItemStackTemplate for plain unpatched items to minimize wire size.
+                java.util.Optional<net.minecraft.world.item.ItemStackTemplate> tmpl = java.util.Optional.empty();
+                if (kind == ResourceKind.ITEM) {
+                    ItemResource ir = this.variantRegistry.getItemResource(key);
+                    if (ir != null && !ir.isEmpty() && !ir.getComponentsPatch().isEmpty()) {
+                        ItemStack stack = ir.toStack(1);
+                        tmpl = java.util.Optional.of(net.minecraft.world.item.ItemStackTemplate.fromNonEmptyStack(stack));
+                    }
+                }
+                entries.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload.StorageEntryView(
+                        key, kind, regId, tmpl, totalAmt, craftable, fromSubnet
+                ));
+            }
+            entries.sort(Comparator.comparingLong(
+                    de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload.StorageEntryView::amount
+            ).reversed().thenComparing(e -> e.resourceId().toString()));
+
+            syncActiveJobsIntoRecentHistory(managed);
+            List<ManagedNetwork.RecentJobEntry> hist = managed.snapshotRecentJobs();
+            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload.RecentJobSummary> recent =
+                    new ArrayList<>(hist.size());
+            for (ManagedNetwork.RecentJobEntry r : hist) {
+                recent.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload.RecentJobSummary(
+                        r.jobId(),
+                        resolveResourceIdentifier(r.targetKey()),
+                        ResourceKey.kindOf(r.targetKey()),
+                        r.status(),
+                        r.progressPercent()
+                ));
+            }
+
+            return new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload(
+                    header,
+                    entries,
+                    pool.getTotalUsed(ResourceKind.ITEM),
+                    pool.getTotalCapacity(ResourceKind.ITEM),
+                    pool.getTotalUsed(ResourceKind.FLUID),
+                    pool.getTotalCapacity(ResourceKind.FLUID),
+                    state.getBandwidthPool().getUsedSubUnits(),
+                    state.getBandwidthPool().getCapacitySubUnits(),
+                    recent
+            );
+        });
+        return (payload != null) ? payload : new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload(
+                new de.mts.beyondstorage.neoforge.network.terminal.TerminalHeaderSnapshot(0L, false, false, false, false, wireless, apDist, apRange, 0L),
+                List.of(), 0L, 0L, 0L, 0L, 0L, 0L, List.of()
+        );
+    }
+
+    public de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload buildTerminalComputeDelta(
+            long networkId,
+            boolean wireless,
+            int apDist,
+            int apRange
+    ) {
+        var payload = withExclusiveBarrier(topo -> {
+            ManagedNetwork managed = (networkId > 0L) ? topo.getNetwork(networkId) : null;
+            var header = buildTerminalHeader(managed, wireless, apDist, apRange);
+            if (managed == null) {
+                return new de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload(
+                        header, 0, 0, 0, 0, 0, 0, 0L, 0L, 0L, 0L, false, 0, 1, 0L, 0L, 0L, List.of(), List.of()
+                );
+            }
+            NetworkState state = managed.getState();
+            var compute = state.getComputePool();
+            CraftingJobManager jobsMgr = state.getCraftingJobManager();
+            syncActiveJobsIntoRecentHistory(managed);
+
+            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload.ActiveJobView> activeJobs =
+                    new ArrayList<>();
+            for (int i = 0; i < jobsMgr.getMaxSlots(); i++) {
+                CraftingJobSlot slot = jobsMgr.getSlotAt(i);
+                byte s = slot.getStatus();
+                if (s == JobStatus.IDLE || s == JobStatus.COMPLETED || s == JobStatus.CANCELLED) {
+                    continue;
+                }
+                CompiledCraftingPlan plan = slot.getPlan();
+                long targetKey = (plan != null) ? plan.getTargetKey() : ResourceKey.EMPTY;
+                long targetAmt = (plan != null) ? plan.getTargetAmount() : 0L;
+                int vNodes = (plan != null) ? plan.getVirtualNodeCount() : 0;
+                int eNodes = (plan != null) ? plan.getExternalNodeCount() : 0;
+                float progress = computeJobProgressPercent(slot) / 100.0f;
+                long eta = computeJobEtaTicks(slot);
+                activeJobs.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload.ActiveJobView(
+                        slot.getJobId(),
+                        resolveResourceIdentifier(targetKey),
+                        ResourceKey.kindOf(targetKey),
+                        targetAmt,
+                        s,
+                        progress,
+                        eta,
+                        vNodes,
+                        eNodes
+                ));
+            }
+
+            var pinnedCache = state.getPinnedPlanCache();
+            int pinCount = pinnedCache.getPinnedCount();
+            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload.PinnedPlanView> pinnedViews =
+                    new ArrayList<>(pinCount);
+            for (int i = 0; i < pinCount; i++) {
+                CompiledCraftingPlan plan = pinnedCache.getPinnedAt(i);
+                byte validity = de.mts.beyondstorage.core.crafting.PinnedPlanCache.validate(
+                        plan, state.getRecipeTable(), state.getResearchManager()
+                );
+                pinnedViews.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload.PinnedPlanView(
+                        plan.getPlanId(),
+                        resolveResourceIdentifier(plan.getTargetKey()),
+                        ResourceKey.kindOf(plan.getTargetKey()),
+                        plan.getTargetAmount(),
+                        plan.getTotalRamMb(),
+                        validity
+                ));
+            }
+
+            return new de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload(
+                    header,
+                    compute.getAllocatedHighClockCores(),
+                    compute.getTotalHighClockCores(),
+                    compute.getBestHighClockStepTicks(),
+                    compute.getAllocatedManyCoreCores(),
+                    compute.getTotalManyCoreCores(),
+                    compute.getBestManyCoreStepTicks(),
+                    compute.getTotalRamMb(),
+                    compute.getActivePlanRamMb(),
+                    compute.getPinnedPlanRamMb(),
+                    compute.getLoadedKernelRamMb(),
+                    compute.isRamOvercommitted(),
+                    this.craftingPlanCoordinator.getActiveCompileCountForNetwork(networkId),
+                    compute.getEffectiveBatchMultiplier(),
+                    compute.getEffectiveGcuPerSec(),
+                    compute.getTotalGpuGcuPerSec(),
+                    compute.getTotalGpuMaxGraphNodes(),
+                    activeJobs,
+                    pinnedViews
+            );
+        });
+        return (payload != null) ? payload : new de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload(
+                new de.mts.beyondstorage.neoforge.network.terminal.TerminalHeaderSnapshot(0L, false, false, false, false, wireless, apDist, apRange, 0L),
+                0, 0, 0, 0, 0, 0, 0L, 0L, 0L, 0L, false, 0, 1, 0L, 0L, 0L, List.of(), List.of()
+        );
+    }
+
+    public de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload buildTerminalTopologyDelta(
+            long networkId,
+            boolean wireless,
+            int apDist,
+            int apRange
+    ) {
+        var payload = withExclusiveBarrier(topo -> {
+            ManagedNetwork managed = (networkId > 0L) ? topo.getNetwork(networkId) : null;
+            var header = buildTerminalHeader(managed, wireless, apDist, apRange);
+            if (managed == null) {
+                return new de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload(
+                        header, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0L, 0L, 0L, 0L, 0L, false, 0L, List.of(), List.of()
+                );
+            }
+            NetworkState state = managed.getState();
             StoragePool pool = state.getStoragePool();
             PowerGridState power = state.getPowerGrid();
             boolean powered = power.isPowered();
-            boolean hasPortDeficit = state.hasPortDeficit();
-            boolean online = powered && !hasPortDeficit;
 
-            // Tab 1: aggregate stock quantities across all partitions without duplication.
-            Map<Long, Long> totals = new LinkedHashMap<>();
-            pool.forEachEntry((byte) 0, (key, amount) -> {
-                if (amount > 0L) {
-                    totals.merge(key, amount, Long::sum);
-                }
-            });
-            List<de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalStockEntry> stock =
-                    new ArrayList<>(Math.min(totals.size(),
-                            de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.MAX_STOCK_ENTRIES));
-            for (Map.Entry<Long, Long> entry : totals.entrySet()) {
-                if (stock.size() >= de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.MAX_STOCK_ENTRIES) {
-                    break;
-                }
-                long key = entry.getKey();
-                byte kind = ResourceKey.kindOf(key);
-                long amount = entry.getValue();
-                Identifier regId = this.variantRegistry.getRegistryId(key);
-                if (regId == null) {
-                    regId = Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "unknown");
-                }
-                java.util.Optional<net.minecraft.world.item.ItemStackTemplate> tmpl = java.util.Optional.empty();
-                String displayName;
-                if (kind == ResourceKind.ITEM) {
-                    ItemResource ir = this.variantRegistry.getItemResource(key);
-                    if (ir != null && !ir.isEmpty()) {
-                        ItemStack stack = ir.toStack(1);
-                        tmpl = java.util.Optional.of(net.minecraft.world.item.ItemStackTemplate.fromNonEmptyStack(stack));
-                        displayName = stack.getHoverName().getString();
-                    } else {
-                        displayName = regId.getPath();
-                    }
-                } else if (kind == ResourceKind.FLUID) {
-                    FluidResource fr = this.variantRegistry.getFluidResource(key);
-                    displayName = (fr != null && !fr.isEmpty())
-                            ? fr.getHoverName().getString()
-                            : regId.getPath();
-                } else {
-                    displayName = regId.getPath();
-                }
-                stock.add(new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalStockEntry(
-                        key, kind, amount, tmpl, regId, displayName
-                ));
-            }
-            stock.sort(Comparator.comparingLong(
-                    de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalStockEntry::amount
-            ).reversed().thenComparing(
-                    de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalStockEntry::displayName
-            ));
-
-            // Tab 2: Compute pool + active crafting jobs
-            de.mts.beyondstorage.core.compute.ComputePoolState compute = state.getComputePool();
-            de.mts.beyondstorage.core.crafting.CraftingJobManager jobsMgr = state.getCraftingJobManager();
-            List<de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalJobEntry> activeJobs = new ArrayList<>();
-            for (int i = 0; i < jobsMgr.getMaxSlots(); i++) {
-                de.mts.beyondstorage.core.crafting.CraftingJobSlot slot = jobsMgr.getSlotAt(i);
-                byte jStatus = slot.getStatus();
-                if (jStatus == de.mts.beyondstorage.core.crafting.JobStatus.IDLE
-                        || jStatus == de.mts.beyondstorage.core.crafting.JobStatus.COMPLETED
-                        || jStatus == de.mts.beyondstorage.core.crafting.JobStatus.CANCELLED) {
-                    continue;
-                }
-                de.mts.beyondstorage.core.crafting.CompiledCraftingPlan plan = slot.getPlan();
-                long totalAmt = (plan != null) ? plan.getTargetAmount() : 0L;
-                long doneAmt = 0L;
-                String targetName = "#" + slot.getJobId();
-                if (plan != null) {
-                    Identifier targetId = this.variantRegistry.getRegistryId(plan.getTargetKey());
-                    if (targetId != null) {
-                        targetName = targetId.getPath();
-                    }
-                    int nodeCount = plan.getNodeCount();
-                    if (nodeCount > 0) {
-                        doneAmt = (totalAmt * Math.min(slot.getCurrentNodeIndex(), nodeCount)) / nodeCount;
-                    }
-                }
-                activeJobs.add(new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalJobEntry(
-                        slot.getJobId(), targetName, doneAmt, totalAmt, jStatus
-                ));
-            }
-
-            // Tab 3: Ports, Rack Health (critical-first), and Subnets
-            int totalPortsUsed = state.getTotalPortsUsed();
-            int totalPortsProvided = state.getTotalPortsProvided();
+            int portsUsed = state.getTotalPortsUsed();
+            int portsProvided = state.getTotalPortsProvided();
             int rackLinkPorts = state.getRackLinkPorts();
             int gateCount = state.getGateCount();
             int terminalCount = state.getTerminalCount();
             int apCount = state.getAccessPointCount();
             int extractorCount = state.getExtractorCount();
-            int serverPorts = Math.max(0, totalPortsUsed - rackLinkPorts - gateCount - terminalCount - apCount - extractorCount);
+            int researchBayCount = state.getResearchBayCount();
+            int serverPorts = Math.max(0, portsUsed - rackLinkPorts - gateCount - terminalCount - apCount - extractorCount - researchBayCount);
             long feDemand = state.getTotalFeDemand();
 
-            List<de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalRackHealthEntry> rackHealth =
+            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.RackHealthView> racks =
                     new ArrayList<>(state.getRackCount());
             for (int i = 0; i < state.getRackCount(); i++) {
                 RackState rack = state.getRackAt(i);
                 NodePos rPos = topo.getRackPos(rack.getRackId());
                 BlockPos bp = (rPos != null) ? rPos.toBlockPos() : BlockPos.ZERO;
+                int idleHeat = rack.getIdleHeatHu(pool);
+                int maxHeat = rack.getMaxHeatHu(pool);
                 int currentHeat = rack.getCurrentHeatHu(pool, rack.getExtraComputeHeatHu());
                 int coolingCap = rack.getTotalCoolingCapacityHu(powered);
                 double eff = rack.getThermalEfficiency(powered, currentHeat);
-                int effPct = (int) Math.clamp(Math.round(eff * 100.0), 10L, 100L);
-                rackHealth.add(new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalRackHealthEntry(
-                        rack.getRackId(), bp, rack.getRackId() == state.getAnchorRackId(),
-                        Integer.bitCount(rack.getOccupiedMask()), currentHeat, coolingCap,
-                        effPct, rack.getActiveCoolingMode()
+                boolean activeTower = rack.hasCoolingTower()
+                        && rack.getExternalAirCoolingHu() > CoreConstants.COOLING_TOWER_AIR_HU;
+                racks.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.RackHealthView(
+                        rack.getRackId(),
+                        bp,
+                        rack.getRackId() == state.getAnchorRackId(),
+                        Integer.bitCount(rack.getOccupiedMask()),
+                        currentHeat,
+                        idleHeat,
+                        maxHeat,
+                        coolingCap,
+                        eff,
+                        rack.getActiveCoolingMode(),
+                        rack.hasCoolingTower(),
+                        activeTower
                 ));
             }
-            rackHealth.sort(Comparator.comparingInt(
-                    de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalRackHealthEntry::efficiencyPercent
-            ).thenComparing(Comparator.comparingDouble((de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalRackHealthEntry r) ->
-                    r.coolingCapHu() > 0 ? ((double) r.currentHeatHu() / r.coolingCapHu()) : (r.currentHeatHu() > 0 ? 100.0 : 0.0)
-            ).reversed()));
+            racks = de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.sortByUrgency(racks, powered);
 
-            List<de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalSubnetEntry> subnets =
+            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.SubnetView> subnets =
                     new ArrayList<>(state.getRouterLinkCount());
             for (int i = 0; i < state.getRouterLinkCount(); i++) {
                 RouterLink link = state.getRouterLinkAt(i);
-                subnets.add(new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TerminalSubnetEntry(
-                        link.getRouterId(), link.getSubNetworkId(), link.isFeBridgeEnabled(), link.getLastTransferredSubUnits()
+                NetworkTopologyService.RouterUplinkStatus status =
+                        topo.inspectRouterStatus(link.getRouterId(), link.getSubNetworkId());
+                boolean cycleBlocked = (status != null) && status.cycleBlocked();
+                int hopDepth = (status != null) ? status.hopDepth() : 1;
+                subnets.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.SubnetView(
+                        link.getRouterId(),
+                        link.getMainNetworkId(),
+                        link.getSubNetworkId(),
+                        cycleBlocked,
+                        hopDepth,
+                        link.isFeBridgeEnabled(),
+                        link.getMaxFeBridgePerTick(),
+                        link.getLastTransferredSubUnits(),
+                        link.getInboundRules().getRuleCount(),
+                        link.getOutboundRules().getRuleCount()
                 ));
             }
 
-            return new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload(
-                    accessMode,
-                    state.getNetworkId(),
-                    online,
-                    powered,
-                    hasPortDeficit,
-                    apDistanceChunks,
-                    apRangeChunks,
-                    stock,
-                    pool.getTotalUsed(ResourceKind.ITEM),
-                    pool.getTotalCapacity(ResourceKind.ITEM),
-                    pool.getTotalUsed(ResourceKind.FLUID),
-                    pool.getTotalCapacity(ResourceKind.FLUID),
-                    pool.getPartitionCount(),
-                    state.getBandwidthPool().getUsedSubUnits(),
-                    state.getTotalBwPerTick(),
-                    compute.getAllocatedHighClockCores(),
-                    compute.getTotalHighClockCores(),
-                    compute.getAllocatedManyCoreCores(),
-                    compute.getTotalManyCoreCores(),
-                    compute.getActivePlanRamMb(),
-                    compute.getPinnedPlanRamMb(),
-                    compute.getLoadedKernelRamMb(),
-                    compute.getTotalRamMb(),
-                    compute.getEffectiveBatchMultiplier(),
-                    compute.getEffectiveGcuPerSec(),
-                    state.getPinnedPlanCache().size(),
-                    activeJobs,
-                    totalPortsUsed,
-                    totalPortsProvided,
-                    state.getRackCount(),
+            return new de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload(
+                    header,
+                    portsUsed,
+                    portsProvided,
                     rackLinkPorts,
                     serverPorts,
                     gateCount,
                     terminalCount,
                     apCount,
                     extractorCount,
+                    researchBayCount,
+                    state.getBandwidthPool().getUsedSubUnits(),
+                    state.getBandwidthPool().getCapacitySubUnits(),
                     feDemand,
-                    power.getLastNetDeltaFe(),
                     power.getStoredFe(),
                     state.getTotalUpsCapacityFe(),
                     power.isDischargingUps(),
                     power.getAutonomyTicks(feDemand),
-                    rackHealth,
+                    racks,
                     subnets
             );
         });
-        return (payload != null) ? payload : new de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload(
-                accessMode, 0L, false, false, false, apDistanceChunks, apRangeChunks,
-                List.of(), 0L, 0L, 0L, 0L, 0, 0L, 0L,
-                0, 0, 0, 0, 0L, 0L, 0L, 0L, 1, 0L, 0, List.of(),
-                0, 0, 0, 0, 0, 0, 0, 0, 0,
-                0L, 0L, 0L, 0L, false, 0L,
-                List.of(), List.of()
+        return (payload != null) ? payload : new de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload(
+                new de.mts.beyondstorage.neoforge.network.terminal.TerminalHeaderSnapshot(0L, false, false, false, false, wireless, apDist, apRange, 0L),
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0L, 0L, 0L, 0L, 0L, false, 0L, List.of(), List.of()
         );
+    }
+
+    public de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload buildTerminalRecipesDelta(
+            long networkId,
+            boolean wireless,
+            int apDist,
+            int apRange
+    ) {
+        if (networkId > 0L && (this.allRecipesDirty || isNetworkRecipesDirty(networkId))) {
+            triggerRecipeSync(networkId);
+        }
+        var payload = withExclusiveBarrier(topo -> {
+            ManagedNetwork managed = (networkId > 0L) ? topo.getNetwork(networkId) : null;
+            var header = buildTerminalHeader(managed, wireless, apDist, apRange);
+            if (managed == null) {
+                return new de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload(header, List.of());
+            }
+            NetworkState state = managed.getState();
+            var research = state.getResearchManager();
+            int maxRecipes = de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload.MAX_RECIPES;
+            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload.RecipeView> views =
+                    new ArrayList<>();
+            state.getRecipeTable().forEachRecipe(entry -> {
+                if (views.size() >= maxRecipes) {
+                    return;
+                }
+                long outKey = entry.getOutputKey();
+                Identifier outId = resolveResourceIdentifier(outKey);
+                byte outKind = ResourceKey.kindOf(outKey);
+                byte execKind;
+                int stage = 0;
+                int baseCores = entry.getBaseCores();
+                int coresReq = baseCores;
+                long effFe = entry.getBaseFeCost();
+                String sourceLabel;
+
+                if (entry.getKernelId() == 0 && entry.getExternalGateId() == 0L) {
+                    execKind = de.mts.beyondstorage.core.crafting.NodeExecutionKind.VIRTUAL_SYSTEMIC;
+                    sourceLabel = "Systemic";
+                } else if (entry.getKernelId() > 0 && research.isRecipeVirtualizableNow(entry.getKernelId(), entry.getRecipeId())) {
+                    execKind = de.mts.beyondstorage.core.crafting.NodeExecutionKind.VIRTUAL_EMULATED;
+                    var kernel = research.getKernelSpec(entry.getKernelId());
+                    if (kernel != null) {
+                        stage = kernel.getResearchTier();
+                        coresReq = de.mts.beyondstorage.core.research.ComplexityCalculator.calculateExponentialCpuCores(
+                                baseCores, kernel.getAbstractComplexityLevel(), kernel.cpuCoreExponentBps()
+                        );
+                        effFe = de.mts.beyondstorage.core.research.ComplexityCalculator.calculateVirtualizedFeCost(
+                                entry.getBaseFeCost(), kernel.getFeMultiplierBps()
+                        );
+                    }
+                    Identifier stId = topo.getStationIdForKernel(entry.getKernelId());
+                    sourceLabel = (stId != null) ? stId.getPath() : ("Kernel #" + entry.getKernelId());
+                } else {
+                    execKind = de.mts.beyondstorage.core.crafting.NodeExecutionKind.EXTERNAL_GATE;
+                    if (entry.getKernelId() > 0) {
+                        var kernel = research.getKernelSpec(entry.getKernelId());
+                        stage = (kernel != null) ? kernel.getResearchTier() : 0;
+                    }
+                    long gateId = entry.getExternalGateId();
+                    NodePos gPos = (gateId > 0L) ? topo.getGatePos(gateId) : null;
+                    if (gPos != null) {
+                        sourceLabel = (entry.getKernelId() == 0 ? "Pattern " : "Gate ")
+                                + gPos.x() + "," + gPos.y() + "," + gPos.z();
+                    } else if (gateId > 0L) {
+                        sourceLabel = "Gate #" + gateId;
+                    } else {
+                        sourceLabel = "No Gate";
+                    }
+                }
+                views.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload.RecipeView(
+                        entry.getRecipeId(),
+                        outKey,
+                        outId,
+                        outKind,
+                        entry.getOutputAmount(),
+                        execKind,
+                        stage,
+                        coresReq,
+                        baseCores,
+                        effFe,
+                        sourceLabel
+                ));
+            });
+            views.sort(Comparator.comparing((de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload.RecipeView r) ->
+                    r.outputId().toString()).thenComparingInt(
+                    de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload.RecipeView::recipeId));
+            return new de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload(header, views);
+        });
+        return (payload != null) ? payload : new de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload(
+                new de.mts.beyondstorage.neoforge.network.terminal.TerminalHeaderSnapshot(0L, false, false, false, false, wireless, apDist, apRange, 0L),
+                List.of()
+        );
+    }
+
+    public de.mts.beyondstorage.neoforge.network.terminal.@Nullable TerminalPlanPreviewPayload buildTerminalPlanPreview(
+            long networkId,
+            long requestId
+    ) {
+        if (requestId <= 0L) {
+            return null;
+        }
+        PlanRequestSnapshot snap = this.craftingPlanCoordinator.getSnapshot(requestId);
+        if (snap == null) {
+            return null;
+        }
+        return withExclusiveBarrier(topo -> {
+            ManagedNetwork managed = topo.getNetwork(networkId);
+            boolean powered = managed != null && managed.getState().getPowerGrid().isPowered();
+            long freeRamMb = managed != null ? managed.getState().getComputePool().getFreeRamMb() : 0L;
+
+            byte stateCode;
+            if (!snap.ready() && !snap.failed()) {
+                stateCode = de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload.STATE_COMPILING;
+            } else if (snap.failed()) {
+                stateCode = de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload.STATE_FAILED;
+            } else {
+                stateCode = de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload.STATE_READY;
+            }
+
+            CompiledCraftingPlan plan = snap.plan();
+            byte validity = de.mts.beyondstorage.core.crafting.PlanValidity.VALID;
+            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload.PlanMaterialLine> mats =
+                    new ArrayList<>();
+            if (plan != null) {
+                if (managed != null && plan.getCompileStatus() == CompileStatus.OK) {
+                    validity = de.mts.beyondstorage.core.crafting.PinnedPlanCache.validate(
+                            plan, managed.getState().getRecipeTable(), managed.getState().getResearchManager()
+                    );
+                }
+                int rawCount = plan.getRawInputCount();
+                for (int i = 0; i < rawCount; i++) {
+                    long key = plan.getRawInputKey(i);
+                    long req = plan.getRawInputRequired(i);
+                    long miss = plan.getRawInputMissing(i);
+                    long avail = Math.max(0L, req - miss);
+                    mats.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload.PlanMaterialLine(
+                            resolveResourceIdentifier(key),
+                            ResourceKey.kindOf(key),
+                            req,
+                            avail,
+                            miss
+                    ));
+                }
+                mats.sort(Comparator.comparing((de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload.PlanMaterialLine m) ->
+                        m.missing() > 0L ? 0 : 1)
+                        .thenComparing(Comparator.comparingLong(
+                                de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload.PlanMaterialLine::missing).reversed())
+                        .thenComparing(m -> m.resourceId().toString()));
+            }
+
+            return new de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload(
+                    snap.requestId(),
+                    stateCode,
+                    snap.totalNodeCount(),
+                    Math.max(1, snap.totalNodeCount()),
+                    snap.compiledFromPin(),
+                    snap.compileStatus(),
+                    validity,
+                    snap.targetKey(),
+                    resolveResourceIdentifier(snap.targetKey()),
+                    ResourceKey.kindOf(snap.targetKey()),
+                    snap.targetAmount(),
+                    snap.totalRamMb(),
+                    freeRamMb,
+                    powered,
+                    snap.peakCoresRequired(),
+                    snap.totalFeCost(),
+                    snap.estimatedTotalTicks(),
+                    snap.virtualNodeCount(),
+                    snap.externalNodeCount(),
+                    mats
+            );
+        });
     }
 
     private static RackTelemetryPayload buildOfflineRackPayload(

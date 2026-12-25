@@ -360,6 +360,40 @@ public final class CraftingPlanCoordinator {
         return this.snapshots.size();
     }
 
+    public int getActiveCompileCountForNetwork(long networkId) {
+        int count = 0;
+        for (PlanRequestSnapshot snap : this.snapshots.values()) {
+            if (snap.networkId() == networkId && !snap.ready() && !snap.failed()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Starts an already-pinned valid crafting plan directly from RAM with {@code 0 ms} GPU compile time.
+     *
+     * @return assigned {@code jobId > 0L}, or {@code 0L} if missing, stale, or rejected by job manager
+     */
+    public long startPinnedPlan(long planId, NetworkState netState) {
+        PinnedPlanCache cache = netState.getPinnedPlanCache();
+        CompiledCraftingPlan plan = cache.getPinnedPlan(planId);
+        if (plan == null) {
+            return 0L;
+        }
+        byte validity = PinnedPlanCache.validate(plan, netState.getRecipeTable(), netState.getResearchManager());
+        if (validity != de.mts.beyondstorage.core.crafting.PlanValidity.VALID) {
+            return 0L;
+        }
+        return netState.getCraftingJobManager().startJob(
+                plan,
+                netState.getStoragePool(),
+                netState.getComputePool(),
+                netState.getRecipeTable(),
+                netState.getResearchManager()
+        );
+    }
+
     public void shutdown() {
         if (!this.shutdown.compareAndSet(false, true)) {
             return;

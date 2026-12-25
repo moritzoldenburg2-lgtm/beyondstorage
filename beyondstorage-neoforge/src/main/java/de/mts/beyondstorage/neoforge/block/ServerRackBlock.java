@@ -280,7 +280,7 @@ public class ServerRackBlock extends Block implements EntityBlock {
                     if (player instanceof net.minecraft.server.level.ServerPlayer sp) {
                         de.mts.beyondstorage.neoforge.menu.TerminalMenu.open(
                                 sp,
-                                de.mts.beyondstorage.neoforge.menu.TerminalAccessContext.rackTerminal(pos, baseU),
+                                de.mts.beyondstorage.neoforge.menu.TerminalAccessSource.rackKvm(pos, baseU),
                                 net.minecraft.network.chat.Component.translatable("beyondstorage.ui.terminal.title_kvm")
                         );
                     }

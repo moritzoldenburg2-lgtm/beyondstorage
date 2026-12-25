@@ -173,7 +173,7 @@ public final class ServerRackMenu extends AbstractContainerMenu {
                 if (this.rackBe.isKvmDeployedAtBaseU(baseU)) {
                     TerminalMenu.open(
                             serverPlayer,
-                            TerminalAccessContext.rackTerminal(this.rackPos, baseU),
+                            TerminalAccessSource.rackKvm(this.rackPos, baseU),
                             net.minecraft.network.chat.Component.translatable("beyondstorage.ui.terminal.title_kvm")
                     );
                 } else {

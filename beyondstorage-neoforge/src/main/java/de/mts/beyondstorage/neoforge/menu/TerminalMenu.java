@@ -1,10 +1,15 @@
 package de.mts.beyondstorage.neoforge.menu;
 
 import de.mts.beyondstorage.core.resource.ResourceKey;
-import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
-import de.mts.beyondstorage.neoforge.network.TerminalActionPayload;
-import de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload;
-import de.mts.beyondstorage.neoforge.registry.ModBlocks;
+import de.mts.beyondstorage.core.resource.ResourceKind;
+import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
+import de.mts.beyondstorage.neoforge.crafting.PlanRequestSnapshot;
+import de.mts.beyondstorage.neoforge.network.terminal.TerminalActionPayload;
+import de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload;
+import de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload;
+import de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload;
+import de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload;
+import de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload;
 import de.mts.beyondstorage.neoforge.registry.ModMenus;
 import de.mts.beyondstorage.neoforge.runtime.AccessPointRegistry;
 import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
@@ -18,115 +23,93 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.CraftingContainer;
-import net.minecraft.world.inventory.ResultContainer;
-import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.CraftingInput;
-import net.minecraft.world.item.crafting.CraftingRecipe;
-import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
-import java.util.Optional;
 
 /**
- * Unified 3-tab container menu shared by {@code terminal}, 1U {@code rack_terminal} KVM console,
- * and wireless {@code network_tablet}.
+ * Unified 4-tab container menu shared by {@code terminal}, 1U {@code rack_terminal} KVM console,
+ * and wireless {@code network_tablet} via {@link TerminalAccessSource}.
  *
- * <p>Slot layout:
- * <ul>
- *     <li>Slot {@code 0}: Crafting output ({@link ResultSlot}, active on Tab 2) with auto-refill</li>
- *     <li>Slots {@code 1..9}: {@code 3x3} crafting grid (active on Tab 2)</li>
- *     <li>Slots {@code 10..45}: 36 player inventory slots (active on Tabs 1 &amp; 2)</li>
- * </ul>
+ * <p>Holds 36 player inventory slots active exclusively on Tab 0 ({@code STORAGE}); Tabs 1–3
+ * reclaim the full panel height. Sends pull-delta telemetry strictly for the active tab every
+ * 5 ticks (0 traffic when closed or unchanged).
  */
 public final class TerminalMenu extends AbstractContainerMenu {
-    public static final int IMAGE_WIDTH = 360;
+    public static final int IMAGE_WIDTH = 368;
     public static final int IMAGE_HEIGHT = 244;
 
     public static final int TAB_STORAGE = 0;
-    public static final int TAB_CRAFTING = 1;
-    public static final int TAB_NETWORK_INFO = 2;
+    public static final int TAB_COMPUTE_JOBS = 1;
+    public static final int TAB_TOPOLOGY = 2;
+    public static final int TAB_RECIPES_KERNELS = 3;
+    public static final int TAB_COUNT = 4;
 
-    public static final int CRAFT_GRID_X = 24;
-    public static final int CRAFT_GRID_Y = 58;
-    public static final int CRAFT_RESULT_X = 114;
-    public static final int CRAFT_RESULT_Y = 76;
     public static final int INV_LEFT_X = 16;
     public static final int INV_TOP_Y = 162;
-
-    public static final int RESULT_SLOT = 0;
-    public static final int CRAFT_START = 1;
-    public static final int CRAFT_END = 10;
-    public static final int PLAYER_INV_START = 10;
-    public static final int PLAYER_MAIN_END = 37;
-    public static final int PLAYER_INV_END = 46;
+    public static final int PLAYER_INV_START = 0;
+    public static final int PLAYER_MAIN_END = 27;
+    public static final int PLAYER_INV_END = 36;
 
     public static final int POLL_INTERVAL_TICKS = 5;
     private static final int TABLET_RANGE_CHECK_INTERVAL = 20;
-    private static final double MAX_BLOCK_DISTANCE_SQR = 64.0;
 
-    private final TerminalAccessContext accessContext;
+    private final TerminalAccessSource accessSource;
     private final Player player;
-    private final TransientCraftingContainer craftSlots = new TransientCraftingContainer(this, 3, 3);
-    private final ResultContainer resultSlots = new ResultContainer();
 
     private int activeTab = TAB_STORAGE;
     private int ticksSinceLastPoll;
     private int ticksSinceTabletCheck;
     private boolean initialSent;
     private boolean forceSync;
+
     private int cachedApDistance = -1;
     private int cachedApRange;
     private boolean tabletStillConnected = true;
-    private @Nullable TerminalSnapshotPayload lastSentPayload;
 
-    public TerminalMenu(int containerId, Inventory playerInventory, TerminalAccessContext accessContext) {
+    private long activePlanRequestId;
+    private @Nullable TerminalStorageDeltaPayload lastSentStorage;
+    private @Nullable TerminalComputeDeltaPayload lastSentCompute;
+    private @Nullable TerminalTopologyDeltaPayload lastSentTopology;
+    private @Nullable TerminalRecipesDeltaPayload lastSentRecipes;
+    private @Nullable TerminalPlanPreviewPayload lastSentPlanPreview;
+
+    public TerminalMenu(int containerId, Inventory playerInventory, TerminalAccessSource accessSource) {
         super(ModMenus.TERMINAL.get(), containerId);
-        this.accessContext = accessContext;
+        this.accessSource = accessSource;
         this.player = playerInventory.player;
-
-        addSlot(new AutoRefillResultSlot(playerInventory.player, this.craftSlots, this.resultSlots, 0,
-                CRAFT_RESULT_X, CRAFT_RESULT_Y));
-
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 3; col++) {
-                addSlot(new TabAwareSlot(this.craftSlots, col + row * 3,
-                        CRAFT_GRID_X + col * 18, CRAFT_GRID_Y + row * 18, TAB_CRAFTING));
-            }
-        }
 
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                addSlot(new InvTabSlot(playerInventory, col + row * 9 + 9,
+                addSlot(new StorageTabSlot(playerInventory, col + row * 9 + 9,
                         INV_LEFT_X + col * 18, INV_TOP_Y + row * 18));
             }
         }
         for (int col = 0; col < 9; col++) {
-            addSlot(new InvTabSlot(playerInventory, col,
+            addSlot(new StorageTabSlot(playerInventory, col,
                     INV_LEFT_X + col * 18, INV_TOP_Y + 58));
         }
     }
 
     public TerminalMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
-        this(containerId, playerInventory, TerminalAccessContext.STREAM_CODEC.decode(extraData));
+        this(containerId, playerInventory, TerminalAccessSource.STREAM_CODEC.decode(extraData));
     }
 
-    public static void open(ServerPlayer player, TerminalAccessContext context, Component title) {
+    public static void open(ServerPlayer player, TerminalAccessSource source, Component title) {
         player.openMenu(
-                new SimpleMenuProvider((id, inv, p) -> new TerminalMenu(id, inv, context), title),
-                buf -> TerminalAccessContext.STREAM_CODEC.encode(buf, context)
+                new SimpleMenuProvider((id, inv, p) -> new TerminalMenu(id, inv, source), title),
+                buf -> TerminalAccessSource.STREAM_CODEC.encode(buf, source)
         );
     }
 
-    public TerminalAccessContext getAccessContext() {
-        return this.accessContext;
+    public TerminalAccessSource getAccessSource() {
+        return this.accessSource;
     }
 
     public int getActiveTab() {
@@ -134,27 +117,14 @@ public final class TerminalMenu extends AbstractContainerMenu {
     }
 
     public void setActiveTabClient(int tab) {
-        this.activeTab = Math.clamp(tab, TAB_STORAGE, TAB_NETWORK_INFO);
+        this.activeTab = Math.clamp(tab, TAB_STORAGE, TAB_RECIPES_KERNELS);
     }
 
     @Override
     public boolean stillValid(Player player) {
-        if (this.accessContext.accessMode() == TerminalAccessContext.MODE_TERMINAL_BLOCK) {
-            if (!player.level().getBlockState(this.accessContext.blockPos()).is(ModBlocks.TERMINAL.get())) {
-                return false;
-            }
-            return player.distanceToSqr(this.accessContext.blockPos().getCenter()) <= MAX_BLOCK_DISTANCE_SQR;
+        if (!this.accessSource.isWireless()) {
+            return this.accessSource.isPhysicalBlockValid(player);
         }
-        if (this.accessContext.accessMode() == TerminalAccessContext.MODE_RACK_TERMINAL) {
-            if (!(player.level().getBlockEntity(this.accessContext.blockPos()) instanceof ServerRackBlockEntity rackBe)) {
-                return false;
-            }
-            if (!rackBe.isKvmModuleAt(this.accessContext.rackBaseU())) {
-                return false;
-            }
-            return player.distanceToSqr(this.accessContext.blockPos().getCenter()) <= MAX_BLOCK_DISTANCE_SQR;
-        }
-        // MODE_TABLET: server validates AP roaming every 20 ticks inside broadcastChanges().
         return this.tabletStillConnected;
     }
 
@@ -163,10 +133,10 @@ public final class TerminalMenu extends AbstractContainerMenu {
         if (runtime == null) {
             return 0L;
         }
-        if (this.accessContext.accessMode() == TerminalAccessContext.MODE_TABLET) {
-            return this.accessContext.boundNetworkId();
+        if (this.accessSource.isWireless()) {
+            return this.accessSource.boundNetworkId();
         }
-        return runtime.resolveNetworkIdAt(NodePos.of(serverLevel.dimension(), this.accessContext.blockPos()));
+        return runtime.resolveNetworkIdAt(NodePos.of(serverLevel.dimension(), this.accessSource.blockPos()));
     }
 
     @Override
@@ -182,182 +152,256 @@ public final class TerminalMenu extends AbstractContainerMenu {
                 || !(serverPlayer.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        if (this.accessContext.accessMode() == TerminalAccessContext.MODE_TABLET) {
+        if (this.accessSource.isWireless()) {
             this.ticksSinceTabletCheck++;
             if (!this.initialSent || this.ticksSinceTabletCheck >= TABLET_RANGE_CHECK_INTERVAL) {
                 this.ticksSinceTabletCheck = 0;
-                checkTabletSignal(serverPlayer);
+                checkTabletSignalAndDisconnectIfLost(serverPlayer);
                 if (!this.tabletStillConnected) {
-                    serverPlayer.closeContainer();
                     return;
                 }
             }
         }
+
+        // Poll compiling modal preview every 2 ticks while active and non-terminal.
+        if (this.activePlanRequestId > 0L) {
+            boolean compiling = this.lastSentPlanPreview != null
+                    && (this.lastSentPlanPreview.state() == TerminalPlanPreviewPayload.STATE_QUEUED
+                    || this.lastSentPlanPreview.state() == TerminalPlanPreviewPayload.STATE_COMPILING);
+            if (compiling && (this.ticksSinceLastPoll % 2 == 1)) {
+                pushPlanPreviewIfChanged(serverPlayer, serverLevel);
+            }
+        }
+
         this.ticksSinceLastPoll++;
         if (!this.initialSent || this.forceSync || this.ticksSinceLastPoll >= POLL_INTERVAL_TICKS) {
             this.ticksSinceLastPoll = 0;
             this.forceSync = false;
-            pushTelemetryIfChanged(serverPlayer, serverLevel);
+            pushActiveTabTelemetryIfChanged(serverPlayer, serverLevel, false);
+            pushPlanPreviewIfChanged(serverPlayer, serverLevel);
         }
     }
 
-    private void checkTabletSignal(ServerPlayer serverPlayer) {
+    private void checkTabletSignalAndDisconnectIfLost(ServerPlayer serverPlayer) {
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
             this.tabletStillConnected = false;
+            serverPlayer.sendOverlayMessage(
+                    Component.translatable("beyondstorage.ui.terminal.tablet.runtime_offline").withColor(UiTokens.STATUS_CRIMSON)
+            );
+            serverPlayer.closeContainer();
             return;
         }
+        boolean hasTablet = this.accessSource.playerStillHasBoundTablet(serverPlayer);
         int cx = serverPlayer.blockPosition().getX() >> 4;
         int cz = serverPlayer.blockPosition().getZ() >> 4;
         String dim = serverPlayer.level().dimension().identifier().toString();
-        BeyondStorageRuntimeManager.WirelessCheckResult res =
-                runtime.checkWirelessAccess(this.accessContext.boundNetworkId(), dim, cx, cz);
+        BeyondStorageRuntimeManager.WirelessCheckResult res = runtime.checkWirelessAccess(
+                this.accessSource.boundNetworkId(),
+                this.accessSource.boundDimensionId(),
+                hasTablet,
+                dim,
+                cx,
+                cz
+        );
         AccessPointRegistry.WirelessQueryResult q = res.query();
         this.cachedApDistance = q.chebyshevDistance();
         this.cachedApRange = q.nearestRangeChunks();
         this.tabletStillConnected = (q.status() == AccessPointRegistry.WirelessStatus.CONNECTED);
+
+        if (!this.tabletStillConnected) {
+            Component msg = switch (q.status()) {
+                case UNBOUND -> Component.translatable("beyondstorage.ui.terminal.tablet.lost_item")
+                        .withColor(UiTokens.STATUS_AMBER);
+                case OUT_OF_RANGE -> Component.translatable("beyondstorage.ui.terminal.tablet.out_of_range",
+                                q.chebyshevDistance(), q.nearestRangeChunks())
+                        .withColor(UiTokens.STATUS_AMBER);
+                case WRONG_DIMENSION -> Component.translatable("beyondstorage.ui.terminal.tablet.wrong_dimension",
+                                this.accessSource.boundNetworkId(), dim)
+                        .withColor(UiTokens.STATUS_CRIMSON);
+                case NO_ACCESS_POINT -> Component.translatable("beyondstorage.ui.terminal.tablet.no_ap",
+                                this.accessSource.boundNetworkId())
+                        .withColor(UiTokens.STATUS_CRIMSON);
+                case PORT_DEFICIT -> Component.translatable("beyondstorage.ui.terminal.tablet.port_deficit",
+                                this.accessSource.boundNetworkId())
+                        .withColor(UiTokens.STATUS_CRIMSON);
+                case UNPOWERED -> Component.translatable("beyondstorage.ui.terminal.tablet.unpowered",
+                                this.accessSource.boundNetworkId())
+                        .withColor(UiTokens.STATUS_CRIMSON);
+                default -> Component.translatable("beyondstorage.ui.terminal.tablet.offline",
+                                this.accessSource.boundNetworkId())
+                        .withColor(UiTokens.STATUS_CRIMSON);
+            };
+            serverPlayer.sendOverlayMessage(msg);
+            serverPlayer.closeContainer();
+        }
     }
 
     public void forcePushTelemetry() {
         this.forceSync = true;
         if (this.player instanceof ServerPlayer serverPlayer
                 && serverPlayer.level() instanceof ServerLevel serverLevel) {
-            if (this.accessContext.accessMode() == TerminalAccessContext.MODE_TABLET) {
-                checkTabletSignal(serverPlayer);
+            if (this.accessSource.isWireless()) {
+                checkTabletSignalAndDisconnectIfLost(serverPlayer);
+                if (!this.tabletStillConnected) {
+                    return;
+                }
             }
             this.ticksSinceLastPoll = 0;
             this.forceSync = false;
-            pushTelemetryIfChanged(serverPlayer, serverLevel);
+            pushActiveTabTelemetryIfChanged(serverPlayer, serverLevel, true);
+            pushPlanPreviewIfChanged(serverPlayer, serverLevel);
         }
     }
 
-    private void pushTelemetryIfChanged(ServerPlayer serverPlayer, ServerLevel serverLevel) {
+    private void pushActiveTabTelemetryIfChanged(ServerPlayer serverPlayer, ServerLevel serverLevel, boolean force) {
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
             return;
         }
         long netId = resolveNetworkId(serverLevel);
-        TerminalSnapshotPayload current = runtime.buildTerminalSnapshotPayload(
-                this.accessContext.accessMode(), netId, this.cachedApDistance, this.cachedApRange
-        );
-        if (!this.initialSent || !Objects.equals(current, this.lastSentPayload)) {
-            this.initialSent = true;
-            this.lastSentPayload = current;
-            PacketDistributor.sendToPlayer(serverPlayer, current);
-        }
-    }
+        boolean wireless = this.accessSource.isWireless();
+        this.initialSent = true;
 
-    @Override
-    public void slotsChanged(Container container) {
-        super.slotsChanged(container);
-        if (container == this.craftSlots && this.player.level() instanceof ServerLevel serverLevel) {
-            updateCraftingResult(serverLevel);
-        }
-    }
-
-    private void updateCraftingResult(ServerLevel serverLevel) {
-        CraftingInput input = CraftingInput.of(3, 3, this.craftSlots.getItems());
-        ItemStack result = ItemStack.EMPTY;
-        Optional<RecipeHolder<CraftingRecipe>> match = serverLevel.getServer()
-                .getRecipeManager()
-                .getRecipeFor(RecipeType.CRAFTING, input, serverLevel);
-        if (match.isPresent()) {
-            RecipeHolder<CraftingRecipe> holder = match.get();
-            if (this.player instanceof ServerPlayer sp && this.resultSlots.setRecipeUsed(sp, holder)) {
-                ItemStack assembled = holder.value().assemble(input);
-                if (assembled.isItemEnabled(serverLevel.enabledFeatures())) {
-                    result = assembled;
+        switch (this.activeTab) {
+            case TAB_STORAGE -> {
+                TerminalStorageDeltaPayload payload = runtime.buildTerminalStorageDelta(
+                        netId, wireless, this.cachedApDistance, this.cachedApRange);
+                if (force || !Objects.equals(payload, this.lastSentStorage)) {
+                    this.lastSentStorage = payload;
+                    PacketDistributor.sendToPlayer(serverPlayer, payload);
                 }
             }
+            case TAB_COMPUTE_JOBS -> {
+                TerminalComputeDeltaPayload payload = runtime.buildTerminalComputeDelta(
+                        netId, wireless, this.cachedApDistance, this.cachedApRange);
+                if (force || !Objects.equals(payload, this.lastSentCompute)) {
+                    this.lastSentCompute = payload;
+                    PacketDistributor.sendToPlayer(serverPlayer, payload);
+                }
+            }
+            case TAB_TOPOLOGY -> {
+                TerminalTopologyDeltaPayload payload = runtime.buildTerminalTopologyDelta(
+                        netId, wireless, this.cachedApDistance, this.cachedApRange);
+                if (force || !Objects.equals(payload, this.lastSentTopology)) {
+                    this.lastSentTopology = payload;
+                    PacketDistributor.sendToPlayer(serverPlayer, payload);
+                }
+            }
+            case TAB_RECIPES_KERNELS -> {
+                TerminalRecipesDeltaPayload payload = runtime.buildTerminalRecipesDelta(
+                        netId, wireless, this.cachedApDistance, this.cachedApRange);
+                if (force || !Objects.equals(payload, this.lastSentRecipes)) {
+                    this.lastSentRecipes = payload;
+                    PacketDistributor.sendToPlayer(serverPlayer, payload);
+                }
+            }
+            default -> {
+            }
         }
-        this.resultSlots.setItem(0, result);
-        broadcastChanges();
     }
 
-    public void handleAction(ServerPlayer serverPlayer, byte action, long targetId, byte clickKind) {
+    private void pushPlanPreviewIfChanged(ServerPlayer serverPlayer, ServerLevel serverLevel) {
+        if (this.activePlanRequestId <= 0L) {
+            return;
+        }
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
+            return;
+        }
+        long netId = resolveNetworkId(serverLevel);
+        TerminalPlanPreviewPayload preview = runtime.buildTerminalPlanPreview(netId, this.activePlanRequestId);
+        if (preview != null && !Objects.equals(preview, this.lastSentPlanPreview)) {
+            this.lastSentPlanPreview = preview;
+            PacketDistributor.sendToPlayer(serverPlayer, preview);
+        }
+    }
+
+    public void handleAction(ServerPlayer serverPlayer, TerminalActionPayload payload) {
         if (!(serverPlayer.level() instanceof ServerLevel serverLevel)) {
             return;
         }
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         long netId = resolveNetworkId(serverLevel);
 
-        switch (action) {
-            case TerminalActionPayload.ACTION_SET_TAB -> {
-                this.activeTab = Math.clamp((int) targetId, TAB_STORAGE, TAB_NETWORK_INFO);
-                broadcastChanges();
+        switch (payload.action()) {
+            case TerminalActionPayload.SWITCH_TAB -> {
+                int nextTab = Math.clamp(payload.intArg(), TAB_STORAGE, TAB_RECIPES_KERNELS);
+                this.activeTab = nextTab;
+                this.ticksSinceLastPoll = 0;
+                pushActiveTabTelemetryIfChanged(serverPlayer, serverLevel, true);
             }
-            case TerminalActionPayload.ACTION_INSERT_CARRIED -> {
+            case TerminalActionPayload.STORAGE_INSERT_CARRIED -> {
                 if (runtime == null || netId <= 0L) {
                     return;
                 }
-                ItemStack carried = getCarried();
-                if (carried.isEmpty()) {
+                handleInsertCarried(runtime, serverLevel, netId, payload.boolArg());
+            }
+            case TerminalActionPayload.STORAGE_EXTRACT -> {
+                if (runtime == null || netId <= 0L || payload.primaryId() == ResourceKey.EMPTY) {
                     return;
                 }
-                ItemStack toInsert = (clickKind == TerminalActionPayload.INSERT_SINGLE)
-                        ? carried.copyWithCount(1)
-                        : carried.copy();
-                long inserted = runtime.insertItemIntoNetwork(netId, toInsert, serverLevel.registryAccess());
-                if (inserted > 0L) {
-                    carried.shrink((int) inserted);
-                    if (carried.isEmpty()) {
-                        setCarried(ItemStack.EMPTY);
-                    }
-                    broadcastFullState();
-                    forcePushTelemetry();
+                handleExtractResource(runtime, serverPlayer, serverLevel, netId, payload.primaryId(), payload.intArg());
+            }
+            case TerminalActionPayload.REQUEST_CRAFT_PLAN -> {
+                if (runtime == null || netId <= 0L || payload.secondaryAmount() <= 0L) {
+                    return;
+                }
+                if (this.activePlanRequestId > 0L) {
+                    runtime.terminalCancelPlanRequest(this.activePlanRequestId);
+                    this.activePlanRequestId = 0L;
+                    this.lastSentPlanPreview = null;
+                }
+                PlanRequestSnapshot snap = runtime.terminalRequestCraftPlanAsync(
+                        netId, payload.primaryId(), payload.secondaryAmount());
+                if (snap.requestId() > 0L) {
+                    this.activePlanRequestId = snap.requestId();
+                    pushPlanPreviewIfChanged(serverPlayer, serverLevel);
                 }
             }
-            case TerminalActionPayload.ACTION_EXTRACT_RESOURCE -> {
-                if (runtime == null || netId <= 0L || targetId == ResourceKey.EMPTY) {
+            case TerminalActionPayload.CONFIRM_CRAFT_PLAN -> {
+                if (runtime == null || netId <= 0L) {
                     return;
                 }
-                ItemStack preview = runtime.getVariantRegistry().createItemStack(targetId, 1);
-                if (preview.isEmpty()) {
-                    return;
+                long reqId = payload.primaryId();
+                if (reqId > 0L && reqId == this.activePlanRequestId) {
+                    long jobId = runtime.terminalConfirmCraftPlan(netId, reqId, payload.boolArg());
+                    if (jobId > 0L) {
+                        this.activePlanRequestId = 0L;
+                        this.lastSentPlanPreview = null;
+                        forcePushTelemetry();
+                    } else {
+                        pushPlanPreviewIfChanged(serverPlayer, serverLevel);
+                    }
                 }
-                if (clickKind == TerminalActionPayload.CLICK_SHIFT_TO_INVENTORY) {
-                    ItemStack extracted = runtime.extractItemFromNetwork(netId, targetId, preview.getMaxStackSize());
-                    if (!extracted.isEmpty()) {
-                        if (!serverPlayer.getInventory().add(extracted)) {
-                            // Refund remainder losslessly to the network.
-                            runtime.insertItemIntoNetwork(netId, extracted, serverLevel.registryAccess());
-                        }
-                        broadcastFullState();
+            }
+            case TerminalActionPayload.CANCEL_CRAFT_PLAN_REQUEST -> {
+                long reqId = payload.primaryId();
+                if (runtime != null && reqId > 0L) {
+                    runtime.terminalCancelPlanRequest(reqId);
+                }
+                if (reqId == 0L || reqId == this.activePlanRequestId) {
+                    this.activePlanRequestId = 0L;
+                    this.lastSentPlanPreview = null;
+                }
+            }
+            case TerminalActionPayload.START_PINNED_PLAN -> {
+                if (runtime != null && netId > 0L && payload.primaryId() > 0L) {
+                    if (runtime.terminalStartPinnedPlan(netId, payload.primaryId()) > 0L) {
                         forcePushTelemetry();
                     }
-                } else {
-                    ItemStack carried = getCarried();
-                    if (!carried.isEmpty() && !ItemStack.isSameItemSameComponents(carried, preview)) {
-                        return;
-                    }
-                    int maxSpace = preview.getMaxStackSize() - (carried.isEmpty() ? 0 : carried.getCount());
-                    if (maxSpace <= 0) {
-                        return;
-                    }
-                    int want = (clickKind == TerminalActionPayload.CLICK_ONE_OR_HALF_TO_CURSOR)
-                            ? 1
-                            : maxSpace;
-                    ItemStack extracted = runtime.extractItemFromNetwork(netId, targetId, Math.min(want, maxSpace));
-                    if (!extracted.isEmpty()) {
-                        if (carried.isEmpty()) {
-                            setCarried(extracted);
-                        } else {
-                            carried.grow(extracted.getCount());
-                        }
-                        broadcastFullState();
+                }
+            }
+            case TerminalActionPayload.UNPIN_PLAN -> {
+                if (runtime != null && netId > 0L && payload.primaryId() > 0L) {
+                    if (runtime.terminalUnpinPlan(netId, payload.primaryId())) {
                         forcePushTelemetry();
                     }
                 }
             }
-            case TerminalActionPayload.ACTION_CLEAR_CRAFT_GRID -> {
-                returnCraftGridToNetwork(serverPlayer, serverLevel);
-                updateCraftingResult(serverLevel);
-                broadcastFullState();
-                forcePushTelemetry();
-            }
-            case TerminalActionPayload.ACTION_CANCEL_CRAFT_JOB -> {
-                if (runtime != null && netId > 0L) {
-                    if (runtime.cancelCraftingJob(netId, targetId)) {
+            case TerminalActionPayload.CANCEL_JOB -> {
+                if (runtime != null && netId > 0L && payload.primaryId() > 0L) {
+                    if (runtime.cancelCraftingJob(netId, payload.primaryId())) {
                         forcePushTelemetry();
                     }
                 }
@@ -367,34 +411,122 @@ public final class TerminalMenu extends AbstractContainerMenu {
         }
     }
 
-    private void returnCraftGridToNetwork(Player targetPlayer, ServerLevel serverLevel) {
-        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
-        long netId = resolveNetworkId(serverLevel);
-        for (int i = 0; i < this.craftSlots.getContainerSize(); i++) {
-            ItemStack stack = this.craftSlots.getItem(i);
-            if (stack.isEmpty()) {
-                continue;
+    private void handleInsertCarried(
+            BeyondStorageRuntimeManager runtime,
+            ServerLevel serverLevel,
+            long netId,
+            boolean singleItem
+    ) {
+        ItemStack carried = getCarried();
+        if (carried.isEmpty()) {
+            return;
+        }
+        // Handle single filled fluid bucket -> fluid storage + empty bucket.
+        FluidStack contained = FluidUtil.getFirstStackContained(carried);
+        if (!contained.isEmpty() && carried.getCount() == 1) {
+            long insertedMb = runtime.terminalInsertFluid(netId, contained, serverLevel.registryAccess());
+            if (insertedMb == contained.getAmount()) {
+                setCarried(new ItemStack(Items.BUCKET));
+                broadcastFullState();
+                forcePushTelemetry();
+                return;
             }
-            if (runtime != null && netId > 0L) {
-                long inserted = runtime.insertItemIntoNetwork(netId, stack, serverLevel.registryAccess());
-                if (inserted > 0L) {
-                    stack.shrink((int) inserted);
+        }
+        ItemStack toInsert = singleItem ? carried.copyWithCount(1) : carried.copy();
+        long inserted = runtime.terminalInsertItem(netId, toInsert, serverLevel.registryAccess());
+        if (inserted > 0L) {
+            carried.shrink((int) inserted);
+            if (carried.isEmpty()) {
+                setCarried(ItemStack.EMPTY);
+            }
+            broadcastFullState();
+            forcePushTelemetry();
+        }
+    }
+
+    private void handleExtractResource(
+            BeyondStorageRuntimeManager runtime,
+            ServerPlayer serverPlayer,
+            ServerLevel serverLevel,
+            long netId,
+            long resourceKey,
+            int mode
+    ) {
+        byte kind = ResourceKey.kindOf(resourceKey);
+        if (kind == ResourceKind.FLUID) {
+            ItemStack carried = getCarried();
+            if (carried.isEmpty() || !carried.is(Items.BUCKET)) {
+                return;
+            }
+            ItemStack filled = runtime.terminalExtractFluidBucket(netId, resourceKey);
+            if (!filled.isEmpty()) {
+                if (carried.getCount() == 1) {
+                    setCarried(filled);
+                } else {
+                    carried.shrink(1);
+                    if (!serverPlayer.getInventory().add(filled)) {
+                        serverPlayer.drop(filled, false);
+                    }
                 }
+                broadcastFullState();
+                forcePushTelemetry();
             }
-            if (!stack.isEmpty()) {
-                targetPlayer.getInventory().placeItemBackInInventory(stack.copy());
+            return;
+        }
+
+        if (kind != ResourceKind.ITEM) {
+            return;
+        }
+        ItemStack preview = runtime.getVariantRegistry().createItemStack(resourceKey, 1);
+        if (preview.isEmpty()) {
+            return;
+        }
+        if (mode == TerminalActionPayload.EXTRACT_TO_INVENTORY) {
+            ItemStack extracted = runtime.terminalExtractItem(netId, resourceKey, preview.getMaxStackSize());
+            if (!extracted.isEmpty()) {
+                if (!serverPlayer.getInventory().add(extracted)) {
+                    runtime.insertItemIntoNetwork(netId, extracted, serverLevel.registryAccess());
+                }
+                broadcastFullState();
+                forcePushTelemetry();
             }
-            this.craftSlots.setItem(i, ItemStack.EMPTY);
+            return;
+        }
+        ItemStack carried = getCarried();
+        if (!carried.isEmpty() && !ItemStack.isSameItemSameComponents(carried, preview)) {
+            return;
+        }
+        int maxSpace = preview.getMaxStackSize() - (carried.isEmpty() ? 0 : carried.getCount());
+        if (maxSpace <= 0) {
+            return;
+        }
+        int want = switch (mode) {
+            case TerminalActionPayload.EXTRACT_SINGLE -> 1;
+            case TerminalActionPayload.EXTRACT_HALF_STACK -> Math.max(1, preview.getMaxStackSize() / 2);
+            default -> maxSpace;
+        };
+        ItemStack extracted = runtime.terminalExtractItem(netId, resourceKey, Math.min(want, maxSpace));
+        if (!extracted.isEmpty()) {
+            if (carried.isEmpty()) {
+                setCarried(extracted);
+            } else {
+                carried.grow(extracted.getCount());
+            }
+            broadcastFullState();
+            forcePushTelemetry();
         }
     }
 
     @Override
     public void removed(Player player) {
         super.removed(player);
-        if (player.level() instanceof ServerLevel serverLevel) {
-            returnCraftGridToNetwork(player, serverLevel);
-        } else {
-            clearContainer(player, this.craftSlots);
+        if (this.activePlanRequestId > 0L) {
+            BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+            if (runtime != null) {
+                runtime.terminalCancelPlanRequest(this.activePlanRequestId);
+            }
+            this.activePlanRequestId = 0L;
+            this.lastSentPlanPreview = null;
         }
     }
 
@@ -409,13 +541,13 @@ public final class TerminalMenu extends AbstractContainerMenu {
         }
         ItemStack stack = slot.getItem();
 
-        if (this.activeTab == TAB_STORAGE && index >= PLAYER_INV_START) {
+        if (this.activeTab == TAB_STORAGE) {
             if (player.level() instanceof ServerLevel serverLevel) {
                 BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
                 long netId = resolveNetworkId(serverLevel);
                 if (runtime != null && netId > 0L) {
                     ItemStack before = stack.copy();
-                    long inserted = runtime.insertItemIntoNetwork(netId, stack, serverLevel.registryAccess());
+                    long inserted = runtime.terminalInsertItem(netId, stack, serverLevel.registryAccess());
                     if (inserted <= 0L) {
                         return ItemStack.EMPTY;
                     }
@@ -429,42 +561,14 @@ public final class TerminalMenu extends AbstractContainerMenu {
             return ItemStack.EMPTY;
         }
 
-        if (index == RESULT_SLOT) {
-            ItemStack copy = stack.copy();
-            int craftedCount = 0;
-            int maxCraft = Math.max(1, stack.getMaxStackSize());
-            while (craftedCount < maxCraft && slot.hasItem()) {
-                ItemStack current = slot.getItem();
-                if (!moveItemStackTo(current.copy(), PLAYER_INV_START, PLAYER_INV_END, true)) {
-                    break;
-                }
-                int takeAmt = current.getCount();
-                slot.onTake(player, current);
-                craftedCount += takeAmt;
-                if (current.isEmpty() && !slot.hasItem()) {
-                    break;
-                }
-                // Guard against partial move loops.
-                if (takeAmt <= 0) {
-                    break;
-                }
-            }
-            return craftedCount > 0 ? copy : ItemStack.EMPTY;
-        }
-
         ItemStack copy = stack.copy();
-        if (index >= CRAFT_START && index < CRAFT_END) {
-            if (!moveItemStackTo(stack, PLAYER_INV_START, PLAYER_INV_END, true)) {
-                return ItemStack.EMPTY;
-            }
-        } else if (index >= PLAYER_INV_START && index < PLAYER_MAIN_END) {
+        if (index < PLAYER_MAIN_END) {
             if (!moveItemStackTo(stack, PLAYER_MAIN_END, PLAYER_INV_END, false)) {
                 return ItemStack.EMPTY;
             }
         } else if (!moveItemStackTo(stack, PLAYER_INV_START, PLAYER_MAIN_END, false)) {
             return ItemStack.EMPTY;
         }
-
         if (stack.isEmpty()) {
             slot.setByPlayer(ItemStack.EMPTY);
         } else {
@@ -473,76 +577,14 @@ public final class TerminalMenu extends AbstractContainerMenu {
         return copy;
     }
 
-    @Override
-    public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
-        return slot.container != this.resultSlots && super.canTakeItemForPickAll(stack, slot);
-    }
-
-    private final class TabAwareSlot extends Slot {
-        private final int visibleTab;
-
-        TabAwareSlot(Container container, int index, int x, int y, int visibleTab) {
-            super(container, index, x, y);
-            this.visibleTab = visibleTab;
-        }
-
-        @Override
-        public boolean isActive() {
-            return TerminalMenu.this.activeTab == this.visibleTab;
-        }
-    }
-
-    private final class InvTabSlot extends Slot {
-        InvTabSlot(Container container, int index, int x, int y) {
+    private final class StorageTabSlot extends Slot {
+        StorageTabSlot(Container container, int index, int x, int y) {
             super(container, index, x, y);
         }
 
         @Override
         public boolean isActive() {
-            return TerminalMenu.this.activeTab != TAB_NETWORK_INFO;
-        }
-    }
-
-    private final class AutoRefillResultSlot extends ResultSlot {
-        AutoRefillResultSlot(Player player, CraftingContainer craftSlots, Container resultContainer, int slot, int x, int y) {
-            super(player, craftSlots, resultContainer, slot, x, y);
-        }
-
-        @Override
-        public boolean isActive() {
-            return TerminalMenu.this.activeTab == TAB_CRAFTING;
-        }
-
-        @Override
-        public void onTake(Player player, ItemStack stack) {
-            ItemResource[] before = new ItemResource[9];
-            for (int i = 0; i < 9; i++) {
-                ItemStack s = TerminalMenu.this.craftSlots.getItem(i);
-                before[i] = s.isEmpty() ? ItemResource.EMPTY : ItemResource.of(s);
-            }
-            super.onTake(player, stack);
-
-            if (player.level() instanceof ServerLevel serverLevel) {
-                BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
-                long netId = resolveNetworkId(serverLevel);
-                if (runtime != null && netId > 0L) {
-                    boolean refilledAny = false;
-                    for (int i = 0; i < 9; i++) {
-                        if (!before[i].isEmpty() && TerminalMenu.this.craftSlots.getItem(i).isEmpty()) {
-                            long key = runtime.getVariantRegistry().internItemResource(before[i], serverLevel.registryAccess());
-                            ItemStack replacement = runtime.extractItemFromNetwork(netId, key, 1);
-                            if (!replacement.isEmpty()) {
-                                TerminalMenu.this.craftSlots.setItem(i, replacement);
-                                refilledAny = true;
-                            }
-                        }
-                    }
-                    if (refilledAny) {
-                        forcePushTelemetry();
-                    }
-                }
-                updateCraftingResult(serverLevel);
-            }
+            return TerminalMenu.this.activeTab == TAB_STORAGE;
         }
     }
 }

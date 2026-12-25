@@ -120,7 +120,26 @@ public final class BeyondStorageClient {
         event.register(MachineGateTelemetryPayload.TYPE, ClientPayloadHandlers::handleGateTelemetry);
         event.register(ExtractorTelemetryPayload.TYPE, ClientPayloadHandlers::handleExtractorTelemetry);
         event.register(AccessPointTelemetryPayload.TYPE, ClientPayloadHandlers::handleApTelemetry);
-        event.register(de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TYPE, ClientPayloadHandlers::handleTerminalSnapshot);
+        event.register(
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload.TYPE,
+                ClientPayloadHandlers::handleTerminalStorageDelta
+        );
+        event.register(
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload.TYPE,
+                ClientPayloadHandlers::handleTerminalComputeDelta
+        );
+        event.register(
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.TYPE,
+                ClientPayloadHandlers::handleTerminalTopologyDelta
+        );
+        event.register(
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload.TYPE,
+                ClientPayloadHandlers::handleTerminalRecipesDelta
+        );
+        event.register(
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload.TYPE,
+                ClientPayloadHandlers::handleTerminalPlanPreview
+        );
         event.register(de.mts.beyondstorage.neoforge.network.WaferPressTelemetryPayload.TYPE, ClientPayloadHandlers::handleWaferPressTelemetry);
         event.register(de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload.TYPE, ClientPayloadHandlers::handleResearchBayTelemetry);
         event.register(de.mts.beyondstorage.neoforge.network.RouterConfigTelemetryPayload.TYPE, ClientPayloadHandlers::handleRouterConfigTelemetry);

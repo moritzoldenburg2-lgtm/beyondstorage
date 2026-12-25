@@ -3,7 +3,7 @@ package de.mts.beyondstorage.neoforge.network;
 import de.mts.beyondstorage.core.CoreConstants;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
 import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
-import de.mts.beyondstorage.neoforge.menu.TerminalAccessContext;
+import de.mts.beyondstorage.neoforge.menu.TerminalAccessSource;
 import de.mts.beyondstorage.neoforge.menu.TerminalMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -75,7 +75,7 @@ public record KvmOpenTerminalPayload(
         }
         TerminalMenu.open(
                 player,
-                TerminalAccessContext.rackTerminal(payload.rackPos, payload.baseU),
+                TerminalAccessSource.rackKvm(payload.rackPos, payload.baseU),
                 Component.translatable("beyondstorage.ui.terminal.title_kvm")
         );
     }
