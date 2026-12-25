@@ -64,4 +64,11 @@ public record ScalingSnapshot(
                 BeyondStorageConfig.ALLOW_UNPROFILED_CLASS_C.get()
         );
     }
+
+    public int scaleFePerTick(int baseFe) {
+        if (baseFe <= 0) {
+            return 0;
+        }
+        return (int) Math.clamp(Math.round(baseFe * this.feConsumptionMultiplier), 0L, (long) Integer.MAX_VALUE);
+    }
 }

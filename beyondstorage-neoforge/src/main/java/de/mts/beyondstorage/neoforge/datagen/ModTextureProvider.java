@@ -82,6 +82,18 @@ public final class ModTextureProvider implements DataProvider {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_front_fluid.png"), drawCoolingTowerFront(2)));
             } else if ("network_cable".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/network_cable.png"), drawNetworkCable()));
+            } else if ("machine_gate".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/machine_gate.png"), drawMachineGateSide()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/machine_gate_offline.png"), drawMachineGateFace(0xFF1A1E26)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/machine_gate_active.png"), drawMachineGateFace(0xFF10B981)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/machine_gate_paused.png"), drawMachineGateFace(0xFFF59E0B)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/machine_gate_no_port.png"), drawMachineGateFace(0xFFEF4444)));
+            } else if ("access_point".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/access_point.png"), drawAccessPoint()));
+            } else if ("condensate_extractor".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_extractor.png"), drawCondensateExtractorFront()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_extractor_side.png"), drawCondensateExtractorSide()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_extractor_top.png"), drawCondensateExtractorTop()));
             } else if ("silicon_stalactite".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_age0.png"), drawStalactite(0)));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_age1.png"), drawStalactite(1)));
@@ -622,5 +634,68 @@ public final class ModTextureProvider implements DataProvider {
             return TIER_COLORS[5];
         }
         return CERAMIC;
+    }
+
+    private static BufferedImage drawMachineGateSide() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, ANTHRACITE);
+        fillRect(img, 1, 1, 14, 14, STEEL);
+        fillRect(img, 3, 3, 10, 10, 0xFF232934);
+        fillRect(img, 5, 5, 6, 6, 0xFF151920);
+        return img;
+    }
+
+    private static BufferedImage drawMachineGateFace(int ledColor) {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, ANTHRACITE);
+        fillRect(img, 2, 2, 12, 12, STEEL);
+        fillRect(img, 3, 3, 10, 10, 0xFF232934);
+        fillRect(img, 5, 5, 6, 6, ANTHRACITE);
+        // Centered 2x2 status LED
+        fillRect(img, 7, 7, 2, 2, ledColor);
+        return img;
+    }
+
+    private static BufferedImage drawAccessPoint() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, ANTHRACITE);
+        fillRect(img, 1, 1, 14, 14, 0xFF232934);
+        fillRect(img, 2, 2, 12, 12, CERAMIC);
+        fillRect(img, 3, 3, 10, 10, ANTHRACITE);
+        // Cyan antenna ring
+        fillRect(img, 5, 5, 6, 1, 0xFF22D3EE);
+        fillRect(img, 5, 10, 6, 1, 0xFF22D3EE);
+        fillRect(img, 5, 5, 1, 6, 0xFF22D3EE);
+        fillRect(img, 10, 5, 1, 6, 0xFF22D3EE);
+        fillRect(img, 7, 7, 2, 2, 0xFF22D3EE);
+        return img;
+    }
+
+    private static BufferedImage drawCondensateExtractorFront() {
+        BufferedImage img = blank();
+        drawBevelBox(img, ANTHRACITE, 0xFF151920, COOLANT);
+        // 4 vertical core bays
+        for (int i = 0; i < 4; i++) {
+            int bx = 3 + i * 3;
+            fillRect(img, bx, 3, 2, 7, STEEL);
+            fillRect(img, bx, 4, 2, 2, COOLANT);
+        }
+        return img;
+    }
+
+    private static BufferedImage drawCondensateExtractorSide() {
+        BufferedImage img = blank();
+        drawBevelBox(img, ANTHRACITE, 0xFF232934, STEEL);
+        fillRect(img, 3, 5, 10, 1, 0xFF151920);
+        fillRect(img, 3, 8, 10, 1, 0xFF151920);
+        return img;
+    }
+
+    private static BufferedImage drawCondensateExtractorTop() {
+        BufferedImage img = blank();
+        drawBevelBox(img, ANTHRACITE, 0xFF232934, STEEL_LIGHT);
+        fillRect(img, 4, 4, 8, 8, 0xFF151920);
+        fillRect(img, 6, 6, 4, 4, COOLANT);
+        return img;
     }
 }

@@ -16,6 +16,8 @@ public final class ExtractorNode {
     private final boolean[] slotInstalled = new boolean[SLOT_COUNT];
     private final long[] outputResourceKey = new long[SLOT_COUNT];
     private final long[] outputMbPerBatch = new long[SLOT_COUNT];
+    private final long[] unitOutputMb = new long[SLOT_COUNT];
+    private final long[] pendingOutputMb = new long[SLOT_COUNT];
     private final long[] inputResourceKeys = new long[SLOT_COUNT * MAX_INPUTS_PER_SLOT];
     private final long[] inputAmountsPerBatch = new long[SLOT_COUNT * MAX_INPUTS_PER_SLOT];
     private final int[] fePerTick = new int[SLOT_COUNT];
@@ -80,12 +82,73 @@ public final class ExtractorNode {
         this.slotInstalled[slot] = true;
         this.outputResourceKey[slot] = outputKey;
         this.outputMbPerBatch[slot] = outputMbPerBatch;
+        this.unitOutputMb[slot] = 0L;
+        this.pendingOutputMb[slot] = 0L;
         this.inputResourceKeys[base] = in0Key;
         this.inputAmountsPerBatch[base] = in0Amt;
         this.inputResourceKeys[base + 1] = in1Key;
         this.inputAmountsPerBatch[base + 1] = in1Amt;
         this.inputResourceKeys[base + 2] = in2Key;
         this.inputAmountsPerBatch[base + 2] = in2Amt;
+        this.fePerTick[slot] = fePerTick;
+        this.slotStatus[slot] = ExtractorSlotStatus.OK;
+        this.topologyRevision++;
+    }
+
+    /**
+     * Configures a slot in integer-unit cadenced mode (e.g. T3 {@code 200 mB/s} accumulating to
+     * exact {@code 1_000 mB} units). {@code in0AmtPerUnit..in2AmtPerUnit} specify exact integer
+     * inputs consumed per 1 unit of {@code unitOutputMb}.
+     */
+    public void configureCadencedSlot(
+            int slot,
+            long outputKey,
+            long outputMbPerSecond,
+            long unitOutputMb,
+            long in0Key,
+            long in0AmtPerUnit,
+            long in1Key,
+            long in1AmtPerUnit,
+            long in2Key,
+            long in2AmtPerUnit,
+            int fePerTick
+    ) {
+        validateSlotIndex(slot);
+        if (!ResourceKey.isValid(outputKey)) {
+            throw new IllegalArgumentException("Invalid outputKey: " + outputKey);
+        }
+        if (outputMbPerSecond <= 0L) {
+            throw new IllegalArgumentException("outputMbPerSecond must be > 0: " + outputMbPerSecond);
+        }
+        if (unitOutputMb <= 0L) {
+            throw new IllegalArgumentException("unitOutputMb must be > 0: " + unitOutputMb);
+        }
+        if (fePerTick < 0) {
+            throw new IllegalArgumentException("fePerTick must be >= 0: " + fePerTick);
+        }
+        validateInputPair(0, in0Key, in0AmtPerUnit);
+        validateInputPair(1, in1Key, in1AmtPerUnit);
+        validateInputPair(2, in2Key, in2AmtPerUnit);
+
+        long preservedPending = 0L;
+        if (this.slotInstalled[slot]
+                && this.outputResourceKey[slot] == outputKey
+                && this.unitOutputMb[slot] == unitOutputMb) {
+            preservedPending = Math.min(this.pendingOutputMb[slot], Math.max(unitOutputMb, outputMbPerSecond));
+        }
+
+        int base = slot * MAX_INPUTS_PER_SLOT;
+        this.slotInstalled[slot] = true;
+        this.outputResourceKey[slot] = outputKey;
+        this.outputMbPerBatch[slot] = outputMbPerSecond;
+        this.unitOutputMb[slot] = unitOutputMb;
+        this.pendingOutputMb[slot] = preservedPending;
+        this.inputResourceKeys[base] = in0Key;
+        this.inputAmountsPerBatch[base] = in0AmtPerUnit;
+        this.inputResourceKeys[base + 1] = in1Key;
+        this.inputAmountsPerBatch[base + 1] = in1AmtPerUnit;
+        this.inputResourceKeys[base + 2] = in2Key;
+        this.inputAmountsPerBatch[base + 2] = in2AmtPerUnit;
         this.fePerTick[slot] = fePerTick;
         this.slotStatus[slot] = ExtractorSlotStatus.OK;
         this.topologyRevision++;
@@ -104,6 +167,8 @@ public final class ExtractorNode {
         this.slotInstalled[slot] = false;
         this.outputResourceKey[slot] = ResourceKey.EMPTY;
         this.outputMbPerBatch[slot] = 0L;
+        this.unitOutputMb[slot] = 0L;
+        this.pendingOutputMb[slot] = 0L;
         for (int j = 0; j < MAX_INPUTS_PER_SLOT; j++) {
             this.inputResourceKeys[base + j] = ResourceKey.EMPTY;
             this.inputAmountsPerBatch[base + j] = 0L;
@@ -135,6 +200,11 @@ public final class ExtractorNode {
             }
             if (!powered) {
                 mutated |= setStatus(i, ExtractorSlotStatus.UNPOWERED);
+                continue;
+            }
+
+            if (this.unitOutputMb[i] > 0L) {
+                mutated |= executeCadencedSlot(i, pool, bandwidthPool);
                 continue;
             }
 
@@ -311,6 +381,169 @@ public final class ExtractorNode {
         this.lastBatchMutated = mutated;
     }
 
+    private boolean executeCadencedSlot(int i, StoragePool pool, BandwidthPool bandwidthPool) {
+        long outKey = this.outputResourceKey[i];
+        long rateMb = this.outputMbPerBatch[i];
+        long uOut = this.unitOutputMb[i];
+        long shortageCap = Math.max(uOut, rateMb);
+        int base = i * MAX_INPUTS_PER_SLOT;
+
+        long k0 = this.inputResourceKeys[base];
+        long u0 = this.inputAmountsPerBatch[base];
+        long k1 = this.inputResourceKeys[base + 1];
+        long u1 = this.inputAmountsPerBatch[base + 1];
+        long k2 = this.inputResourceKeys[base + 2];
+        long u2 = this.inputAmountsPerBatch[base + 2];
+
+        // Deduplicate identical input keys in local registers so simulated extract never double-counts stock.
+        if (k1 != ResourceKey.EMPTY && k1 == k0) {
+            u0 = saturatingAdd(u0, u1);
+            k1 = ResourceKey.EMPTY;
+            u1 = 0L;
+        }
+        if (k2 != ResourceKey.EMPTY && k2 == k0) {
+            u0 = saturatingAdd(u0, u2);
+            k2 = ResourceKey.EMPTY;
+            u2 = 0L;
+        } else if (k2 != ResourceKey.EMPTY && k2 == k1) {
+            u1 = saturatingAdd(u1, u2);
+            k2 = ResourceKey.EMPTY;
+            u2 = 0L;
+        }
+
+        boolean h0 = (k0 != ResourceKey.EMPTY && u0 > 0L);
+        boolean h1 = (k1 != ResourceKey.EMPTY && u1 > 0L);
+        boolean h2 = (k2 != ResourceKey.EMPTY && u2 > 0L);
+        boolean anyInput = h0 || h1 || h2;
+
+        long pending = this.pendingOutputMb[i];
+        if (pending < uOut) {
+            pending = saturatingAdd(pending, rateMb);
+        } else {
+            // Prior batch hit a shortage or bandwidth cap: cap hoarded credit at max(unitOutputMb, rateMb).
+            pending = Math.min(shortageCap, saturatingAdd(pending, rateMb));
+        }
+        this.pendingOutputMb[i] = pending;
+
+        if (pending < uOut) {
+            // Accumulation tick (e.g. T3 200 mB/s on batches 1..4): verify 1 unit feasibility without consuming inputs.
+            if (h0 && pool.extract(k0, u0, true) < u0) {
+                setStatus(i, ExtractorSlotStatus.MISSING_INPUT);
+                return true;
+            }
+            if (h1 && pool.extract(k1, u1, true) < u1) {
+                setStatus(i, ExtractorSlotStatus.MISSING_INPUT);
+                return true;
+            }
+            if (h2 && pool.extract(k2, u2, true) < u2) {
+                setStatus(i, ExtractorSlotStatus.MISSING_INPUT);
+                return true;
+            }
+            if (pool.insert(outKey, uOut, true) < uOut) {
+                setStatus(i, ExtractorSlotStatus.STORAGE_FULL);
+                return true;
+            }
+            setStatus(i, ExtractorSlotStatus.OK);
+            return true;
+        }
+
+        long targetUnits = pending / uOut;
+        long maxUnitsFromInput = targetUnits;
+        if (h0) {
+            long avail0 = pool.extract(k0, saturatingMultiply(targetUnits, u0), true);
+            long units0 = avail0 / u0;
+            if (units0 <= 0L) {
+                this.pendingOutputMb[i] = Math.min(pending, shortageCap);
+                setStatus(i, ExtractorSlotStatus.MISSING_INPUT);
+                return true;
+            }
+            if (units0 < maxUnitsFromInput) {
+                maxUnitsFromInput = units0;
+            }
+        }
+        if (h1) {
+            long avail1 = pool.extract(k1, saturatingMultiply(targetUnits, u1), true);
+            long units1 = avail1 / u1;
+            if (units1 <= 0L) {
+                this.pendingOutputMb[i] = Math.min(pending, shortageCap);
+                setStatus(i, ExtractorSlotStatus.MISSING_INPUT);
+                return true;
+            }
+            if (units1 < maxUnitsFromInput) {
+                maxUnitsFromInput = units1;
+            }
+        }
+        if (h2) {
+            long avail2 = pool.extract(k2, saturatingMultiply(targetUnits, u2), true);
+            long units2 = avail2 / u2;
+            if (units2 <= 0L) {
+                this.pendingOutputMb[i] = Math.min(pending, shortageCap);
+                setStatus(i, ExtractorSlotStatus.MISSING_INPUT);
+                return true;
+            }
+            if (units2 < maxUnitsFromInput) {
+                maxUnitsFromInput = units2;
+            }
+        }
+
+        long freeOut = pool.insert(outKey, saturatingMultiply(targetUnits, uOut), true);
+        long freeUnits = freeOut / uOut;
+        if (freeUnits <= 0L) {
+            this.pendingOutputMb[i] = Math.min(pending, shortageCap);
+            setStatus(i, ExtractorSlotStatus.STORAGE_FULL);
+            return true;
+        }
+
+        long feasibleUnits = anyInput ? Math.min(freeUnits, maxUnitsFromInput) : freeUnits;
+        byte outKind = ResourceKey.kindOf(outKey);
+        long bwPerUnit = ResourceKind.bandwidthUnitsFor(outKind, uOut);
+        if (h0) {
+            bwPerUnit = saturatingAdd(bwPerUnit, ResourceKind.bandwidthUnitsFor(ResourceKey.kindOf(k0), u0));
+        }
+        if (h1) {
+            bwPerUnit = saturatingAdd(bwPerUnit, ResourceKind.bandwidthUnitsFor(ResourceKey.kindOf(k1), u1));
+        }
+        if (h2) {
+            bwPerUnit = saturatingAdd(bwPerUnit, ResourceKind.bandwidthUnitsFor(ResourceKey.kindOf(k2), u2));
+        }
+
+        long totalReqBw = saturatingMultiply(feasibleUnits, bwPerUnit);
+        long grantedBw = bandwidthPool.consumeUpTo(totalReqBw);
+        if (grantedBw <= 0L || (bwPerUnit > 0L && grantedBw < bwPerUnit)) {
+            if (grantedBw > 0L) {
+                bandwidthPool.refund(grantedBw);
+            }
+            this.pendingOutputMb[i] = Math.min(pending, shortageCap);
+            setStatus(i, ExtractorSlotStatus.BANDWIDTH_SCALED);
+            return true;
+        }
+
+        long actualUnits = (bwPerUnit > 0L) ? Math.min(feasibleUnits, grantedBw / bwPerUnit) : feasibleUnits;
+        long usedBw = saturatingMultiply(actualUnits, bwPerUnit);
+        if (grantedBw > usedBw) {
+            bandwidthPool.refund(grantedBw - usedBw);
+        }
+
+        if (h0) {
+            pool.extract(k0, saturatingMultiply(actualUnits, u0), false);
+        }
+        if (h1) {
+            pool.extract(k1, saturatingMultiply(actualUnits, u1), false);
+        }
+        if (h2) {
+            pool.extract(k2, saturatingMultiply(actualUnits, u2), false);
+        }
+        pool.insert(outKey, saturatingMultiply(actualUnits, uOut), false);
+
+        long remaining = pending - saturatingMultiply(actualUnits, uOut);
+        if (actualUnits < targetUnits) {
+            remaining = Math.min(remaining, shortageCap);
+        }
+        this.pendingOutputMb[i] = Math.max(0L, remaining);
+        setStatus(i, (actualUnits < feasibleUnits) ? ExtractorSlotStatus.BANDWIDTH_SCALED : ExtractorSlotStatus.OK);
+        return true;
+    }
+
     private static long computeTotalBw(
             byte outKind,
             long outAmount,
@@ -360,6 +593,22 @@ public final class ExtractorNode {
     public long getOutputMbPerBatch(int slot) {
         validateSlotIndex(slot);
         return this.outputMbPerBatch[slot];
+    }
+
+    public long getUnitOutputMb(int slot) {
+        validateSlotIndex(slot);
+        return this.unitOutputMb[slot];
+    }
+
+    public long getPendingOutputMb(int slot) {
+        validateSlotIndex(slot);
+        return this.pendingOutputMb[slot];
+    }
+
+    public void setPendingOutputMb(int slot, long pendingMb) {
+        validateSlotIndex(slot);
+        long cap = Math.max(this.unitOutputMb[slot], this.outputMbPerBatch[slot]);
+        this.pendingOutputMb[slot] = Math.max(0L, Math.min(pendingMb, saturatingAdd(cap, this.outputMbPerBatch[slot])));
     }
 
     public long getInputResourceKey(int slot) {
@@ -439,6 +688,16 @@ public final class ExtractorNode {
     private static long saturatingAdd(long a, long b) {
         long sum = a + b;
         return (sum < 0L) ? Long.MAX_VALUE : sum;
+    }
+
+    private static long saturatingMultiply(long a, long b) {
+        if (a <= 0L || b <= 0L) {
+            return 0L;
+        }
+        if (a > Long.MAX_VALUE / b) {
+            return Long.MAX_VALUE;
+        }
+        return a * b;
     }
 
     private static long scaleFloor(long a, long b, long divisor) {

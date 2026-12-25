@@ -1,6 +1,12 @@
 package de.mts.beyondstorage.neoforge.client.network;
 
+import de.mts.beyondstorage.neoforge.client.screen.AccessPointScreen;
+import de.mts.beyondstorage.neoforge.client.screen.CondensateExtractorScreen;
+import de.mts.beyondstorage.neoforge.client.screen.MachineGateScreen;
 import de.mts.beyondstorage.neoforge.client.screen.ServerRackScreen;
+import de.mts.beyondstorage.neoforge.network.AccessPointTelemetryPayload;
+import de.mts.beyondstorage.neoforge.network.ExtractorTelemetryPayload;
+import de.mts.beyondstorage.neoforge.network.MachineGateTelemetryPayload;
 import de.mts.beyondstorage.neoforge.network.RackTelemetryPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -8,10 +14,13 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Client-side payload handlers and single-slot cache for incoming rack telemetry deltas.
+ * Client-side payload handlers and single-slot caches for incoming pull-delta telemetry packets.
  */
 public final class ClientPayloadHandlers {
     private static @Nullable RackTelemetryPayload cachedRackTelemetry;
+    private static @Nullable MachineGateTelemetryPayload cachedGateTelemetry;
+    private static @Nullable ExtractorTelemetryPayload cachedExtractorTelemetry;
+    private static @Nullable AccessPointTelemetryPayload cachedApTelemetry;
 
     private ClientPayloadHandlers() {
     }
@@ -27,16 +36,76 @@ public final class ClientPayloadHandlers {
 
     public static @Nullable RackTelemetryPayload consumeCachedTelemetry(BlockPos rackPos) {
         RackTelemetryPayload cached = cachedRackTelemetry;
-        if (cached != null && cached.rackPos().equals(rackPos)) {
-            return cached;
-        }
-        return null;
+        return (cached != null && cached.rackPos().equals(rackPos)) ? cached : null;
     }
 
     public static void clearCache(BlockPos rackPos) {
         RackTelemetryPayload cached = cachedRackTelemetry;
         if (cached != null && cached.rackPos().equals(rackPos)) {
             cachedRackTelemetry = null;
+        }
+    }
+
+    public static void handleGateTelemetry(MachineGateTelemetryPayload payload, IPayloadContext context) {
+        cachedGateTelemetry = payload;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof MachineGateScreen screen
+                && screen.getMenu().getGatePos().equals(payload.pos())) {
+            screen.applyTelemetry(payload);
+        }
+    }
+
+    public static @Nullable MachineGateTelemetryPayload consumeCachedGateTelemetry(BlockPos pos) {
+        MachineGateTelemetryPayload cached = cachedGateTelemetry;
+        return (cached != null && cached.pos().equals(pos)) ? cached : null;
+    }
+
+    public static void clearGateCache(BlockPos pos) {
+        MachineGateTelemetryPayload cached = cachedGateTelemetry;
+        if (cached != null && cached.pos().equals(pos)) {
+            cachedGateTelemetry = null;
+        }
+    }
+
+    public static void handleExtractorTelemetry(ExtractorTelemetryPayload payload, IPayloadContext context) {
+        cachedExtractorTelemetry = payload;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof CondensateExtractorScreen screen
+                && screen.getMenu().getExtractorPos().equals(payload.pos())) {
+            screen.applyTelemetry(payload);
+        }
+    }
+
+    public static @Nullable ExtractorTelemetryPayload consumeCachedExtractorTelemetry(BlockPos pos) {
+        ExtractorTelemetryPayload cached = cachedExtractorTelemetry;
+        return (cached != null && cached.pos().equals(pos)) ? cached : null;
+    }
+
+    public static void clearExtractorCache(BlockPos pos) {
+        ExtractorTelemetryPayload cached = cachedExtractorTelemetry;
+        if (cached != null && cached.pos().equals(pos)) {
+            cachedExtractorTelemetry = null;
+        }
+    }
+
+    public static void handleApTelemetry(AccessPointTelemetryPayload payload, IPayloadContext context) {
+        cachedApTelemetry = payload;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof AccessPointScreen screen
+                && screen.getMenu().getAccessPointPos().equals(payload.pos())) {
+            screen.applyTelemetry(payload);
+        }
+    }
+
+    public static @Nullable AccessPointTelemetryPayload consumeCachedApTelemetry(BlockPos pos) {
+        AccessPointTelemetryPayload cached = cachedApTelemetry;
+        return (cached != null && cached.pos().equals(pos)) ? cached : null;
+    }
+
+    public static void clearApCache(BlockPos pos) {
+        AccessPointTelemetryPayload cached = cachedApTelemetry;
+        if (cached != null && cached.pos().equals(pos)) {
+            cachedApTelemetry = null;
         }
     }
 }

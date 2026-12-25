@@ -139,6 +139,13 @@ public class NetworkCableBlock extends Block {
                 }
             }
         }
+        if (neighborState.getBlock() instanceof MachineGateBlock) {
+            Direction gateFacing = neighborState.getValue(MachineGateBlock.FACING);
+            // dir.getOpposite() points from gate -> cable.
+            if (dir.getOpposite() == gateFacing) {
+                return false;
+            }
+        }
         return true;
     }
 

@@ -329,4 +329,92 @@ class NetworkInfrastructureTest {
         assertEquals(7L, pool.getAmount(redstone));
         assertEquals(499L, tightBw.getRemainingSubUnits());
     }
+
+    @Test
+    void cadencedExtractorT3AndT4ProduceExactIntegerUnitsAndRespectShortageCap() {
+        long mono = ResourceKey.pack(ResourceKind.FLUID, 20L);
+        long doped = ResourceKey.pack(ResourceKind.FLUID, 21L);
+        long amethyst = ResourceKey.pack(ResourceKind.ITEM, 20L);
+        long redstone = ResourceKey.pack(ResourceKind.ITEM, 21L);
+
+        StoragePool pool = new StoragePool();
+        StoragePartition fluidPart = new StoragePartition(1L, ResourceKind.FLUID, 50_000L, 10, 50);
+        StoragePartition itemPart = new StoragePartition(2L, ResourceKind.ITEM, 10_000L, 10, 50);
+        pool.mount(fluidPart);
+        pool.mount(itemPart);
+        pool.insert(mono, 5_000L, false);
+        pool.insert(amethyst, 20L, false);
+        pool.insert(redstone, 40L, false);
+
+        BandwidthPool bw = new BandwidthPool();
+        bw.configureTotalBwPerTick(100L);
+
+        // Slot 0: T3 (200 mB/s -> exact 1,000 mB doped on batch 5)
+        // Slot 1: T4 (800 mB/s -> 0, 1000, 1000, 1000, 1000 = 4,000 mB over 5 batches)
+        ExtractorNode ext = new ExtractorNode(77L);
+        ext.configureCadencedSlot(0, doped, 200L, 1_000L, amethyst, 1L, redstone, 2L, mono, 500L, 120);
+
+        for (int b = 1; b <= 4; b++) {
+            bw.resetTick();
+            ext.executeBatch(pool, bw, true);
+            assertEquals(ExtractorSlotStatus.OK, ext.getSlotStatus(0));
+            assertEquals(0L, pool.getAmount(doped));
+            assertEquals(b * 200L, ext.getPendingOutputMb(0));
+            assertEquals(20L, pool.getAmount(amethyst));
+            assertEquals(40L, pool.getAmount(redstone));
+            assertEquals(5_000L, pool.getAmount(mono));
+        }
+
+        // Batch 5 hits exact 1,000 mB!
+        bw.resetTick();
+        ext.executeBatch(pool, bw, true);
+        assertEquals(ExtractorSlotStatus.OK, ext.getSlotStatus(0));
+        assertEquals(1_000L, pool.getAmount(doped));
+        assertEquals(0L, ext.getPendingOutputMb(0));
+        assertEquals(19L, pool.getAmount(amethyst));
+        assertEquals(38L, pool.getAmount(redstone));
+        assertEquals(4_500L, pool.getAmount(mono));
+
+        // T4 (800 mB/s) over 5 batches => exact 4,000 mB and 0 pending!
+        long dopedT4 = ResourceKey.pack(ResourceKind.FLUID, 22L);
+        ExtractorNode extT4 = new ExtractorNode(78L);
+        extT4.configureCadencedSlot(0, dopedT4, 800L, 1_000L, amethyst, 1L, redstone, 2L, mono, 500L, 480);
+        long[] expectedTotals = {0L, 1_000L, 2_000L, 3_000L, 4_000L};
+        for (int b = 0; b < 5; b++) {
+            bw.resetTick();
+            extT4.executeBatch(pool, bw, true);
+            assertEquals(ExtractorSlotStatus.OK, extT4.getSlotStatus(0));
+            assertEquals(expectedTotals[b], pool.getAmount(dopedT4));
+        }
+        assertEquals(0L, extT4.getPendingOutputMb(0));
+        assertEquals(15L, pool.getAmount(amethyst));
+        assertEquals(30L, pool.getAmount(redstone));
+        assertEquals(2_500L, pool.getAmount(mono));
+
+        // Shortage cap: drain amethyst completely, run 5 batches on T3 -> pending must cap at 1,000 mB.
+        pool.extract(amethyst, 15L, false);
+        for (int b = 0; b < 6; b++) {
+            bw.resetTick();
+            ext.executeBatch(pool, bw, true);
+            assertEquals(ExtractorSlotStatus.MISSING_INPUT, ext.getSlotStatus(0));
+        }
+        assertEquals(1_000L, ext.getPendingOutputMb(0));
+    }
+
+    @Test
+    void externalAccessPointFePerTickContributesToNetworkDemand() {
+        NetworkState net = new NetworkState(5L);
+        RackState rack = new RackState(1L);
+        rack.place(0, RackModuleSpec.networkSwitch(1L, 1, 8, 64, 10, 20, 50));
+        net.addRack(rack);
+        net.setAccessPointCount(2);
+        net.setExternalAccessPointFePerTick(40 + 360);
+
+        assertEquals(450L, net.getTotalFeDemand());
+        assertEquals(400, net.getExternalAccessPointFePerTick());
+        net.tick(400L, 1L);
+        assertFalse(net.getPowerGrid().isPowered());
+        net.tick(450L, 2L);
+        assertTrue(net.getPowerGrid().isPowered());
+    }
 }

@@ -1,0 +1,306 @@
+package de.mts.beyondstorage.neoforge.blockentity;
+
+import de.mts.beyondstorage.neoforge.block.GateMode;
+import de.mts.beyondstorage.neoforge.block.MachineGateBlock;
+import de.mts.beyondstorage.neoforge.block.MachineGateStatus;
+import de.mts.beyondstorage.neoforge.component.GateConfigComponent;
+import de.mts.beyondstorage.neoforge.menu.MachineGateMenu;
+import de.mts.beyondstorage.neoforge.registry.ModBlockEntities;
+import de.mts.beyondstorage.neoforge.registry.ModDataComponents;
+import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
+import de.mts.beyondstorage.neoforge.runtime.GateFilterMatcher;
+import de.mts.beyondstorage.neoforge.runtime.ManagedNetwork;
+import de.mts.beyondstorage.neoforge.runtime.NetworkTopologyService;
+import de.mts.beyondstorage.neoforge.runtime.NodePos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponentGetter;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Passive BlockEntity for {@link MachineGateBlock} with <strong>zero {@code BlockEntityTicker}</strong>.
+ * Loaded gates register centrally in {@link BeyondStorageRuntimeManager} for prioritized 4-tick
+ * item/fluid transfers, {@code ExternalGateRegistry} chunk-load tracking, and subnet uplinks.
+ */
+public class MachineGateBlockEntity extends BlockEntity implements MenuProvider {
+    public static final int FILTER_SLOT_COUNT = GateConfigComponent.MAX_FILTERS;
+
+    private long gateId;
+    private byte mode = GateMode.IMPORTER;
+    private int priority;
+    private final @Nullable Identifier[] filterSlots = new Identifier[FILTER_SLOT_COUNT];
+    private boolean feBridgeEnabled;
+    private long maxFeBridgePerTick = 1_000L;
+
+    public MachineGateBlockEntity(BlockPos pos, BlockState state) {
+        super(ModBlockEntities.MACHINE_GATE.get(), pos, state);
+    }
+
+    public long getGateId() {
+        return this.gateId;
+    }
+
+    public byte getMode() {
+        return this.mode;
+    }
+
+    public int getPriority() {
+        return this.priority;
+    }
+
+    public boolean isFeBridgeEnabled() {
+        return this.feBridgeEnabled;
+    }
+
+    public long getMaxFeBridgePerTick() {
+        return this.maxFeBridgePerTick;
+    }
+
+    public Direction getFacing() {
+        BlockState state = getBlockState();
+        return state.hasProperty(MachineGateBlock.FACING) ? state.getValue(MachineGateBlock.FACING) : Direction.NORTH;
+    }
+
+    public @Nullable Identifier getFilterSlot(int index) {
+        return (index >= 0 && index < FILTER_SLOT_COUNT) ? this.filterSlots[index] : null;
+    }
+
+    public List<Optional<Identifier>> exportOptionalFilters() {
+        List<Optional<Identifier>> out = new ArrayList<>(FILTER_SLOT_COUNT);
+        for (int i = 0; i < FILTER_SLOT_COUNT; i++) {
+            out.add(Optional.ofNullable(this.filterSlots[i]));
+        }
+        return out;
+    }
+
+    public List<Identifier> getActiveFilterIds() {
+        List<Identifier> out = new ArrayList<>(FILTER_SLOT_COUNT);
+        for (int i = 0; i < FILTER_SLOT_COUNT; i++) {
+            if (this.filterSlots[i] != null) {
+                out.add(this.filterSlots[i]);
+            }
+        }
+        return out;
+    }
+
+    public List<String> getActiveFilterStrings() {
+        List<String> out = new ArrayList<>(FILTER_SLOT_COUNT);
+        for (int i = 0; i < FILTER_SLOT_COUNT; i++) {
+            if (this.filterSlots[i] != null) {
+                out.add(this.filterSlots[i].toString());
+            }
+        }
+        return out;
+    }
+
+    public void setMode(byte mode, ServerLevel level) {
+        byte clamped = GateMode.clamp(mode);
+        if (this.mode != clamped) {
+            this.mode = clamped;
+            setChanged();
+            syncToRuntime(level);
+        }
+    }
+
+    public void adjustPriority(int delta, ServerLevel level) {
+        int next = GateFilterMatcher.clampPriority(this.priority + delta);
+        if (this.priority != next) {
+            this.priority = next;
+            setChanged();
+            syncToRuntime(level);
+        }
+    }
+
+    public void setFilterSlot(int index, @Nullable Identifier id, ServerLevel level) {
+        if (index < 0 || index >= FILTER_SLOT_COUNT) {
+            return;
+        }
+        if ((this.filterSlots[index] == null && id == null)
+                || (this.filterSlots[index] != null && this.filterSlots[index].equals(id))) {
+            return;
+        }
+        this.filterSlots[index] = id;
+        setChanged();
+        syncToRuntime(level);
+    }
+
+    public void toggleFeBridge(ServerLevel level) {
+        this.feBridgeEnabled = !this.feBridgeEnabled;
+        setChanged();
+        syncToRuntime(level);
+    }
+
+    public void setStatusState(ServerLevel level, MachineGateStatus status) {
+        BlockState state = getBlockState();
+        if (state.is(getBlockState().getBlock())
+                && state.hasProperty(MachineGateBlock.STATUS)
+                && state.getValue(MachineGateBlock.STATUS) != status) {
+            level.setBlock(this.worldPosition, state.setValue(MachineGateBlock.STATUS, status), Block.UPDATE_CLIENTS);
+        }
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (this.level instanceof ServerLevel serverLevel) {
+            BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+            if (runtime != null) {
+                ensureGateId(runtime);
+                syncToRuntime(serverLevel);
+                runtime.registerLoadedGate(this);
+            }
+        }
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        if (this.level instanceof ServerLevel) {
+            BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+            if (runtime != null && this.gateId > 0L) {
+                runtime.unregisterLoadedGate(this.gateId);
+            }
+        }
+        super.onChunkUnloaded();
+    }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        if (this.level instanceof ServerLevel serverLevel) {
+            BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+            if (runtime != null) {
+                if (this.gateId > 0L) {
+                    runtime.unregisterLoadedGate(this.gateId);
+                }
+                NodePos gPos = NodePos.of(serverLevel.dimension(), pos);
+                runtime.runExclusiveBarrier(topo ->
+                        topo.onNodeRemoved(gPos, runtime.getWorldAccess()));
+            }
+        }
+        super.preRemoveSideEffects(pos, state);
+    }
+
+    private void ensureGateId(BeyondStorageRuntimeManager runtime) {
+        if (this.gateId <= 0L) {
+            Long allocated = runtime.withExclusiveBarrier(NetworkTopologyService::allocateGateId);
+            if (allocated != null && allocated > 0L) {
+                this.gateId = allocated;
+                setChanged();
+            }
+        }
+    }
+
+    public void syncToRuntime(ServerLevel serverLevel) {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
+            return;
+        }
+        ensureGateId(runtime);
+        if (this.gateId <= 0L) {
+            return;
+        }
+        NodePos gPos = NodePos.of(serverLevel.dimension(), this.worldPosition);
+        NetworkTopologyService.GateNodeMeta meta = new NetworkTopologyService.GateNodeMeta(
+                this.gateId,
+                gPos,
+                this.mode,
+                this.priority,
+                getActiveFilterStrings(),
+                this.feBridgeEnabled,
+                this.maxFeBridgePerTick,
+                getFacing()
+        );
+        runtime.runExclusiveBarrier(topo -> {
+            topo.upsertGate(meta);
+            topo.setGateChunkLoaded(this.gateId, true);
+            ManagedNetwork net = topo.getNetworkAt(gPos);
+            if (net != null) {
+                topo.syncSubnetUplink(meta, net);
+            }
+        });
+    }
+
+    @Override
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.putLong("gate_id", this.gateId);
+        output.putByte("mode", this.mode);
+        output.putInt("priority", this.priority);
+        output.putBoolean("fe_bridge", this.feBridgeEnabled);
+        output.putLong("max_fe_bridge", this.maxFeBridgePerTick);
+        for (int i = 0; i < FILTER_SLOT_COUNT; i++) {
+            Identifier id = this.filterSlots[i];
+            if (id != null) {
+                output.putString("filter_" + i, id.toString());
+            }
+        }
+    }
+
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        this.gateId = input.getLongOr("gate_id", 0L);
+        this.mode = GateMode.clamp(input.getByteOr("mode", GateMode.IMPORTER));
+        this.priority = GateFilterMatcher.clampPriority(input.getIntOr("priority", 0));
+        this.feBridgeEnabled = input.getBooleanOr("fe_bridge", false);
+        this.maxFeBridgePerTick = Math.max(0L, input.getLongOr("max_fe_bridge", 1_000L));
+        Arrays.fill(this.filterSlots, null);
+        for (int i = 0; i < FILTER_SLOT_COUNT; i++) {
+            String raw = input.getStringOr("filter_" + i, "");
+            if (!raw.isEmpty()) {
+                this.filterSlots[i] = Identifier.tryParse(raw);
+            }
+        }
+    }
+
+    @Override
+    protected void collectImplicitComponents(DataComponentMap.Builder components) {
+        super.collectImplicitComponents(components);
+        List<Identifier> filters = getActiveFilterIds();
+        if (this.mode != GateMode.IMPORTER || this.priority != 0 || !filters.isEmpty()) {
+            components.set(ModDataComponents.GATE_CONFIG.get(), new GateConfigComponent(this.mode, this.priority, filters));
+        }
+    }
+
+    @Override
+    protected void applyImplicitComponents(DataComponentGetter components) {
+        super.applyImplicitComponents(components);
+        GateConfigComponent cfg = components.get(ModDataComponents.GATE_CONFIG.get());
+        if (cfg != null) {
+            this.mode = GateMode.clamp(cfg.mode());
+            this.priority = GateFilterMatcher.clampPriority(cfg.priority());
+            Arrays.fill(this.filterSlots, null);
+            List<Identifier> ids = cfg.filterIds();
+            for (int i = 0; i < Math.min(FILTER_SLOT_COUNT, ids.size()); i++) {
+                this.filterSlots[i] = ids.get(i);
+            }
+        }
+    }
+
+    @Override
+    public Component getDisplayName() {
+        return Component.translatable("block.beyondstorage.machine_gate");
+    }
+
+    @Override
+    public @Nullable AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
+        return new MachineGateMenu(containerId, playerInventory, this);
+    }
+}

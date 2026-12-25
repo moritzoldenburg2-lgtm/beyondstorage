@@ -1,7 +1,10 @@
 package de.mts.beyondstorage.neoforge.registry;
 
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.block.AccessPointBlock;
+import de.mts.beyondstorage.neoforge.block.CondensateExtractorBlock;
 import de.mts.beyondstorage.neoforge.block.CoolingTowerBlock;
+import de.mts.beyondstorage.neoforge.block.MachineGateBlock;
 import de.mts.beyondstorage.neoforge.block.NetworkCableBlock;
 import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
 import net.minecraft.world.level.block.Block;
@@ -27,15 +30,15 @@ public final class ModBlocks {
     public static final DeferredBlock<NetworkCableBlock> NETWORK_CABLE =
             BLOCKS.registerBlock("network_cable", NetworkCableBlock::new,
                     p -> p.strength(1.0f).noOcclusion());
-    public static final DeferredBlock<Block> MACHINE_GATE =
-            BLOCKS.registerSimpleBlock("machine_gate",
-                    p -> p.strength(1.5f));
+    public static final DeferredBlock<MachineGateBlock> MACHINE_GATE =
+            BLOCKS.registerBlock("machine_gate", MachineGateBlock::new,
+                    p -> p.strength(1.5f).noOcclusion());
     public static final DeferredBlock<Block> TERMINAL =
             BLOCKS.registerSimpleBlock("terminal",
                     p -> p.strength(1.5f));
-    public static final DeferredBlock<Block> ACCESS_POINT =
-            BLOCKS.registerSimpleBlock("access_point",
-                    p -> p.strength(2.0f));
+    public static final DeferredBlock<AccessPointBlock> ACCESS_POINT =
+            BLOCKS.registerBlock("access_point", AccessPointBlock::new,
+                    p -> p.strength(2.0f).noOcclusion());
 
     // Workstations & Processing (4)
     public static final DeferredBlock<Block> SERVER_BENCH =
@@ -47,8 +50,8 @@ public final class ModBlocks {
     public static final DeferredBlock<Block> WAFER_PRESS =
             BLOCKS.registerSimpleBlock("wafer_press",
                     p -> p.strength(3.0f).requiresCorrectToolForDrops());
-    public static final DeferredBlock<Block> CONDENSATE_EXTRACTOR =
-            BLOCKS.registerSimpleBlock("condensate_extractor",
+    public static final DeferredBlock<CondensateExtractorBlock> CONDENSATE_EXTRACTOR =
+            BLOCKS.registerBlock("condensate_extractor", CondensateExtractorBlock::new,
                     p -> p.strength(3.5f).requiresCorrectToolForDrops());
 
     // Early-Game & Ore (5)

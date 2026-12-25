@@ -205,7 +205,8 @@ public final class ModItems {
     public static final DeferredItem<Item> EXTRACTOR_CORE_T4 = simple("extractor_core_t4");
     public static final DeferredItem<Item> EXTRACTOR_CORE_T5 = simple("extractor_core_t5");
     public static final DeferredItem<Item> EXTRACTOR_CORE_T6 = simple("extractor_core_t6");
-    public static final DeferredItem<Item> NETWORK_TABLET = single("network_tablet");
+    public static final DeferredItem<de.mts.beyondstorage.neoforge.item.NetworkTabletItem> NETWORK_TABLET =
+            ITEMS.registerItem("network_tablet", de.mts.beyondstorage.neoforge.item.NetworkTabletItem::new, p -> p.stacksTo(1));
 
     // -------------------------------------------------------------------------
     // Industrial Intermediates (37 explicitly listed IDs)

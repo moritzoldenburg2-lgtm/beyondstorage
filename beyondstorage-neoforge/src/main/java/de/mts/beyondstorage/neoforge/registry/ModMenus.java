@@ -1,6 +1,9 @@
 package de.mts.beyondstorage.neoforge.registry;
 
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.menu.AccessPointMenu;
+import de.mts.beyondstorage.neoforge.menu.CondensateExtractorMenu;
+import de.mts.beyondstorage.neoforge.menu.MachineGateMenu;
 import de.mts.beyondstorage.neoforge.menu.ServerRackMenu;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.inventory.MenuType;
@@ -18,6 +21,15 @@ public final class ModMenus {
 
     public static final DeferredHolder<MenuType<?>, MenuType<ServerRackMenu>> SERVER_RACK =
             MENUS.register("server_rack", () -> IMenuTypeExtension.create(ServerRackMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<MachineGateMenu>> MACHINE_GATE =
+            MENUS.register("machine_gate", () -> IMenuTypeExtension.create(MachineGateMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<CondensateExtractorMenu>> CONDENSATE_EXTRACTOR =
+            MENUS.register("condensate_extractor", () -> IMenuTypeExtension.create(CondensateExtractorMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<AccessPointMenu>> ACCESS_POINT =
+            MENUS.register("access_point", () -> IMenuTypeExtension.create(AccessPointMenu::new));
 
     private ModMenus() {
     }

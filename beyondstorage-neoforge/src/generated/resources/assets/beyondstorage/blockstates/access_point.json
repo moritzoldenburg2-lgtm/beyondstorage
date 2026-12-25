@@ -1,7 +1,27 @@
 {
   "variants": {
-    "": {
+    "facing=down": {
+      "model": "beyondstorage:block/access_point",
+      "x": 90
+    },
+    "facing=east": {
+      "model": "beyondstorage:block/access_point",
+      "y": 90
+    },
+    "facing=north": {
       "model": "beyondstorage:block/access_point"
+    },
+    "facing=south": {
+      "model": "beyondstorage:block/access_point",
+      "y": 180
+    },
+    "facing=up": {
+      "model": "beyondstorage:block/access_point",
+      "x": 270
+    },
+    "facing=west": {
+      "model": "beyondstorage:block/access_point",
+      "y": 270
     }
   }
 }

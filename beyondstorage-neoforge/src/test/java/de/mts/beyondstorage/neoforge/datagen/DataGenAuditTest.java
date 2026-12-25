@@ -163,7 +163,47 @@ class DataGenAuditTest {
             "beyondstorage.ui.rack.msg_offline",
             "beyondstorage.ui.rack.msg_no_space",
             "beyondstorage.ui.rack.msg_installed",
-            "beyondstorage.ui.rack.msg_extracted"
+            "beyondstorage.ui.rack.msg_extracted",
+            "beyondstorage.ui.gate.title",
+            "beyondstorage.ui.gate.mode_importer",
+            "beyondstorage.ui.gate.mode_exporter",
+            "beyondstorage.ui.gate.mode_crafting",
+            "beyondstorage.ui.gate.mode_subnet",
+            "beyondstorage.ui.gate.badge_offline",
+            "beyondstorage.ui.gate.badge_no_port",
+            "beyondstorage.ui.gate.badge_paused",
+            "beyondstorage.ui.gate.badge_loaded",
+            "beyondstorage.ui.gate.section_filter",
+            "beyondstorage.ui.gate.section_priority",
+            "beyondstorage.ui.gate.target_face",
+            "beyondstorage.ui.gate.fe_bridge_on",
+            "beyondstorage.ui.gate.fe_bridge_off",
+            "beyondstorage.ui.gate.filter_set_hint",
+            "beyondstorage.ui.gate.filter_clear_hint",
+            "beyondstorage.ui.extractor.title",
+            "beyondstorage.ui.extractor.batch_cycle",
+            "beyondstorage.ui.extractor.status_offline",
+            "beyondstorage.ui.extractor.status_unpowered",
+            "beyondstorage.ui.extractor.status_no_port",
+            "beyondstorage.ui.extractor.status_ok",
+            "beyondstorage.ui.extractor.status_missing_input",
+            "beyondstorage.ui.extractor.status_storage_full",
+            "beyondstorage.ui.extractor.status_bw_limit",
+            "beyondstorage.ui.extractor.status_empty",
+            "beyondstorage.ui.ap.title",
+            "beyondstorage.ui.ap.btn_link",
+            "beyondstorage.ui.ap.btn_show_range",
+            "beyondstorage.ui.ap.status_offline",
+            "beyondstorage.ui.ap.status_unpowered",
+            "beyondstorage.ui.ap.status_no_port",
+            "beyondstorage.ui.ap.status_online",
+            "beyondstorage.ui.ap.radius_line",
+            "beyondstorage.ui.ap.load_line",
+            "beyondstorage.ui.ap.tablet_bound",
+            "beyondstorage.ui.ap.tablet_unbound",
+            "beyondstorage.ui.ap.tablet_missing",
+            "beyondstorage.tooltip.tablet.unlinked",
+            "beyondstorage.tooltip.tablet.linked"
     );
 
     private static Identifier id(String path) {
@@ -411,6 +451,21 @@ class DataGenAuditTest {
         assertTrue(serverRackLoot.contains("beyondstorage:rack_contents"), "server_rack loot table must copy beyondstorage:rack_contents");
         assertFalse(serverRackLoot.contains("networkId"), "server_rack loot table must never leak networkId");
         assertFalse(serverRackLoot.contains("network_id"), "server_rack loot table must never leak network_id");
+
+        String gateLoot = Files.readString(lootDir.resolve("machine_gate.json"), StandardCharsets.UTF_8);
+        assertTrue(gateLoot.contains("beyondstorage:gate_config"), "machine_gate loot table must copy beyondstorage:gate_config");
+        assertFalse(gateLoot.contains("network_id"), "machine_gate loot table must never leak network_id");
+        assertFalse(gateLoot.contains("networkId"), "machine_gate loot table must never leak networkId");
+
+        String extractorLoot = Files.readString(lootDir.resolve("condensate_extractor.json"), StandardCharsets.UTF_8);
+        assertTrue(extractorLoot.contains("beyondstorage:extractor_cores"), "condensate_extractor loot table must copy beyondstorage:extractor_cores");
+        assertFalse(extractorLoot.contains("network_id"), "condensate_extractor loot table must never leak network_id");
+        assertFalse(extractorLoot.contains("networkId"), "condensate_extractor loot table must never leak networkId");
+
+        String apLoot = Files.readString(lootDir.resolve("access_point.json"), StandardCharsets.UTF_8);
+        assertTrue(apLoot.contains("beyondstorage:ap_transceiver"), "access_point loot table must copy beyondstorage:ap_transceiver");
+        assertFalse(apLoot.contains("network_id"), "access_point loot table must never leak network_id");
+        assertFalse(apLoot.contains("networkId"), "access_point loot table must never leak networkId");
 
         String stalactiteLoot = Files.readString(lootDir.resolve("silicon_stalactite.json"), StandardCharsets.UTF_8);
         assertTrue(stalactiteLoot.contains("\"age\": \"2\""), "silicon_stalactite must require age == 2");

@@ -1,6 +1,9 @@
 package de.mts.beyondstorage.neoforge.registry;
 
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.blockentity.AccessPointBlockEntity;
+import de.mts.beyondstorage.neoforge.blockentity.CondensateExtractorBlockEntity;
+import de.mts.beyondstorage.neoforge.blockentity.MachineGateBlockEntity;
 import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -21,6 +24,18 @@ public final class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ServerRackBlockEntity>> SERVER_RACK =
             BLOCK_ENTITIES.register("server_rack",
                     () -> new BlockEntityType<>(ServerRackBlockEntity::new, ModBlocks.SERVER_RACK.get()));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachineGateBlockEntity>> MACHINE_GATE =
+            BLOCK_ENTITIES.register("machine_gate",
+                    () -> new BlockEntityType<>(MachineGateBlockEntity::new, ModBlocks.MACHINE_GATE.get()));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CondensateExtractorBlockEntity>> CONDENSATE_EXTRACTOR =
+            BLOCK_ENTITIES.register("condensate_extractor",
+                    () -> new BlockEntityType<>(CondensateExtractorBlockEntity::new, ModBlocks.CONDENSATE_EXTRACTOR.get()));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AccessPointBlockEntity>> ACCESS_POINT =
+            BLOCK_ENTITIES.register("access_point",
+                    () -> new BlockEntityType<>(AccessPointBlockEntity::new, ModBlocks.ACCESS_POINT.get()));
 
     private ModBlockEntities() {
     }

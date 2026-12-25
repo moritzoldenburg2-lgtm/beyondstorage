@@ -1,6 +1,41 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/block",
+  "elements": [
+    {
+      "faces": {
+        "down": {
+          "texture": "#ap"
+        },
+        "east": {
+          "texture": "#ap"
+        },
+        "north": {
+          "texture": "#ap"
+        },
+        "south": {
+          "texture": "#ap"
+        },
+        "up": {
+          "texture": "#ap"
+        },
+        "west": {
+          "texture": "#ap"
+        }
+      },
+      "from": [
+        2,
+        2,
+        13
+      ],
+      "to": [
+        14,
+        14,
+        16
+      ]
+    }
+  ],
   "textures": {
-    "all": "beyondstorage:block/access_point"
+    "ap": "beyondstorage:block/access_point",
+    "particle": "beyondstorage:block/access_point"
   }
 }

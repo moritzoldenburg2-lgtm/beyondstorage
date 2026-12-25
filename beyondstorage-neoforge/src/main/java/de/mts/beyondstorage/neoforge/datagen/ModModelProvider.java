@@ -4,8 +4,12 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.math.Quadrant;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.block.AccessPointBlock;
+import de.mts.beyondstorage.neoforge.block.CondensateExtractorBlock;
 import de.mts.beyondstorage.neoforge.block.CoolingTowerBlock;
 import de.mts.beyondstorage.neoforge.block.CoolingTowerMode;
+import de.mts.beyondstorage.neoforge.block.MachineGateBlock;
+import de.mts.beyondstorage.neoforge.block.MachineGateStatus;
 import de.mts.beyondstorage.neoforge.block.NetworkCableBlock;
 import de.mts.beyondstorage.neoforge.block.RackStackPart;
 import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
@@ -41,7 +45,8 @@ import java.util.stream.Stream;
 /**
  * Minecraft {@code 26.1.2} {@link ModelProvider} generating blockstates, block models,
  * {@code assets/beyondstorage/items/*.json} client items, and item models for all 15 gameplay
- * blocks (including {@code server_rack}, {@code cooling_tower}, and multipart {@code network_cable}),
+ * blocks (including {@code server_rack}, {@code cooling_tower}, multipart {@code network_cable},
+ * 6-way {@code machine_gate}, 6-way {@code access_point}, and orientable {@code condensate_extractor}),
  * 3 fluid {@code LiquidBlock}s, and 165 items.
  */
 public final class ModModelProvider extends ModelProvider {
@@ -62,15 +67,27 @@ public final class ModModelProvider extends ModelProvider {
         // 3. Network Cable (6-way multipart cuboid models)
         registerNetworkCable(blockModels);
 
-        // 4. Silicon Stalactite (age = 0..2, no BlockItem)
+        // 4. Machine Gate (6-way clamp + neck x 4 status LEDs)
+        registerMachineGate(blockModels);
+
+        // 5. Access Point (6-way flat 12x3x12 housing)
+        registerAccessPoint(blockModels);
+
+        // 6. Condensate Extractor (orientable horizontal facing)
+        registerCondensateExtractor(blockModels);
+
+        // 7. Silicon Stalactite (age = 0..2, no BlockItem)
         registerSiliconStalactite(blockModels);
 
-        // 5. Remaining 11 trivial cube gameplay blocks
+        // 8. Remaining 8 trivial cube gameplay blocks
         for (DeferredHolder<Block, ? extends Block> entry : ModBlocks.BLOCKS.getEntries()) {
             Block block = entry.get();
             if (block == ModBlocks.SERVER_RACK.get()
                     || block == ModBlocks.COOLING_TOWER.get()
                     || block == ModBlocks.NETWORK_CABLE.get()
+                    || block == ModBlocks.MACHINE_GATE.get()
+                    || block == ModBlocks.ACCESS_POINT.get()
+                    || block == ModBlocks.CONDENSATE_EXTRACTOR.get()
                     || block == ModBlocks.SILICON_STALACTITE.get()) {
                 continue;
             }
@@ -349,6 +366,106 @@ public final class ModModelProvider extends ModelProvider {
                                 .select(1, BlockModelGenerators.plainVariant(m1))
                                 .select(2, BlockModelGenerators.plainVariant(m2)))
         );
+    }
+
+    private void registerMachineGate(BlockModelGenerators blockModels) {
+        Block gate = ModBlocks.MACHINE_GATE.get();
+        String sideTex = id("block/machine_gate").toString();
+        String cableTex = id("block/network_cable").toString();
+
+        PropertyDispatch.C2<MultiVariant, Direction, MachineGateStatus> dispatch =
+                PropertyDispatch.initial(MachineGateBlock.FACING, MachineGateBlock.STATUS);
+
+        Identifier activeModelId = id("block/machine_gate_active");
+        for (MachineGateStatus status : MachineGateStatus.values()) {
+            String suffix = status.getSerializedName();
+            Identifier modelId = id("block/machine_gate_" + suffix);
+            String faceTex = id("block/machine_gate_" + suffix).toString();
+            blockModels.modelOutput.accept(modelId, () -> buildMachineGateModel(faceTex, sideTex, cableTex));
+
+            MultiVariant baseVar = BlockModelGenerators.plainVariant(modelId);
+            dispatch.select(Direction.NORTH, status, baseVar);
+            dispatch.select(Direction.EAST, status, baseVar.with(BlockModelGenerators.Y_ROT_90));
+            dispatch.select(Direction.SOUTH, status, baseVar.with(BlockModelGenerators.Y_ROT_180));
+            dispatch.select(Direction.WEST, status, baseVar.with(BlockModelGenerators.Y_ROT_270));
+            dispatch.select(Direction.UP, status, baseVar.with(BlockModelGenerators.X_ROT_270));
+            dispatch.select(Direction.DOWN, status, baseVar.with(BlockModelGenerators.X_ROT_90));
+        }
+
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(gate).with(dispatch));
+        blockModels.registerSimpleItemModel(gate, activeModelId);
+    }
+
+    private static JsonObject buildMachineGateModel(String faceTex, String sideTex, String cableTex) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", sideTex);
+        textures.addProperty("face", faceTex);
+        textures.addProperty("side", sideTex);
+        textures.addProperty("cable", cableTex);
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        // Clamp plate facing NORTH [3,3,0] -> [13,13,2]
+        elements.add(rackElement(3, 3, 0, 13, 13, 2,
+                "#face", "#side", "#face", "#side", "#side", "#side"));
+        // Cable neck [6,6,2] -> [10,10,6]
+        elements.add(cuboid(6, 6, 2, 10, 10, 6, "#cable"));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private void registerAccessPoint(BlockModelGenerators blockModels) {
+        Block ap = ModBlocks.ACCESS_POINT.get();
+        Identifier modelId = id("block/access_point");
+        Identifier invId = id("block/access_point_inventory");
+        String tex = id("block/access_point").toString();
+
+        // Base model faces NORTH (mounted on SOUTH wall z: 13..16), matching AccessPointBlock.buildShapes().
+        blockModels.modelOutput.accept(modelId, () -> buildAccessPointModel(tex, 2, 2, 13, 14, 14, 16));
+        blockModels.modelOutput.accept(invId, () -> buildAccessPointModel(tex, 2, 6, 2, 14, 9, 14));
+
+        MultiVariant baseVar = BlockModelGenerators.plainVariant(modelId);
+        PropertyDispatch.C1<MultiVariant, Direction> dispatch = PropertyDispatch.initial(AccessPointBlock.FACING)
+                .select(Direction.NORTH, baseVar)
+                .select(Direction.EAST, baseVar.with(BlockModelGenerators.Y_ROT_90))
+                .select(Direction.SOUTH, baseVar.with(BlockModelGenerators.Y_ROT_180))
+                .select(Direction.WEST, baseVar.with(BlockModelGenerators.Y_ROT_270))
+                .select(Direction.UP, baseVar.with(BlockModelGenerators.X_ROT_270))
+                .select(Direction.DOWN, baseVar.with(BlockModelGenerators.X_ROT_90));
+
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(ap).with(dispatch));
+        blockModels.registerSimpleItemModel(ap, invId);
+    }
+
+    private static JsonObject buildAccessPointModel(String tex, int x0, int y0, int z0, int x1, int y1, int z1) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", tex);
+        textures.addProperty("ap", tex);
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        elements.add(cuboid(x0, y0, z0, x1, y1, z1, "#ap"));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private void registerCondensateExtractor(BlockModelGenerators blockModels) {
+        Block ext = ModBlocks.CONDENSATE_EXTRACTOR.get();
+        TextureMapping mapping = new TextureMapping()
+                .put(TextureSlot.FRONT, new Material(id("block/condensate_extractor")))
+                .put(TextureSlot.SIDE, new Material(id("block/condensate_extractor_side")))
+                .put(TextureSlot.TOP, new Material(id("block/condensate_extractor_top")));
+        Identifier modelId = ModelTemplates.CUBE_ORIENTABLE.create(ext, mapping, blockModels.modelOutput);
+
+        blockModels.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(ext, BlockModelGenerators.plainVariant(modelId))
+                        .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
+        );
+        blockModels.registerSimpleItemModel(ext, modelId);
     }
 
     @Override

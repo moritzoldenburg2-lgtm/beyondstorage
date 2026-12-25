@@ -38,12 +38,20 @@ public final class BeyondStorageSavedData extends SavedData {
             Codec.LONG.optionalFieldOf("next_rack_id", 1L).forGetter(BeyondStorageSavedData::getNextRackId),
             Codec.LONG.optionalFieldOf("next_partition_id", 1L).forGetter(BeyondStorageSavedData::getNextPartitionId),
             Codec.LONG.optionalFieldOf("next_module_id", 1L).forGetter(BeyondStorageSavedData::getNextModuleId),
+            Codec.LONG.optionalFieldOf("next_gate_id", 1L).forGetter(BeyondStorageSavedData::getNextGateId),
+            Codec.LONG.optionalFieldOf("next_extractor_id", 1L).forGetter(BeyondStorageSavedData::getNextExtractorId),
             InternedKeyRecord.CODEC.listOf().optionalFieldOf("interned_keys", List.of())
                     .forGetter(BeyondStorageSavedData::getInternedKeys),
             PartitionRecord.CODEC.listOf().optionalFieldOf("partitions", List.of())
                     .forGetter(BeyondStorageSavedData::getPartitions),
             NetworkRecord.CODEC.listOf().optionalFieldOf("networks", List.of())
-                    .forGetter(BeyondStorageSavedData::getNetworks)
+                    .forGetter(BeyondStorageSavedData::getNetworks),
+            PersistedGateRecord.CODEC.listOf().optionalFieldOf("gates", List.of())
+                    .forGetter(BeyondStorageSavedData::getGates),
+            PersistedExtractorRecord.CODEC.listOf().optionalFieldOf("extractors", List.of())
+                    .forGetter(BeyondStorageSavedData::getExtractors),
+            PersistedAccessPointRecord.CODEC.listOf().optionalFieldOf("access_points", List.of())
+                    .forGetter(BeyondStorageSavedData::getAccessPoints)
     ).apply(instance, BeyondStorageSavedData::new));
 
     public static final SavedDataType<BeyondStorageSavedData> TYPE = new SavedDataType<>(
@@ -56,9 +64,14 @@ public final class BeyondStorageSavedData extends SavedData {
     private long nextRackId = 1L;
     private long nextPartitionId = 1L;
     private long nextModuleId = 1L;
+    private long nextGateId = 1L;
+    private long nextExtractorId = 1L;
     private List<InternedKeyRecord> internedKeys = List.of();
     private List<PartitionRecord> partitions = List.of();
     private List<NetworkRecord> networks = List.of();
+    private List<PersistedGateRecord> gates = List.of();
+    private List<PersistedExtractorRecord> extractors = List.of();
+    private List<PersistedAccessPointRecord> accessPoints = List.of();
 
     public BeyondStorageSavedData() {
     }
@@ -72,13 +85,36 @@ public final class BeyondStorageSavedData extends SavedData {
             List<PartitionRecord> partitions,
             List<NetworkRecord> networks
     ) {
+        this(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, 1L, 1L,
+                internedKeys, partitions, networks, List.of(), List.of(), List.of());
+    }
+
+    public BeyondStorageSavedData(
+            long nextNetworkId,
+            long nextRackId,
+            long nextPartitionId,
+            long nextModuleId,
+            long nextGateId,
+            long nextExtractorId,
+            List<InternedKeyRecord> internedKeys,
+            List<PartitionRecord> partitions,
+            List<NetworkRecord> networks,
+            List<PersistedGateRecord> gates,
+            List<PersistedExtractorRecord> extractors,
+            List<PersistedAccessPointRecord> accessPoints
+    ) {
         this.nextNetworkId = Math.max(1L, nextNetworkId);
         this.nextRackId = Math.max(1L, nextRackId);
         this.nextPartitionId = Math.max(1L, nextPartitionId);
         this.nextModuleId = Math.max(1L, nextModuleId);
+        this.nextGateId = Math.max(1L, nextGateId);
+        this.nextExtractorId = Math.max(1L, nextExtractorId);
         this.internedKeys = List.copyOf(internedKeys);
         this.partitions = List.copyOf(partitions);
         this.networks = List.copyOf(networks);
+        this.gates = List.copyOf(gates);
+        this.extractors = List.copyOf(extractors);
+        this.accessPoints = List.copyOf(accessPoints);
     }
 
     public void replaceSnapshot(
@@ -86,17 +122,27 @@ public final class BeyondStorageSavedData extends SavedData {
             long nextRackId,
             long nextPartitionId,
             long nextModuleId,
+            long nextGateId,
+            long nextExtractorId,
             List<InternedKeyRecord> internedKeys,
             List<PartitionRecord> partitions,
-            List<NetworkRecord> networks
+            List<NetworkRecord> networks,
+            List<PersistedGateRecord> gates,
+            List<PersistedExtractorRecord> extractors,
+            List<PersistedAccessPointRecord> accessPoints
     ) {
         this.nextNetworkId = Math.max(1L, nextNetworkId);
         this.nextRackId = Math.max(1L, nextRackId);
         this.nextPartitionId = Math.max(1L, nextPartitionId);
         this.nextModuleId = Math.max(1L, nextModuleId);
+        this.nextGateId = Math.max(1L, nextGateId);
+        this.nextExtractorId = Math.max(1L, nextExtractorId);
         this.internedKeys = List.copyOf(internedKeys);
         this.partitions = List.copyOf(partitions);
         this.networks = List.copyOf(networks);
+        this.gates = List.copyOf(gates);
+        this.extractors = List.copyOf(extractors);
+        this.accessPoints = List.copyOf(accessPoints);
         setDirty();
     }
 
@@ -186,6 +232,14 @@ public final class BeyondStorageSavedData extends SavedData {
         return this.nextModuleId;
     }
 
+    public long getNextGateId() {
+        return this.nextGateId;
+    }
+
+    public long getNextExtractorId() {
+        return this.nextExtractorId;
+    }
+
     public List<InternedKeyRecord> getInternedKeys() {
         return this.internedKeys;
     }
@@ -196,6 +250,18 @@ public final class BeyondStorageSavedData extends SavedData {
 
     public List<NetworkRecord> getNetworks() {
         return this.networks;
+    }
+
+    public List<PersistedGateRecord> getGates() {
+        return this.gates;
+    }
+
+    public List<PersistedExtractorRecord> getExtractors() {
+        return this.extractors;
+    }
+
+    public List<PersistedAccessPointRecord> getAccessPoints() {
+        return this.accessPoints;
     }
 
     public record InternedKeyRecord(long key, String canonicalId) {
@@ -481,5 +547,93 @@ public final class BeyondStorageSavedData extends SavedData {
             rackStates = List.copyOf(rackStates);
             research = List.copyOf(research);
         }
+    }
+
+    public record PersistedGateRecord(
+            long gateId,
+            NodePos pos,
+            byte mode,
+            int priority,
+            List<String> filterIds,
+            boolean feBridgeEnabled,
+            long maxFeBridgePerTick,
+            String facingName
+    ) {
+        public static final Codec<PersistedGateRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.LONG.fieldOf("gate_id").forGetter(PersistedGateRecord::gateId),
+                NodePos.CODEC.fieldOf("pos").forGetter(PersistedGateRecord::pos),
+                Codec.BYTE.optionalFieldOf("mode", (byte) 0).forGetter(PersistedGateRecord::mode),
+                Codec.INT.optionalFieldOf("priority", 0).forGetter(PersistedGateRecord::priority),
+                Codec.STRING.listOf().optionalFieldOf("filter_ids", List.of()).forGetter(PersistedGateRecord::filterIds),
+                Codec.BOOL.optionalFieldOf("fe_bridge", false).forGetter(PersistedGateRecord::feBridgeEnabled),
+                Codec.LONG.optionalFieldOf("max_fe_bridge", 0L).forGetter(PersistedGateRecord::maxFeBridgePerTick),
+                Codec.STRING.optionalFieldOf("facing", "north").forGetter(PersistedGateRecord::facingName)
+        ).apply(instance, PersistedGateRecord::new));
+
+        public PersistedGateRecord {
+            filterIds = List.copyOf(filterIds);
+            facingName = (facingName == null || facingName.isBlank()) ? "north" : facingName;
+        }
+    }
+
+    public record PersistedExtractorSlotRecord(
+            int slot,
+            long outputKey,
+            long outputMbPerBatch,
+            long unitOutputMb,
+            long pendingOutputMb,
+            long in0Key,
+            long in0Amt,
+            long in1Key,
+            long in1Amt,
+            long in2Key,
+            long in2Amt,
+            int fePerTick
+    ) {
+        public static final Codec<PersistedExtractorSlotRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.INT.fieldOf("slot").forGetter(PersistedExtractorSlotRecord::slot),
+                Codec.LONG.fieldOf("out_key").forGetter(PersistedExtractorSlotRecord::outputKey),
+                Codec.LONG.fieldOf("out_mb").forGetter(PersistedExtractorSlotRecord::outputMbPerBatch),
+                Codec.LONG.optionalFieldOf("unit_out_mb", 0L).forGetter(PersistedExtractorSlotRecord::unitOutputMb),
+                Codec.LONG.optionalFieldOf("pending_mb", 0L).forGetter(PersistedExtractorSlotRecord::pendingOutputMb),
+                Codec.LONG.optionalFieldOf("in0_key", 0L).forGetter(PersistedExtractorSlotRecord::in0Key),
+                Codec.LONG.optionalFieldOf("in0_amt", 0L).forGetter(PersistedExtractorSlotRecord::in0Amt),
+                Codec.LONG.optionalFieldOf("in1_key", 0L).forGetter(PersistedExtractorSlotRecord::in1Key),
+                Codec.LONG.optionalFieldOf("in1_amt", 0L).forGetter(PersistedExtractorSlotRecord::in1Amt),
+                Codec.LONG.optionalFieldOf("in2_key", 0L).forGetter(PersistedExtractorSlotRecord::in2Key),
+                Codec.LONG.optionalFieldOf("in2_amt", 0L).forGetter(PersistedExtractorSlotRecord::in2Amt),
+                Codec.INT.optionalFieldOf("fe_per_tick", 0).forGetter(PersistedExtractorSlotRecord::fePerTick)
+        ).apply(instance, PersistedExtractorSlotRecord::new));
+    }
+
+    public record PersistedExtractorRecord(
+            long nodeId,
+            NodePos pos,
+            List<PersistedExtractorSlotRecord> slots
+    ) {
+        public static final Codec<PersistedExtractorRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.LONG.fieldOf("node_id").forGetter(PersistedExtractorRecord::nodeId),
+                NodePos.CODEC.fieldOf("pos").forGetter(PersistedExtractorRecord::pos),
+                PersistedExtractorSlotRecord.CODEC.listOf().optionalFieldOf("slots", List.of())
+                        .forGetter(PersistedExtractorRecord::slots)
+        ).apply(instance, PersistedExtractorRecord::new));
+
+        public PersistedExtractorRecord {
+            slots = List.copyOf(slots);
+        }
+    }
+
+    public record PersistedAccessPointRecord(
+            NodePos pos,
+            int rangeChunks,
+            int fePerTick
+    ) {
+        public static final Codec<PersistedAccessPointRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                NodePos.CODEC.fieldOf("pos").forGetter(PersistedAccessPointRecord::pos),
+                Codec.INT.optionalFieldOf("range_chunks", AccessPointRegistry.DEFAULT_RANGE_CHUNKS)
+                        .forGetter(PersistedAccessPointRecord::rangeChunks),
+                Codec.INT.optionalFieldOf("fe_per_tick", AccessPointRegistry.DEFAULT_FE_PER_TICK)
+                        .forGetter(PersistedAccessPointRecord::fePerTick)
+        ).apply(instance, PersistedAccessPointRecord::new));
     }
 }

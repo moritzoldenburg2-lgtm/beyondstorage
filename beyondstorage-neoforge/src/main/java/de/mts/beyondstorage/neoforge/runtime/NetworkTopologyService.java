@@ -1,12 +1,17 @@
 package de.mts.beyondstorage.neoforge.runtime;
 
 import de.mts.beyondstorage.core.CoreConstants;
+import de.mts.beyondstorage.core.network.ExtractorNode;
 import de.mts.beyondstorage.core.network.NetworkState;
+import de.mts.beyondstorage.core.network.RouterCycleGuard;
+import de.mts.beyondstorage.core.network.RouterLink;
+import de.mts.beyondstorage.core.rack.RackModuleKind;
 import de.mts.beyondstorage.core.rack.RackModuleSpec;
 import de.mts.beyondstorage.core.rack.RackState;
 import de.mts.beyondstorage.core.resource.ResourceKey;
 import de.mts.beyondstorage.core.storage.StoragePartition;
 import de.mts.beyondstorage.core.storage.StoragePool;
+import de.mts.beyondstorage.neoforge.block.GateMode;
 import net.minecraft.core.Direction;
 import org.jspecify.annotations.Nullable;
 
@@ -14,6 +19,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,15 +29,36 @@ import java.util.TreeSet;
 
 /**
  * Manages logical network graph membership, deterministic multi-network merging, BFS splitting
- * on node removal, symmetric {@code cooling_tower} back-face blockade, and atomic anchor failover.
+ * on node removal, automatic purging of rackless cable-only islands, symmetric
+ * {@code cooling_tower} back-face blockade, {@code machine_gate} front clamp isolation,
+ * peripheral tracking ({@code machine_gate}, {@code condensate_extractor}, {@code access_point}),
+ * and atomic anchor failover.
  *
- * <p>All methods are intentionally non-synchronized on the assumption that callers hold the
- * runtime's exclusive barrier (or execute in single-threaded unit tests).
+ * <p>Invariant: {@link #getAllNetworks()} never contains a network with {@code rackCount == 0}.
  */
 public final class NetworkTopologyService {
     @FunctionalInterface
     public interface RackBindingCallback {
         void onRackBindingChanged(NodePos pos, long rackId, long networkId, boolean anchorHost);
+    }
+
+    public record GateNodeMeta(
+            long gateId,
+            NodePos pos,
+            byte mode,
+            int priority,
+            List<String> filterIds,
+            boolean feBridgeEnabled,
+            long maxFeBridgePerTick,
+            Direction facing
+    ) {
+        public GateNodeMeta {
+            filterIds = List.copyOf(filterIds);
+            priority = GateFilterMatcher.clampPriority(priority);
+            mode = GateMode.clamp(mode);
+            maxFeBridgePerTick = Math.max(0L, maxFeBridgePerTick);
+            facing = (facing == null) ? Direction.NORTH : facing;
+        }
     }
 
     private final Map<Long, ManagedNetwork> networksById = new LinkedHashMap<>();
@@ -40,10 +67,20 @@ public final class NetworkTopologyService {
     private final Map<Long, NodePos> rackIdToPos = new LinkedHashMap<>();
     private final Map<Long, StoragePartition> globalPartitions = new LinkedHashMap<>();
 
+    // Chunk-independent peripheral registries (survive even when detached from any rack).
+    private final Map<NodePos, GateNodeMeta> gatesByPos = new LinkedHashMap<>();
+    private final Map<Long, NodePos> gateIdToPos = new LinkedHashMap<>();
+    private final Set<Long> loadedGateIds = new HashSet<>();
+    private final Map<NodePos, ExtractorNode> extractorsByPos = new LinkedHashMap<>();
+    private final AccessPointRegistry accessPointRegistry = new AccessPointRegistry();
+    private final RouterCycleGuard routerCycleGuard = new RouterCycleGuard();
+
     private long nextNetworkId = 1L;
     private long nextRackId = 1L;
     private long nextPartitionId = 1L;
     private long nextModuleId = 1L;
+    private long nextGateId = 1L;
+    private long nextExtractorId = 1L;
     private long dielectricCoolantKey = ResourceKey.EMPTY;
 
     @Nullable
@@ -64,11 +101,29 @@ public final class NetworkTopologyService {
         return this.dielectricCoolantKey;
     }
 
-    public void restoreIdGenerators(long nextNetworkId, long nextRackId, long nextPartitionId, long nextModuleId) {
+    public void restoreIdGenerators(
+            long nextNetworkId,
+            long nextRackId,
+            long nextPartitionId,
+            long nextModuleId
+    ) {
+        restoreIdGenerators(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, this.nextGateId, this.nextExtractorId);
+    }
+
+    public void restoreIdGenerators(
+            long nextNetworkId,
+            long nextRackId,
+            long nextPartitionId,
+            long nextModuleId,
+            long nextGateId,
+            long nextExtractorId
+    ) {
         this.nextNetworkId = Math.max(1L, nextNetworkId);
         this.nextRackId = Math.max(1L, nextRackId);
         this.nextPartitionId = Math.max(1L, nextPartitionId);
         this.nextModuleId = Math.max(1L, nextModuleId);
+        this.nextGateId = Math.max(1L, nextGateId);
+        this.nextExtractorId = Math.max(1L, nextExtractorId);
     }
 
     public long allocateRackId() {
@@ -81,6 +136,14 @@ public final class NetworkTopologyService {
 
     public long allocateModuleId() {
         return this.nextModuleId++;
+    }
+
+    public long allocateGateId() {
+        return this.nextGateId++;
+    }
+
+    public long allocateExtractorId() {
+        return this.nextExtractorId++;
     }
 
     public long getNextNetworkId() {
@@ -99,16 +162,31 @@ public final class NetworkTopologyService {
         return this.nextModuleId;
     }
 
+    public long getNextGateId() {
+        return this.nextGateId;
+    }
+
+    public long getNextExtractorId() {
+        return this.nextExtractorId;
+    }
+
     public void clear() {
         this.networksById.clear();
         this.posToNetworkId.clear();
         this.rackPosToRackId.clear();
         this.rackIdToPos.clear();
         this.globalPartitions.clear();
+        this.gatesByPos.clear();
+        this.gateIdToPos.clear();
+        this.loadedGateIds.clear();
+        this.extractorsByPos.clear();
+        this.accessPointRegistry.clear();
         this.nextNetworkId = 1L;
         this.nextRackId = 1L;
         this.nextPartitionId = 1L;
         this.nextModuleId = 1L;
+        this.nextGateId = 1L;
+        this.nextExtractorId = 1L;
     }
 
     public void registerPartition(StoragePartition partition) {
@@ -149,7 +227,124 @@ public final class NetworkTopologyService {
         return this.rackIdToPos.get(rackId);
     }
 
+    // -------------------------------------------------------------------------
+    // Peripheral Registration (Gate / Extractor / AccessPoint)
+    // -------------------------------------------------------------------------
+
+    public AccessPointRegistry getAccessPointRegistry() {
+        return this.accessPointRegistry;
+    }
+
+    public Map<NodePos, GateNodeMeta> getGatesByPos() {
+        return Collections.unmodifiableMap(this.gatesByPos);
+    }
+
+    public @Nullable GateNodeMeta getGateMetaAt(NodePos pos) {
+        return this.gatesByPos.get(pos);
+    }
+
+    public @Nullable GateNodeMeta getGateMetaById(long gateId) {
+        NodePos pos = this.gateIdToPos.get(gateId);
+        return (pos == null) ? null : this.gatesByPos.get(pos);
+    }
+
+    public @Nullable NodePos getGatePos(long gateId) {
+        return this.gateIdToPos.get(gateId);
+    }
+
+    public void upsertGate(GateNodeMeta meta) {
+        GateNodeMeta prev = this.gatesByPos.put(meta.pos(), meta);
+        if (prev != null && prev.gateId() != meta.gateId()) {
+            this.gateIdToPos.remove(prev.gateId());
+        }
+        this.gateIdToPos.put(meta.gateId(), meta.pos());
+        if (meta.gateId() >= this.nextGateId) {
+            this.nextGateId = meta.gateId() + 1L;
+        }
+        ManagedNetwork net = getNetworkAt(meta.pos());
+        if (net != null) {
+            recomputeLinkPortsAndNotify(net);
+        }
+    }
+
+    public void setGateChunkLoaded(long gateId, boolean loaded) {
+        if (gateId <= 0L) {
+            return;
+        }
+        if (loaded) {
+            this.loadedGateIds.add(gateId);
+        } else {
+            this.loadedGateIds.remove(gateId);
+        }
+        NodePos pos = this.gateIdToPos.get(gateId);
+        if (pos != null) {
+            ManagedNetwork net = getNetworkAt(pos);
+            GateNodeMeta meta = this.gatesByPos.get(pos);
+            if (net != null && meta != null) {
+                net.getState().getExternalGateRegistry().setGateChunkLoaded(
+                        gateId, loaded && meta.mode() == GateMode.CRAFTING_PROVIDER
+                );
+            }
+        }
+    }
+
+    public boolean isGateChunkLoaded(long gateId) {
+        return this.loadedGateIds.contains(gateId);
+    }
+
+    public Map<NodePos, ExtractorNode> getExtractorsByPos() {
+        return Collections.unmodifiableMap(this.extractorsByPos);
+    }
+
+    public @Nullable ExtractorNode getExtractorAt(NodePos pos) {
+        return this.extractorsByPos.get(pos);
+    }
+
+    public ExtractorNode getOrCreateExtractor(NodePos pos, long preferredNodeId) {
+        ExtractorNode existing = this.extractorsByPos.get(pos);
+        if (existing != null) {
+            return existing;
+        }
+        long id = (preferredNodeId > 0L) ? preferredNodeId : allocateExtractorId();
+        if (id >= this.nextExtractorId) {
+            this.nextExtractorId = id + 1L;
+        }
+        ExtractorNode created = new ExtractorNode(id);
+        this.extractorsByPos.put(pos, created);
+        ManagedNetwork net = getNetworkAt(pos);
+        if (net != null) {
+            recomputeLinkPortsAndNotify(net);
+        }
+        return created;
+    }
+
+    public void registerRestoredExtractor(NodePos pos, ExtractorNode node) {
+        this.extractorsByPos.put(pos, node);
+        if (node.getNodeId() >= this.nextExtractorId) {
+            this.nextExtractorId = node.getNodeId() + 1L;
+        }
+    }
+
+    public void upsertAccessPoint(NodePos pos, int rangeChunks, int fePerTick) {
+        ManagedNetwork net = getNetworkAt(pos);
+        long netId = (net != null) ? net.getNetworkId() : 0L;
+        this.accessPointRegistry.upsert(pos, netId, rangeChunks, fePerTick);
+        if (net != null) {
+            recomputeLinkPortsAndNotify(net);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // SavedData Restore & Cleanup
+    // -------------------------------------------------------------------------
+
+    @Nullable
     public ManagedNetwork restoreNetwork(BeyondStorageSavedData.NetworkRecord rec) {
+        if (rec.rackStates().isEmpty()) {
+            // Automatically drop orphaned rackless cable-only islands from legacy SavedData.
+            return null;
+        }
+
         NetworkState state = new NetworkState(rec.networkId(), new StoragePool());
         state.setDielectricCoolantKey(this.dielectricCoolantKey);
         ManagedNetwork managed = new ManagedNetwork(state);
@@ -184,8 +379,7 @@ public final class NetworkTopologyService {
         if (rec.anchorRackId() != 0L) {
             state.setAnchorRackId(rec.anchorRackId());
         }
-        state.setRackLinkPorts(Math.max(0, state.getRackCount() - 1));
-        state.forceRefreshTopology();
+        recomputeLinkPortsAndNotify(managed);
         state.getPowerGrid().setStoredFe(rec.storedFe());
 
         for (BeyondStorageSavedData.KernelProgressRecord kp : rec.research()) {
@@ -202,35 +396,73 @@ public final class NetworkTopologyService {
     }
 
     /**
-     * Handles placing a {@code server_rack} or {@code network_cable} (or future network node) at {@code pos}.
-     * Merges deterministically into the smallest {@code networkId} when bridging 2+ networks.
+     * Refreshes peripheral bindings across all restored networks after gates, extractors, and
+     * access points have been loaded from {@link BeyondStorageSavedData}.
      */
+    public void finalizeRestoredPeripherals() {
+        List<ManagedNetwork> all = new ArrayList<>(this.networksById.values());
+        for (ManagedNetwork net : all) {
+            recomputeLinkPortsAndNotify(net);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Node Placement, Removal, Merge & Split
+    // -------------------------------------------------------------------------
+
+    /**
+     * Handles placing a {@code server_rack}, {@code network_cable}, or peripheral node at {@code pos}.
+     * Rackless cable/peripheral islands remain unassigned (no empty {@link ManagedNetwork} is created)
+     * until a rack connects via BFS.
+     */
+    @Nullable
     public ManagedNetwork onNodePlaced(
             NodePos pos,
             boolean isRack,
             @Nullable RackState initialRackState,
             TopologyGraphAccess world
     ) {
-        // Avoid duplicating an already registered node at this position.
         ManagedNetwork existing = getNetworkAt(pos);
         if (existing != null) {
             if (isRack && initialRackState != null && !this.rackPosToRackId.containsKey(pos)) {
                 attachRackToNetwork(existing, pos, initialRackState);
-                recomputeLinkPortsAndNotify(existing);
             }
+            recomputeLinkPortsAndNotify(existing);
             return existing;
         }
 
-        // Discover adjacent distinct network IDs honoring cooling_tower blockade.
+        // BFS across reachable network nodes starting at pos: gather existing networks + unassigned islands.
         TreeSet<Long> neighborNetIds = new TreeSet<>();
-        for (Direction dir : Direction.values()) {
-            NodePos neighbor = pos.relative(dir);
-            if (world.canConnect(pos, dir, neighbor)) {
-                Long nId = this.posToNetworkId.get(neighbor);
-                if (nId != null && this.networksById.containsKey(nId)) {
-                    neighborNetIds.add(nId);
+        Set<NodePos> unassigned = new LinkedHashSet<>();
+        ArrayDeque<NodePos> queue = new ArrayDeque<>();
+        Set<NodePos> visited = new HashSet<>();
+        queue.add(pos);
+        visited.add(pos);
+
+        while (!queue.isEmpty()) {
+            NodePos curr = queue.poll();
+            Long currNetId = this.posToNetworkId.get(curr);
+            if (currNetId != null && this.networksById.containsKey(currNetId)) {
+                neighborNetIds.add(currNetId);
+                // Do not expand past nodes already belonging to an active network.
+                continue;
+            }
+            unassigned.add(curr);
+            for (Direction dir : Direction.values()) {
+                NodePos next = curr.relative(dir);
+                if (visited.contains(next)) {
+                    continue;
+                }
+                if (world.canConnect(curr, dir, next)) {
+                    visited.add(next);
+                    queue.add(next);
                 }
             }
+        }
+
+        if (neighborNetIds.isEmpty() && !isRack) {
+            // Rackless cable/peripheral island: keep nodes unassigned until a rack joins.
+            return null;
         }
 
         ManagedNetwork target;
@@ -254,8 +486,10 @@ public final class NetworkTopologyService {
             }
         }
 
-        target.getMemberNodes().add(pos);
-        this.posToNetworkId.put(pos, target.getNetworkId());
+        for (NodePos uPos : unassigned) {
+            target.getMemberNodes().add(uPos);
+            this.posToNetworkId.put(uPos, target.getNetworkId());
+        }
 
         if (isRack) {
             RackState rack = (initialRackState != null) ? initialRackState : new RackState(allocateRackId());
@@ -267,18 +501,12 @@ public final class NetworkTopologyService {
     }
 
     /**
-     * Explicit idempotent rack removal entry point (safe to invoke from both
-     * {@code BlockEntity#preRemoveSideEffects} and {@code BlockBehaviour#affectNeighborsAfterRemoval}).
+     * Explicit idempotent rack removal entry point.
      */
     public void onRackRemoved(NodePos pos, TopologyGraphAccess world) {
         onNodeRemoved(pos, world);
     }
 
-    /**
-     * Checks whether the given {@code partitionId} is currently referenced by any module in any
-     * active rack across all networks (used to prevent Creative hotbar duplication from sharing
-     * the same live partition ID).
-     */
     public boolean isPartitionAssignedToAnyRack(long partitionId) {
         if (partitionId <= 0L) {
             return false;
@@ -305,10 +533,20 @@ public final class NetworkTopologyService {
     }
 
     /**
-     * Handles removing a network node at {@code pos}. Performs partition unmount without deleting
-     * offloaded {@link StoragePartition} data, atomic anchor failover, and BFS split detection.
+     * Handles removing a network node at {@code pos}. Performs peripheral cleanup, partition
+     * unmount without deleting offloaded {@link StoragePartition} data, atomic anchor failover,
+     * BFS split detection, and automatic purging of any rackless cable-only islands.
      */
     public void onNodeRemoved(NodePos pos, TopologyGraphAccess world) {
+        // Always clean up any peripheral metadata anchored directly at the removed block.
+        GateNodeMeta removedGate = this.gatesByPos.remove(pos);
+        if (removedGate != null) {
+            this.gateIdToPos.remove(removedGate.gateId());
+            this.loadedGateIds.remove(removedGate.gateId());
+        }
+        ExtractorNode removedExtractor = this.extractorsByPos.remove(pos);
+        this.accessPointRegistry.remove(pos);
+
         Long netId = this.posToNetworkId.remove(pos);
         if (netId == null) {
             return;
@@ -316,6 +554,13 @@ public final class NetworkTopologyService {
         ManagedNetwork net = this.networksById.get(netId);
         if (net == null) {
             return;
+        }
+
+        if (removedExtractor != null) {
+            net.getState().removeExtractor(removedExtractor.getNodeId());
+        }
+        if (removedGate != null) {
+            net.getState().getExternalGateRegistry().setGateChunkLoaded(removedGate.gateId(), false);
         }
 
         net.getMemberNodes().remove(pos);
@@ -333,8 +578,8 @@ public final class NetworkTopologyService {
             }
         }
 
-        if (net.getMemberNodes().isEmpty()) {
-            this.networksById.remove(netId);
+        if (net.getMemberRacks().isEmpty() || net.getState().getRackCount() == 0) {
+            purgeRacklessNetwork(net);
             return;
         }
 
@@ -343,7 +588,8 @@ public final class NetworkTopologyService {
 
     /**
      * Attaches or detaches a {@code cooling_tower} at the back face of {@code rackPos}.
-     * Attaching triggers a split check; detaching checks for a merge with the back neighbor.
+     * Attaching triggers a split check; detaching checks for a merge with the back neighbor
+     * (including any previously detached rackless cable island).
      */
     public void onCoolingTowerChanged(NodePos rackPos, boolean attached, TopologyGraphAccess world) {
         ManagedNetwork net = getNetworkAt(rackPos);
@@ -379,6 +625,9 @@ public final class NetworkTopologyService {
                             recomputeLinkPortsAndNotify(target);
                             return;
                         }
+                    } else if (otherNetId == null) {
+                        // Absorb any unassigned cable/peripheral island that was detached behind this tower.
+                        absorbUnassignedFrom(net, backPos, world);
                     }
                 }
             }
@@ -413,6 +662,52 @@ public final class NetworkTopologyService {
         }
     }
 
+    private void absorbUnassignedFrom(ManagedNetwork target, NodePos startPos, TopologyGraphAccess world) {
+        ArrayDeque<NodePos> queue = new ArrayDeque<>();
+        Set<NodePos> visited = new HashSet<>();
+        queue.add(startPos);
+        visited.add(startPos);
+        while (!queue.isEmpty()) {
+            NodePos curr = queue.poll();
+            if (this.posToNetworkId.containsKey(curr)) {
+                continue;
+            }
+            target.getMemberNodes().add(curr);
+            this.posToNetworkId.put(curr, target.getNetworkId());
+            for (Direction dir : Direction.values()) {
+                NodePos next = curr.relative(dir);
+                if (visited.contains(next)) {
+                    continue;
+                }
+                if (world.canConnect(curr, dir, next)) {
+                    visited.add(next);
+                    queue.add(next);
+                }
+            }
+        }
+    }
+
+    private void purgeRacklessNetwork(ManagedNetwork net) {
+        this.networksById.remove(net.getNetworkId());
+        for (NodePos nodePos : net.getMemberNodes()) {
+            Long mapped = this.posToNetworkId.get(nodePos);
+            if (mapped != null && mapped == net.getNetworkId()) {
+                this.posToNetworkId.remove(nodePos);
+            }
+            this.accessPointRegistry.updateNetworkId(nodePos, 0L);
+            ExtractorNode ext = this.extractorsByPos.get(nodePos);
+            if (ext != null) {
+                net.getState().removeExtractor(ext.getNodeId());
+            }
+            GateNodeMeta gate = this.gatesByPos.get(nodePos);
+            if (gate != null) {
+                net.getState().getExternalGateRegistry().setGateChunkLoaded(gate.gateId(), false);
+            }
+        }
+        net.getMemberNodes().clear();
+        net.getMemberRacks().clear();
+    }
+
     private void attachRackToNetwork(ManagedNetwork net, NodePos pos, RackState rack) {
         long rackId = rack.getRackId();
         if (rackId >= this.nextRackId) {
@@ -430,7 +725,6 @@ public final class NetworkTopologyService {
         long absorbedStored = absorbed.getState().getPowerGrid().getStoredFe();
         long absorbedPending = absorbed.harvestPendingExternalFe();
 
-        // Transfer racks and mounted partitions
         List<NodePos> absorbedRacks = new ArrayList<>(absorbed.getMemberRacks());
         for (NodePos rPos : absorbedRacks) {
             Long rId = this.rackPosToRackId.get(rPos);
@@ -446,13 +740,16 @@ public final class NetworkTopologyService {
             target.getMemberRacks().add(rPos);
         }
 
-        // Transfer all nodes
         for (NodePos nodePos : absorbed.getMemberNodes()) {
             target.getMemberNodes().add(nodePos);
             this.posToNetworkId.put(nodePos, target.getNetworkId());
+            ExtractorNode ext = this.extractorsByPos.get(nodePos);
+            if (ext != null) {
+                absorbed.getState().removeExtractor(ext.getNodeId());
+                target.getState().addExtractor(ext);
+            }
         }
 
-        // Merge research progress conservatively (union of unlocked kernels and Tier-2 recipes)
         absorbed.getState().getResearchManager().exportKernelStates((kernelId, researched, status, unlockedRecipes) -> {
             if (!target.getState().getResearchManager().isKernelResearched(kernelId) && researched) {
                 target.getState().getResearchManager().restoreKernelState(
@@ -508,10 +805,10 @@ public final class NetworkTopologyService {
             return;
         }
 
-        // Determine which component retains the original networkId: anchor rack's component, or lexicographically smallest.
+        // Only components containing at least one rack survive as networks.
         long anchorId = net.getState().getAnchorRackId();
         NodePos anchorPos = (anchorId != 0L) ? this.rackIdToPos.get(anchorId) : null;
-        int keeperIndex = 0;
+        int keeperIndex = -1;
         if (anchorPos != null) {
             for (int i = 0; i < components.size(); i++) {
                 if (components.get(i).contains(anchorPos)) {
@@ -519,15 +816,18 @@ public final class NetworkTopologyService {
                     break;
                 }
             }
-        } else {
-            NodePos bestMin = null;
+        }
+        if (keeperIndex < 0) {
             for (int i = 0; i < components.size(); i++) {
-                NodePos min = Collections.min(components.get(i));
-                if (bestMin == null || min.compareTo(bestMin) < 0) {
-                    bestMin = min;
+                if (componentHasRack(components.get(i))) {
                     keeperIndex = i;
+                    break;
                 }
             }
+        }
+        if (keeperIndex < 0) {
+            purgeRacklessNetwork(net);
+            return;
         }
 
         long preSplitStoredFe = net.getState().getPowerGrid().getStoredFe();
@@ -543,6 +843,24 @@ public final class NetworkTopologyService {
                 continue;
             }
             Set<NodePos> comp = components.get(i);
+            if (!componentHasRack(comp)) {
+                // Rackless cable/peripheral island: detach cleanly instead of creating an empty network.
+                for (NodePos nodePos : comp) {
+                    net.getMemberNodes().remove(nodePos);
+                    this.posToNetworkId.remove(nodePos);
+                    this.accessPointRegistry.updateNetworkId(nodePos, 0L);
+                    ExtractorNode ext = this.extractorsByPos.get(nodePos);
+                    if (ext != null) {
+                        net.getState().removeExtractor(ext.getNodeId());
+                    }
+                    GateNodeMeta gate = this.gatesByPos.get(nodePos);
+                    if (gate != null) {
+                        net.getState().getExternalGateRegistry().setGateChunkLoaded(gate.gateId(), false);
+                    }
+                }
+                continue;
+            }
+
             long newNetId = this.nextNetworkId++;
             NetworkState newState = new NetworkState(newNetId, new StoragePool());
             newState.setDielectricCoolantKey(this.dielectricCoolantKey);
@@ -552,6 +870,12 @@ public final class NetworkTopologyService {
                 net.getMemberNodes().remove(nodePos);
                 splitNet.getMemberNodes().add(nodePos);
                 this.posToNetworkId.put(nodePos, newNetId);
+
+                ExtractorNode ext = this.extractorsByPos.get(nodePos);
+                if (ext != null) {
+                    net.getState().removeExtractor(ext.getNodeId());
+                    newState.addExtractor(ext);
+                }
 
                 if (net.getMemberRacks().remove(nodePos)) {
                     splitNet.getMemberRacks().add(nodePos);
@@ -589,15 +913,54 @@ public final class NetworkTopologyService {
         }
     }
 
+    private boolean componentHasRack(Set<NodePos> component) {
+        for (NodePos p : component) {
+            if (this.rackPosToRackId.containsKey(p)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void recomputeLinkPortsAndNotify(ManagedNetwork net) {
         NetworkState state = net.getState();
+        long netId = net.getNetworkId();
+
+        // Sync extractors, gates, and access points strictly from memberNodes.
+        int gateCount = 0;
+        int apCount = 0;
+        int apFeTotal = 0;
+
+        for (NodePos nodePos : net.getMemberNodes()) {
+            GateNodeMeta gate = this.gatesByPos.get(nodePos);
+            if (gate != null) {
+                gateCount++;
+                boolean activeCraftGate = this.loadedGateIds.contains(gate.gateId())
+                        && gate.mode() == GateMode.CRAFTING_PROVIDER;
+                state.getExternalGateRegistry().setGateChunkLoaded(gate.gateId(), activeCraftGate);
+            }
+            ExtractorNode ext = this.extractorsByPos.get(nodePos);
+            if (ext != null && state.getExtractor(ext.getNodeId()) == null) {
+                state.addExtractor(ext);
+            }
+            AccessPointRegistry.AccessPointEntry ap = this.accessPointRegistry.getAt(nodePos);
+            if (ap != null) {
+                this.accessPointRegistry.updateNetworkId(nodePos, netId);
+                apCount++;
+                long sum = (long) apFeTotal + (long) ap.fePerTick();
+                apFeTotal = (sum > Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) sum;
+            }
+        }
+
         state.setRackLinkPorts(Math.max(0, state.getRackCount() - 1));
+        state.setGateCount(gateCount);
+        state.setAccessPointCount(apCount);
+        state.setExternalAccessPointFePerTick(apFeTotal);
         state.forceRefreshTopology();
         net.refreshCachedPowerHints();
 
         if (this.bindingCallback != null) {
             long anchorId = state.getAnchorRackId();
-            long netId = net.getNetworkId();
             for (NodePos rPos : net.getMemberRacks()) {
                 Long rId = this.rackPosToRackId.get(rPos);
                 if (rId != null) {
@@ -605,6 +968,83 @@ public final class NetworkTopologyService {
                 }
             }
         }
+    }
+
+    /**
+     * Checks whether a network has at least one installed {@link RackModuleKind#ROUTER} module.
+     */
+    public boolean networkHasRouter(ManagedNetwork net) {
+        NetworkState state = net.getState();
+        for (int i = 0; i < state.getRackCount(); i++) {
+            RackState rack = state.getRackAt(i);
+            for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
+                RackModuleSpec spec = rack.getModuleAtBaseU(u);
+                if (spec != null && spec.getKind() == RackModuleKind.ROUTER) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Validates and registers a {@link RouterLink} from {@code mainNet} to {@code subNet} for a
+     * {@code SUBNET_UPLINK} gate while preventing router cycles via {@link RouterCycleGuard}.
+     */
+    @Nullable
+    public RouterLink syncSubnetUplink(GateNodeMeta gate, ManagedNetwork mainNet) {
+        if (gate.mode() != GateMode.SUBNET_UPLINK) {
+            mainNet.getState().removeRouterLink(gate.gateId());
+            return null;
+        }
+        NodePos targetPos = gate.pos().relative(gate.facing());
+        ManagedNetwork subNet = getNetworkAt(targetPos);
+        if (subNet == null
+                || subNet.getNetworkId() == mainNet.getNetworkId()
+                || !networkHasRouter(subNet)) {
+            mainNet.getState().removeRouterLink(gate.gateId());
+            return null;
+        }
+        if (wouldCreateRouterCycle(mainNet.getNetworkId(), subNet.getNetworkId())) {
+            mainNet.getState().removeRouterLink(gate.gateId());
+            return null;
+        }
+        RouterLink existing = mainNet.getState().getRouterLink(gate.gateId());
+        if (existing == null || existing.getSubNetworkId() != subNet.getNetworkId()) {
+            mainNet.getState().removeRouterLink(gate.gateId());
+            existing = new RouterLink(gate.gateId(), mainNet.getNetworkId(), subNet.getNetworkId());
+            mainNet.getState().addRouterLink(existing);
+        }
+        existing.setFeBridgeEnabled(gate.feBridgeEnabled());
+        existing.setMaxFeBridgePerTick(gate.maxFeBridgePerTick());
+        return existing;
+    }
+
+    private boolean wouldCreateRouterCycle(long mainNetId, long targetSubNetId) {
+        this.routerCycleGuard.reset();
+        if (!this.routerCycleGuard.tryEnter(mainNetId)) {
+            return true;
+        }
+        return dfsCycleCheck(targetSubNetId);
+    }
+
+    private boolean dfsCycleCheck(long currentNetId) {
+        if (!this.routerCycleGuard.tryEnter(currentNetId)) {
+            return true;
+        }
+        ManagedNetwork current = this.networksById.get(currentNetId);
+        if (current != null) {
+            NetworkState st = current.getState();
+            for (int i = 0; i < st.getRouterLinkCount(); i++) {
+                RouterLink link = st.getRouterLinkAt(i);
+                if (dfsCycleCheck(link.getSubNetworkId())) {
+                    this.routerCycleGuard.leave();
+                    return true;
+                }
+            }
+        }
+        this.routerCycleGuard.leave();
+        return false;
     }
 
     private static long saturatingAdd(long a, long b) {

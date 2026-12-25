@@ -8,7 +8,6 @@ import de.mts.beyondstorage.core.rack.CoolingMode;
 import de.mts.beyondstorage.core.resource.ResourceKind;
 import de.mts.beyondstorage.core.storage.StoragePartition;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
-import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
 import de.mts.beyondstorage.neoforge.component.BladeHardwareComponent;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
 import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
@@ -17,21 +16,26 @@ import de.mts.beyondstorage.neoforge.hardware.HardwareValidationResult;
 import de.mts.beyondstorage.neoforge.hardware.ScalingSnapshot;
 import de.mts.beyondstorage.neoforge.registry.ModDataComponents;
 import de.mts.beyondstorage.neoforge.registry.ModItems;
+import de.mts.beyondstorage.neoforge.registry.ModTags;
 import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
 import de.mts.beyondstorage.neoforge.runtime.ManagedNetwork;
 import de.mts.beyondstorage.neoforge.runtime.NetworkTelemetrySnapshot;
 import de.mts.beyondstorage.neoforge.runtime.NodePos;
 import de.mts.beyondstorage.neoforge.runtime.RackTelemetrySnapshot;
-import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -42,7 +46,7 @@ import java.util.List;
 
 /**
  * Gamemaster debug and QA CLI ({@code /beyondstorage ...}) for testing valid server assemblies,
- * inspecting network/rack telemetry, injecting FE, and injecting {@code dielectric_coolant}.
+ * inspecting network/rack telemetry, injecting FE, and injecting items/fluids into network storage.
  */
 public final class BeyondStorageCommands {
     private static final double INSPECT_RANGE = 6.0;
@@ -74,6 +78,14 @@ public final class BeyondStorageCommands {
                         .then(Commands.literal("inject_coolant")
                                 .then(Commands.argument("amountMb", LongArgumentType.longArg(1L))
                                         .executes(BeyondStorageCommands::injectCoolant)))
+                        .then(Commands.literal("inject_item")
+                                .then(Commands.argument("itemId", IdentifierArgument.id())
+                                        .then(Commands.argument("count", LongArgumentType.longArg(1L))
+                                                .executes(BeyondStorageCommands::injectItem))))
+                        .then(Commands.literal("inject_fluid")
+                                .then(Commands.argument("fluidId", IdentifierArgument.id())
+                                        .then(Commands.argument("amountMb", LongArgumentType.longArg(1L))
+                                                .executes(BeyondStorageCommands::injectFluid))))
         );
     }
 
@@ -86,7 +98,7 @@ public final class BeyondStorageCommands {
         String preset = StringArgumentType.getString(ctx, "preset").toLowerCase();
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
-            ctx.getSource().sendFailure(Component.literal("Beyond Storage Runtime ist nicht aktiv."));
+            ctx.getSource().sendFailure(Component.literal("Beyond Storage runtime is not active."));
             return 0;
         }
 
@@ -177,7 +189,7 @@ public final class BeyondStorageCommands {
             }
             default -> {
                 ctx.getSource().sendFailure(Component.literal(
-                        "Unbekanntes Preset '" + preset + "'. Erlaubt: storage, compute, gpu, sxm, blade"));
+                        "Unknown preset '" + preset + "'. Allowed: storage, compute, gpu, sxm, blade"));
                 return 0;
             }
         }
@@ -186,7 +198,7 @@ public final class BeyondStorageCommands {
         HardwareValidationResult validation = HardwareProfileValidator.validate(hw, lookup, ScalingSnapshot.fromServerConfig());
         if (!validation.valid()) {
             ctx.getSource().sendFailure(Component.literal(
-                    "Demo-Server '" + preset + "' ist nicht valide: " + validation.issues()));
+                    "Demo server '" + preset + "' is invalid: " + validation.issues()));
             return 0;
         }
 
@@ -196,22 +208,22 @@ public final class BeyondStorageCommands {
             player.drop(stack, false);
         }
         ctx.getSource().sendSuccess(() -> Component.literal(
-                "§aDemo-Server erhalten: §f" + preset + " (" + validation.profile().orElseThrow().heightU() + "U)"), true);
+                "§aGranted demo server: §f" + preset + " (" + validation.profile().orElseThrow().heightU() + "U)"), true);
         return 1;
     }
 
     private static int inspect(CommandContext<CommandSourceStack> ctx) {
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
-            ctx.getSource().sendFailure(Component.literal("Beyond Storage Runtime ist nicht aktiv."));
+            ctx.getSource().sendFailure(Component.literal("Beyond Storage runtime is not active."));
             return 0;
         }
 
-        NodePos lookedRack = findLookedAtRack(ctx.getSource());
-        if (lookedRack != null) {
-            NetworkTelemetrySnapshot net = runtime.snapshotNetworkAt(lookedRack);
+        NodePos lookedNode = findLookedAtNetworkNode(ctx.getSource());
+        if (lookedNode != null) {
+            NetworkTelemetrySnapshot net = runtime.snapshotNetworkAt(lookedNode);
             if (net == null) {
-                ctx.getSource().sendFailure(Component.literal("Anvisiertes Rack gehört zu keinem aktiven Netzwerk."));
+                ctx.getSource().sendFailure(Component.literal("Target node does not belong to an active network."));
                 return 0;
             }
             printNetworkSummary(ctx.getSource(), net);
@@ -220,10 +232,10 @@ public final class BeyondStorageCommands {
 
         List<NetworkTelemetrySnapshot> all = runtime.snapshotAllNetworks();
         if (all.isEmpty()) {
-            ctx.getSource().sendSuccess(() -> Component.literal("§7Keine aktiven Beyond-Storage-Netzwerke."), false);
+            ctx.getSource().sendSuccess(() -> Component.literal("§7No active Beyond Storage networks."), false);
             return 1;
         }
-        ctx.getSource().sendSuccess(() -> Component.literal("§b[BeyondStorage] Aktive Netzwerke: §f" + all.size()), false);
+        ctx.getSource().sendSuccess(() -> Component.literal("§b[BeyondStorage] Active networks: §f" + all.size()), false);
         for (NetworkTelemetrySnapshot net : all) {
             printNetworkSummary(ctx.getSource(), net);
         }
@@ -233,14 +245,14 @@ public final class BeyondStorageCommands {
     private static int injectFe(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
-            ctx.getSource().sendFailure(Component.literal("Beyond Storage Runtime ist nicht aktiv."));
+            ctx.getSource().sendFailure(Component.literal("Beyond Storage runtime is not active."));
             return 0;
         }
-        NodePos rackPos = requireLookedAtRack(ctx.getSource());
+        NodePos nodePos = requireLookedAtNetworkNode(ctx.getSource());
         long amount = LongArgumentType.getLong(ctx, "amount");
-        long[] upsStats = new long[3]; // [upsDelta, storedFe, totalCapacityFe]
+        long[] upsStats = new long[3];
         Long netId = runtime.withExclusiveBarrier(topo -> {
-            ManagedNetwork net = topo.getNetworkAt(rackPos);
+            ManagedNetwork net = topo.getNetworkAt(nodePos);
             if (net == null) {
                 return null;
             }
@@ -250,12 +262,12 @@ public final class BeyondStorageCommands {
             return net.getNetworkId();
         });
         if (netId == null) {
-            ctx.getSource().sendFailure(Component.literal("Anvisiertes Rack hat kein aktives Netzwerk."));
+            ctx.getSource().sendFailure(Component.literal("Target node has no active network."));
             return 0;
         }
         ctx.getSource().sendSuccess(() -> Component.literal(
-                "§aEingespeist: §b" + amount + " FE §ain Netz #" + netId
-                        + " §7(USV: §b" + upsStats[1] + "/" + upsStats[2] + " FE§7, +" + upsStats[0] + " FE)"
+                "§aInjected: §b" + amount + " FE §ainto Net #" + netId
+                        + " §7(UPS: §b" + upsStats[1] + "/" + upsStats[2] + " FE§7, +" + upsStats[0] + " FE)"
         ), true);
         return 1;
     }
@@ -263,13 +275,13 @@ public final class BeyondStorageCommands {
     private static int setFeRate(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
-            ctx.getSource().sendFailure(Component.literal("Beyond Storage Runtime ist nicht aktiv."));
+            ctx.getSource().sendFailure(Component.literal("Beyond Storage runtime is not active."));
             return 0;
         }
-        NodePos rackPos = requireLookedAtRack(ctx.getSource());
+        NodePos nodePos = requireLookedAtNetworkNode(ctx.getSource());
         long rate = LongArgumentType.getLong(ctx, "fePerTick");
         Long netId = runtime.withExclusiveBarrier(topo -> {
-            ManagedNetwork net = topo.getNetworkAt(rackPos);
+            ManagedNetwork net = topo.getNetworkAt(nodePos);
             if (net == null) {
                 return null;
             }
@@ -277,16 +289,16 @@ public final class BeyondStorageCommands {
             return net.getNetworkId();
         });
         if (netId == null) {
-            ctx.getSource().sendFailure(Component.literal("Anvisiertes Rack hat kein aktives Netzwerk."));
+            ctx.getSource().sendFailure(Component.literal("Target node has no active network."));
             return 0;
         }
         if (rate == 0L) {
             ctx.getSource().sendSuccess(() -> Component.literal(
-                    "§7Konstante Debug-Einspeisung deaktiviert für Netz #" + netId
+                    "§7Disabled constant debug FE input for Net #" + netId
             ), true);
         } else {
             ctx.getSource().sendSuccess(() -> Component.literal(
-                    "§aKonstante Debug-Einspeisung gesetzt: §b" + rate + " FE/t §afür Netz #" + netId
+                    "§aSet constant debug FE input: §b" + rate + " FE/t §afor Net #" + netId
             ), true);
         }
         return 1;
@@ -295,16 +307,16 @@ public final class BeyondStorageCommands {
     private static int injectCoolant(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
-            ctx.getSource().sendFailure(Component.literal("Beyond Storage Runtime ist nicht aktiv."));
+            ctx.getSource().sendFailure(Component.literal("Beyond Storage runtime is not active."));
             return 0;
         }
-        NodePos rackPos = requireLookedAtRack(ctx.getSource());
+        NodePos nodePos = requireLookedAtNetworkNode(ctx.getSource());
         long amountMb = LongArgumentType.getLong(ctx, "amountMb");
         long coolantKey = runtime.getDielectricCoolantKey();
 
         long[] inserted = {0L};
         Long netId = runtime.withExclusiveBarrier(topo -> {
-            ManagedNetwork net = topo.getNetworkAt(rackPos);
+            ManagedNetwork net = topo.getNetworkAt(nodePos);
             if (net == null) {
                 return null;
             }
@@ -312,21 +324,102 @@ public final class BeyondStorageCommands {
             return net.getNetworkId();
         });
         if (netId == null) {
-            ctx.getSource().sendFailure(Component.literal("Anvisiertes Rack hat kein aktives Netzwerk."));
+            ctx.getSource().sendFailure(Component.literal("Target node has no active network."));
             return 0;
         }
         if (inserted[0] <= 0L) {
             ctx.getSource().sendFailure(Component.literal(
-                    "0 mB eingefüllt (fehlt ein gemountetes fluid_drive mit freier Kapazität?)."));
+                    "Inserted 0 mB (is a fluid_drive with free capacity mounted?)."));
             return 0;
         }
         ctx.getSource().sendSuccess(() -> Component.literal(
-                "§aEingefüllt: §b" + inserted[0] + "/" + amountMb + " mB dielectric_coolant §ain Netz #" + netId), true);
+                "§aInjected: §b" + inserted[0] + "/" + amountMb + " mB dielectric_coolant §ainto Net #" + netId), true);
         return 1;
     }
 
-    private static NodePos requireLookedAtRack(CommandSourceStack source) throws CommandSyntaxException {
-        NodePos pos = findLookedAtRack(source);
+    private static int injectItem(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
+            ctx.getSource().sendFailure(Component.literal("Beyond Storage runtime is not active."));
+            return 0;
+        }
+        Identifier itemId = IdentifierArgument.getId(ctx, "itemId");
+        if (!BuiltInRegistries.ITEM.containsKey(itemId) || BuiltInRegistries.ITEM.getValue(itemId) == Items.AIR) {
+            ctx.getSource().sendFailure(Component.literal("Unknown item ID: " + itemId));
+            return 0;
+        }
+        NodePos nodePos = requireLookedAtNetworkNode(ctx.getSource());
+        long count = LongArgumentType.getLong(ctx, "count");
+        long itemKey = runtime.getInterner().intern(ResourceKind.ITEM, itemId.toString());
+
+        long[] inserted = {0L};
+        Long netId = runtime.withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetworkAt(nodePos);
+            if (net == null) {
+                return null;
+            }
+            inserted[0] = net.getState().getStoragePool().insert(itemKey, count, false);
+            return net.getNetworkId();
+        });
+        if (netId == null) {
+            ctx.getSource().sendFailure(Component.literal("Target node has no active network."));
+            return 0;
+        }
+        if (inserted[0] <= 0L) {
+            ctx.getSource().sendFailure(Component.literal(
+                    "Inserted 0 items (is an item_drive with free capacity mounted?)."));
+            return 0;
+        }
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "§aInjected: §b" + inserted[0] + "/" + count + "x " + itemId + " §ainto Net #" + netId), true);
+        return 1;
+    }
+
+    private static int injectFluid(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
+            ctx.getSource().sendFailure(Component.literal("Beyond Storage runtime is not active."));
+            return 0;
+        }
+        Identifier fluidId = IdentifierArgument.getId(ctx, "fluidId");
+        if (!BuiltInRegistries.FLUID.containsKey(fluidId)) {
+            ctx.getSource().sendFailure(Component.literal("Unknown fluid ID: " + fluidId));
+            return 0;
+        }
+        Fluid fluid = BuiltInRegistries.FLUID.getValue(fluidId);
+        if (fluid == Fluids.EMPTY) {
+            ctx.getSource().sendFailure(Component.literal("Cannot inject empty fluid: " + fluidId));
+            return 0;
+        }
+        NodePos nodePos = requireLookedAtNetworkNode(ctx.getSource());
+        long amountMb = LongArgumentType.getLong(ctx, "amountMb");
+        long fluidKey = runtime.getInterner().intern(ResourceKind.FLUID, fluidId.toString());
+
+        long[] inserted = {0L};
+        Long netId = runtime.withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetworkAt(nodePos);
+            if (net == null) {
+                return null;
+            }
+            inserted[0] = net.getState().getStoragePool().insert(fluidKey, amountMb, false);
+            return net.getNetworkId();
+        });
+        if (netId == null) {
+            ctx.getSource().sendFailure(Component.literal("Target node has no active network."));
+            return 0;
+        }
+        if (inserted[0] <= 0L) {
+            ctx.getSource().sendFailure(Component.literal(
+                    "Inserted 0 mB (is a fluid_drive with free capacity mounted?)."));
+            return 0;
+        }
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "§aInjected: §b" + inserted[0] + "/" + amountMb + " mB " + fluidId + " §ainto Net #" + netId), true);
+        return 1;
+    }
+
+    private static NodePos requireLookedAtNetworkNode(CommandSourceStack source) throws CommandSyntaxException {
+        NodePos pos = findLookedAtNetworkNode(source);
         if (pos == null) {
             throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownArgument().create();
         }
@@ -334,7 +427,7 @@ public final class BeyondStorageCommands {
     }
 
     @Nullable
-    private static NodePos findLookedAtRack(CommandSourceStack source) {
+    private static NodePos findLookedAtNetworkNode(CommandSourceStack source) {
         if (!(source.getEntity() instanceof ServerPlayer player)) {
             return null;
         }
@@ -342,7 +435,7 @@ public final class BeyondStorageCommands {
         HitResult hit = player.pick(INSPECT_RANGE, 0.0f, false);
         if (hit instanceof BlockHitResult blockHit) {
             BlockPos pos = blockHit.getBlockPos();
-            if (level.getBlockState(pos).getBlock() instanceof ServerRackBlock) {
+            if (level.getBlockState(pos).is(ModTags.Blocks.NETWORK_NODES)) {
                 return NodePos.of(level.dimension(), pos);
             }
         }

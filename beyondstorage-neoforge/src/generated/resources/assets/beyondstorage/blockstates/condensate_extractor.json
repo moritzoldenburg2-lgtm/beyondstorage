@@ -1,7 +1,19 @@
 {
   "variants": {
-    "": {
+    "facing=east": {
+      "model": "beyondstorage:block/condensate_extractor",
+      "y": 90
+    },
+    "facing=north": {
       "model": "beyondstorage:block/condensate_extractor"
+    },
+    "facing=south": {
+      "model": "beyondstorage:block/condensate_extractor",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "beyondstorage:block/condensate_extractor",
+      "y": 270
     }
   }
 }

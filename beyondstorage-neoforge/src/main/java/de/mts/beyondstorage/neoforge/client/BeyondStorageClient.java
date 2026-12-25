@@ -4,10 +4,17 @@ import de.mts.beyondstorage.neoforge.BeyondStorageMod;
 import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
 import de.mts.beyondstorage.neoforge.client.model.ServerRackDynamicModel;
 import de.mts.beyondstorage.neoforge.client.network.ClientPayloadHandlers;
+import de.mts.beyondstorage.neoforge.client.renderer.AccessPointRangeRenderer;
 import de.mts.beyondstorage.neoforge.client.renderer.ClientRackAnimationTracker;
 import de.mts.beyondstorage.neoforge.client.renderer.RackFrontHighlightRenderer;
 import de.mts.beyondstorage.neoforge.client.renderer.ServerRackBlockEntityRenderer;
+import de.mts.beyondstorage.neoforge.client.screen.AccessPointScreen;
+import de.mts.beyondstorage.neoforge.client.screen.CondensateExtractorScreen;
+import de.mts.beyondstorage.neoforge.client.screen.MachineGateScreen;
 import de.mts.beyondstorage.neoforge.client.screen.ServerRackScreen;
+import de.mts.beyondstorage.neoforge.network.AccessPointTelemetryPayload;
+import de.mts.beyondstorage.neoforge.network.ExtractorTelemetryPayload;
+import de.mts.beyondstorage.neoforge.network.MachineGateTelemetryPayload;
 import de.mts.beyondstorage.neoforge.network.RackTelemetryPayload;
 import de.mts.beyondstorage.neoforge.registry.ModBlockEntities;
 import de.mts.beyondstorage.neoforge.registry.ModFluids;
@@ -28,8 +35,8 @@ import net.neoforged.neoforge.common.NeoForge;
 
 /**
  * Client-only entrypoint registering tinted fluid models, dynamic 16U rack model, slide BER,
- * front-face highlight renderer, container screens, and clientbound payload handlers. Isolated
- * behind {@link Dist#CLIENT} so dedicated servers never load client classes.
+ * front-face highlight renderer, AP chunk range overlay, container screens, and clientbound payload handlers.
+ * Isolated behind {@link Dist#CLIENT} so dedicated servers never load client classes.
  */
 @Mod(value = BeyondStorageMod.MOD_ID, dist = Dist.CLIENT)
 public final class BeyondStorageClient {
@@ -48,6 +55,8 @@ public final class BeyondStorageClient {
         ServerRackBlockEntity.setClientAnimationRegistrar(ClientRackAnimationTracker::track);
         NeoForge.EVENT_BUS.addListener(ClientRackAnimationTracker::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(RackFrontHighlightRenderer::onExtractBlockOutline);
+        NeoForge.EVENT_BUS.addListener(AccessPointRangeRenderer::onExtractLevelRenderState);
+        NeoForge.EVENT_BUS.addListener(AccessPointRangeRenderer::onSubmitCustomGeometry);
     }
 
     private static void onRegisterBlockStateModels(RegisterBlockStateModels event) {
@@ -60,10 +69,16 @@ public final class BeyondStorageClient {
 
     private static void onRegisterMenuScreens(RegisterMenuScreensEvent event) {
         event.register(ModMenus.SERVER_RACK.get(), ServerRackScreen::new);
+        event.register(ModMenus.MACHINE_GATE.get(), MachineGateScreen::new);
+        event.register(ModMenus.CONDENSATE_EXTRACTOR.get(), CondensateExtractorScreen::new);
+        event.register(ModMenus.ACCESS_POINT.get(), AccessPointScreen::new);
     }
 
     private static void onRegisterClientPayloads(RegisterClientPayloadHandlersEvent event) {
         event.register(RackTelemetryPayload.TYPE, ClientPayloadHandlers::handleRackTelemetry);
+        event.register(MachineGateTelemetryPayload.TYPE, ClientPayloadHandlers::handleGateTelemetry);
+        event.register(ExtractorTelemetryPayload.TYPE, ClientPayloadHandlers::handleExtractorTelemetry);
+        event.register(AccessPointTelemetryPayload.TYPE, ClientPayloadHandlers::handleApTelemetry);
     }
 
     private static void onRegisterFluidModels(RegisterFluidModelsEvent event) {

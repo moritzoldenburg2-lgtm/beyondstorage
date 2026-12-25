@@ -17,15 +17,28 @@ public interface TopologyGraphAccess {
 
     boolean rackHasCoolingTower(NodePos pos);
 
+    default @Nullable Direction getGateFacing(NodePos pos) {
+        return null;
+    }
+
     /**
      * Checks whether two adjacent positions may link as part of the same Beyond Storage network.
-     * Enforces the 1:1 {@code cooling_tower} back-face blockade symmetrically.
+     * Enforces the 1:1 {@code cooling_tower} back-face blockade and {@code machine_gate} front
+     * clamp face isolation symmetrically.
      */
     default boolean canConnect(NodePos a, Direction dirFromAToB, NodePos b) {
         if (!a.dimension().equals(b.dimension()) || !b.equals(a.relative(dirFromAToB))) {
             return false;
         }
         if (!isNetworkNode(a) || !isNetworkNode(b)) {
+            return false;
+        }
+        Direction gateFacingA = getGateFacing(a);
+        if (gateFacingA != null && dirFromAToB == gateFacingA) {
+            return false;
+        }
+        Direction gateFacingB = getGateFacing(b);
+        if (gateFacingB != null && dirFromAToB.getOpposite() == gateFacingB) {
             return false;
         }
         if (isServerRack(a) && rackHasCoolingTower(a)) {

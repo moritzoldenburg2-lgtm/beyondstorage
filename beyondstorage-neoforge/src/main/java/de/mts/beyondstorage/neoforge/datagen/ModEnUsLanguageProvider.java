@@ -140,6 +140,54 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.rack.msg_no_space", "No free space in 16U rack (%sU required)");
         add("beyondstorage.ui.rack.msg_installed", "Installed: %s @ %s");
         add("beyondstorage.ui.rack.msg_extracted", "Removed: %s");
+
+        // Machine Gate UI
+        add("beyondstorage.ui.gate.title", "MACHINE GATE");
+        add("beyondstorage.ui.gate.mode_importer", "IMPORT");
+        add("beyondstorage.ui.gate.mode_exporter", "EXPORT");
+        add("beyondstorage.ui.gate.mode_crafting", "CRAFT");
+        add("beyondstorage.ui.gate.mode_subnet", "SUBNET");
+        add("beyondstorage.ui.gate.badge_offline", "OFFLINE");
+        add("beyondstorage.ui.gate.badge_no_port", "NO PORT");
+        add("beyondstorage.ui.gate.badge_paused", "PAUSED");
+        add("beyondstorage.ui.gate.badge_loaded", "CHUNK LOADED");
+        add("beyondstorage.ui.gate.section_filter", "FILTER");
+        add("beyondstorage.ui.gate.section_priority", "PRIORITY");
+        add("beyondstorage.ui.gate.target_face", "TARGET (%s)");
+        add("beyondstorage.ui.gate.fe_bridge_on", "FE BRIDGE: ON");
+        add("beyondstorage.ui.gate.fe_bridge_off", "FE BRIDGE: OFF");
+        add("beyondstorage.ui.gate.filter_set_hint", "Click with item/bucket to set filter");
+        add("beyondstorage.ui.gate.filter_clear_hint", "Right-click to clear filter");
+
+        // Condensate Extractor UI
+        add("beyondstorage.ui.extractor.title", "CONDENSATE EXTRACTOR");
+        add("beyondstorage.ui.extractor.batch_cycle", "BATCH: 20 Ticks");
+        add("beyondstorage.ui.extractor.status_offline", "OFFLINE");
+        add("beyondstorage.ui.extractor.status_unpowered", "UNPOWERED");
+        add("beyondstorage.ui.extractor.status_no_port", "NO PORT");
+        add("beyondstorage.ui.extractor.status_ok", "OK");
+        add("beyondstorage.ui.extractor.status_missing_input", "MISSING INPUT");
+        add("beyondstorage.ui.extractor.status_storage_full", "STORAGE FULL");
+        add("beyondstorage.ui.extractor.status_bw_limit", "BW LIMIT");
+        add("beyondstorage.ui.extractor.status_empty", "EMPTY");
+
+        // Access Point UI
+        add("beyondstorage.ui.ap.title", "ACCESS POINT");
+        add("beyondstorage.ui.ap.btn_link", "LINK TABLET");
+        add("beyondstorage.ui.ap.btn_show_range", "SHOW RANGE");
+        add("beyondstorage.ui.ap.status_offline", "OFFLINE");
+        add("beyondstorage.ui.ap.status_unpowered", "UNPOWERED");
+        add("beyondstorage.ui.ap.status_no_port", "NO PORT");
+        add("beyondstorage.ui.ap.status_online", "ONLINE");
+        add("beyondstorage.ui.ap.radius_line", "RADIUS: %s Chunks (%sx%s)");
+        add("beyondstorage.ui.ap.load_line", "POWER: %s FE/t · 1 PORT");
+        add("beyondstorage.ui.ap.tablet_bound", "LINKED: NET #%s");
+        add("beyondstorage.ui.ap.tablet_unbound", "TABLET UNLINKED");
+        add("beyondstorage.ui.ap.tablet_missing", "INSERT TABLET TO PAIR");
+
+        // Network Tablet Tooltip
+        add("beyondstorage.tooltip.tablet.unlinked", "Unlinked — Pair in Access Point");
+        add("beyondstorage.tooltip.tablet.linked", "Linked: NET #%s (%s)");
     }
 
     static String humanize(String path) {

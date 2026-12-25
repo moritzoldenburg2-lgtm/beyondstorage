@@ -18,5 +18,11 @@ public final class ModNetworking {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
         registrar.playToClient(RackTelemetryPayload.TYPE, RackTelemetryPayload.STREAM_CODEC);
         registrar.playToServer(RackActionPayload.TYPE, RackActionPayload.STREAM_CODEC, RackActionPayload::handleOnServer);
+        registrar.playToClient(MachineGateTelemetryPayload.TYPE, MachineGateTelemetryPayload.STREAM_CODEC);
+        registrar.playToServer(MachineGateActionPayload.TYPE, MachineGateActionPayload.STREAM_CODEC, MachineGateActionPayload::handleOnServer);
+        registrar.playToClient(ExtractorTelemetryPayload.TYPE, ExtractorTelemetryPayload.STREAM_CODEC);
+        registrar.playToServer(ExtractorActionPayload.TYPE, ExtractorActionPayload.STREAM_CODEC, ExtractorActionPayload::handleOnServer);
+        registrar.playToClient(AccessPointTelemetryPayload.TYPE, AccessPointTelemetryPayload.STREAM_CODEC);
+        registrar.playToServer(AccessPointActionPayload.TYPE, AccessPointActionPayload.STREAM_CODEC, AccessPointActionPayload::handleOnServer);
     }
 }

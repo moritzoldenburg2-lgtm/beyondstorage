@@ -31,6 +31,7 @@ class NetworkTopologyLogicTest {
     private static final class InMemoryGraph implements TopologyGraphAccess {
         final Set<NodePos> cables = new HashSet<>();
         final Map<NodePos, Direction> racks = new HashMap<>();
+        final Map<NodePos, Direction> gates = new HashMap<>();
         final Set<NodePos> towers = new HashSet<>();
 
         void addRack(NodePos pos, Direction facing) {
@@ -41,9 +42,14 @@ class NetworkTopologyLogicTest {
             this.cables.add(pos);
         }
 
+        void addGate(NodePos pos, Direction facing) {
+            this.gates.put(pos, facing);
+        }
+
         void removeNode(NodePos pos) {
             this.cables.remove(pos);
             this.racks.remove(pos);
+            this.gates.remove(pos);
         }
 
         void setTower(NodePos rackPos, boolean attached) {
@@ -56,7 +62,7 @@ class NetworkTopologyLogicTest {
 
         @Override
         public boolean isNetworkNode(NodePos pos) {
-            return this.cables.contains(pos) || this.racks.containsKey(pos);
+            return this.cables.contains(pos) || this.racks.containsKey(pos) || this.gates.containsKey(pos);
         }
 
         @Override
@@ -67,6 +73,11 @@ class NetworkTopologyLogicTest {
         @Override
         public @Nullable Direction getRackFacing(NodePos pos) {
             return this.racks.get(pos);
+        }
+
+        @Override
+        public @Nullable Direction getGateFacing(NodePos pos) {
+            return this.gates.get(pos);
         }
 
         @Override
@@ -161,12 +172,13 @@ class NetworkTopologyLogicTest {
         topo.onNodePlaced(backCable, false, null, graph);
         assertEquals(net.getNetworkId(), topo.getNetworkAt(backCable).getNetworkId());
 
-        // Attach cooling tower to rack 1 rear face -> splits backCable off!
+        // Attach cooling tower to rack 1 rear face -> detaches rackless backCable (purged, no empty network!)
         graph.setTower(rackPos1, true);
         topo.onCoolingTowerChanged(rackPos1, true, graph);
-        assertNotEquals(topo.getNetworkAt(rackPos1).getNetworkId(), topo.getNetworkAt(backCable).getNetworkId());
+        assertNotNull(topo.getNetworkAt(rackPos1));
+        assertNull(topo.getNetworkAt(backCable));
 
-        // Detach cooling tower -> re-merges backCable into rack 1's network!
+        // Detach cooling tower -> re-absorbs backCable into rack 1's network!
         graph.setTower(rackPos1, false);
         topo.onCoolingTowerChanged(rackPos1, false, graph);
         assertEquals(topo.getNetworkAt(rackPos1).getNetworkId(), topo.getNetworkAt(backCable).getNetworkId());
@@ -312,5 +324,120 @@ class NetworkTopologyLogicTest {
         managed.getState().tick(0L, 41L);
         assertTrue(managed.getState().getPowerGrid().getStoredFe() < storedBefore);
         assertTrue(managed.getState().getPowerGrid().isPowered()); // UPS seamlessly takes over
+    }
+
+    @Test
+    void racklessCableIslandsArePurgedAndBfsAttachesPreplacedPeripheralsWhenRackConnects() {
+        InMemoryGraph graph = new InMemoryGraph();
+        NetworkTopologyService topo = new NetworkTopologyService();
+
+        NodePos c1 = np(0, 64, 0);
+        NodePos c2 = np(1, 64, 0);
+        NodePos c3 = np(2, 64, 0);
+        NodePos apPos = np(0, 65, 0);
+        NodePos extPos = np(1, 65, 0);
+        NodePos gatePos = np(2, 65, 0);
+
+        graph.addCable(c1);
+        graph.addCable(c2);
+        graph.addCable(c3);
+        graph.addCable(apPos);
+        graph.addCable(extPos);
+        graph.addGate(gatePos, Direction.NORTH);
+
+        assertNull(topo.onNodePlaced(c1, false, null, graph));
+        assertNull(topo.onNodePlaced(c2, false, null, graph));
+        assertNull(topo.onNodePlaced(c3, false, null, graph));
+        topo.upsertAccessPoint(apPos, 16, 360);
+        assertNull(topo.onNodePlaced(apPos, false, null, graph));
+        topo.getOrCreateExtractor(extPos, 0L);
+        assertNull(topo.onNodePlaced(extPos, false, null, graph));
+        topo.upsertGate(new NetworkTopologyService.GateNodeMeta(
+                topo.allocateGateId(), gatePos, de.mts.beyondstorage.neoforge.block.GateMode.IMPORTER,
+                0, java.util.List.of(), false, 0L, Direction.NORTH
+        ));
+        assertNull(topo.onNodePlaced(gatePos, false, null, graph));
+
+        // Zero active networks exist while no rack is connected
+        assertTrue(topo.getAllNetworks().isEmpty());
+        assertEquals(0L, topo.getAccessPointRegistry().getAt(apPos).networkId());
+
+        // Connecting a single rack captures the entire pre-placed chain + peripherals via BFS
+        NodePos rackPos = np(3, 64, 0);
+        RackState rack = new RackState(topo.allocateRackId());
+        rack.place(0, RackModuleSpec.networkSwitch(topo.allocateModuleId(), 1, 8, 64, 10, 20, 50));
+        graph.addRack(rackPos, Direction.NORTH);
+        ManagedNetwork net = topo.onNodePlaced(rackPos, true, rack, graph);
+        assertNotNull(net);
+        assertEquals(1, topo.getAllNetworks().size());
+        assertEquals(1, net.getState().getGateCount());
+        assertEquals(1, net.getState().getAccessPointCount());
+        assertEquals(1, net.getState().getExtractorCount());
+        assertEquals(360, net.getState().getExternalAccessPointFePerTick());
+        assertTrue(topo.getAccessPointRegistry().querySignal(
+                net.getNetworkId(), "minecraft:overworld", 0, 0).isConnected());
+
+        // Removing the only rack purges the entire rackless cable/peripheral island
+        graph.removeNode(rackPos);
+        topo.onRackRemoved(rackPos, graph);
+        assertTrue(topo.getAllNetworks().isEmpty());
+        assertEquals(0L, topo.getAccessPointRegistry().getAt(apPos).networkId());
+    }
+
+    @Test
+    void machineGateFrontClampFaceDoesNotMergeSubnetRackAndCreatesCycleSafeRouterLink() {
+        InMemoryGraph graph = new InMemoryGraph();
+        NetworkTopologyService topo = new NetworkTopologyService();
+
+        // Main network: RackA (0,64,0) - Gate (1,64,0) facing EAST -> Subnet: RackB (2,64,0) with ROUTER
+        NodePos rackAPos = np(0, 64, 0);
+        NodePos gatePos = np(1, 64, 0);
+        NodePos rackBPos = np(2, 64, 0);
+
+        RackState rackA = new RackState(topo.allocateRackId());
+        rackA.place(0, RackModuleSpec.networkSwitch(topo.allocateModuleId(), 1, 8, 64, 10, 20, 50));
+        rackA.place(1, RackModuleSpec.router(topo.allocateModuleId(), 1, 1, 5, 10, 20));
+        graph.addRack(rackAPos, Direction.NORTH);
+        ManagedNetwork mainNet = topo.onNodePlaced(rackAPos, true, rackA, graph);
+
+        RackState rackB = new RackState(topo.allocateRackId());
+        rackB.place(0, RackModuleSpec.networkSwitch(topo.allocateModuleId(), 1, 8, 64, 10, 20, 50));
+        rackB.place(1, RackModuleSpec.router(topo.allocateModuleId(), 1, 1, 5, 10, 20));
+        graph.addRack(rackBPos, Direction.NORTH);
+        ManagedNetwork subNet = topo.onNodePlaced(rackBPos, true, rackB, graph);
+        assertNotEquals(mainNet.getNetworkId(), subNet.getNetworkId());
+
+        graph.addGate(gatePos, Direction.EAST);
+        long gateId = topo.allocateGateId();
+        NetworkTopologyService.GateNodeMeta mainToSubGate = new NetworkTopologyService.GateNodeMeta(
+                gateId, gatePos, de.mts.beyondstorage.neoforge.block.GateMode.SUBNET_UPLINK,
+                10, java.util.List.of(), true, 500L, Direction.EAST
+        );
+        topo.upsertGate(mainToSubGate);
+        ManagedNetwork gateNet = topo.onNodePlaced(gatePos, false, null, graph);
+        assertNotNull(gateNet);
+        assertEquals(mainNet.getNetworkId(), gateNet.getNetworkId());
+        // Gate front clamp face MUST NOT merge mainNet and subNet!
+        assertNotEquals(topo.getNetworkAt(rackAPos).getNetworkId(), topo.getNetworkAt(rackBPos).getNetworkId());
+
+        var link = topo.syncSubnetUplink(mainToSubGate, mainNet);
+        assertNotNull(link);
+        assertEquals(subNet.getNetworkId(), link.getSubNetworkId());
+        assertTrue(link.isFeBridgeEnabled());
+        assertEquals(500L, link.getMaxFeBridgePerTick());
+
+        // Attempting a reverse link back into mainNet must be blocked by RouterCycleGuard
+        NodePos reverseGatePos = np(3, 64, 0);
+        NetworkTopologyService.GateNodeMeta reverseMeta = new NetworkTopologyService.GateNodeMeta(
+                topo.allocateGateId(), reverseGatePos, de.mts.beyondstorage.neoforge.block.GateMode.SUBNET_UPLINK,
+                0, java.util.List.of(), false, 0L, Direction.WEST
+        );
+        // Simulate direct target lookup pointing at mainNet via a gate at (1,64,0) facing WEST
+        NetworkTopologyService.GateNodeMeta cycleAttempt = new NetworkTopologyService.GateNodeMeta(
+                topo.allocateGateId(), np(1, 64, 0), de.mts.beyondstorage.neoforge.block.GateMode.SUBNET_UPLINK,
+                0, java.util.List.of(), false, 0L, Direction.WEST
+        );
+        assertNull(topo.syncSubnetUplink(cycleAttempt, subNet));
+        assertNotNull(reverseMeta);
     }
 }

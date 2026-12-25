@@ -628,11 +628,16 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
             int tagColor = (m.moduleKind() == RackModuleKind.SERVER) ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_PRIMARY;
             g.text(this.font, m.typeTag(), bayX + 8, my + 2, tagColor, false);
 
+            int nameX = bayX + 8 + this.font.width(m.typeTag()) + 4;
             if (m.heightU() == 1) {
                 int mw = this.font.width(m.shortMetric());
+                int maxNameW = (bayX + RACK_BAY_W - 3 - mw - 4) - nameX;
+                if (maxNameW > 18) {
+                    String clipped = clipToWidth(m.displayName(), maxNameW);
+                    g.text(this.font, clipped, nameX, my + 2, UiTokens.TEXT_PRIMARY, false);
+                }
                 g.text(this.font, m.shortMetric(), bayX + RACK_BAY_W - 3 - mw, my + 2, UiTokens.TEXT_SECONDARY, false);
             } else {
-                int nameX = bayX + 10 + this.font.width(m.typeTag());
                 int maxNameW = bayX + RACK_BAY_W - 3 - nameX;
                 if (maxNameW > 12) {
                     String clipped = clipToWidth(m.displayName(), maxNameW);
