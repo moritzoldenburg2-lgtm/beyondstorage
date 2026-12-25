@@ -4,11 +4,17 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import de.mts.beyondstorage.core.CoreConstants;
 import de.mts.beyondstorage.core.compute.ComputeProfile;
+import de.mts.beyondstorage.core.crafting.CompileStatus;
+import de.mts.beyondstorage.core.crafting.CompiledCraftingPlan;
+import de.mts.beyondstorage.core.crafting.PinnedPlanCache;
+import de.mts.beyondstorage.core.network.NetworkState;
 import de.mts.beyondstorage.core.rack.RackModuleSpec;
 import de.mts.beyondstorage.core.rack.RackState;
 import de.mts.beyondstorage.core.resource.ResourceKeyInterner;
 import de.mts.beyondstorage.core.storage.StoragePartition;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.component.GateConfigComponent;
+import de.mts.beyondstorage.neoforge.component.ManualProcessingPattern;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
@@ -318,6 +324,38 @@ public final class BeyondStorageSavedData extends SavedData {
                 rack.getExternalCoolantBatchMb(),
                 rack.getExternalTowerFePerTick()
         );
+    }
+
+    public static List<PinnedPlanRecord> exportPinnedPlans(NetworkState state) {
+        PinnedPlanCache cache = state.getPinnedPlanCache();
+        int count = cache.getPinnedCount();
+        if (count <= 0) {
+            return List.of();
+        }
+        List<PinnedPlanRecord> out = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            CompiledCraftingPlan plan = cache.getPinnedAt(i);
+            if (plan == null || plan.getCompileStatus() != CompileStatus.OK) {
+                continue;
+            }
+            int nodeCount = plan.getNodeCount();
+            List<Integer> recipeIds = new ArrayList<>(nodeCount);
+            List<Long> externalGateIds = new ArrayList<>(nodeCount);
+            for (int n = 0; n < nodeCount; n++) {
+                recipeIds.add(plan.getNodeRecipeId(n));
+                externalGateIds.add(plan.getNodeExternalGateId(n));
+            }
+            out.add(new PinnedPlanRecord(
+                    plan.getPlanId(),
+                    plan.getTargetKey(),
+                    plan.getTargetAmount(),
+                    recipeIds,
+                    plan.usesEmulationKernels(),
+                    plan.getTotalRamMb(),
+                    externalGateIds
+            ));
+        }
+        return out;
     }
 
     public long getNextNetworkId() {
@@ -666,6 +704,33 @@ public final class BeyondStorageSavedData extends SavedData {
         }
     }
 
+    public record PinnedPlanRecord(
+            long planId,
+            long targetKey,
+            long targetAmount,
+            List<Integer> recipeIds,
+            boolean usesEmulationKernels,
+            long totalRamMb,
+            List<Long> externalGateIds
+    ) {
+        public static final Codec<PinnedPlanRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.LONG.fieldOf("plan_id").forGetter(PinnedPlanRecord::planId),
+                Codec.LONG.fieldOf("target_key").forGetter(PinnedPlanRecord::targetKey),
+                Codec.LONG.fieldOf("target_amount").forGetter(PinnedPlanRecord::targetAmount),
+                Codec.INT.listOf().optionalFieldOf("recipe_ids", List.of()).forGetter(PinnedPlanRecord::recipeIds),
+                Codec.BOOL.optionalFieldOf("uses_emulation_kernels", false).forGetter(PinnedPlanRecord::usesEmulationKernels),
+                Codec.LONG.optionalFieldOf("total_ram_mb", 0L).forGetter(PinnedPlanRecord::totalRamMb),
+                Codec.LONG.listOf().optionalFieldOf("external_gate_ids", List.of()).forGetter(PinnedPlanRecord::externalGateIds)
+        ).apply(instance, PinnedPlanRecord::new));
+
+        public PinnedPlanRecord {
+            recipeIds = (recipeIds == null) ? List.of() : List.copyOf(recipeIds);
+            externalGateIds = (externalGateIds == null) ? List.of() : List.copyOf(externalGateIds);
+            targetAmount = Math.max(0L, targetAmount);
+            totalRamMb = Math.max(0L, totalRamMb);
+        }
+    }
+
     public record NetworkRecord(
             long networkId,
             long anchorRackId,
@@ -673,7 +738,8 @@ public final class BeyondStorageSavedData extends SavedData {
             Set<NodePos> memberRacks,
             Set<NodePos> memberNodes,
             List<PersistedRackRecord> rackStates,
-            List<KernelProgressRecord> research
+            List<KernelProgressRecord> research,
+            List<PinnedPlanRecord> pinnedPlans
     ) {
         public static final Codec<NetworkRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.LONG.fieldOf("network_id").forGetter(NetworkRecord::networkId),
@@ -688,14 +754,29 @@ public final class BeyondStorageSavedData extends SavedData {
                 PersistedRackRecord.CODEC.listOf().optionalFieldOf("rack_states", List.of())
                         .forGetter(NetworkRecord::rackStates),
                 KernelProgressRecord.CODEC.listOf().optionalFieldOf("research", List.of())
-                        .forGetter(NetworkRecord::research)
+                        .forGetter(NetworkRecord::research),
+                PinnedPlanRecord.CODEC.listOf().optionalFieldOf("pinned_plans", List.of())
+                        .forGetter(NetworkRecord::pinnedPlans)
         ).apply(instance, NetworkRecord::new));
+
+        public NetworkRecord(
+                long networkId,
+                long anchorRackId,
+                long storedFe,
+                Set<NodePos> memberRacks,
+                Set<NodePos> memberNodes,
+                List<PersistedRackRecord> rackStates,
+                List<KernelProgressRecord> research
+        ) {
+            this(networkId, anchorRackId, storedFe, memberRacks, memberNodes, rackStates, research, List.of());
+        }
 
         public NetworkRecord {
             memberRacks = Set.copyOf(memberRacks);
             memberNodes = Set.copyOf(memberNodes);
             rackStates = List.copyOf(rackStates);
             research = List.copyOf(research);
+            pinnedPlans = (pinnedPlans == null) ? List.of() : List.copyOf(pinnedPlans);
         }
     }
 
@@ -708,7 +789,8 @@ public final class BeyondStorageSavedData extends SavedData {
             boolean feBridgeEnabled,
             long maxFeBridgePerTick,
             String facingName,
-            byte filterMode
+            byte filterMode,
+            List<ManualProcessingPattern> processingPatterns
     ) {
         public static final Codec<PersistedGateRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.LONG.fieldOf("gate_id").forGetter(PersistedGateRecord::gateId),
@@ -719,7 +801,10 @@ public final class BeyondStorageSavedData extends SavedData {
                 Codec.BOOL.optionalFieldOf("fe_bridge", false).forGetter(PersistedGateRecord::feBridgeEnabled),
                 Codec.LONG.optionalFieldOf("max_fe_bridge", 0L).forGetter(PersistedGateRecord::maxFeBridgePerTick),
                 Codec.STRING.optionalFieldOf("facing", "north").forGetter(PersistedGateRecord::facingName),
-                Codec.BYTE.optionalFieldOf("filter_mode", (byte) 0).forGetter(PersistedGateRecord::filterMode)
+                Codec.BYTE.optionalFieldOf("filter_mode", (byte) 0).forGetter(PersistedGateRecord::filterMode),
+                ManualProcessingPattern.CODEC.listOf(0, GateConfigComponent.MAX_PROCESSING_PATTERNS)
+                        .optionalFieldOf("processing_patterns", List.of())
+                        .forGetter(PersistedGateRecord::processingPatterns)
         ).apply(instance, PersistedGateRecord::new));
 
         public PersistedGateRecord(
@@ -732,13 +817,34 @@ public final class BeyondStorageSavedData extends SavedData {
                 long maxFeBridgePerTick,
                 String facingName
         ) {
-            this(gateId, pos, mode, priority, filterIds, feBridgeEnabled, maxFeBridgePerTick, facingName, (byte) 0);
+            this(gateId, pos, mode, priority, filterIds, feBridgeEnabled, maxFeBridgePerTick, facingName, (byte) 0, List.of());
+        }
+
+        public PersistedGateRecord(
+                long gateId,
+                NodePos pos,
+                byte mode,
+                int priority,
+                List<String> filterIds,
+                boolean feBridgeEnabled,
+                long maxFeBridgePerTick,
+                String facingName,
+                byte filterMode
+        ) {
+            this(gateId, pos, mode, priority, filterIds, feBridgeEnabled, maxFeBridgePerTick, facingName, filterMode, List.of());
         }
 
         public PersistedGateRecord {
             filterIds = List.copyOf(filterIds);
             facingName = (facingName == null || facingName.isBlank()) ? "north" : facingName;
             filterMode = GateFilterMatcher.clampFilterMode(filterMode);
+            if (processingPatterns == null || processingPatterns.isEmpty()) {
+                processingPatterns = List.of();
+            } else if (processingPatterns.size() > GateConfigComponent.MAX_PROCESSING_PATTERNS) {
+                processingPatterns = List.copyOf(processingPatterns.subList(0, GateConfigComponent.MAX_PROCESSING_PATTERNS));
+            } else {
+                processingPatterns = List.copyOf(processingPatterns);
+            }
         }
     }
 

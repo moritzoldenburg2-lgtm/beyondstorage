@@ -4,12 +4,14 @@ import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import de.mts.beyondstorage.core.crafting.JobStatus;
 import de.mts.beyondstorage.core.rack.CoolingMode;
 import de.mts.beyondstorage.core.resource.ResourceKind;
 import de.mts.beyondstorage.core.storage.StoragePartition;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
 import de.mts.beyondstorage.neoforge.component.BladeHardwareComponent;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
+import de.mts.beyondstorage.neoforge.crafting.PlanRequestSnapshot;
 import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
 import de.mts.beyondstorage.neoforge.hardware.HardwareProfileValidator;
 import de.mts.beyondstorage.neoforge.hardware.HardwareValidationResult;
@@ -46,7 +48,8 @@ import java.util.List;
 
 /**
  * Gamemaster debug and QA CLI ({@code /beyondstorage ...}) for testing valid server assemblies,
- * inspecting network/rack telemetry, injecting FE, and injecting items/fluids into network storage.
+ * inspecting network/rack telemetry, injecting FE, injecting items/fluids into network storage,
+ * and testing Phase 3.0A autocrafting plans and jobs.
  */
 public final class BeyondStorageCommands {
     private static final double INSPECT_RANGE = 6.0;
@@ -86,6 +89,22 @@ public final class BeyondStorageCommands {
                                 .then(Commands.argument("fluidId", IdentifierArgument.id())
                                         .then(Commands.argument("amountMb", LongArgumentType.longArg(1L))
                                                 .executes(BeyondStorageCommands::injectFluid))))
+                        .then(Commands.literal("craft")
+                                .then(Commands.literal("plan")
+                                        .then(Commands.argument("itemId", IdentifierArgument.id())
+                                                .then(Commands.argument("amount", LongArgumentType.longArg(1L))
+                                                        .executes(BeyondStorageCommands::craftPlan))))
+                                .then(Commands.literal("start")
+                                        .then(Commands.argument("itemId", IdentifierArgument.id())
+                                                .then(Commands.argument("amount", LongArgumentType.longArg(1L))
+                                                        .executes(ctx -> craftStart(ctx, false))
+                                                        .then(Commands.literal("pin")
+                                                                .executes(ctx -> craftStart(ctx, true))))))
+                                .then(Commands.literal("jobs")
+                                        .executes(BeyondStorageCommands::craftJobs))
+                                .then(Commands.literal("cancel")
+                                        .then(Commands.argument("jobId", LongArgumentType.longArg(1L))
+                                                .executes(BeyondStorageCommands::craftCancel))))
         );
     }
 
@@ -416,6 +435,146 @@ public final class BeyondStorageCommands {
         ctx.getSource().sendSuccess(() -> Component.literal(
                 "§aInjected: §b" + inserted[0] + "/" + amountMb + " mB " + fluidId + " §ainto Net #" + netId), true);
         return 1;
+    }
+
+    private static int craftPlan(CommandContext<CommandSourceStack> ctx) {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
+            ctx.getSource().sendFailure(Component.literal("Beyond Storage runtime is not active."));
+            return 0;
+        }
+        Identifier itemId = IdentifierArgument.getId(ctx, "itemId");
+        if (!BuiltInRegistries.ITEM.containsKey(itemId) || BuiltInRegistries.ITEM.getValue(itemId) == Items.AIR) {
+            ctx.getSource().sendFailure(Component.literal("Unknown item ID: " + itemId));
+            return 0;
+        }
+        long netId = resolveTargetNetworkId(ctx.getSource(), runtime);
+        if (netId <= 0L) {
+            ctx.getSource().sendFailure(Component.literal("Look at a network node (or ensure a single active network exists)."));
+            return 0;
+        }
+        long amount = LongArgumentType.getLong(ctx, "amount");
+        PlanRequestSnapshot snap = runtime.requestCraftPlan(netId, itemId, amount);
+        if (snap.failed() || !snap.ready()) {
+            ctx.getSource().sendFailure(Component.literal(
+                    "Craft plan failed for " + amount + "x " + itemId
+                            + " (status=" + snap.compileStatus()
+                            + (snap.errorMessage() != null ? ", " + snap.errorMessage() : "") + ")"));
+            return 0;
+        }
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "§b[CraftPlan] Net #" + netId + " §f" + amount + "x " + itemId
+                        + " §7Nodes=" + snap.totalNodeCount()
+                        + " (V=" + snap.virtualNodeCount() + ", E=" + snap.externalNodeCount() + ")"
+                        + " Raw=" + snap.rawInputCount() + " Missing=" + snap.missingRawCount()
+                        + " RAM=" + snap.totalRamMb() + "MB Cores=" + snap.peakCoresRequired()
+                        + " FE=" + snap.totalFeCost()
+                        + " Est=" + snap.estimatedTotalTicks() + "t"
+                        + " Time=" + snap.compileTimeMs() + "ms"
+                        + (snap.compiledFromPin() ? " §a[PINNED]" : "")
+        ), false);
+        return 1;
+    }
+
+    private static int craftStart(CommandContext<CommandSourceStack> ctx, boolean pin) {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
+            ctx.getSource().sendFailure(Component.literal("Beyond Storage runtime is not active."));
+            return 0;
+        }
+        Identifier itemId = IdentifierArgument.getId(ctx, "itemId");
+        if (!BuiltInRegistries.ITEM.containsKey(itemId) || BuiltInRegistries.ITEM.getValue(itemId) == Items.AIR) {
+            ctx.getSource().sendFailure(Component.literal("Unknown item ID: " + itemId));
+            return 0;
+        }
+        long netId = resolveTargetNetworkId(ctx.getSource(), runtime);
+        if (netId <= 0L) {
+            ctx.getSource().sendFailure(Component.literal("Look at a network node (or ensure a single active network exists)."));
+            return 0;
+        }
+        long amount = LongArgumentType.getLong(ctx, "amount");
+        long jobId = runtime.startCraftJob(netId, itemId, amount, pin);
+        if (jobId <= 0L) {
+            ctx.getSource().sendFailure(Component.literal(
+                    "Failed to start craft job for " + amount + "x " + itemId
+                            + " (missing inputs/catalysts/GPU/RAM/cores or invalid recipe)."));
+            return 0;
+        }
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "§aStarted craft job §f#" + jobId + " §aon Net #" + netId
+                        + " for §b" + amount + "x " + itemId
+                        + (pin ? " §a[PINNED]" : "")), true);
+        return 1;
+    }
+
+    private static int craftJobs(CommandContext<CommandSourceStack> ctx) {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
+            ctx.getSource().sendFailure(Component.literal("Beyond Storage runtime is not active."));
+            return 0;
+        }
+        long netId = resolveTargetNetworkId(ctx.getSource(), runtime);
+        if (netId <= 0L) {
+            ctx.getSource().sendFailure(Component.literal("Look at a network node (or ensure a single active network exists)."));
+            return 0;
+        }
+        List<BeyondStorageRuntimeManager.ActiveCraftJobSummary> jobs = runtime.getActiveCraftJobsSummary(netId);
+        if (jobs.isEmpty()) {
+            ctx.getSource().sendSuccess(() -> Component.literal(
+                    "§7No active crafting jobs on Net #" + netId + "."), false);
+            return 1;
+        }
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "§b[CraftJobs] Net #" + netId + " active: §f" + jobs.size()), false);
+        for (BeyondStorageRuntimeManager.ActiveCraftJobSummary job : jobs) {
+            String statusLabel = switch (job.status()) {
+                case JobStatus.RUNNING -> "§aRUNNING";
+                case JobStatus.CHUNK_PAUSED -> "§eCHUNK_PAUSED";
+                case JobStatus.POWER_PAUSED -> "§cPOWER_PAUSED";
+                default -> "§7" + job.status();
+            };
+            ctx.getSource().sendSuccess(() -> Component.literal(
+                    "  §f#" + job.jobId() + " " + statusLabel
+                            + " §f" + job.targetId()
+                            + " §7" + job.done() + "/" + job.total()
+            ), false);
+        }
+        return jobs.size();
+    }
+
+    private static int craftCancel(CommandContext<CommandSourceStack> ctx) {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
+            ctx.getSource().sendFailure(Component.literal("Beyond Storage runtime is not active."));
+            return 0;
+        }
+        long netId = resolveTargetNetworkId(ctx.getSource(), runtime);
+        if (netId <= 0L) {
+            ctx.getSource().sendFailure(Component.literal("Look at a network node (or ensure a single active network exists)."));
+            return 0;
+        }
+        long jobId = LongArgumentType.getLong(ctx, "jobId");
+        boolean cancelled = runtime.cancelCraftingJob(netId, jobId);
+        if (!cancelled) {
+            ctx.getSource().sendFailure(Component.literal(
+                    "Could not cancel job #" + jobId + " on Net #" + netId + " (not active)."));
+            return 0;
+        }
+        ctx.getSource().sendSuccess(() -> Component.literal(
+                "§eCancelled craft job §f#" + jobId + " §eon Net #" + netId + " (escrow refunded)."), true);
+        return 1;
+    }
+
+    private static long resolveTargetNetworkId(CommandSourceStack source, BeyondStorageRuntimeManager runtime) {
+        NodePos looked = findLookedAtNetworkNode(source);
+        if (looked != null) {
+            long id = runtime.resolveNetworkIdAt(looked);
+            if (id > 0L) {
+                return id;
+            }
+        }
+        List<NetworkTelemetrySnapshot> all = runtime.snapshotAllNetworks();
+        return (all.size() == 1) ? all.getFirst().networkId() : 0L;
     }
 
     private static NodePos requireLookedAtNetworkNode(CommandSourceStack source) throws CommandSyntaxException {

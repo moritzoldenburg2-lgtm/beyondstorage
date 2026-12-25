@@ -1,8 +1,10 @@
 package de.mts.beyondstorage.neoforge.blockentity;
 
+import com.mojang.serialization.Codec;
 import de.mts.beyondstorage.neoforge.block.GateMode;
 import de.mts.beyondstorage.neoforge.block.MachineGateStatus;
 import de.mts.beyondstorage.neoforge.component.GateConfigComponent;
+import de.mts.beyondstorage.neoforge.component.ManualProcessingPattern;
 import de.mts.beyondstorage.neoforge.registry.ModDataComponents;
 import de.mts.beyondstorage.neoforge.registry.ModItems;
 import de.mts.beyondstorage.neoforge.runtime.GateFilterMatcher;
@@ -29,6 +31,8 @@ import java.util.Optional;
  */
 public final class MachineGateAttachment implements LoadedGateEndpoint {
     public static final int FILTER_SLOT_COUNT = GateConfigComponent.MAX_FILTERS;
+    private static final Codec<List<ManualProcessingPattern>> PROCESSING_PATTERNS_CODEC =
+            ManualProcessingPattern.CODEC.listOf(0, GateConfigComponent.MAX_PROCESSING_PATTERNS);
 
     private final @Nullable NetworkCableBlockEntity host;
     private final Direction side;
@@ -37,6 +41,7 @@ public final class MachineGateAttachment implements LoadedGateEndpoint {
     private byte filterMode = GateConfigComponent.FILTER_MODE_WHITELIST;
     private int priority;
     private final @Nullable Identifier[] filterSlots = new Identifier[FILTER_SLOT_COUNT];
+    private List<ManualProcessingPattern> processingPatterns = List.of();
     private boolean feBridgeEnabled;
     private long maxFeBridgePerTick = 1_000L;
     private MachineGateStatus runtimeStatus = MachineGateStatus.OFFLINE;
@@ -247,10 +252,45 @@ public final class MachineGateAttachment implements LoadedGateEndpoint {
         }
     }
 
+    @Override
+    public List<ManualProcessingPattern> getProcessingPatterns() {
+        return this.processingPatterns;
+    }
+
+    public void setProcessingPatterns(@Nullable List<ManualProcessingPattern> patterns) {
+        setProcessingPatterns(patterns, getServerLevel());
+    }
+
+    public void setProcessingPatterns(@Nullable List<ManualProcessingPattern> patterns, @Nullable ServerLevel level) {
+        List<ManualProcessingPattern> next = normalizeProcessingPatterns(patterns);
+        if (this.processingPatterns.equals(next)) {
+            return;
+        }
+        this.processingPatterns = next;
+        if (level != null) {
+            notifyConfigChanged(level);
+        } else if (this.host != null) {
+            this.host.setChanged();
+        }
+    }
+
+    private static List<ManualProcessingPattern> normalizeProcessingPatterns(
+            @Nullable List<ManualProcessingPattern> patterns
+    ) {
+        if (patterns == null || patterns.isEmpty()) {
+            return List.of();
+        }
+        if (patterns.size() > GateConfigComponent.MAX_PROCESSING_PATTERNS) {
+            return List.copyOf(patterns.subList(0, GateConfigComponent.MAX_PROCESSING_PATTERNS));
+        }
+        return List.copyOf(patterns);
+    }
+
     public boolean hasNonDefaultConfig() {
         if (this.mode != GateMode.IMPORTER
                 || this.filterMode != GateConfigComponent.FILTER_MODE_WHITELIST
-                || this.priority != 0) {
+                || this.priority != 0
+                || !this.processingPatterns.isEmpty()) {
             return true;
         }
         for (int i = 0; i < FILTER_SLOT_COUNT; i++) {
@@ -262,7 +302,13 @@ public final class MachineGateAttachment implements LoadedGateEndpoint {
     }
 
     public GateConfigComponent toGateConfigComponent() {
-        return new GateConfigComponent(this.mode, this.priority, getActiveFilterIds(), this.filterMode);
+        return new GateConfigComponent(
+                this.mode,
+                this.priority,
+                getActiveFilterIds(),
+                this.filterMode,
+                this.processingPatterns
+        );
     }
 
     public void applyGateConfigComponent(@Nullable GateConfigComponent cfg) {
@@ -277,6 +323,7 @@ public final class MachineGateAttachment implements LoadedGateEndpoint {
         for (int i = 0; i < Math.min(FILTER_SLOT_COUNT, ids.size()); i++) {
             this.filterSlots[i] = ids.get(i);
         }
+        this.processingPatterns = normalizeProcessingPatterns(cfg.processingPatterns());
     }
 
     public ItemStack createDroppedStack() {
@@ -302,6 +349,9 @@ public final class MachineGateAttachment implements LoadedGateEndpoint {
                 output.putString(p + "filter_" + i, id.toString());
             }
         }
+        if (!this.processingPatterns.isEmpty()) {
+            output.store(p + "processing_patterns", PROCESSING_PATTERNS_CODEC, this.processingPatterns);
+        }
     }
 
     public void load(ValueInput input) {
@@ -322,6 +372,9 @@ public final class MachineGateAttachment implements LoadedGateEndpoint {
                 this.filterSlots[i] = Identifier.tryParse(raw);
             }
         }
+        this.processingPatterns = input.read(p + "processing_patterns", PROCESSING_PATTERNS_CODEC)
+                .map(MachineGateAttachment::normalizeProcessingPatterns)
+                .orElse(List.of());
     }
 
     private String keyPrefix() {

@@ -1,9 +1,11 @@
 package de.mts.beyondstorage.neoforge.blockentity;
 
+import com.mojang.serialization.Codec;
 import de.mts.beyondstorage.neoforge.block.GateMode;
 import de.mts.beyondstorage.neoforge.block.MachineGateBlock;
 import de.mts.beyondstorage.neoforge.block.MachineGateStatus;
 import de.mts.beyondstorage.neoforge.component.GateConfigComponent;
+import de.mts.beyondstorage.neoforge.component.ManualProcessingPattern;
 import de.mts.beyondstorage.neoforge.menu.MachineGateMenu;
 import de.mts.beyondstorage.neoforge.registry.ModBlockEntities;
 import de.mts.beyondstorage.neoforge.registry.ModDataComponents;
@@ -43,12 +45,15 @@ import java.util.Optional;
  */
 public class MachineGateBlockEntity extends BlockEntity implements MenuProvider, LoadedGateEndpoint {
     public static final int FILTER_SLOT_COUNT = GateConfigComponent.MAX_FILTERS;
+    private static final Codec<List<ManualProcessingPattern>> PROCESSING_PATTERNS_CODEC =
+            ManualProcessingPattern.CODEC.listOf(0, GateConfigComponent.MAX_PROCESSING_PATTERNS);
 
     private long gateId;
     private byte mode = GateMode.IMPORTER;
     private byte filterMode = GateConfigComponent.FILTER_MODE_WHITELIST;
     private int priority;
     private final @Nullable Identifier[] filterSlots = new Identifier[FILTER_SLOT_COUNT];
+    private List<ManualProcessingPattern> processingPatterns = List.of();
     private boolean feBridgeEnabled;
     private long maxFeBridgePerTick = 1_000L;
 
@@ -314,6 +319,80 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     @Override
+    public List<ManualProcessingPattern> getProcessingPatterns() {
+        return this.processingPatterns;
+    }
+
+    public void setProcessingPatterns(@Nullable List<ManualProcessingPattern> patterns) {
+        setProcessingPatterns(patterns, getServerLevel());
+    }
+
+    public void setProcessingPatterns(@Nullable List<ManualProcessingPattern> patterns, @Nullable ServerLevel level) {
+        List<ManualProcessingPattern> next = normalizeProcessingPatterns(patterns);
+        if (this.processingPatterns.equals(next)) {
+            return;
+        }
+        this.processingPatterns = next;
+        setChanged();
+        if (level != null) {
+            syncToRuntime(level);
+            refreshStatus(level);
+        }
+    }
+
+    private static List<ManualProcessingPattern> normalizeProcessingPatterns(
+            @Nullable List<ManualProcessingPattern> patterns
+    ) {
+        if (patterns == null || patterns.isEmpty()) {
+            return List.of();
+        }
+        if (patterns.size() > GateConfigComponent.MAX_PROCESSING_PATTERNS) {
+            return List.copyOf(patterns.subList(0, GateConfigComponent.MAX_PROCESSING_PATTERNS));
+        }
+        return List.copyOf(patterns);
+    }
+
+    public boolean hasNonDefaultConfig() {
+        if (this.mode != GateMode.IMPORTER
+                || this.filterMode != GateConfigComponent.FILTER_MODE_WHITELIST
+                || this.priority != 0
+                || !this.processingPatterns.isEmpty()) {
+            return true;
+        }
+        for (int i = 0; i < FILTER_SLOT_COUNT; i++) {
+            if (this.filterSlots[i] != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public GateConfigComponent toGateConfigComponent() {
+        return new GateConfigComponent(
+                this.mode,
+                this.priority,
+                getActiveFilterIds(),
+                this.filterMode,
+                this.processingPatterns
+        );
+    }
+
+    public void applyGateConfigComponent(@Nullable GateConfigComponent cfg) {
+        if (cfg == null) {
+            return;
+        }
+        this.mode = GateMode.clamp(cfg.mode());
+        this.filterMode = GateFilterMatcher.clampFilterMode(cfg.filterMode());
+        this.priority = GateFilterMatcher.clampPriority(cfg.priority());
+        Arrays.fill(this.filterSlots, null);
+        List<Identifier> ids = cfg.filterIds();
+        for (int i = 0; i < Math.min(FILTER_SLOT_COUNT, ids.size()); i++) {
+            this.filterSlots[i] = ids.get(i);
+        }
+        this.processingPatterns = normalizeProcessingPatterns(cfg.processingPatterns());
+    }
+
+    @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         output.putLong("gate_id", this.gateId);
@@ -327,6 +406,9 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider,
             if (id != null) {
                 output.putString("filter_" + i, id.toString());
             }
+        }
+        if (!this.processingPatterns.isEmpty()) {
+            output.store("processing_patterns", PROCESSING_PATTERNS_CODEC, this.processingPatterns);
         }
     }
 
@@ -348,35 +430,23 @@ public class MachineGateBlockEntity extends BlockEntity implements MenuProvider,
                 this.filterSlots[i] = Identifier.tryParse(raw);
             }
         }
+        this.processingPatterns = input.read("processing_patterns", PROCESSING_PATTERNS_CODEC)
+                .map(MachineGateBlockEntity::normalizeProcessingPatterns)
+                .orElse(List.of());
     }
 
     @Override
     protected void collectImplicitComponents(DataComponentMap.Builder components) {
         super.collectImplicitComponents(components);
-        List<Identifier> filters = getActiveFilterIds();
-        if (this.mode != GateMode.IMPORTER
-                || this.filterMode != GateConfigComponent.FILTER_MODE_WHITELIST
-                || this.priority != 0
-                || !filters.isEmpty()) {
-            components.set(ModDataComponents.GATE_CONFIG.get(),
-                    new GateConfigComponent(this.mode, this.priority, filters, this.filterMode));
+        if (hasNonDefaultConfig()) {
+            components.set(ModDataComponents.GATE_CONFIG.get(), toGateConfigComponent());
         }
     }
 
     @Override
     protected void applyImplicitComponents(DataComponentGetter components) {
         super.applyImplicitComponents(components);
-        GateConfigComponent cfg = components.get(ModDataComponents.GATE_CONFIG.get());
-        if (cfg != null) {
-            this.mode = GateMode.clamp(cfg.mode());
-            this.filterMode = GateFilterMatcher.clampFilterMode(cfg.filterMode());
-            this.priority = GateFilterMatcher.clampPriority(cfg.priority());
-            Arrays.fill(this.filterSlots, null);
-            List<Identifier> ids = cfg.filterIds();
-            for (int i = 0; i < Math.min(FILTER_SLOT_COUNT, ids.size()); i++) {
-                this.filterSlots[i] = ids.get(i);
-            }
-        }
+        applyGateConfigComponent(components.get(ModDataComponents.GATE_CONFIG.get()));
     }
 
     @Override

@@ -4,6 +4,14 @@ import de.mts.beyondstorage.core.CoreConstants;
 import de.mts.beyondstorage.core.compute.ComputeProfile;
 import de.mts.beyondstorage.core.concurrency.BridgeCommandRingBuffer;
 import de.mts.beyondstorage.core.concurrency.BridgeOpCode;
+import de.mts.beyondstorage.core.crafting.CompileStatus;
+import de.mts.beyondstorage.core.crafting.CompiledCraftingPlan;
+import de.mts.beyondstorage.core.crafting.CraftingGraphCompiler;
+import de.mts.beyondstorage.core.crafting.CraftingJobManager;
+import de.mts.beyondstorage.core.crafting.CraftingJobSlot;
+import de.mts.beyondstorage.core.crafting.JobStatus;
+import de.mts.beyondstorage.core.crafting.RecipeEntry;
+import de.mts.beyondstorage.core.crafting.RecipeTable;
 import de.mts.beyondstorage.core.network.BandwidthPool;
 import de.mts.beyondstorage.core.network.ExtractorNode;
 import de.mts.beyondstorage.core.network.NetworkState;
@@ -32,8 +40,15 @@ import de.mts.beyondstorage.neoforge.blockentity.NetworkCableBlockEntity;
 import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
 import de.mts.beyondstorage.neoforge.client.ui.UiNumberFormatter;
 import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
+import de.mts.beyondstorage.neoforge.component.ManualProcessingPattern;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
+import de.mts.beyondstorage.neoforge.crafting.CraftingPlanCoordinator;
+import de.mts.beyondstorage.neoforge.crafting.ExternalCraftingDispatchManager;
+import de.mts.beyondstorage.neoforge.crafting.NetworkRecipeSyncService;
+import de.mts.beyondstorage.neoforge.crafting.PlanRequestSnapshot;
+import de.mts.beyondstorage.neoforge.crafting.SubnetAccessService;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import de.mts.beyondstorage.neoforge.data.research.ResearchProfileDefinition;
 import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
 import de.mts.beyondstorage.neoforge.hardware.HardwareProfileValidator;
 import de.mts.beyondstorage.neoforge.hardware.HardwareValidationResult;
@@ -44,6 +59,8 @@ import de.mts.beyondstorage.neoforge.network.RackTelemetryPayload;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModDataComponents;
 import de.mts.beyondstorage.neoforge.registry.ModTags;
+import de.mts.beyondstorage.neoforge.research.ResearchStationBridge;
+import de.mts.beyondstorage.neoforge.research.exotic.ExoticCostAdapterRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -59,6 +76,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -73,8 +91,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
@@ -127,13 +147,25 @@ public final class BeyondStorageRuntimeManager {
     private final ServerTopologyAccess worldAccess;
     private final Map<Long, LoadedGateEndpoint> loadedGates = new LinkedHashMap<>();
     private final Map<NodePos, Byte> lastCableStatusByPos = new LinkedHashMap<>();
+    private final NetworkRecipeSyncService recipeSyncService = new NetworkRecipeSyncService();
+    private final ExternalCraftingDispatchManager externalCraftingDispatchManager = new ExternalCraftingDispatchManager();
+    private final CraftingPlanCoordinator craftingPlanCoordinator = new CraftingPlanCoordinator();
+    private final CraftingGraphCompiler pinnedRestoreCompiler = new CraftingGraphCompiler();
+    private final Set<Long> dirtyRecipeNetworks = new LinkedHashSet<>();
+    private final Map<Long, List<BeyondStorageSavedData.PinnedPlanRecord>> pendingPinnedPlans = new LinkedHashMap<>();
+    private final AtomicBoolean acceptingNewRequests = new AtomicBoolean(true);
     private long[] exportScratchKeys = new long[256];
 
+    private volatile boolean allRecipesDirty = true;
+    private volatile NetworkRecipeSyncService.SyncStats lastRecipeSyncStats = NetworkRecipeSyncService.SyncStats.EMPTY;
     private volatile long serverTickCounter;
     private volatile long dielectricCoolantKey;
     private volatile @Nullable ManagedNetwork[] tickSnapshotNetworks = new ManagedNetwork[0];
     private volatile @Nullable LongConsumer researchStateChangedListener;
     private @Nullable Thread workerThread;
+
+    public record ActiveCraftJobSummary(long jobId, String targetId, long done, long total, byte status) {
+    }
 
     public void setResearchStateChangedListener(@Nullable LongConsumer listener) {
         this.researchStateChangedListener = listener;
@@ -144,6 +176,7 @@ public final class BeyondStorageRuntimeManager {
         this.savedData = savedData;
         this.worldAccess = new ServerTopologyAccess(server, this.topology);
         this.topology.setRackBindingCallback(this::syncRackBlockEntityBinding);
+        this.topology.setGateRemovedCallback(this::handleGateRemovedLocked);
         this.researchStateChangedListener = this::syncNetworkResearchBays;
     }
 
@@ -203,6 +236,14 @@ public final class BeyondStorageRuntimeManager {
         );
     }
 
+    public static void onDatapackSync(OnDatapackSyncEvent event) {
+        BeyondStorageRuntimeManager manager = ACTIVE;
+        if (manager == null) {
+            return;
+        }
+        manager.markAllNetworksRecipesDirty();
+    }
+
     public static void onServerTickPost(ServerTickEvent.Post event) {
         BeyondStorageRuntimeManager manager = ACTIVE;
         if (manager == null) {
@@ -256,7 +297,8 @@ public final class BeyondStorageRuntimeManager {
             }
             this.topology.upsertGate(new NetworkTopologyService.GateNodeMeta(
                     gr.gateId(), gr.pos(), gr.mode(), gr.priority(),
-                    gr.filterIds(), gr.feBridgeEnabled(), gr.maxFeBridgePerTick(), facing, gr.filterMode()
+                    gr.filterIds(), gr.feBridgeEnabled(), gr.maxFeBridgePerTick(),
+                    facing, gr.filterMode(), gr.processingPatterns()
             ));
         }
 
@@ -291,10 +333,15 @@ public final class BeyondStorageRuntimeManager {
 
         this.topology.restoreResearchAndRoutingMetadata(this.savedData.getResearchAndRouting(), this.interner);
 
+        this.pendingPinnedPlans.clear();
         for (BeyondStorageSavedData.NetworkRecord rec : this.savedData.getNetworks()) {
-            this.topology.restoreNetwork(rec);
+            ManagedNetwork restored = this.topology.restoreNetwork(rec);
+            if (restored != null && !rec.pinnedPlans().isEmpty()) {
+                this.pendingPinnedPlans.put(restored.getNetworkId(), new ArrayList<>(rec.pinnedPlans()));
+            }
         }
         this.topology.finalizeRestoredPeripherals();
+        this.allRecipesDirty = true;
         rebuildTickSnapshot();
     }
 
@@ -308,18 +355,70 @@ public final class BeyondStorageRuntimeManager {
         thread.start();
     }
 
-    private void shutdown() {
-        this.running.set(false);
-        Thread worker = this.workerThread;
-        if (worker != null) {
-            LockSupport.unpark(worker);
-            try {
-                worker.join(SHUTDOWN_JOIN_MS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+    /**
+     * Executes the strict Phase 3.0A safe-shutdown ordering:
+     * <ol>
+     *     <li>Stop accepting new external inputs / plan requests</li>
+     *     <li>Shutdown {@link CraftingPlanCoordinator}</li>
+     *     <li>Stop and join the worker thread</li>
+     *     <li>Acquire {@code simulationLock}</li>
+     *     <li>Drain remaining bridge commands</li>
+     *     <li>Clear pending external dispatches</li>
+     *     <li>Cancel all active crafting jobs (atomic escrow rollback)</li>
+     *     <li>Flush state to {@link BeyondStorageSavedData}</li>
+     * </ol>
+     */
+    public static void executeSafeShutdownSequence(
+            Runnable stopAccepting,
+            Runnable shutdownCoordinator,
+            Runnable stopAndJoinWorker,
+            ReentrantLock lock,
+            Runnable drainBridge,
+            Runnable clearExternalDispatches,
+            Runnable cancelAllNetworkJobs,
+            Runnable flushSavedData
+    ) {
+        stopAccepting.run();
+        shutdownCoordinator.run();
+        stopAndJoinWorker.run();
+        lock.lock();
+        try {
+            drainBridge.run();
+            clearExternalDispatches.run();
+            cancelAllNetworkJobs.run();
+            flushSavedData.run();
+        } finally {
+            lock.unlock();
         }
-        flushToSavedData();
+    }
+
+    private void shutdown() {
+        executeSafeShutdownSequence(
+                () -> this.acceptingNewRequests.set(false),
+                this.craftingPlanCoordinator::shutdown,
+                () -> {
+                    this.running.set(false);
+                    Thread worker = this.workerThread;
+                    if (worker != null) {
+                        LockSupport.unpark(worker);
+                        try {
+                            worker.join(SHUTDOWN_JOIN_MS);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                },
+                this.simulationLock,
+                this::drainInboundCommandsOnWorker,
+                this.externalCraftingDispatchManager::clearAll,
+                () -> {
+                    for (ManagedNetwork managed : this.topology.getAllNetworks()) {
+                        NetworkState state = managed.getState();
+                        state.getCraftingJobManager().cancelAllJobs(state.getStoragePool(), state.getComputePool());
+                    }
+                },
+                this::flushToSavedDataLocked
+        );
         this.workerThread = null;
         BeyondStorageMod.LOGGER.info("Beyond Storage runtime stopped and flushed.");
     }
@@ -330,6 +429,11 @@ public final class BeyondStorageRuntimeManager {
      */
     private void tickMainThread() {
         long tick = ++this.serverTickCounter;
+
+        if (this.acceptingNewRequests.get() && (this.allRecipesDirty || !this.dirtyRecipeNetworks.isEmpty())) {
+            syncDirtyRecipesOnMainThread();
+        }
+
         ManagedNetwork[] snapshot = this.tickSnapshotNetworks;
         boolean offeredAny = false;
         for (ManagedNetwork net : snapshot) {
@@ -354,6 +458,19 @@ public final class BeyondStorageRuntimeManager {
         this.workerToMain.drain(this::handleOutboundEvent, 256);
 
         tickRouterFeBridge();
+
+        this.craftingPlanCoordinator.tickEviction(tick);
+
+        if (this.acceptingNewRequests.get()) {
+            this.externalCraftingDispatchManager.tick(
+                    tick,
+                    gateId -> ExternalCraftingDispatchManager.LiveMachineIoTarget.fromEndpoint(
+                            this.loadedGates.get(gateId), this.variantRegistry
+                    ),
+                    this::getStoragePoolForNetworkVolatile,
+                    this::emitExternalNodeResult
+            );
+        }
 
         if (tick % GATE_TRANSFER_INTERVAL_TICKS == 0L && !this.loadedGates.isEmpty()) {
             tickLoadedGates();
@@ -517,31 +634,81 @@ public final class BeyondStorageRuntimeManager {
     }
 
     private void handleExternalNodeDispatch(long networkId, long jobId, long gateId, long recipeId, int batches) {
+        if (!this.acceptingNewRequests.get() || jobId <= 0L || gateId <= 0L || batches <= 0) {
+            return;
+        }
         LoadedGateEndpoint endpoint = this.loadedGates.get(gateId);
-        if (endpoint == null || !endpoint.isEndpointValid()) {
+        if (endpoint == null || !endpoint.isEndpointValid() || endpoint.getMode() != GateMode.CRAFTING_PROVIDER) {
             return;
         }
-        ServerLevel level = endpoint.getServerLevel();
-        if (level == null || endpoint.getMode() != GateMode.CRAFTING_PROVIDER) {
+        boolean locked = false;
+        try {
+            locked = this.simulationLock.tryLock(BARRIER_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             return;
         }
-        BlockPos targetPos = endpoint.getHostPos().relative(endpoint.getFacing());
-        if (!level.isLoaded(targetPos)) {
+        if (!locked) {
             return;
         }
-        // Confirm target machine capability exists before signaling completion back to worker.
-        Direction accessSide = endpoint.getFacing().getOpposite();
-        ResourceHandler<ItemResource> itemHandler = level.getCapability(Capabilities.Item.BLOCK, targetPos, accessSide);
-        ResourceHandler<FluidResource> fluidHandler = level.getCapability(Capabilities.Fluid.BLOCK, targetPos, accessSide);
-        if (itemHandler == null && fluidHandler == null) {
-            return;
+        int nodeIndex;
+        boolean finalRootNode;
+        RecipeEntry entry;
+        try {
+            ManagedNetwork managed = this.topology.getNetwork(networkId);
+            if (managed == null) {
+                return;
+            }
+            NetworkState netState = managed.getState();
+            CraftingJobSlot slot = netState.getCraftingJobManager().getSlotByJobId(jobId);
+            entry = netState.getRecipeTable().getRecipeById((int) recipeId);
+            if (slot == null || entry == null) {
+                return;
+            }
+            CompiledCraftingPlan plan = slot.getPlan();
+            nodeIndex = slot.getCurrentNodeIndex();
+            finalRootNode = (plan != null && nodeIndex == plan.getNodeCount() - 1);
+        } finally {
+            this.simulationLock.unlock();
         }
-        // Signal external step dispatched (Phase 3 Terminal/JEI connects full machine-recipe push).
-        this.mainToWorker.tryOffer(BridgeOpCode.EXTERNAL_NODE_RESULT, networkId, jobId, Math.max(1, batches), 0L, 0);
-        Thread worker = this.workerThread;
-        if (worker != null) {
-            LockSupport.unpark(worker);
+        this.externalCraftingDispatchManager.enqueueDispatch(
+                networkId, jobId, gateId, (int) recipeId, batches, nodeIndex, finalRootNode, entry
+        );
+    }
+
+    private boolean emitExternalNodeResult(
+            long networkId,
+            long jobId,
+            long completedBatches,
+            boolean outputAlreadyDeposited
+    ) {
+        int flags = ExternalCraftingDispatchManager.encodeResultFlags(outputAlreadyDeposited);
+        boolean offered = this.mainToWorker.tryOffer(
+                BridgeOpCode.EXTERNAL_NODE_RESULT, networkId, jobId, completedBatches, 0L, flags
+        );
+        if (offered) {
+            Thread worker = this.workerThread;
+            if (worker != null) {
+                LockSupport.unpark(worker);
+            }
         }
+        return offered;
+    }
+
+    private void handleGateRemovedLocked(long networkId, long gateId, ManagedNetwork net) {
+        this.externalCraftingDispatchManager.onGateRemoved(
+                networkId,
+                gateId,
+                (nId, jobId) -> net.getState().getCraftingJobManager().onExternalNodeFailed(
+                        jobId, net.getState().getStoragePool(), net.getState().getComputePool()
+                )
+        );
+        markNetworkRecipesDirty(networkId);
+    }
+
+    private @Nullable StoragePool getStoragePoolForNetworkVolatile(long networkId) {
+        ManagedNetwork managed = findNetworkVolatile(networkId);
+        return (managed == null) ? null : managed.getState().getStoragePool();
     }
 
     private void tickLoadedGates() {
@@ -1120,7 +1287,15 @@ public final class BeyondStorageRuntimeManager {
             return;
         }
         if (opCode == BridgeOpCode.EXTERNAL_NODE_RESULT) {
-            managed.getState().getCraftingJobManager().onExternalNodeCompleted(arg0, arg1);
+            NetworkState netState = managed.getState();
+            boolean outputAlreadyDeposited = ExternalCraftingDispatchManager.decodeOutputAlreadyDeposited(flags);
+            netState.getCraftingJobManager().onExternalNodeCompleted(
+                    arg0,
+                    arg1,
+                    netState.getStoragePool(),
+                    netState.getComputePool(),
+                    outputAlreadyDeposited
+            );
             return;
         }
         if (opCode != BridgeOpCode.SET_POWER_INPUT || flags != 1) {
@@ -1307,114 +1482,134 @@ public final class BeyondStorageRuntimeManager {
         }
         try {
             drainInboundCommandsOnWorker();
-            List<BeyondStorageSavedData.InternedKeyRecord> keys = BeyondStorageSavedData.exportInterner(this.interner);
-            List<BeyondStorageSavedData.PartitionRecord> partitions =
-                    BeyondStorageSavedData.exportPartitions(this.topology.getGlobalPartitions());
-
-            List<ManagedNetwork> sortedNets = new ArrayList<>(this.topology.getAllNetworks());
-            sortedNets.sort(Comparator.comparingLong(ManagedNetwork::getNetworkId));
-
-            List<BeyondStorageSavedData.NetworkRecord> netRecords = new ArrayList<>(sortedNets.size());
-            for (ManagedNetwork managed : sortedNets) {
-                NetworkState state = managed.getState();
-                if (state.getRackCount() == 0) {
-                    continue;
-                }
-                List<BeyondStorageSavedData.PersistedRackRecord> racks = new ArrayList<>(state.getRackCount());
-                for (int i = 0; i < state.getRackCount(); i++) {
-                    RackState rack = state.getRackAt(i);
-                    NodePos pos = this.topology.getRackPos(rack.getRackId());
-                    if (pos != null) {
-                        racks.add(BeyondStorageSavedData.exportRack(rack, pos));
-                    }
-                }
-                List<BeyondStorageSavedData.KernelProgressRecord> research = new ArrayList<>();
-                state.getResearchManager().exportKernelStates((kernelId, researched, status, unlockedRecipes) -> {
-                    List<Integer> list = new ArrayList<>(unlockedRecipes.length);
-                    for (int rid : unlockedRecipes) {
-                        list.add(rid);
-                    }
-                    research.add(new BeyondStorageSavedData.KernelProgressRecord(kernelId, researched, status, list));
-                });
-
-                netRecords.add(new BeyondStorageSavedData.NetworkRecord(
-                        state.getNetworkId(),
-                        state.getAnchorRackId(),
-                        state.getPowerGrid().getStoredFe(),
-                        managed.getMemberRacks(),
-                        managed.getMemberNodes(),
-                        racks,
-                        research
-                ));
-            }
-
-            List<BeyondStorageSavedData.PersistedGateRecord> gateRecords = new ArrayList<>();
-            for (NetworkTopologyService.GateNodeMeta gm : this.topology.getAllGates()) {
-                gateRecords.add(new BeyondStorageSavedData.PersistedGateRecord(
-                        gm.gateId(), gm.pos(), gm.mode(), gm.priority(),
-                        gm.filterIds(), gm.feBridgeEnabled(), gm.maxFeBridgePerTick(),
-                        gm.facing().getName(), gm.filterMode()
-                ));
-            }
-
-            List<BeyondStorageSavedData.PersistedExtractorRecord> extractorRecords = new ArrayList<>();
-            for (Map.Entry<NodePos, ExtractorNode> e : this.topology.getExtractorsByPos().entrySet()) {
-                ExtractorNode ext = e.getValue();
-                List<BeyondStorageSavedData.PersistedExtractorSlotRecord> slotRecords = new ArrayList<>();
-                for (int s = 0; s < ExtractorNode.SLOT_COUNT; s++) {
-                    if (!ext.isSlotInstalled(s)) {
-                        continue;
-                    }
-                    slotRecords.add(new BeyondStorageSavedData.PersistedExtractorSlotRecord(
-                            s,
-                            ext.getOutputResourceKey(s),
-                            ext.getOutputMbPerBatch(s),
-                            ext.getUnitOutputMb(s),
-                            ext.getPendingOutputMb(s),
-                            ext.getInputResourceKey(s, 0),
-                            ext.getInputAmountPerBatch(s, 0),
-                            ext.getInputResourceKey(s, 1),
-                            ext.getInputAmountPerBatch(s, 1),
-                            ext.getInputResourceKey(s, 2),
-                            ext.getInputAmountPerBatch(s, 2),
-                            ext.getSlotFePerTick(s)
-                    ));
-                }
-                extractorRecords.add(new BeyondStorageSavedData.PersistedExtractorRecord(
-                        ext.getNodeId(), e.getKey(), slotRecords
-                ));
-            }
-
-            List<BeyondStorageSavedData.PersistedAccessPointRecord> apRecords = new ArrayList<>();
-            for (AccessPointRegistry.AccessPointEntry ap : this.topology.getAccessPointRegistry().getAll()) {
-                apRecords.add(new BeyondStorageSavedData.PersistedAccessPointRecord(
-                        ap.pos(), ap.rangeChunks(), ap.fePerTick()
-                ));
-            }
-
-            List<NodePos> terminalList = new ArrayList<>(this.topology.getTerminals());
-            BeyondStorageSavedData.ResearchAndRouterSavedRecord researchAndRouting =
-                    this.topology.exportResearchAndRoutingMetadata(this.interner);
-
-            this.savedData.replaceSnapshot(
-                    this.topology.getNextNetworkId(),
-                    this.topology.getNextRackId(),
-                    this.topology.getNextPartitionId(),
-                    this.topology.getNextModuleId(),
-                    this.topology.getNextGateId(),
-                    this.topology.getNextExtractorId(),
-                    keys,
-                    partitions,
-                    netRecords,
-                    gateRecords,
-                    extractorRecords,
-                    apRecords,
-                    terminalList,
-                    researchAndRouting
-            );
+            flushToSavedDataLocked();
         } finally {
             this.simulationLock.unlock();
         }
+    }
+
+    private void flushToSavedDataLocked() {
+        List<BeyondStorageSavedData.InternedKeyRecord> keys = BeyondStorageSavedData.exportInterner(this.interner);
+        List<BeyondStorageSavedData.PartitionRecord> partitions =
+                BeyondStorageSavedData.exportPartitions(this.topology.getGlobalPartitions());
+
+        List<ManagedNetwork> sortedNets = new ArrayList<>(this.topology.getAllNetworks());
+        sortedNets.sort(Comparator.comparingLong(ManagedNetwork::getNetworkId));
+
+        List<BeyondStorageSavedData.NetworkRecord> netRecords = new ArrayList<>(sortedNets.size());
+        for (ManagedNetwork managed : sortedNets) {
+            NetworkState state = managed.getState();
+            if (state.getRackCount() == 0) {
+                continue;
+            }
+            List<BeyondStorageSavedData.PersistedRackRecord> racks = new ArrayList<>(state.getRackCount());
+            for (int i = 0; i < state.getRackCount(); i++) {
+                RackState rack = state.getRackAt(i);
+                NodePos pos = this.topology.getRackPos(rack.getRackId());
+                if (pos != null) {
+                    racks.add(BeyondStorageSavedData.exportRack(rack, pos));
+                }
+            }
+            List<BeyondStorageSavedData.KernelProgressRecord> research = new ArrayList<>();
+            state.getResearchManager().exportKernelStates((kernelId, researched, status, unlockedRecipes) -> {
+                List<Integer> list = new ArrayList<>(unlockedRecipes.length);
+                for (int rid : unlockedRecipes) {
+                    list.add(rid);
+                }
+                research.add(new BeyondStorageSavedData.KernelProgressRecord(kernelId, researched, status, list));
+            });
+
+            List<BeyondStorageSavedData.PinnedPlanRecord> pinned = BeyondStorageSavedData.exportPinnedPlans(state);
+            if (pinned.isEmpty()) {
+                List<BeyondStorageSavedData.PinnedPlanRecord> pending = this.pendingPinnedPlans.get(state.getNetworkId());
+                if (pending != null && !pending.isEmpty()) {
+                    pinned = List.copyOf(pending);
+                }
+            }
+
+            netRecords.add(new BeyondStorageSavedData.NetworkRecord(
+                    state.getNetworkId(),
+                    state.getAnchorRackId(),
+                    state.getPowerGrid().getStoredFe(),
+                    managed.getMemberRacks(),
+                    managed.getMemberNodes(),
+                    racks,
+                    research,
+                    pinned
+            ));
+        }
+
+        List<BeyondStorageSavedData.PersistedGateRecord> gateRecords = new ArrayList<>();
+        for (NetworkTopologyService.GateNodeMeta gm : this.topology.getAllGates()) {
+            List<ManualProcessingPattern> patterns = gm.processingPatterns();
+            if (patterns.isEmpty()) {
+                LoadedGateEndpoint loaded = this.loadedGates.get(gm.gateId());
+                if (loaded != null && loaded.isEndpointValid()) {
+                    patterns = loaded.getProcessingPatterns();
+                }
+            }
+            gateRecords.add(new BeyondStorageSavedData.PersistedGateRecord(
+                    gm.gateId(), gm.pos(), gm.mode(), gm.priority(),
+                    gm.filterIds(), gm.feBridgeEnabled(), gm.maxFeBridgePerTick(),
+                    gm.facing().getName(), gm.filterMode(), patterns
+            ));
+        }
+
+        List<BeyondStorageSavedData.PersistedExtractorRecord> extractorRecords = new ArrayList<>();
+        for (Map.Entry<NodePos, ExtractorNode> e : this.topology.getExtractorsByPos().entrySet()) {
+            ExtractorNode ext = e.getValue();
+            List<BeyondStorageSavedData.PersistedExtractorSlotRecord> slotRecords = new ArrayList<>();
+            for (int s = 0; s < ExtractorNode.SLOT_COUNT; s++) {
+                if (!ext.isSlotInstalled(s)) {
+                    continue;
+                }
+                slotRecords.add(new BeyondStorageSavedData.PersistedExtractorSlotRecord(
+                        s,
+                        ext.getOutputResourceKey(s),
+                        ext.getOutputMbPerBatch(s),
+                        ext.getUnitOutputMb(s),
+                        ext.getPendingOutputMb(s),
+                        ext.getInputResourceKey(s, 0),
+                        ext.getInputAmountPerBatch(s, 0),
+                        ext.getInputResourceKey(s, 1),
+                        ext.getInputAmountPerBatch(s, 1),
+                        ext.getInputResourceKey(s, 2),
+                        ext.getInputAmountPerBatch(s, 2),
+                        ext.getSlotFePerTick(s)
+                ));
+            }
+            extractorRecords.add(new BeyondStorageSavedData.PersistedExtractorRecord(
+                    ext.getNodeId(), e.getKey(), slotRecords
+            ));
+        }
+
+        List<BeyondStorageSavedData.PersistedAccessPointRecord> apRecords = new ArrayList<>();
+        for (AccessPointRegistry.AccessPointEntry ap : this.topology.getAccessPointRegistry().getAll()) {
+            apRecords.add(new BeyondStorageSavedData.PersistedAccessPointRecord(
+                    ap.pos(), ap.rangeChunks(), ap.fePerTick()
+            ));
+        }
+
+        List<NodePos> terminalList = new ArrayList<>(this.topology.getTerminals());
+        BeyondStorageSavedData.ResearchAndRouterSavedRecord researchAndRouting =
+                this.topology.exportResearchAndRoutingMetadata(this.interner);
+
+        this.savedData.replaceSnapshot(
+                this.topology.getNextNetworkId(),
+                this.topology.getNextRackId(),
+                this.topology.getNextPartitionId(),
+                this.topology.getNextModuleId(),
+                this.topology.getNextGateId(),
+                this.topology.getNextExtractorId(),
+                keys,
+                partitions,
+                netRecords,
+                gateRecords,
+                extractorRecords,
+                apRecords,
+                terminalList,
+                researchAndRouting
+        );
     }
 
     @Nullable
@@ -1664,10 +1859,280 @@ public final class BeyondStorageRuntimeManager {
             if (net == null) {
                 return Boolean.FALSE;
             }
-            NetworkState state = net.getState();
-            return state.getCraftingJobManager().cancelJob(jobId, state.getStoragePool(), state.getComputePool());
+            return this.craftingPlanCoordinator.cancelJob(
+                    networkId, jobId, net.getState(), this.externalCraftingDispatchManager
+            );
         });
         return Boolean.TRUE.equals(ok);
+    }
+
+    public void markAllNetworksRecipesDirty() {
+        this.allRecipesDirty = true;
+    }
+
+    public void markNetworkRecipesDirty(long networkId) {
+        if (networkId <= 0L) {
+            return;
+        }
+        synchronized (this.dirtyRecipeNetworks) {
+            this.dirtyRecipeNetworks.add(networkId);
+        }
+    }
+
+    public NetworkRecipeSyncService.SyncStats getRecipeSyncStats() {
+        return this.lastRecipeSyncStats;
+    }
+
+    public ExternalCraftingDispatchManager getExternalCraftingDispatchManager() {
+        return this.externalCraftingDispatchManager;
+    }
+
+    public CraftingPlanCoordinator getCraftingPlanCoordinator() {
+        return this.craftingPlanCoordinator;
+    }
+
+    public SubnetAccessService createSubnetAccessService() {
+        List<RouterLink> linksSnapshot;
+        Map<Long, NetworkState> statesSnapshot = new LinkedHashMap<>();
+        Boolean lockedOk = withExclusiveBarrier(topo -> {
+            for (ManagedNetwork net : topo.getAllNetworks()) {
+                statesSnapshot.put(net.getNetworkId(), net.getState());
+            }
+            return Boolean.TRUE;
+        });
+        if (!Boolean.TRUE.equals(lockedOk)) {
+            return new SubnetAccessService(Map.of(), List.of());
+        }
+        linksSnapshot = new ArrayList<>(this.topology.getAllRouterLinks());
+        return new SubnetAccessService(statesSnapshot, linksSnapshot, this.topology.getRouterCycleGuard());
+    }
+
+    public NetworkRecipeSyncService.SyncStats triggerRecipeSync(long networkId) {
+        if (!this.server.isSameThread()) {
+            return this.lastRecipeSyncStats;
+        }
+        ServerLevel overworld = this.server.overworld();
+        if (overworld == null) {
+            return this.lastRecipeSyncStats;
+        }
+        return syncNetworkRecipesLocked(overworld, networkId);
+    }
+
+    private void syncDirtyRecipesOnMainThread() {
+        if (!this.server.isSameThread()) {
+            return;
+        }
+        ServerLevel overworld = this.server.overworld();
+        if (overworld == null) {
+            return;
+        }
+        boolean syncAll = this.allRecipesDirty;
+        this.allRecipesDirty = false;
+        List<Long> targetIds;
+        synchronized (this.dirtyRecipeNetworks) {
+            if (syncAll) {
+                this.dirtyRecipeNetworks.clear();
+                ManagedNetwork[] snap = this.tickSnapshotNetworks;
+                targetIds = new ArrayList<>(snap.length);
+                for (ManagedNetwork net : snap) {
+                    targetIds.add(net.getNetworkId());
+                }
+            } else if (!this.dirtyRecipeNetworks.isEmpty()) {
+                targetIds = new ArrayList<>(this.dirtyRecipeNetworks);
+                this.dirtyRecipeNetworks.clear();
+            } else {
+                return;
+            }
+        }
+        for (long netId : targetIds) {
+            syncNetworkRecipesLocked(overworld, netId);
+        }
+    }
+
+    private NetworkRecipeSyncService.SyncStats syncNetworkRecipesLocked(ServerLevel overworld, long networkId) {
+        List<ResearchProfileDefinition> profiles = ResearchStationBridge.loadProfiles(overworld);
+        ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
+        NetworkRecipeSyncService.SyncStats stats = withExclusiveBarrier(topo -> {
+            ManagedNetwork managed = topo.getNetwork(networkId);
+            if (managed == null) {
+                return null;
+            }
+            List<LoadedGateEndpoint> netGates = new ArrayList<>();
+            for (LoadedGateEndpoint endpoint : this.loadedGates.values()) {
+                if (!endpoint.isEndpointValid()) {
+                    continue;
+                }
+                ServerLevel gLevel = endpoint.getServerLevel();
+                if (gLevel == null) {
+                    continue;
+                }
+                ManagedNetwork gNet = topo.getNetworkAt(NodePos.of(gLevel.dimension(), endpoint.getHostPos()));
+                if (gNet != null && gNet.getNetworkId() == networkId) {
+                    netGates.add(endpoint);
+                }
+            }
+            NetworkState state = managed.getState();
+            NetworkRecipeSyncService.SyncStats res = this.recipeSyncService.syncNetwork(
+                    overworld,
+                    state,
+                    this.variantRegistry,
+                    topo,
+                    profiles,
+                    netGates,
+                    ExoticCostAdapterRegistry.SHARED,
+                    scaling
+            );
+            restorePendingPinnedPlansLocked(networkId, state);
+            return res;
+        });
+        if (stats != null) {
+            this.lastRecipeSyncStats = stats;
+            return stats;
+        }
+        return this.lastRecipeSyncStats;
+    }
+
+    private void restorePendingPinnedPlansLocked(long networkId, NetworkState state) {
+        List<BeyondStorageSavedData.PinnedPlanRecord> pending = this.pendingPinnedPlans.remove(networkId);
+        if (pending == null || pending.isEmpty()) {
+            return;
+        }
+        RecipeTable recipeTable = state.getRecipeTable();
+        for (BeyondStorageSavedData.PinnedPlanRecord rec : pending) {
+            if (rec.targetAmount() <= 0L || !ResourceKey.isValid(rec.targetKey())) {
+                continue;
+            }
+            boolean allRecipesValid = true;
+            for (int rid : rec.recipeIds()) {
+                if (recipeTable.getRecipeById(rid) == null) {
+                    allRecipesValid = false;
+                    break;
+                }
+            }
+            if (!allRecipesValid) {
+                continue;
+            }
+            try {
+                CompiledCraftingPlan recompiled = this.pinnedRestoreCompiler.compile(
+                        rec.planId() > 0L ? rec.planId() : 1L,
+                        rec.targetKey(),
+                        rec.targetAmount(),
+                        recipeTable,
+                        state.getStoragePool(),
+                        state.getComputePool(),
+                        state.getResearchManager(),
+                        false
+                );
+                if (recompiled.getCompileStatus() == CompileStatus.OK) {
+                    state.getPinnedPlanCache().pin(recompiled, state.getComputePool());
+                }
+            } catch (Exception ex) {
+                BeyondStorageMod.LOGGER.debug(
+                        "Skipping invalid pinned plan {} for network {}: {}",
+                        rec.planId(), networkId, ex.getMessage()
+                );
+            }
+        }
+    }
+
+    public PlanRequestSnapshot requestCraftPlan(long networkId, Identifier itemId, long amount) {
+        if (!this.acceptingNewRequests.get() || networkId <= 0L || amount <= 0L) {
+            return PlanRequestSnapshot.failed(
+                    0L, networkId, ResourceKey.EMPTY, amount,
+                    CompileStatus.UNKNOWN_TARGET, 0L, this.serverTickCounter, "Runtime not accepting craft requests"
+            );
+        }
+        long targetKey = this.variantRegistry.internPlainItem(itemId);
+        if (!ResourceKey.isValid(targetKey)) {
+            return PlanRequestSnapshot.failed(
+                    0L, networkId, ResourceKey.EMPTY, amount,
+                    CompileStatus.UNKNOWN_TARGET, 0L, this.serverTickCounter, "Unknown item: " + itemId
+            );
+        }
+        if (this.allRecipesDirty || isNetworkRecipesDirty(networkId)) {
+            triggerRecipeSync(networkId);
+        }
+        PlanRequestSnapshot req = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return PlanRequestSnapshot.failed(
+                        0L, networkId, targetKey, amount,
+                        CompileStatus.UNKNOWN_TARGET, 0L, this.serverTickCounter, "Network not found"
+                );
+            }
+            return this.craftingPlanCoordinator.requestPlan(
+                    networkId, targetKey, amount, this.serverTickCounter, net.getState()
+            );
+        });
+        if (req == null) {
+            return PlanRequestSnapshot.failed(
+                    0L, networkId, targetKey, amount,
+                    CompileStatus.NO_GPU_AVAILABLE, 0L, this.serverTickCounter, "Simulation barrier timed out"
+            );
+        }
+        if (!req.ready() && !req.failed()) {
+            PlanRequestSnapshot completed = this.craftingPlanCoordinator.awaitPlan(req.requestId(), 2_000L);
+            if (completed != null) {
+                return completed;
+            }
+        }
+        return req;
+    }
+
+    public long startCraftJob(long networkId, Identifier itemId, long amount, boolean pinInRam) {
+        PlanRequestSnapshot snap = requestCraftPlan(networkId, itemId, amount);
+        if (!snap.canStart()) {
+            return 0L;
+        }
+        Long startedJobId = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return 0L;
+            }
+            return this.craftingPlanCoordinator.confirmAndStartPlan(snap.requestId(), pinInRam, net.getState());
+        });
+        return (startedJobId == null) ? 0L : startedJobId;
+    }
+
+    public List<ActiveCraftJobSummary> getActiveCraftJobsSummary(long networkId) {
+        List<ActiveCraftJobSummary> res = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return List.of();
+            }
+            CraftingJobManager jobsMgr = net.getState().getCraftingJobManager();
+            List<ActiveCraftJobSummary> list = new ArrayList<>();
+            for (int i = 0; i < jobsMgr.getMaxSlots(); i++) {
+                CraftingJobSlot slot = jobsMgr.getSlotAt(i);
+                byte s = slot.getStatus();
+                if (s == JobStatus.IDLE || s == JobStatus.COMPLETED || s == JobStatus.CANCELLED) {
+                    continue;
+                }
+                CompiledCraftingPlan plan = slot.getPlan();
+                long totalAmt = (plan != null) ? plan.getTargetAmount() : 0L;
+                long doneAmt = 0L;
+                String targetName = "#" + slot.getJobId();
+                if (plan != null) {
+                    Identifier targetId = this.variantRegistry.getRegistryId(plan.getTargetKey());
+                    if (targetId != null) {
+                        targetName = targetId.toString();
+                    }
+                    int nodeCount = plan.getNodeCount();
+                    if (nodeCount > 0) {
+                        doneAmt = (totalAmt * Math.min(slot.getCurrentNodeIndex(), nodeCount)) / nodeCount;
+                    }
+                }
+                list.add(new ActiveCraftJobSummary(slot.getJobId(), targetName, doneAmt, totalAmt, s));
+            }
+            return list;
+        });
+        return (res == null) ? List.of() : res;
+    }
+
+    private boolean isNetworkRecipesDirty(long networkId) {
+        synchronized (this.dirtyRecipeNetworks) {
+            return this.dirtyRecipeNetworks.contains(networkId);
+        }
     }
 
     public de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload buildTerminalSnapshotPayload(

@@ -50,6 +50,7 @@ public class BeyondStorageMod {
         modEventBus.addListener(de.mts.beyondstorage.neoforge.datagen.ModDataGenerators::registerServerProviders);
 
         NeoForge.EVENT_BUS.addListener(BeyondStorageRuntimeManager::onServerStarting);
+        NeoForge.EVENT_BUS.addListener(BeyondStorageRuntimeManager::onDatapackSync);
         NeoForge.EVENT_BUS.addListener(BeyondStorageRuntimeManager::onServerTickPost);
         NeoForge.EVENT_BUS.addListener(BeyondStorageRuntimeManager::onLevelSave);
         NeoForge.EVENT_BUS.addListener(BeyondStorageRuntimeManager::onServerStopping);

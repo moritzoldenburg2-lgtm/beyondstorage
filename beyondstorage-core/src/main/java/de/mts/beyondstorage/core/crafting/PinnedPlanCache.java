@@ -103,6 +103,39 @@ public final class PinnedPlanCache {
         return this.count;
     }
 
+    public int getPinnedCount() {
+        return this.count;
+    }
+
+    public CompiledCraftingPlan getPinnedAt(int index) {
+        if (index < 0 || index >= this.count) {
+            throw new IndexOutOfBoundsException("index: " + index + ", count: " + this.count);
+        }
+        return this.plans[index];
+    }
+
+    public CompiledCraftingPlan findValidPinnedPlan(
+            long targetKey,
+            long targetAmount,
+            RecipeTable recipeTable,
+            ResearchManager researchManager
+    ) {
+        if (recipeTable == null || researchManager == null || targetAmount <= 0L) {
+            return null;
+        }
+        final CompiledCraftingPlan[] arr = this.plans;
+        final int n = this.count;
+        for (int i = 0; i < n; i++) {
+            CompiledCraftingPlan p = arr[i];
+            if (p.getTargetKey() == targetKey
+                    && p.getTargetAmount() == targetAmount
+                    && validate(p, recipeTable, researchManager) == PlanValidity.VALID) {
+                return p;
+            }
+        }
+        return null;
+    }
+
     public long getRevision() {
         return this.revision;
     }

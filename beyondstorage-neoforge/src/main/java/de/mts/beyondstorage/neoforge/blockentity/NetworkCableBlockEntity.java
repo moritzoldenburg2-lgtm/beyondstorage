@@ -232,7 +232,8 @@ public class NetworkCableBlockEntity extends BlockEntity {
                 attachment.isFeBridgeEnabled(),
                 attachment.getMaxFeBridgePerTick(),
                 attachment.getFacing(),
-                attachment.getFilterMode()
+                attachment.getFilterMode(),
+                attachment.getProcessingPatterns()
         );
         runtime.runExclusiveBarrier(topo -> {
             if (newlyAttached) {
@@ -244,6 +245,7 @@ public class NetworkCableBlockEntity extends BlockEntity {
             ManagedNetwork net = topo.getNetworkAt(gPos);
             if (net != null) {
                 topo.syncSubnetUplink(meta, net);
+                runtime.markNetworkRecipesDirty(net.getNetworkId());
             }
         });
     }

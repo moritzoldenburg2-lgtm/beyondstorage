@@ -138,13 +138,13 @@ public final class CraftingGraphCompiler {
             long fePerBatch;
             long gateId;
 
-            if (entry.getKernelId() == 0) {
+            if (entry.getKernelId() == 0 && entry.getExternalGateId() == 0L) {
                 kind = NodeExecutionKind.VIRTUAL_SYSTEMIC;
                 coresReq = entry.getBaseCores();
                 fePerBatch = entry.getBaseFeCost();
                 gateId = 0L;
                 virtualNodeCount++;
-            } else if (research.isRecipeVirtualizableNow(entry.getKernelId(), entry.getRecipeId())) {
+            } else if (entry.getKernelId() > 0 && research.isRecipeVirtualizableNow(entry.getKernelId(), entry.getRecipeId())) {
                 kind = NodeExecutionKind.VIRTUAL_EMULATED;
                 EmulationKernelSpec kernel = research.getKernelSpec(entry.getKernelId());
                 int complexityLevel = (kernel != null) ? kernel.getAbstractComplexityLevel() : 1;

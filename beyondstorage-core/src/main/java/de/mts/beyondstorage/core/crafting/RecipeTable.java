@@ -155,8 +155,47 @@ public final class RecipeTable {
         return this.outRecipeIds[slot][index];
     }
 
+    @FunctionalInterface
+    public interface RecipeVisitor {
+        void visit(RecipeEntry entry);
+    }
+
     public int size() {
         return this.recipeCount;
+    }
+
+    public int getRegisteredCount() {
+        return this.recipeCount;
+    }
+
+    public void forEachRecipe(RecipeVisitor visitor) {
+        Objects.requireNonNull(visitor, "visitor");
+        if (this.recipeCount == 0) {
+            return;
+        }
+        final RecipeEntry[] entries = this.entrySlots;
+        for (int i = 0; i < entries.length; i++) {
+            RecipeEntry entry = entries[i];
+            if (entry != null) {
+                visitor.visit(entry);
+            }
+        }
+    }
+
+    public int copyRecipeIds(int[] out) {
+        if (out == null || out.length == 0 || this.recipeCount == 0) {
+            return 0;
+        }
+        int written = 0;
+        final int[] ids = this.idSlots;
+        final int max = out.length;
+        for (int i = 0; i < ids.length && written < max; i++) {
+            int id = ids[i];
+            if (id != 0) {
+                out[written++] = id;
+            }
+        }
+        return written;
     }
 
     public long getVersion() {
@@ -198,9 +237,10 @@ public final class RecipeTable {
                 continue;
             }
             boolean isVirtualCandidate = (research == null)
-                    ? (entry.getKernelId() == 0 || entry.getExternalGateId() == 0L)
-                    : (entry.getKernelId() == 0
-                            || research.isRecipeVirtualizableNow(entry.getKernelId(), entry.getRecipeId()));
+                    ? (entry.getKernelId() == 0 && entry.getExternalGateId() == 0L)
+                    : ((entry.getKernelId() == 0 && entry.getExternalGateId() == 0L)
+                            || (entry.getKernelId() > 0
+                                    && research.isRecipeVirtualizableNow(entry.getKernelId(), entry.getRecipeId())));
             if (isVirtualCandidate) {
                 candidates.add(ConsolidatedRecipe.from(entry));
             }

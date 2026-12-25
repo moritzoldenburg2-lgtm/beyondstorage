@@ -11,11 +11,14 @@ import java.util.Objects;
  * allocation-minimal. Catalysts and fluids are represented directly via their {@link ResourceKey}.
  */
 public final class RecipeEntry {
+    private static final long[] EMPTY_LONGS = new long[0];
+
     private final int recipeId;
     private final short kernelId;
     private final long externalGateId;
     private final long[] inputKeys;
     private final long[] inputAmounts;
+    private final long[] catalystKeys;
     private final long outputKey;
     private final long outputAmount;
     private final int baseCores;
@@ -30,6 +33,38 @@ public final class RecipeEntry {
             long externalGateId,
             long[] inputKeys,
             long[] inputAmounts,
+            long outputKey,
+            long outputAmount,
+            int baseCores,
+            int baseStepTicks,
+            long baseFeCost,
+            int heatHuWhileActive,
+            long ramMbPerNode
+    ) {
+        this(
+                recipeId,
+                kernelId,
+                externalGateId,
+                inputKeys,
+                inputAmounts,
+                EMPTY_LONGS,
+                outputKey,
+                outputAmount,
+                baseCores,
+                baseStepTicks,
+                baseFeCost,
+                heatHuWhileActive,
+                ramMbPerNode
+        );
+    }
+
+    public RecipeEntry(
+            int recipeId,
+            short kernelId,
+            long externalGateId,
+            long[] inputKeys,
+            long[] inputAmounts,
+            long[] catalystKeys,
             long outputKey,
             long outputAmount,
             int baseCores,
@@ -60,6 +95,17 @@ public final class RecipeEntry {
                 throw new IllegalArgumentException("inputAmount must be > 0 at index " + i + ": " + inputAmounts[i]);
             }
         }
+        long[] copiedCatalysts;
+        if (catalystKeys == null || catalystKeys.length == 0) {
+            copiedCatalysts = EMPTY_LONGS;
+        } else {
+            copiedCatalysts = catalystKeys.clone();
+            for (int i = 0; i < copiedCatalysts.length; i++) {
+                if (!ResourceKey.isValid(copiedCatalysts[i])) {
+                    throw new IllegalArgumentException("Invalid catalystKey at index " + i + ": " + copiedCatalysts[i]);
+                }
+            }
+        }
         if (!ResourceKey.isValid(outputKey)) {
             throw new IllegalArgumentException("Invalid outputKey: " + outputKey);
         }
@@ -87,6 +133,7 @@ public final class RecipeEntry {
         this.externalGateId = externalGateId;
         this.inputKeys = inputKeys.clone();
         this.inputAmounts = inputAmounts.clone();
+        this.catalystKeys = copiedCatalysts;
         this.outputKey = outputKey;
         this.outputAmount = outputAmount;
         this.baseCores = baseCores;
@@ -128,12 +175,28 @@ public final class RecipeEntry {
         return this.inputAmounts.clone();
     }
 
+    public int getCatalystCount() {
+        return this.catalystKeys.length;
+    }
+
+    public long getCatalystKey(int index) {
+        return this.catalystKeys[index];
+    }
+
+    public long[] getCatalystKeys() {
+        return this.catalystKeys.length == 0 ? EMPTY_LONGS : this.catalystKeys.clone();
+    }
+
     long[] rawInputKeys() {
         return this.inputKeys;
     }
 
     long[] rawInputAmounts() {
         return this.inputAmounts;
+    }
+
+    long[] rawCatalystKeys() {
+        return this.catalystKeys;
     }
 
     public long getOutputKey() {

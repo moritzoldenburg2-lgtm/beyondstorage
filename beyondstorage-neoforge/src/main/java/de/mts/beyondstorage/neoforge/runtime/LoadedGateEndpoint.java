@@ -1,6 +1,7 @@
 package de.mts.beyondstorage.neoforge.runtime;
 
 import de.mts.beyondstorage.neoforge.block.MachineGateStatus;
+import de.mts.beyondstorage.neoforge.component.ManualProcessingPattern;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
@@ -67,4 +68,8 @@ public interface LoadedGateEndpoint {
     MachineGateStatus getRuntimeStatus();
 
     void setRuntimeStatus(ServerLevel level, MachineGateStatus status);
+
+    default List<ManualProcessingPattern> getProcessingPatterns() {
+        return List.of();
+    }
 }

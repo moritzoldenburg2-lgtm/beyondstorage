@@ -101,6 +101,21 @@ public final class CraftingJobManager {
                 return 0L;
             }
         }
+        if (recipes != null) {
+            int nodeCount = plan.getNodeCount();
+            for (int i = 0; i < nodeCount; i++) {
+                RecipeEntry entry = recipes.getRecipeById(plan.getNodeRecipeId(i));
+                if (entry == null) {
+                    continue;
+                }
+                int catalystCount = entry.getCatalystCount();
+                for (int c = 0; c < catalystCount; c++) {
+                    if (storage.getAmount(entry.getCatalystKey(c)) < 1L) {
+                        return 0L;
+                    }
+                }
+            }
+        }
 
         // Phase 2: Commit reservations and move raw materials into slot escrow.
         if (!computePool.tryReserveActivePlanRam(requiredRam)) {
@@ -275,7 +290,7 @@ public final class CraftingJobManager {
     }
 
     public boolean onExternalNodeCompleted(long jobId, long completedBatches) {
-        return onExternalNodeCompleted(jobId, completedBatches, this.lastStorage, this.lastComputePool);
+        return onExternalNodeCompleted(jobId, completedBatches, this.lastStorage, this.lastComputePool, false);
     }
 
     public boolean onExternalNodeCompleted(
@@ -283,6 +298,16 @@ public final class CraftingJobManager {
             long completedBatches,
             StoragePool storage,
             ComputePoolState computePool
+    ) {
+        return onExternalNodeCompleted(jobId, completedBatches, storage, computePool, false);
+    }
+
+    public boolean onExternalNodeCompleted(
+            long jobId,
+            long completedBatches,
+            StoragePool storage,
+            ComputePoolState computePool,
+            boolean outputAlreadyDeposited
     ) {
         if (completedBatches <= 0L) {
             return false;
@@ -305,11 +330,15 @@ public final class CraftingJobManager {
             if (idx + 1 < plan.getNodeCount()) {
                 slot.enterNode(idx + 1);
             } else {
-                completeSlot(slot, storage, computePool);
+                completeSlot(slot, storage, computePool, !outputAlreadyDeposited);
             }
         }
         this.revision++;
         return true;
+    }
+
+    public boolean onExternalNodeFailed(long jobId, StoragePool storage, ComputePoolState computePool) {
+        return cancelJob(jobId, storage, computePool);
     }
 
     public boolean cancelJob(long jobId, StoragePool storage, ComputePoolState computePool) {
@@ -330,6 +359,47 @@ public final class CraftingJobManager {
         slot.resetToIdle();
         this.revision++;
         return true;
+    }
+
+    public int cancelAllJobs(StoragePool storage, ComputePoolState computePool) {
+        int cancelled = 0;
+        final CraftingJobSlot[] arr = this.slots;
+        for (int i = 0; i < arr.length; i++) {
+            CraftingJobSlot slot = arr[i];
+            byte s = slot.status;
+            if (s == JobStatus.RUNNING || s == JobStatus.CHUNK_PAUSED || s == JobStatus.POWER_PAUSED) {
+                if (storage != null) {
+                    refundEscrow(slot, storage);
+                }
+                if (computePool != null) {
+                    computePool.releaseCoresPacked(slot.allocatedCoresPacked);
+                    computePool.releaseActivePlanRam(slot.reservedRamMb);
+                }
+                slot.resetToIdle();
+                cancelled++;
+            }
+        }
+        if (cancelled > 0) {
+            this.revision++;
+        }
+        return cancelled;
+    }
+
+    public int copyActiveJobIds(long[] out) {
+        if (out == null || out.length == 0) {
+            return 0;
+        }
+        int written = 0;
+        final CraftingJobSlot[] arr = this.slots;
+        final int max = out.length;
+        for (int i = 0; i < arr.length && written < max; i++) {
+            CraftingJobSlot slot = arr[i];
+            byte s = slot.status;
+            if (s == JobStatus.RUNNING || s == JobStatus.CHUNK_PAUSED || s == JobStatus.POWER_PAUSED) {
+                out[written++] = slot.jobId;
+            }
+        }
+        return written;
     }
 
     public boolean releaseCompletedSlot(long jobId) {
@@ -418,8 +488,17 @@ public final class CraftingJobManager {
     }
 
     private void completeSlot(CraftingJobSlot slot, StoragePool storage, ComputePoolState computePool) {
+        completeSlot(slot, storage, computePool, true);
+    }
+
+    private void completeSlot(
+            CraftingJobSlot slot,
+            StoragePool storage,
+            ComputePoolState computePool,
+            boolean depositOutput
+    ) {
         CompiledCraftingPlan plan = slot.plan;
-        if (storage != null) {
+        if (depositOutput && storage != null) {
             storage.insert(plan.getTargetKey(), plan.getTargetAmount(), false);
         }
         slot.clearEscrow();

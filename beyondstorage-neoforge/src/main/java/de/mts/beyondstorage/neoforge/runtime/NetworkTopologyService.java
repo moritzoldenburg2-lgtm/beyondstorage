@@ -12,6 +12,8 @@ import de.mts.beyondstorage.core.resource.ResourceKey;
 import de.mts.beyondstorage.core.storage.StoragePartition;
 import de.mts.beyondstorage.core.storage.StoragePool;
 import de.mts.beyondstorage.neoforge.block.GateMode;
+import de.mts.beyondstorage.neoforge.component.GateConfigComponent;
+import de.mts.beyondstorage.neoforge.component.ManualProcessingPattern;
 import net.minecraft.core.Direction;
 import org.jspecify.annotations.Nullable;
 
@@ -43,6 +45,11 @@ public final class NetworkTopologyService {
         void onRackBindingChanged(NodePos pos, long rackId, long networkId, boolean anchorHost);
     }
 
+    @FunctionalInterface
+    public interface GateRemovedCallback {
+        void onGateRemoved(long networkId, long gateId, ManagedNetwork network);
+    }
+
     public record GateNodeMeta(
             long gateId,
             NodePos pos,
@@ -52,7 +59,8 @@ public final class NetworkTopologyService {
             boolean feBridgeEnabled,
             long maxFeBridgePerTick,
             Direction facing,
-            byte filterMode
+            byte filterMode,
+            List<ManualProcessingPattern> processingPatterns
     ) {
         public GateNodeMeta(
                 long gateId,
@@ -64,7 +72,21 @@ public final class NetworkTopologyService {
                 long maxFeBridgePerTick,
                 Direction facing
         ) {
-            this(gateId, pos, mode, priority, filterIds, feBridgeEnabled, maxFeBridgePerTick, facing, (byte) 0);
+            this(gateId, pos, mode, priority, filterIds, feBridgeEnabled, maxFeBridgePerTick, facing, (byte) 0, List.of());
+        }
+
+        public GateNodeMeta(
+                long gateId,
+                NodePos pos,
+                byte mode,
+                int priority,
+                List<String> filterIds,
+                boolean feBridgeEnabled,
+                long maxFeBridgePerTick,
+                Direction facing,
+                byte filterMode
+        ) {
+            this(gateId, pos, mode, priority, filterIds, feBridgeEnabled, maxFeBridgePerTick, facing, filterMode, List.of());
         }
 
         public GateNodeMeta {
@@ -74,6 +96,13 @@ public final class NetworkTopologyService {
             maxFeBridgePerTick = Math.max(0L, maxFeBridgePerTick);
             facing = (facing == null) ? Direction.NORTH : facing;
             filterMode = GateFilterMatcher.clampFilterMode(filterMode);
+            if (processingPatterns == null || processingPatterns.isEmpty()) {
+                processingPatterns = List.of();
+            } else if (processingPatterns.size() > GateConfigComponent.MAX_PROCESSING_PATTERNS) {
+                processingPatterns = List.copyOf(processingPatterns.subList(0, GateConfigComponent.MAX_PROCESSING_PATTERNS));
+            } else {
+                processingPatterns = List.copyOf(processingPatterns);
+            }
         }
     }
 
@@ -111,9 +140,15 @@ public final class NetworkTopologyService {
 
     @Nullable
     private RackBindingCallback bindingCallback;
+    @Nullable
+    private GateRemovedCallback gateRemovedCallback;
 
     public void setRackBindingCallback(@Nullable RackBindingCallback callback) {
         this.bindingCallback = callback;
+    }
+
+    public void setGateRemovedCallback(@Nullable GateRemovedCallback callback) {
+        this.gateRemovedCallback = callback;
     }
 
     public void setDielectricCoolantKey(long dielectricCoolantKey) {
@@ -380,6 +415,9 @@ public final class NetworkTopologyService {
             if (net != null) {
                 net.getState().getExternalGateRegistry().setGateChunkLoaded(removed.gateId(), false);
                 net.getState().removeRouterLink(removed.gateId());
+                if (this.gateRemovedCallback != null) {
+                    this.gateRemovedCallback.onGateRemoved(net.getNetworkId(), removed.gateId(), net);
+                }
             }
         }
         return removed;
@@ -576,6 +614,14 @@ public final class NetworkTopologyService {
         return this.nextRecipeId;
     }
 
+    public Map<String, Integer> getRecipeIdByCanonicalKey() {
+        return Collections.unmodifiableMap(this.recipeIdByCanonicalKey);
+    }
+
+    public RouterCycleGuard getRouterCycleGuard() {
+        return this.routerCycleGuard;
+    }
+
     public Map<Integer, String> getRecipeKeyById() {
         return Collections.unmodifiableMap(this.recipeKeyById);
     }
@@ -610,7 +656,7 @@ public final class NetworkTopologyService {
         this.recipeKeyById.clear();
         this.kernelIdByRecipeId.clear();
         for (BeyondStorageSavedData.RecipeBindingRecord rb : saved.recipeBindings()) {
-            if (rb.recipeId() > 0 && rb.kernelId() > 0 && rb.recipeKey() != null && !rb.recipeKey().isEmpty()) {
+            if (rb.recipeId() > 0 && rb.kernelId() >= 0 && rb.recipeKey() != null && !rb.recipeKey().isEmpty()) {
                 String canonical = rb.kernelId() + "|" + rb.recipeKey();
                 this.recipeIdByCanonicalKey.put(canonical, rb.recipeId());
                 this.recipeKeyById.put(rb.recipeId(), rb.recipeKey());
@@ -649,10 +695,8 @@ public final class NetworkTopologyService {
         }
         List<BeyondStorageSavedData.RecipeBindingRecord> recipeList = new ArrayList<>(this.recipeKeyById.size());
         for (Map.Entry<Integer, String> e : this.recipeKeyById.entrySet()) {
-            Short kId = this.kernelIdByRecipeId.get(e.getKey());
-            if (kId != null) {
-                recipeList.add(new BeyondStorageSavedData.RecipeBindingRecord(e.getKey(), kId, e.getValue()));
-            }
+            short kId = this.kernelIdByRecipeId.getOrDefault(e.getKey(), (short) 0);
+            recipeList.add(new BeyondStorageSavedData.RecipeBindingRecord(e.getKey(), kId, e.getValue()));
         }
         List<BeyondStorageSavedData.PersistedRouterLinkRecord> routerList = new ArrayList<>(this.routerLinksById.size());
         for (RouterLink link : this.routerLinksById.values()) {
@@ -1051,6 +1095,9 @@ public final class NetworkTopologyService {
             for (GateNodeMeta removedGate : removedGates.values()) {
                 net.getState().getExternalGateRegistry().setGateChunkLoaded(removedGate.gateId(), false);
                 net.getState().removeRouterLink(removedGate.gateId());
+                if (this.gateRemovedCallback != null) {
+                    this.gateRemovedCallback.onGateRemoved(net.getNetworkId(), removedGate.gateId(), net);
+                }
             }
         }
 
