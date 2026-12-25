@@ -1,0 +1,412 @@
+package de.mts.beyondstorage.neoforge.datagen;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/**
+ * Headless pixel-level QA audit for Phase 2.4C-2 16x16 2D texture overhaul
+ * and Phase 2.4C-1 3D/atlas regression guards.
+ * Reads generated PNGs directly from {@code src/generated/resources} without bootstrapping Minecraft.
+ */
+class TextureOverhaulAuditTest {
+    private static final Path TEXTURES_ROOT = Path.of("src/generated/resources/assets/beyondstorage/textures");
+    private static final Path BLOCK_DIR = TEXTURES_ROOT.resolve("block");
+    private static final Path ITEM_DIR = TEXTURES_ROOT.resolve("item");
+    private static final Path MODELS_ITEM_DIR = Path.of("src/generated/resources/assets/beyondstorage/models/item");
+
+    /**
+     * Exact 29 flat legacy PNGs belonging to Phase 2.4C-1 3D-modeled items.
+     * Kept emitted on disk for backwards compatibility, verified unreferenced via {@code layer0}.
+     */
+    private static final Set<String> LEGACY_3D_FLAT_EXCLUSIONS = Set.of(
+            "chassis_1u.png", "chassis_2u.png", "chassis_2u_sxm.png",
+            "chassis_3u.png", "chassis_3u_sxm.png", "chassis_4u.png",
+            "chassis_4u_blade.png", "chassis_4u_sxm.png",
+            "server_1u.png", "server_2u.png", "server_3u.png", "server_4u.png",
+            "switch_a_t1.png", "switch_a_t2.png", "switch_a_t3.png",
+            "switch_a_t4.png", "switch_a_t5.png", "switch_a_t6.png",
+            "switch_b_t1.png", "switch_b_t2.png", "switch_b_t3.png",
+            "switch_b_t4.png", "switch_b_t5.png", "switch_b_t6.png",
+            "router_module.png", "cooling_module_2u.png",
+            "power_module_2u.png", "power_module_4u.png", "power_module_8u.png"
+    );
+
+    private static final String[] ORE_MASK = {
+            "................",
+            "..HM............",
+            ".HMS......HM....",
+            ".DDD.....HMSM...",
+            ".........DSDD...",
+            "..........D.....",
+            ".............HM.",
+            "....HM......HSS.",
+            "...HMS......DDD.",
+            "...SSD..........",
+            "...DD...........",
+            "........HMM.....",
+            ".HM....HMSS.....",
+            ".SD....DSDD.....",
+            ".D......D.......",
+            "................"
+    };
+
+    private static final Map<Character, Integer> SILICATE_ORE_PALETTE = Map.of(
+            'H', 0xFFE8EEF5,
+            'M', 0xFF9FB2C7,
+            'S', 0xFF6B7E94,
+            'D', 0xFF4A4E54
+    );
+
+    private static final Map<Character, Integer> DEEPSLATE_SILICATE_ORE_PALETTE = Map.of(
+            'H', 0xFFDCE6F2,
+            'M', 0xFF8EA4BC,
+            'S', 0xFF5B6F86,
+            'D', 0xFF26282D
+    );
+
+    private static final List<String> EXPECTED_3D_ITEM_TEXTURES = List.of(
+            "switch/switch_a_t1.png",
+            "switch/switch_a_t2.png",
+            "switch/switch_a_t3.png",
+            "switch/switch_a_t4.png",
+            "switch/switch_a_t5.png",
+            "switch/switch_a_t6.png",
+            "switch/switch_b_t1.png",
+            "switch/switch_b_t2.png",
+            "switch/switch_b_t3.png",
+            "switch/switch_b_t4.png",
+            "switch/switch_b_t5.png",
+            "switch/switch_b_t6.png",
+            "switch/router_module.png",
+            "module/cooling_module_2u.png",
+            "module/power_module_2u.png",
+            "module/power_module_4u.png",
+            "module/power_module_8u.png",
+            "chassis/chassis_outer.png",
+            "chassis/chassis_inner.png",
+            "chassis/chassis_rail.png",
+            "chassis/chassis_copper.png",
+            "server/server_front_bare.png",
+            "server/server_front_proline.png",
+            "server/server_front_poweredge.png",
+            "server/server_front_thinksys.png",
+            "server/server_front_unifi_alu.png",
+            "server/server_front_obsidian_mesh.png"
+    );
+
+    @Test
+    void silicateOresHaveExactClusterMaskOpacityAndRichHostTexture() throws IOException {
+        assertOreMatchesSpec("silicate_ore.png", SILICATE_ORE_PALETTE);
+        assertOreMatchesSpec("deepslate_silicate_ore.png", DEEPSLATE_SILICATE_ORE_PALETTE);
+    }
+
+    @Test
+    void all2dItemTexturesHaveTransparentCornersAndSilhouette() throws IOException {
+        List<Path> pngs = listDirectItemPngs();
+        assertFalse(pngs.isEmpty(), "Expected 2D item PNGs in " + ITEM_DIR);
+
+        List<String> failures = new ArrayList<>();
+        for (Path png : pngs) {
+            BufferedImage img = readPng(png);
+            String name = png.getFileName().toString();
+            if (img.getWidth() != 16 || img.getHeight() != 16) {
+                failures.add(name + ": expected 16x16, got " + img.getWidth() + "x" + img.getHeight());
+                continue;
+            }
+            for (int[] corner : new int[][]{{0, 0}, {15, 0}, {0, 15}, {15, 15}}) {
+                int alpha = alpha(img.getRGB(corner[0], corner[1]));
+                if (alpha != 0) {
+                    failures.add(name + ": corner (" + corner[0] + "," + corner[1] + ") alpha=" + alpha + " (expected 0)");
+                }
+            }
+            int transparentPixels = 0;
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 16; x++) {
+                    if (alpha(img.getRGB(x, y)) == 0) {
+                        transparentPixels++;
+                    }
+                }
+            }
+            if (transparentPixels < 24) {
+                failures.add(name + ": only " + transparentPixels + " transparent pixels (expected >= 24)");
+            }
+        }
+        if (!failures.isEmpty()) {
+            fail("2D item silhouette transparency failures (" + failures.size() + "):\n" + String.join("\n", failures));
+        }
+    }
+
+    @Test
+    void itemAndFluidDrivesAreDistinctWithCyanSightGlassOnFluidDrive() throws IOException {
+        BufferedImage itemDrive = readPng(ITEM_DIR.resolve("item_drive_t1.png"));
+        BufferedImage fluidDrive = readPng(ITEM_DIR.resolve("fluid_drive_t1.png"));
+        assertEquals(16, itemDrive.getWidth());
+        assertEquals(16, itemDrive.getHeight());
+        assertEquals(16, fluidDrive.getWidth());
+        assertEquals(16, fluidDrive.getHeight());
+
+        int differingPixels = 0;
+        int fluidCyanPixels = 0;
+        int itemCyanPixels = 0;
+        for (int y = 4; y <= 11; y++) {
+            for (int x = 7; x <= 8; x++) {
+                int itemArgb = itemDrive.getRGB(x, y);
+                int fluidArgb = fluidDrive.getRGB(x, y);
+                if (itemArgb != fluidArgb) {
+                    differingPixels++;
+                }
+                if (isBrightCyan(fluidArgb)) {
+                    fluidCyanPixels++;
+                }
+                if (isBrightCyan(itemArgb)) {
+                    itemCyanPixels++;
+                }
+            }
+        }
+
+        assertTrue(differingPixels >= 8,
+                "Expected distinct center column (X=7..8, Y=4..11) between item_drive_t1 and fluid_drive_t1, differed on "
+                        + differingPixels + " px");
+        assertTrue(fluidCyanPixels >= 8,
+                "Expected bright cyan sight-glass pixels in fluid_drive_t1 center column (X=7..8, Y=4..11), found "
+                        + fluidCyanPixels);
+        assertEquals(0, itemCyanPixels,
+                "Expected brushed metallic body without bright cyan sight-glass in item_drive_t1 center column, found "
+                        + itemCyanPixels);
+    }
+
+    @Test
+    void ramGenerationsHaveMonotonicallyMigratingContactNotchAndCleanBounds() throws IOException {
+        int[] expectedNotchX = {5, 6, 7, 8, 9};
+        for (int gen = 1; gen <= 5; gen++) {
+            String name = "ram_ddr" + gen + ".png";
+            BufferedImage img = readPng(ITEM_DIR.resolve(name));
+            assertEquals(16, img.getWidth(), name + " width");
+            assertEquals(16, img.getHeight(), name + " height");
+
+            assertRowsTransparent(name, img, 0, 4);
+            assertRowsTransparent(name, img, 11, 15);
+
+            int expectedX = expectedNotchX[gen - 1];
+            assertEquals(0, alpha(img.getRGB(expectedX, 10)),
+                    name + ": expected transparent notch at (" + expectedX + ",10)");
+            for (int x = 2; x <= 13; x++) {
+                if (x == expectedX) {
+                    continue;
+                }
+                assertEquals(255, alpha(img.getRGB(x, 10)),
+                        name + ": expected opaque contact pixel at (" + x + ",10)");
+            }
+        }
+    }
+
+    @Test
+    void bezelIconsHaveTransparentTopAndBottomMargins() throws IOException {
+        List<Path> bezelPngs = listDirectItemPngs().stream()
+                .filter(p -> p.getFileName().toString().startsWith("bezel_"))
+                .toList();
+        assertEquals(5, bezelPngs.size(), "Expected 5 bezel_*.png icons in " + ITEM_DIR);
+
+        for (Path png : bezelPngs) {
+            BufferedImage img = readPng(png);
+            String name = png.getFileName().toString();
+            assertEquals(16, img.getWidth(), name + " width");
+            assertEquals(16, img.getHeight(), name + " height");
+            assertRowsTransparent(name, img, 0, 4);
+            assertRowsTransparent(name, img, 11, 15);
+        }
+    }
+
+    @Test
+    void all2dItemTexturesAreGloballyPixelUnique() throws IOException, NoSuchAlgorithmException {
+        List<Path> pngs = listDirectItemPngs();
+        assertFalse(pngs.isEmpty(), "Expected 2D item PNGs in " + ITEM_DIR);
+
+        Map<String, List<String>> digestToFiles = new HashMap<>();
+        MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
+        ByteBuffer buf = ByteBuffer.allocate(16 * 16 * 4);
+        for (Path png : pngs) {
+            BufferedImage img = readPng(png);
+            assertEquals(16, img.getWidth(), png.getFileName() + " width");
+            assertEquals(16, img.getHeight(), png.getFileName() + " height");
+            buf.clear();
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 16; x++) {
+                    buf.putInt(img.getRGB(x, y));
+                }
+            }
+            sha256.reset();
+            String hex = HexFormat.of().formatHex(sha256.digest(buf.array()));
+            digestToFiles.computeIfAbsent(hex, ignored -> new ArrayList<>())
+                    .add(png.getFileName().toString());
+        }
+
+        List<String> collisions = new ArrayList<>();
+        for (Map.Entry<String, List<String>> entry : digestToFiles.entrySet()) {
+            if (entry.getValue().size() > 1) {
+                collisions.add(entry.getValue().toString() + " (sha256=" + entry.getKey().substring(0, 12) + ")");
+            }
+        }
+        if (!collisions.isEmpty()) {
+            fail("Duplicate 2D item pixel data detected (" + collisions.size() + " groups):\n"
+                    + String.join("\n", collisions));
+        }
+    }
+
+    @Test
+    void phase24c1AtlasesAnd3dItemTexturesRemainIntact() throws IOException {
+        for (String atlas : List.of("rack_modules.png", "rack_modules_emissive.png")) {
+            Path path = BLOCK_DIR.resolve(atlas);
+            assertTrue(Files.isRegularFile(path), "Missing Phase 2.4C-1 atlas: " + path);
+            BufferedImage img = readPng(path);
+            assertEquals(128, img.getWidth(), atlas + " width");
+            assertEquals(128, img.getHeight(), atlas + " height");
+        }
+
+        assertEquals(27, EXPECTED_3D_ITEM_TEXTURES.size(), "Expected 27 tracked 3D item textures");
+        for (String rel : EXPECTED_3D_ITEM_TEXTURES) {
+            Path path = ITEM_DIR.resolve(rel);
+            assertTrue(Files.isRegularFile(path), "Missing Phase 2.4C-1 3D item texture: " + path);
+            BufferedImage img = readPng(path);
+            assertEquals(16, img.getWidth(), rel + " width");
+            assertEquals(16, img.getHeight(), rel + " height");
+        }
+    }
+
+    private static void assertOreMatchesSpec(String fileName, Map<Character, Integer> palette) throws IOException {
+        Path path = BLOCK_DIR.resolve(fileName);
+        BufferedImage img = readPng(path);
+        assertEquals(16, img.getWidth(), fileName + " width");
+        assertEquals(16, img.getHeight(), fileName + " height");
+        assertEquals(16, ORE_MASK.length, "Ore mask row count");
+
+        Set<Integer> hostShades = new HashSet<>();
+        for (int y = 0; y < 16; y++) {
+            String row = ORE_MASK[y];
+            assertEquals(16, row.length(), "Ore mask length at row " + y);
+            for (int x = 0; x < 16; x++) {
+                int argb = img.getRGB(x, y);
+                assertEquals(255, alpha(argb),
+                        fileName + ": pixel (" + x + "," + y + ") must be fully opaque");
+                char key = row.charAt(x);
+                if (key == '.') {
+                    hostShades.add(argb);
+                } else {
+                    Integer expected = palette.get(key);
+                    assertNotNull(expected, "Unknown mask symbol '" + key + "'");
+                    assertEquals(expected.intValue(), argb,
+                            String.format("%s: mask '%c' at (%d,%d) expected 0x%08X but got 0x%08X",
+                                    fileName, key, x, y, expected, argb));
+                }
+            }
+        }
+
+        assertTrue(hostShades.size() >= 8,
+                fileName + ": expected >= 8 distinct host stone/deepslate shades outside ore mask, found "
+                        + hostShades.size());
+    }
+
+    private static void assertRowsTransparent(String name, BufferedImage img, int yStart, int yEndInclusive) {
+        for (int y = yStart; y <= yEndInclusive; y++) {
+            for (int x = 0; x < 16; x++) {
+                int a = alpha(img.getRGB(x, y));
+                if (a != 0) {
+                    fail(name + ": expected transparent pixel at (" + x + "," + y + ") in margin rows "
+                            + yStart + ".." + yEndInclusive + ", found alpha=" + a);
+                }
+            }
+        }
+    }
+
+    @Test
+    void legacy3dFlatExclusionsAreUnreferencedByLayer0Models() throws IOException {
+        assertEquals(29, LEGACY_3D_FLAT_EXCLUSIONS.size(), "Expected exactly 29 legacy 3D flat exclusions");
+        Set<String> layer0Refs = new HashSet<>();
+        try (Stream<Path> stream = Files.list(MODELS_ITEM_DIR)) {
+            for (Path modelPath : stream.filter(p -> p.getFileName().toString().endsWith(".json")).toList()) {
+                JsonObject json = JsonParser.parseString(Files.readString(modelPath, StandardCharsets.UTF_8))
+                        .getAsJsonObject();
+                if (!json.has("textures")) {
+                    continue;
+                }
+                JsonObject textures = json.getAsJsonObject("textures");
+                if (textures.has("layer0")) {
+                    String ref = textures.get("layer0").getAsString();
+                    if (ref.startsWith("beyondstorage:item/")) {
+                        layer0Refs.add(ref.substring("beyondstorage:item/".length()) + ".png");
+                    }
+                }
+            }
+        }
+        for (String excluded : LEGACY_3D_FLAT_EXCLUSIONS) {
+            assertFalse(layer0Refs.contains(excluded),
+                    "Excluded legacy PNG must NOT be referenced via layer0: " + excluded);
+        }
+        List<Path> active2d = listDirectItemPngs();
+        assertEquals(131, active2d.size(), "Expected 131 active 2D item PNGs (incl. machine_gate.png)");
+        for (String ref : layer0Refs) {
+            assertTrue(Files.isRegularFile(ITEM_DIR.resolve(ref)),
+                    "Missing layer0-referenced 2D item PNG: " + ref);
+        }
+    }
+
+    private static List<Path> listDirectItemPngs() throws IOException {
+        try (Stream<Path> stream = Files.list(ITEM_DIR)) {
+            return stream
+                    .filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().endsWith(".png"))
+                    .filter(p -> !LEGACY_3D_FLAT_EXCLUSIONS.contains(p.getFileName().toString()))
+                    .sorted()
+                    .toList();
+        }
+    }
+
+    private static BufferedImage readPng(Path path) throws IOException {
+        assertTrue(Files.isRegularFile(path), "Missing PNG file: " + path);
+        BufferedImage img = ImageIO.read(path.toFile());
+        assertNotNull(img, "Unreadable PNG file: " + path);
+        return img;
+    }
+
+    private static int alpha(int argb) {
+        return (argb >>> 24) & 0xFF;
+    }
+
+    private static boolean isBrightCyan(int argb) {
+        if (alpha(argb) < 200) {
+            return false;
+        }
+        int r = (argb >>> 16) & 0xFF;
+        int g = (argb >>> 8) & 0xFF;
+        int b = argb & 0xFF;
+        if (argb == 0xFF06B6D4 || argb == 0xFF22D3EE) {
+            return true;
+        }
+        return b >= 180 && g >= 150 && r <= 120;
+    }
+}

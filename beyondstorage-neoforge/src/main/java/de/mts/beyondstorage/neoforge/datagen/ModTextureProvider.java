@@ -2,6 +2,10 @@ package de.mts.beyondstorage.neoforge.datagen;
 
 import com.google.common.hash.HashCode;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.datagen.texture.ComputeHardwareIconDrawer;
+import de.mts.beyondstorage.neoforge.datagen.texture.ExpansionAndPeriphIconDrawer;
+import de.mts.beyondstorage.neoforge.datagen.texture.MaterialIconDrawer;
+import de.mts.beyondstorage.neoforge.datagen.texture.OreAndWorldIconDrawer;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModItems;
 import net.minecraft.data.CachedOutput;
@@ -181,9 +185,9 @@ public final class ModTextureProvider implements DataProvider {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/research_bay_top.png"), drawResearchBayTop()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/research_bay_inner.png"), drawResearchBayInner()));
             } else if ("silicate_ore".equals(path)) {
-                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicate_ore.png"), drawOre(0xFF7D7D7D, 0xFF686868, MONOSILICON)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicate_ore.png"), OreAndWorldIconDrawer.drawSilicateOre()));
             } else if ("deepslate_silicate_ore".equals(path)) {
-                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/deepslate_silicate_ore.png"), drawOre(0xFF4A4A52, 0xFF393940, MONOSILICON)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/deepslate_silicate_ore.png"), OreAndWorldIconDrawer.drawDeepslateSilicateOre()));
             } else {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/" + path + ".png"), drawMachineBlock(path)));
             }
@@ -1352,181 +1356,73 @@ public final class ModTextureProvider implements DataProvider {
     }
 
     private static BufferedImage drawItem(String name) {
-        BufferedImage img = blank();
-        int tierColor = detectTierColor(name);
+        BufferedImage img;
 
-        if (name.endsWith("_bucket")) {
-            int fluidColor = name.contains("monosilicon") ? MONOSILICON : (name.contains("photonic") ? PHOTONIC : COOLANT);
-            fillRect(img, 4, 4, 8, 9, CERAMIC);
-            fillRect(img, 5, 5, 6, 7, STEEL);
-            fillRect(img, 5, 4, 6, 4, fluidColor);
-            fillRect(img, 6, 13, 4, 1, ANTHRACITE);
+        // 1. World & lithography icons (3 buckets + 4 die masks)
+        if ((img = OreAndWorldIconDrawer.drawBucket(name)) != null) {
             return img;
         }
+        if ((img = OreAndWorldIconDrawer.drawDieMask(name)) != null) {
+            return img;
+        }
+
+        // 2. Compute hardware icons (12 drives + 13 boards/2 blades + 20 CPUs + 5 RAMs)
+        if ((img = ComputeHardwareIconDrawer.drawDrive(name)) != null) {
+            return img;
+        }
+        if ((img = ComputeHardwareIconDrawer.drawBoardOrBlade(name)) != null) {
+            return img;
+        }
+        if ((img = ComputeHardwareIconDrawer.drawCpu(name)) != null) {
+            return img;
+        }
+        if ((img = ComputeHardwareIconDrawer.drawRam(name)) != null) {
+            return img;
+        }
+
+        // 3. Expansion, peripheral & bezel icons (15 GPUs + 9 cards + 9 peripherals + 5 bezels)
+        if ((img = ExpansionAndPeriphIconDrawer.drawGpu(name)) != null) {
+            return img;
+        }
+        if ((img = ExpansionAndPeriphIconDrawer.drawCard(name)) != null) {
+            return img;
+        }
+        if ((img = ExpansionAndPeriphIconDrawer.drawPeripheral(name)) != null) {
+            return img;
+        }
+        if ((img = ExpansionAndPeriphIconDrawer.drawBezelIcon(name)) != null) {
+            return img;
+        }
+
+        // 4. Industrial materials (11 base/wafer/substrate + 4 dies + 6 processors + 6 storage cells + 6 switch fabrics)
+        if ((img = MaterialIconDrawer.drawMaterial(name)) != null) {
+            return img;
+        }
+
+        // 5. Legacy unreferenced flat PNGs for Phase 2.4C-1 3D-modeled items (29 items, kept emitted untouched)
         if (name.startsWith("chassis_") || name.startsWith("server_")) {
-            drawBevelBox(img, ANTHRACITE, STEEL, name.contains("sxm") ? PHOTONIC : (name.contains("blade") ? GOLD : COOLANT));
-            fillRect(img, 3, 5, 10, 2, ANTHRACITE);
-            fillRect(img, 3, 9, 10, 2, ANTHRACITE);
-            fillRect(img, 4, 5, 2, 1, 0xFF22C55E);
-            return img;
+            BufferedImage legacy = blank();
+            drawBevelBox(legacy, ANTHRACITE, STEEL, name.contains("sxm") ? PHOTONIC : (name.contains("blade") ? GOLD : COOLANT));
+            fillRect(legacy, 3, 5, 10, 2, ANTHRACITE);
+            fillRect(legacy, 3, 9, 10, 2, ANTHRACITE);
+            fillRect(legacy, 4, 5, 2, 1, 0xFF22C55E);
+            return legacy;
         }
-        if (name.startsWith("board_") || name.startsWith("blade_node_")) {
-            int pcb = name.contains("_m") || name.contains("sxm5") ? PCB_DARK : PCB_GREEN;
-            fillRect(img, 1, 2, 14, 12, pcb);
-            fillRect(img, 2, 3, 12, 10, pcb);
-            fillRect(img, 3, 4, 4, 4, ANTHRACITE);
-            fillRect(img, 9, 4, 4, 4, STEEL_LIGHT);
-            fillRect(img, 3, 12, 10, 1, GOLD);
-            fillRect(img, 2, 2, 12, 1, COPPER);
-            return img;
-        }
-        if (name.startsWith("cpu_")) {
-            fillRect(img, 2, 2, 12, 12, name.contains("mbc") ? PCB_DARK : PCB_GREEN);
-            fillRect(img, 4, 4, 8, 8, CERAMIC);
-            fillRect(img, 5, 5, 6, 6, name.contains("mbc") ? PHOTONIC : COOLANT);
-            fillRect(img, 3, 13, 10, 1, GOLD);
-            return img;
-        }
-        if (name.startsWith("ram_")) {
-            fillRect(img, 1, 5, 14, 6, PCB_GREEN);
-            for (int x = 2; x <= 12; x += 3) {
-                fillRect(img, x, 6, 2, 3, ANTHRACITE);
-            }
-            fillRect(img, 2, 10, 12, 1, GOLD);
-            fillRect(img, 2, 5, 12, 1, tierColor);
-            return img;
-        }
-        if (name.startsWith("gpu_")) {
-            int accent = name.contains("mbc") ? 0xFFEF4444 : (name.contains("sxm") ? GOLD : 0xFF22C55E);
-            fillRect(img, 1, 4, 14, 8, ANTHRACITE);
-            fillRect(img, 2, 5, 12, 6, STEEL);
-            fillRect(img, 3, 6, 4, 4, ANTHRACITE);
-            fillRect(img, 9, 6, 4, 4, ANTHRACITE);
-            fillRect(img, 2, 11, 12, 1, GOLD);
-            fillRect(img, 2, 4, 12, 1, accent);
-            return img;
-        }
-        if (name.startsWith("card_sas_expander_")) {
-            int accent = name.endsWith("_48") ? COOLANT : TIER_COLORS[1];
-            // Silver L-shaped PCIe slot bracket (left edge)
-            fillRect(img, 0, 2, 3, 1, STEEL_LIGHT);
-            fillRect(img, 1, 3, 2, 10, STEEL_LIGHT);
-            fillRect(img, 1, 4, 1, 8, CERAMIC);
-            // Dark PCB body & top trace accent
-            fillRect(img, 3, 4, 12, 8, PCB_DARK);
-            fillRect(img, 3, 4, 12, 1, accent);
-            fillRect(img, 3, 10, 11, 1, ANTHRACITE);
-            // Central SAS expander controller chip with heatsink
-            fillRect(img, 4, 5, 5, 4, STEEL);
-            fillRect(img, 5, 6, 3, 2, ANTHRACITE);
-            img.setRGB(6, 6, LED_CYAN);
-            // Wide Mini-SAS HD port bar on right
-            fillRect(img, 10, 5, 5, 5, STEEL_LIGHT);
-            fillRect(img, 11, 6, 1, 3, VOID_DARK);
-            fillRect(img, 13, 6, 1, 3, VOID_DARK);
-            img.setRGB(10, 5, accent);
-            img.setRGB(14, 5, accent);
-            if (name.endsWith("_48")) {
-                // Extra port row indicator for 48-port FH expander
-                fillRect(img, 10, 3, 5, 1, STEEL_LIGHT);
-                img.setRGB(11, 3, COOLANT);
-                img.setRGB(13, 3, COOLANT);
-            }
-            // Gold PCIe edge connector fingers along bottom
-            fillRect(img, 4, 11, 9, 1, GOLD);
-            img.setRGB(6, 11, COPPER_DARK);
-            img.setRGB(10, 11, COPPER_DARK);
-            return img;
-        }
-        if (name.startsWith("card_")) {
-            fillRect(img, 2, 4, 12, 8, PCB_DARK);
-            fillRect(img, 4, 6, 8, 4, STEEL_LIGHT);
-            fillRect(img, 3, 11, 10, 1, GOLD);
-            fillRect(img, 2, 4, 12, 1, COPPER);
-            return img;
-        }
-        if (name.startsWith("item_drive_") || name.startsWith("fluid_drive_")) {
-            int accent = name.startsWith("fluid_") ? COOLANT : GOLD;
-            fillRect(img, 3, 2, 10, 12, STEEL);
-            fillRect(img, 4, 3, 8, 10, ANTHRACITE);
-            fillRect(img, 4, 4, 8, 2, tierColor);
-            fillRect(img, 5, 9, 6, 2, accent);
-            return img;
-        }
-        if (name.equals("rack_terminal")) {
-            // 1U slide-out KVM console icon (dark tray + steel pull handle + cyan status LED + mini keyboard dots)
-            fillRect(img, 1, 5, 14, 6, ANTHRACITE);
-            fillRect(img, 1, 5, 14, 1, STEEL_LIGHT);
-            fillRect(img, 2, 6, 12, 4, 0xFF1E242E);
-            fillRect(img, 5, 7, 6, 2, STEEL);
-            fillRect(img, 6, 7, 4, 1, 0xFF0C0E12);
-            fillRect(img, 12, 7, 1, 2, COOLANT);
-            // subtle flip-up display hint line above tray
-            fillRect(img, 3, 3, 10, 2, STEEL);
-            fillRect(img, 4, 4, 8, 1, COOLANT);
-            return img;
-        }
-        if (name.startsWith("switch_") || name.equals("router_module") || name.equals("cooling_module_2u") || name.startsWith("power_module_")) {
+        if (name.startsWith("switch_a_") || name.startsWith("switch_b_")
+                || name.equals("router_module") || name.equals("cooling_module_2u") || name.startsWith("power_module_")) {
+            BufferedImage legacy = blank();
+            int tierColor = detectTierColor(name);
             int accent = name.startsWith("cooling") ? COOLANT : (name.startsWith("power") ? 0xFFF59E0B : tierColor);
-            fillRect(img, 1, 4, 14, 8, ANTHRACITE);
-            fillRect(img, 2, 5, 12, 6, STEEL);
-            fillRect(img, 2, 5, 12, 1, accent);
+            fillRect(legacy, 1, 4, 14, 8, ANTHRACITE);
+            fillRect(legacy, 2, 5, 12, 6, STEEL);
+            fillRect(legacy, 2, 5, 12, 1, accent);
             for (int x = 3; x <= 11; x += 2) {
-                fillRect(img, x, 8, 1, 2, ANTHRACITE);
+                fillRect(legacy, x, 8, 1, 2, ANTHRACITE);
             }
-            return img;
+            return legacy;
         }
-        if (name.equals("bezel_proline")) {
-            return drawBezelIconProline();
-        }
-        if (name.equals("bezel_poweredge")) {
-            return drawBezelIconPoweredge();
-        }
-        if (name.equals("bezel_thinksys")) {
-            return drawBezelIconThinksys();
-        }
-        if (name.equals("bezel_unifi_alu")) {
-            return drawBezelIconUnifiAlu();
-        }
-        if (name.equals("bezel_obsidian_mesh")) {
-            return drawBezelIconObsidianMesh();
-        }
-        if (name.equals("network_tablet") || name.startsWith("ap_transceiver_") || name.startsWith("extractor_core_")) {
-            fillRect(img, 3, 2, 10, 12, ANTHRACITE);
-            fillRect(img, 4, 3, 8, 10, STEEL);
-            fillRect(img, 5, 4, 6, 6, name.startsWith("ap_") ? PHOTONIC : COOLANT);
-            fillRect(img, 4, 11, 8, 1, tierColor);
-            return img;
-        }
-        // Industrial intermediates
-        int mainColor = switch (name) {
-            case "raw_silicate" -> MONOSILICON;
-            case "monosilicon_boule" -> 0xFF94A3B8;
-            case "silicon_wafer" -> 0xFF60A5FA;
-            case "ceramic_substrate" -> CERAMIC;
-            case "graphite_heatspreader" -> STEEL;
-            case "thermal_compound" -> COOLANT;
-            case "copper_trace" -> COPPER;
-            case "gold_trace" -> GOLD;
-            case "piezo_oscillator" -> 0xFFEAB308;
-            case "optic_bus" -> PHOTONIC;
-            case "interposer_3d" -> 0xFF38BDF8;
-            case "die_mask_logic", "logic_die" -> 0xFFEF4444;
-            case "die_mask_memory", "memory_die" -> 0xFF3B82F6;
-            case "die_mask_compute", "compute_die" -> PHOTONIC;
-            case "die_mask_optic", "optic_die" -> COOLANT;
-            default -> tierColor;
-        };
-        if (name.startsWith("die_mask_")) {
-            fillRect(img, 2, 2, 12, 12, STEEL);
-            fillRect(img, 4, 4, 8, 8, ANTHRACITE);
-            fillRect(img, 6, 6, 4, 4, mainColor);
-        } else {
-            fillRect(img, 3, 3, 10, 10, ANTHRACITE);
-            fillRect(img, 4, 4, 8, 8, mainColor);
-            fillRect(img, 5, 5, 6, 2, 0x66FFFFFF);
-        }
-        return img;
+
+        throw new IllegalStateException("Unhandled 2D item texture in ModTextureProvider.drawItem: " + name);
     }
 
     private static int detectTierColor(String name) {
