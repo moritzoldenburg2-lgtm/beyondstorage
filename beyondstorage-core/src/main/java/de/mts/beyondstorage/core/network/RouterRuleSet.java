@@ -132,6 +132,35 @@ public final class RouterRuleSet {
         return this.size;
     }
 
+    public int getRuleCount() {
+        return this.size;
+    }
+
+    public long getRuleKeyAt(int index) {
+        return this.keys[findOccupiedSlotAt(index)];
+    }
+
+    public byte getRulePermissionsAt(int index) {
+        return this.permissions[findOccupiedSlotAt(index)];
+    }
+
+    private int findOccupiedSlotAt(int index) {
+        if (index < 0 || index >= this.size) {
+            throw new IndexOutOfBoundsException("Index " + index + " out of bounds for rule count " + this.size);
+        }
+        int seen = 0;
+        final long[] k = this.keys;
+        for (int i = 0; i < k.length; i++) {
+            if (k[i] != ResourceKey.EMPTY) {
+                if (seen == index) {
+                    return i;
+                }
+                seen++;
+            }
+        }
+        throw new IndexOutOfBoundsException("Rule table inconsistent for index " + index);
+    }
+
     private int findSlot(long key) {
         final long[] k = this.keys;
         final int m = this.mask;

@@ -283,6 +283,46 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         return false;
     }
 
+    public boolean isRouterModuleAt(int targetU) {
+        int baseU = findBaseUAt(targetU);
+        if (baseU < 0) {
+            return false;
+        }
+        ItemStack stack = this.modulesByBaseU[baseU];
+        if (!stack.isEmpty() && stack.is(de.mts.beyondstorage.neoforge.registry.ModItems.ROUTER_MODULE.get())) {
+            return true;
+        }
+        for (RackRenderState.SlotVisual slot : this.renderState.slots()) {
+            if (slot.baseU() == baseU && slot.moduleKind() == RackModuleKind.ROUTER) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public long getModuleIdAt(int targetU) {
+        int baseU = findBaseUAt(targetU);
+        if (baseU < 0) {
+            return 0L;
+        }
+        long existing = this.moduleIdsByBaseU[baseU];
+        if (existing > 0L) {
+            return existing;
+        }
+        if (this.level != null && !this.level.isClientSide()) {
+            BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+            if (runtime != null) {
+                long allocated = runtime.allocateModuleId();
+                if (allocated > 0L) {
+                    this.moduleIdsByBaseU[baseU] = allocated;
+                    setChanged();
+                    return allocated;
+                }
+            }
+        }
+        return 0L;
+    }
+
     public boolean isKvmDeployedAtBaseU(int baseU) {
         return baseU >= 0 && baseU < CoreConstants.RACK_UNITS && (this.kvmDeployedMask & (1 << baseU)) != 0;
     }

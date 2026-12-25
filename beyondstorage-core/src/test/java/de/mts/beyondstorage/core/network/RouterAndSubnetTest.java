@@ -109,4 +109,33 @@ class RouterAndSubnetTest {
         assertFalse(guard.isCycleDetected());
         assertEquals(4, guard.getCurrentDepth());
     }
+
+    @Test
+    void indexedRuleGettersAndUpdateEndpointsPreserveRules() {
+        long iron = ResourceKey.pack(ResourceKind.ITEM, 10L);
+        long water = ResourceKey.pack(ResourceKind.FLUID, 20L);
+        RouterLink link = new RouterLink(99L, 1L, 2L);
+        link.getInboundRules().setRule(iron, RouterPermission.VISIBLE);
+        link.getInboundRules().setRule(water, (byte) (RouterPermission.VISIBLE | RouterPermission.TRANSFER));
+        assertEquals(2, link.getInboundRules().getRuleCount());
+
+        int seen = 0;
+        for (int i = 0; i < link.getInboundRules().getRuleCount(); i++) {
+            long k = link.getInboundRules().getRuleKeyAt(i);
+            byte perms = link.getInboundRules().getRulePermissionsAt(i);
+            if (k == iron) {
+                assertEquals(RouterPermission.VISIBLE, perms);
+                seen++;
+            } else if (k == water) {
+                assertEquals((byte) (RouterPermission.VISIBLE | RouterPermission.TRANSFER), perms);
+                seen++;
+            }
+        }
+        assertEquals(2, seen);
+
+        link.updateEndpoints(3L, 4L);
+        assertEquals(3L, link.getMainNetworkId());
+        assertEquals(4L, link.getSubNetworkId());
+        assertEquals(2, link.getInboundRules().getRuleCount());
+    }
 }

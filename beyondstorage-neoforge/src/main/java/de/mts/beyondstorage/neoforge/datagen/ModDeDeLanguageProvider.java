@@ -245,6 +245,117 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.press.fluid_tooltip", "Fluid: %s (%s / %s mB)");
         add("beyondstorage.ui.press.progress", "Fortschritt: %s%%");
         add("beyondstorage.ui.press.energy", "FE: %s / %s");
+
+        // Drive Partition Tooltip
+        add("beyondstorage.tooltip.drive.partition", "Partition #%s");
+
+        // Server Rack Router Button
+        add("beyondstorage.ui.rack.btn_open_router", "[ROUTER KONFIGURIEREN]");
+
+        // Server Bench UI (Screen 1)
+        add("beyondstorage.ui.bench.title", "SERVER-WERKBANK");
+        add("beyondstorage.ui.bench.mode_server", "[SERVER]");
+        add("beyondstorage.ui.bench.mode_blade", "[BLADE]");
+        add("beyondstorage.ui.bench.mode_standby", "[BEREIT]");
+        add("beyondstorage.ui.bench.slot_base", "BASIS");
+        add("beyondstorage.ui.bench.slot_board", "BOARD");
+        add("beyondstorage.ui.bench.blade_no_board", "Keine Platine nötig");
+        add("beyondstorage.ui.bench.section_cpu", "CPU-SOCKEL");
+        add("beyondstorage.ui.bench.section_blades", "BLADE-BAYS");
+        add("beyondstorage.ui.bench.section_exp", "ERWEITERUNG");
+        add("beyondstorage.ui.bench.section_ram", "SPEICHER");
+        add("beyondstorage.ui.bench.section_drives", "LAUFWERKE");
+        add("beyondstorage.ui.bench.section_status", "KOMPATIBILITÄT");
+        add("beyondstorage.ui.bench.section_telemetry", "LIVE-TELEMETRIE");
+        add("beyondstorage.ui.bench.status_standby", "BEREIT");
+        add("beyondstorage.ui.bench.status_ready", "OK");
+        add("beyondstorage.ui.bench.status_error", "FEHLER (%s)");
+        add("beyondstorage.ui.bench.hint_insert_base", "Chassis, Server oder Blade einlegen");
+        add("beyondstorage.ui.bench.hint_insert_board", "Passendes Mainboard einlegen");
+        add("beyondstorage.ui.bench.dual_gpu_locked", "2×");
+        add("beyondstorage.ui.bench.dual_gpu_tooltip", "Durch Dual-Slot-GPU blockiert");
+        add("beyondstorage.ui.bench.synergy_active", "SXM-SYNERGIE");
+        add("beyondstorage.ui.bench.insp_height", "Höhe");
+        add("beyondstorage.ui.bench.insp_variant", "Typ");
+        add("beyondstorage.ui.bench.insp_cores", "Kerne");
+        add("beyondstorage.ui.bench.insp_clock", "Takt");
+        add("beyondstorage.ui.bench.insp_ram", "RAM");
+        add("beyondstorage.ui.bench.insp_gpu_batch", "GPU-Batch");
+        add("beyondstorage.ui.bench.insp_gpu_gcu", "GPU GCU/s");
+        add("beyondstorage.ui.bench.insp_gpu_nodes", "Max. Knoten");
+        add("beyondstorage.ui.bench.insp_bays", "Drive-Bays");
+        add("beyondstorage.ui.bench.insp_item_cap", "Item-Kap.");
+        add("beyondstorage.ui.bench.insp_fluid_cap", "Fluid-Kap.");
+        add("beyondstorage.ui.bench.insp_bandwidth", "Bandbreite");
+        add("beyondstorage.ui.bench.insp_power", "Strom");
+        add("beyondstorage.ui.bench.insp_heat", "Wärme");
+        add("beyondstorage.ui.bench.btn_build_server", "[SERVER BAUEN]");
+        add("beyondstorage.ui.bench.btn_save_changes", "[SPEICHERN]");
+        add("beyondstorage.ui.bench.btn_build_blade", "[BLADE BAUEN]");
+
+        // Research Bay UI (Screen 3)
+        add("beyondstorage.ui.research.title", "FORSCHUNGSSTATION");
+        add("beyondstorage.ui.research.tab_analysis", "1 · ANALYSE");
+        add("beyondstorage.ui.research.tab_kernels", "2 · KERNEL-RAM");
+        add("beyondstorage.ui.research.status_online", "ONLINE");
+        add("beyondstorage.ui.research.status_offline", "OFFLINE");
+        add("beyondstorage.ui.research.status_unpowered", "STROMLOS");
+        add("beyondstorage.ui.research.status_no_port", "KEIN PORT");
+        add("beyondstorage.ui.research.status_scanning", "SCANNT");
+        add("beyondstorage.ui.research.gpu_rate", "%s GCU/s");
+        add("beyondstorage.ui.research.ram_summary", "RAM: %s / %s");
+        add("beyondstorage.ui.research.preview_empty", "Station/Maschine einlegen");
+        add("beyondstorage.ui.research.class_a", "KLASSE A");
+        add("beyondstorage.ui.research.class_b", "KLASSE B");
+        add("beyondstorage.ui.research.class_c", "KLASSE C");
+        add("beyondstorage.ui.research.tier_1", "STUFE 1");
+        add("beyondstorage.ui.research.tier_2", "STUFE 2");
+        add("beyondstorage.ui.research.metrics_cost", "Kosten: %s GCU · RAM: %s");
+        add("beyondstorage.ui.research.metrics_mult", "FE×%s · CPU-Exp %s");
+        add("beyondstorage.ui.research.btn_analyze_hardware", "ANALYSIEREN (ZERSTÖRT ITEM)");
+        add("beyondstorage.ui.research.btn_confirm_destroy", "ZERSTÖRUNG BESTÄTIGEN (%ss)");
+        add("beyondstorage.ui.research.scan_idle", "Kein aktiver Scan");
+        add("beyondstorage.ui.research.scan_progress", "%s · %s%% · ETA %s");
+        add("beyondstorage.ui.research.section_recipes", "STUFE-2-REZEPTE");
+        add("beyondstorage.ui.research.recipes_empty", "Keine Stufe-2-Rezepte");
+        add("beyondstorage.ui.research.badge_unlocked", "FREI");
+        add("beyondstorage.ui.research.btn_analyze_recipe", "SCAN");
+        add("beyondstorage.ui.research.section_kernel_ram", "RESIDENTER KERNEL-RAM");
+        add("beyondstorage.ui.research.kernels_empty", "Keine erforschten Kernel");
+        add("beyondstorage.ui.research.kernel_loaded", "GELADEN");
+        add("beyondstorage.ui.research.kernel_unloaded", "ENTLADEN");
+        add("beyondstorage.ui.research.kernel_suspended", "GESPERRT");
+        add("beyondstorage.ui.research.btn_load", "LADEN");
+        add("beyondstorage.ui.research.btn_unload", "ENTLADEN");
+        add("beyondstorage.ui.research.block_not_virtualizable", "Nicht virtualisierbar");
+        add("beyondstorage.ui.research.block_exotic_no_adapter", "Gesperrt: Klasse-C-Adapter fehlt");
+        add("beyondstorage.ui.research.block_already_researched", "Bereits erforscht");
+        add("beyondstorage.ui.research.block_job_active", "Anderer Scan läuft");
+        add("beyondstorage.ui.research.block_no_gpu", "Keine GPU-Leistung verfügbar");
+        add("beyondstorage.ui.research.block_ready", "Bereit zur Analyse");
+
+        // Router Config UI (Screen 4)
+        add("beyondstorage.ui.router.title", "SUBNETZ-ROUTER");
+        add("beyondstorage.ui.router.btn_back", "< RACK");
+        add("beyondstorage.ui.router.badge_linked", "AKTIV #%s → #%s");
+        add("beyondstorage.ui.router.badge_cycle_blocked", "ZYKLUS BLOCKIERT");
+        add("beyondstorage.ui.router.badge_standby", "BEREIT");
+        add("beyondstorage.ui.router.hop_bw", "Hop %s/%s · %s BW/t");
+        add("beyondstorage.ui.router.fe_bridge_on", "FE-BRÜCKE: AN");
+        add("beyondstorage.ui.router.fe_bridge_off", "FE-BRÜCKE: AUS");
+        add("beyondstorage.ui.router.max_fe_label", "Max FE/t:");
+        add("beyondstorage.ui.router.max_fe_hint", "0 = ∞");
+        add("beyondstorage.ui.router.unsaved", "UNGESPEICHERT");
+        add("beyondstorage.ui.router.col_inbound", "EINGEHEND · MAIN → SUB");
+        add("beyondstorage.ui.router.col_outbound", "AUSGEHEND · SUB → MAIN");
+        add("beyondstorage.ui.router.mode_whitelist", "WHITELIST");
+        add("beyondstorage.ui.router.mode_blacklist", "BLACKLIST");
+        add("beyondstorage.ui.router.empty_slot_hint", "Klick m. Item/Eimer");
+        add("beyondstorage.ui.router.btn_apply", "[REGELN ÜBERNEHMEN]");
+        add("beyondstorage.ui.router.hint_controls", "LMB: Hinzufügen · RMB: Löschen · V/T/C");
+        add("beyondstorage.ui.router.tooltip_perm_v", "Im Terminal sichtbar");
+        add("beyondstorage.ui.router.tooltip_perm_t", "Transfer erlaubt");
+        add("beyondstorage.ui.router.tooltip_perm_c", "Crafting-Zugriff erlaubt");
     }
 
     private static String translateItem(String path) {

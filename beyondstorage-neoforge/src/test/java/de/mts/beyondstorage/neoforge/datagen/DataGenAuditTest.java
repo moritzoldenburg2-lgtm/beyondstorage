@@ -244,7 +244,108 @@ class DataGenAuditTest {
             "beyondstorage.ui.press.slot.mask",
             "beyondstorage.ui.press.fluid_tooltip",
             "beyondstorage.ui.press.progress",
-            "beyondstorage.ui.press.energy"
+            "beyondstorage.ui.press.energy",
+            "beyondstorage.tooltip.drive.partition",
+            "beyondstorage.ui.rack.btn_open_router",
+            "beyondstorage.ui.bench.title",
+            "beyondstorage.ui.bench.mode_server",
+            "beyondstorage.ui.bench.mode_blade",
+            "beyondstorage.ui.bench.mode_standby",
+            "beyondstorage.ui.bench.slot_base",
+            "beyondstorage.ui.bench.slot_board",
+            "beyondstorage.ui.bench.blade_no_board",
+            "beyondstorage.ui.bench.section_cpu",
+            "beyondstorage.ui.bench.section_blades",
+            "beyondstorage.ui.bench.section_exp",
+            "beyondstorage.ui.bench.section_ram",
+            "beyondstorage.ui.bench.section_drives",
+            "beyondstorage.ui.bench.section_status",
+            "beyondstorage.ui.bench.section_telemetry",
+            "beyondstorage.ui.bench.status_standby",
+            "beyondstorage.ui.bench.status_ready",
+            "beyondstorage.ui.bench.status_error",
+            "beyondstorage.ui.bench.hint_insert_base",
+            "beyondstorage.ui.bench.hint_insert_board",
+            "beyondstorage.ui.bench.dual_gpu_locked",
+            "beyondstorage.ui.bench.dual_gpu_tooltip",
+            "beyondstorage.ui.bench.synergy_active",
+            "beyondstorage.ui.bench.insp_height",
+            "beyondstorage.ui.bench.insp_variant",
+            "beyondstorage.ui.bench.insp_cores",
+            "beyondstorage.ui.bench.insp_clock",
+            "beyondstorage.ui.bench.insp_ram",
+            "beyondstorage.ui.bench.insp_gpu_batch",
+            "beyondstorage.ui.bench.insp_gpu_gcu",
+            "beyondstorage.ui.bench.insp_gpu_nodes",
+            "beyondstorage.ui.bench.insp_bays",
+            "beyondstorage.ui.bench.insp_item_cap",
+            "beyondstorage.ui.bench.insp_fluid_cap",
+            "beyondstorage.ui.bench.insp_bandwidth",
+            "beyondstorage.ui.bench.insp_power",
+            "beyondstorage.ui.bench.insp_heat",
+            "beyondstorage.ui.bench.btn_build_server",
+            "beyondstorage.ui.bench.btn_save_changes",
+            "beyondstorage.ui.bench.btn_build_blade",
+            "beyondstorage.ui.research.title",
+            "beyondstorage.ui.research.tab_analysis",
+            "beyondstorage.ui.research.tab_kernels",
+            "beyondstorage.ui.research.status_online",
+            "beyondstorage.ui.research.status_offline",
+            "beyondstorage.ui.research.status_unpowered",
+            "beyondstorage.ui.research.status_no_port",
+            "beyondstorage.ui.research.status_scanning",
+            "beyondstorage.ui.research.gpu_rate",
+            "beyondstorage.ui.research.ram_summary",
+            "beyondstorage.ui.research.preview_empty",
+            "beyondstorage.ui.research.class_a",
+            "beyondstorage.ui.research.class_b",
+            "beyondstorage.ui.research.class_c",
+            "beyondstorage.ui.research.tier_1",
+            "beyondstorage.ui.research.tier_2",
+            "beyondstorage.ui.research.metrics_cost",
+            "beyondstorage.ui.research.metrics_mult",
+            "beyondstorage.ui.research.btn_analyze_hardware",
+            "beyondstorage.ui.research.btn_confirm_destroy",
+            "beyondstorage.ui.research.scan_idle",
+            "beyondstorage.ui.research.scan_progress",
+            "beyondstorage.ui.research.section_recipes",
+            "beyondstorage.ui.research.recipes_empty",
+            "beyondstorage.ui.research.badge_unlocked",
+            "beyondstorage.ui.research.btn_analyze_recipe",
+            "beyondstorage.ui.research.section_kernel_ram",
+            "beyondstorage.ui.research.kernels_empty",
+            "beyondstorage.ui.research.kernel_loaded",
+            "beyondstorage.ui.research.kernel_unloaded",
+            "beyondstorage.ui.research.kernel_suspended",
+            "beyondstorage.ui.research.btn_load",
+            "beyondstorage.ui.research.btn_unload",
+            "beyondstorage.ui.research.block_not_virtualizable",
+            "beyondstorage.ui.research.block_exotic_no_adapter",
+            "beyondstorage.ui.research.block_already_researched",
+            "beyondstorage.ui.research.block_job_active",
+            "beyondstorage.ui.research.block_no_gpu",
+            "beyondstorage.ui.research.block_ready",
+            "beyondstorage.ui.router.title",
+            "beyondstorage.ui.router.btn_back",
+            "beyondstorage.ui.router.badge_linked",
+            "beyondstorage.ui.router.badge_cycle_blocked",
+            "beyondstorage.ui.router.badge_standby",
+            "beyondstorage.ui.router.hop_bw",
+            "beyondstorage.ui.router.fe_bridge_on",
+            "beyondstorage.ui.router.fe_bridge_off",
+            "beyondstorage.ui.router.max_fe_label",
+            "beyondstorage.ui.router.max_fe_hint",
+            "beyondstorage.ui.router.unsaved",
+            "beyondstorage.ui.router.col_inbound",
+            "beyondstorage.ui.router.col_outbound",
+            "beyondstorage.ui.router.mode_whitelist",
+            "beyondstorage.ui.router.mode_blacklist",
+            "beyondstorage.ui.router.empty_slot_hint",
+            "beyondstorage.ui.router.btn_apply",
+            "beyondstorage.ui.router.hint_controls",
+            "beyondstorage.ui.router.tooltip_perm_v",
+            "beyondstorage.ui.router.tooltip_perm_t",
+            "beyondstorage.ui.router.tooltip_perm_c"
     );
 
     private static Identifier id(String path) {
@@ -668,5 +769,29 @@ class DataGenAuditTest {
 
         String basinLoot = Files.readString(lootDir.resolve("condensate_basin.json"), StandardCharsets.UTF_8);
         assertTrue(basinLoot.contains("beyondstorage:fluid_tank"));
+    }
+
+    @Test
+    void phase24bWorkstationsAndNetworkNodeTagMatchSpec() throws IOException {
+        Path bsDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
+        JsonObject benchBs = readJson(bsDir.resolve("server_bench.json"));
+        assertEquals(4, benchBs.getAsJsonObject("variants").size(),
+                "server_bench should have 4 horizontal facing variants");
+
+        JsonObject bayBs = readJson(bsDir.resolve("research_bay.json"));
+        assertEquals(8, bayBs.getAsJsonObject("variants").size(),
+                "research_bay should have 4 horizontal facings x 2 scanning states");
+
+        Path modelsDir = GENERATED_ROOT.resolve("assets/beyondstorage/models/block");
+        assertTrue(Files.exists(modelsDir.resolve("server_bench.json")));
+        assertTrue(Files.exists(modelsDir.resolve("research_bay_idle.json")));
+        assertTrue(Files.exists(modelsDir.resolve("research_bay_scanning.json")));
+
+        String networkNodesTag = Files.readString(
+                GENERATED_ROOT.resolve("data/beyondstorage/tags/block/network_nodes.json"),
+                StandardCharsets.UTF_8
+        );
+        assertTrue(networkNodesTag.contains("beyondstorage:research_bay"),
+                "research_bay must be listed in beyondstorage:network_nodes block tag");
     }
 }

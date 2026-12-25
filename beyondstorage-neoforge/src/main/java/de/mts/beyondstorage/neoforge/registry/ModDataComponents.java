@@ -75,6 +75,11 @@ public final class ModDataComponents {
                     .persistent(TabletBindingComponent.CODEC)
                     .networkSynchronized(TabletBindingComponent.STREAM_CODEC));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Long>> DRIVE_PARTITION =
+            DATA_COMPONENTS.registerComponentType("drive_partition", builder -> builder
+                    .persistent(Codec.LONG)
+                    .networkSynchronized(ByteBufCodecs.VAR_LONG));
+
     private ModDataComponents() {
     }
 

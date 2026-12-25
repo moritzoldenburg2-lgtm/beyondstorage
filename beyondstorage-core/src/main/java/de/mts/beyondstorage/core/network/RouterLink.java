@@ -5,8 +5,8 @@ package de.mts.beyondstorage.core.network;
  */
 public final class RouterLink {
     private final long routerId;
-    private final long mainNetworkId;
-    private final long subNetworkId;
+    private long mainNetworkId;
+    private long subNetworkId;
     private boolean feBridgeEnabled;
     private long maxFeBridgePerTick;
     private final RouterRuleSet inboundRules = new RouterRuleSet();
@@ -15,6 +15,11 @@ public final class RouterLink {
 
     public RouterLink(long routerId, long mainNetworkId, long subNetworkId) {
         this.routerId = routerId;
+        this.mainNetworkId = mainNetworkId;
+        this.subNetworkId = subNetworkId;
+    }
+
+    public void updateEndpoints(long mainNetworkId, long subNetworkId) {
         this.mainNetworkId = mainNetworkId;
         this.subNetworkId = subNetworkId;
     }

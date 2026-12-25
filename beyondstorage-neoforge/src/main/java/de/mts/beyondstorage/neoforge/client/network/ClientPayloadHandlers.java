@@ -166,4 +166,60 @@ public final class ClientPayloadHandlers {
             cachedWaferPressTelemetry = null;
         }
     }
+
+    private static de.mts.beyondstorage.neoforge.network.@Nullable ResearchBayTelemetryPayload cachedResearchBayTelemetry;
+
+    public static void handleResearchBayTelemetry(
+            de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload payload,
+            IPayloadContext context
+    ) {
+        cachedResearchBayTelemetry = payload;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof de.mts.beyondstorage.neoforge.client.screen.ResearchBayScreen screen
+                && screen.getMenu().getResearchBayPos().equals(payload.pos())) {
+            screen.applyTelemetry(payload);
+        }
+    }
+
+    public static de.mts.beyondstorage.neoforge.network.@Nullable ResearchBayTelemetryPayload consumeCachedResearchBayTelemetry(BlockPos pos) {
+        de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload cached = cachedResearchBayTelemetry;
+        return (cached != null && cached.pos().equals(pos)) ? cached : null;
+    }
+
+    public static void clearResearchBayCache(BlockPos pos) {
+        de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload cached = cachedResearchBayTelemetry;
+        if (cached != null && cached.pos().equals(pos)) {
+            cachedResearchBayTelemetry = null;
+        }
+    }
+
+    public record RouterKey(BlockPos rackPos, int routerBaseU) {
+    }
+
+    private static final java.util.Map<RouterKey, de.mts.beyondstorage.neoforge.network.RouterConfigTelemetryPayload> cachedRouterTelemetry =
+            new java.util.HashMap<>();
+
+    public static void handleRouterConfigTelemetry(
+            de.mts.beyondstorage.neoforge.network.RouterConfigTelemetryPayload payload,
+            IPayloadContext context
+    ) {
+        cachedRouterTelemetry.put(new RouterKey(payload.rackPos(), payload.routerBaseU()), payload);
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof de.mts.beyondstorage.neoforge.client.screen.RouterConfigScreen screen
+                && screen.getMenu().getRackPos().equals(payload.rackPos())
+                && screen.getMenu().getRouterBaseU() == payload.routerBaseU()) {
+            screen.applyTelemetry(payload);
+        }
+    }
+
+    public static de.mts.beyondstorage.neoforge.network.@Nullable RouterConfigTelemetryPayload consumeCachedRouterTelemetry(
+            BlockPos rackPos,
+            int routerBaseU
+    ) {
+        return cachedRouterTelemetry.get(new RouterKey(rackPos, routerBaseU));
+    }
+
+    public static void clearRouterCache(BlockPos rackPos, int routerBaseU) {
+        cachedRouterTelemetry.remove(new RouterKey(rackPos, routerBaseU));
+    }
 }

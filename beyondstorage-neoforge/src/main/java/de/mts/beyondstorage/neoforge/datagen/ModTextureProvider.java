@@ -133,6 +133,17 @@ public final class ModTextureProvider implements DataProvider {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/wafer_press.png"), drawWaferPressSide(false)));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/wafer_press_working.png"), drawWaferPressSide(true)));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/wafer_press_bed.png"), drawWaferPressBed()));
+            } else if ("server_bench".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_bench_top.png"), drawServerBenchTop()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_bench_front.png"), drawServerBenchFront()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_bench_side.png"), drawServerBenchSide()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/server_bench_bottom.png"), drawServerBenchBottom()));
+            } else if ("research_bay".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/research_bay_front_idle.png"), drawResearchBayFront(false)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/research_bay_front_scanning.png"), drawResearchBayFront(true)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/research_bay_side.png"), drawResearchBaySide()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/research_bay_top.png"), drawResearchBayTop()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/research_bay_inner.png"), drawResearchBayInner()));
             } else if ("silicate_ore".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicate_ore.png"), drawOre(0xFF7D7D7D, 0xFF686868, MONOSILICON)));
             } else if ("deepslate_silicate_ore".equals(path)) {
@@ -1268,6 +1279,104 @@ public final class ModTextureProvider implements DataProvider {
         // Vacuum chuck reticle
         fillRect(img, 6, 6, 4, 4, STEEL);
         fillRect(img, 7, 7, 2, 2, COOLANT_DIM);
+        return img;
+    }
+
+    private static BufferedImage drawServerBenchTop() {
+        BufferedImage img = blank();
+        drawBevelBox(img, ANTHRACITE, PCB_DARK, COPPER);
+        // ESD anti-static grid lines
+        for (int x = 3; x <= 12; x += 3) {
+            fillRect(img, x, 3, 1, 9, PCB_GREEN);
+        }
+        for (int y = 4; y <= 10; y += 3) {
+            fillRect(img, 3, y, 10, 1, PCB_GREEN);
+        }
+        // Brass grounding pad corner
+        fillRect(img, 12, 2, 2, 2, GOLD);
+        fillRect(img, 2, 2, 12, 1, STEEL_LIGHT);
+        return img;
+    }
+
+    private static BufferedImage drawServerBenchFront() {
+        BufferedImage img = blank();
+        drawBevelBox(img, ANTHRACITE, SLATE, COPPER_DARK);
+        // Drawer / tool rail stripe
+        fillRect(img, 2, 3, 12, 2, STEEL);
+        fillRect(img, 5, 3, 6, 1, COPPER);
+        // ESD grounding port LED
+        img.setRGB(12, 4, LED_EMERALD);
+        // Lower structural brace
+        fillRect(img, 2, 11, 12, 1, VOID_DARK);
+        return img;
+    }
+
+    private static BufferedImage drawServerBenchSide() {
+        BufferedImage img = blank();
+        drawBevelBox(img, ANTHRACITE, SLATE, STEEL_LIGHT);
+        fillRect(img, 2, 3, 12, 2, STEEL);
+        fillRect(img, 4, 7, 8, 5, PANEL_DARK);
+        fillRect(img, 5, 8, 6, 1, VOID_DARK);
+        fillRect(img, 5, 10, 6, 1, VOID_DARK);
+        return img;
+    }
+
+    private static BufferedImage drawServerBenchBottom() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, VOID_DARK);
+        fillRect(img, 1, 1, 14, 14, PANEL_DARK);
+        fillRect(img, 2, 2, 12, 12, SLATE);
+        return img;
+    }
+
+    private static BufferedImage drawResearchBayFront(boolean scanning) {
+        BufferedImage img = blank();
+        drawBevelBox(img, ANTHRACITE, SLATE, scanning ? LED_CYAN : STEEL_LIGHT);
+        // Top laser emitter bar
+        fillRect(img, 3, 2, 10, 2, scanning ? LED_CYAN : COOLANT_DIM);
+        if (scanning) {
+            fillRect(img, 4, 2, 8, 1, MONOSILICON);
+        }
+        // Bottom diagnostics strip
+        fillRect(img, 3, 13, 4, 1, scanning ? LED_CYAN : LED_EMERALD);
+        fillRect(img, 8, 13, 2, 1, PHOTONIC);
+        fillRect(img, 11, 13, 2, 1, scanning ? LED_AMBER : VOID_DARK);
+        return img;
+    }
+
+    private static BufferedImage drawResearchBaySide() {
+        BufferedImage img = blank();
+        drawBevelBox(img, ANTHRACITE, SLATE, STEEL_LIGHT);
+        // Photonic bus conduits
+        fillRect(img, 3, 4, 10, 1, PHOTONIC);
+        fillRect(img, 3, 7, 10, 4, PANEL_DARK);
+        fillRect(img, 4, 8, 8, 1, VOID_DARK);
+        fillRect(img, 4, 10, 8, 1, VOID_DARK);
+        return img;
+    }
+
+    private static BufferedImage drawResearchBayTop() {
+        BufferedImage img = blank();
+        drawBevelBox(img, STEEL, PANEL_DARK, COOLANT_DIM);
+        // Cooling fan shroud
+        fillRect(img, 4, 4, 8, 8, VOID_DARK);
+        fillRect(img, 5, 5, 6, 6, ANTHRACITE);
+        fillRect(img, 7, 5, 2, 6, STEEL);
+        fillRect(img, 5, 7, 6, 2, STEEL);
+        img.setRGB(7, 7, LED_CYAN);
+        img.setRGB(8, 8, LED_CYAN);
+        return img;
+    }
+
+    private static BufferedImage drawResearchBayInner() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, PANEL_DARK);
+        fillRect(img, 2, 2, 12, 12, VOID_DARK);
+        // Calibration grid pedestal
+        fillRect(img, 4, 4, 8, 8, BG_DEEP);
+        fillRect(img, 7, 4, 2, 8, COOLANT_DIM);
+        fillRect(img, 4, 7, 8, 2, COOLANT_DIM);
+        fillRect(img, 7, 7, 2, 2, LED_CYAN);
         return img;
     }
 }

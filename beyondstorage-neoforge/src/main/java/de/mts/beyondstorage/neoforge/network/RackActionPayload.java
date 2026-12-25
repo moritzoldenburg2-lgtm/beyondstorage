@@ -24,6 +24,7 @@ public record RackActionPayload(
     public static final byte ACTION_PLACE_FROM_CARRIED = 1;
     public static final byte ACTION_EXTRACT_AT_U = 2;
     public static final byte ACTION_OPEN_RACK_TERMINAL = 3;
+    public static final byte ACTION_OPEN_ROUTER_CONFIG = 4;
 
     public static final CustomPacketPayload.Type<RackActionPayload> TYPE =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "rack_action"));

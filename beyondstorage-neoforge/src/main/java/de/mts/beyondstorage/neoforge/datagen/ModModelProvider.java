@@ -92,7 +92,13 @@ public final class ModModelProvider extends ModelProvider {
         // 11. Wafer Press (facing x working, open front chamber)
         registerWaferPress(blockModels);
 
-        // 12. Remaining trivial cube gameplay blocks
+        // 12. Server Bench (ESD workbench, horizontal facing)
+        registerServerBench(blockModels);
+
+        // 13. Research Bay (open glass scanner chamber, facing x scanning)
+        registerResearchBay(blockModels);
+
+        // 14. Remaining trivial cube gameplay blocks
         for (DeferredHolder<Block, ? extends Block> entry : ModBlocks.BLOCKS.getEntries()) {
             Block block = entry.get();
             if (block == ModBlocks.SERVER_RACK.get()
@@ -105,7 +111,9 @@ public final class ModModelProvider extends ModelProvider {
                     || block == ModBlocks.SILICON_STALACTITE.get()
                     || block == ModBlocks.SILICA_MATRIX.get()
                     || block == ModBlocks.CONDENSATE_BASIN.get()
-                    || block == ModBlocks.WAFER_PRESS.get()) {
+                    || block == ModBlocks.WAFER_PRESS.get()
+                    || block == ModBlocks.SERVER_BENCH.get()
+                    || block == ModBlocks.RESEARCH_BAY.get()) {
                 continue;
             }
             blockModels.createTrivialCube(block);
@@ -787,6 +795,100 @@ public final class ModModelProvider extends ModelProvider {
                 "#collar", full,
                 "#collar", full,
                 "#collar", full));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private void registerServerBench(BlockModelGenerators blockModels) {
+        Block bench = ModBlocks.SERVER_BENCH.get();
+        Identifier modelId = id("block/server_bench");
+        blockModels.modelOutput.accept(modelId, ModModelProvider::buildServerBenchModel);
+
+        MultiVariant baseVar = BlockModelGenerators.plainVariant(modelId);
+        PropertyDispatch.C1<MultiVariant, Direction> dispatch =
+                PropertyDispatch.initial(de.mts.beyondstorage.neoforge.block.ServerBenchBlock.FACING)
+                        .select(Direction.NORTH, baseVar)
+                        .select(Direction.EAST, baseVar.with(BlockModelGenerators.Y_ROT_90))
+                        .select(Direction.SOUTH, baseVar.with(BlockModelGenerators.Y_ROT_180))
+                        .select(Direction.WEST, baseVar.with(BlockModelGenerators.Y_ROT_270));
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(bench).with(dispatch));
+        blockModels.registerSimpleItemModel(bench, modelId);
+    }
+
+    private static JsonObject buildServerBenchModel() {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", id("block/server_bench_side").toString());
+        textures.addProperty("top", id("block/server_bench_top").toString());
+        textures.addProperty("front", id("block/server_bench_front").toString());
+        textures.addProperty("side", id("block/server_bench_side").toString());
+        textures.addProperty("bottom", id("block/server_bench_bottom").toString());
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        // Tabletop [0,10,0]->[16,14,16]
+        elements.add(rackElement(0, 10, 0, 16, 14, 16, "#front", "#side", "#side", "#side", "#top", "#bottom"));
+        // Left leg [0,0,0]->[2,10,16]
+        elements.add(rackElement(0, 0, 0, 2, 10, 16, "#front", "#side", "#side", "#side", "#side", "#bottom"));
+        // Right leg [14,0,0]->[16,10,16]
+        elements.add(rackElement(14, 0, 0, 16, 10, 16, "#front", "#side", "#side", "#side", "#side", "#bottom"));
+        // Back panel [2,0,12]->[14,10,16]
+        elements.add(rackElement(2, 0, 12, 14, 10, 16, "#side", "#side", "#side", "#side", "#side", "#bottom"));
+        // Rear shelf [0,14,13]->[16,16,16]
+        elements.add(rackElement(0, 14, 13, 16, 16, 16, "#front", "#side", "#side", "#side", "#top", "#side"));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private void registerResearchBay(BlockModelGenerators blockModels) {
+        Block bay = ModBlocks.RESEARCH_BAY.get();
+        Identifier idleId = id("block/research_bay_idle");
+        Identifier scanId = id("block/research_bay_scanning");
+        blockModels.modelOutput.accept(idleId, () -> buildResearchBayModel(false));
+        blockModels.modelOutput.accept(scanId, () -> buildResearchBayModel(true));
+
+        MultiVariant idleVar = BlockModelGenerators.plainVariant(idleId);
+        MultiVariant scanVar = BlockModelGenerators.plainVariant(scanId);
+        PropertyDispatch.C2<MultiVariant, Direction, Boolean> dispatch =
+                PropertyDispatch.initial(
+                        de.mts.beyondstorage.neoforge.block.ResearchBayBlock.FACING,
+                        de.mts.beyondstorage.neoforge.block.ResearchBayBlock.SCANNING
+                )
+                        .select(Direction.NORTH, false, idleVar)
+                        .select(Direction.EAST, false, idleVar.with(BlockModelGenerators.Y_ROT_90))
+                        .select(Direction.SOUTH, false, idleVar.with(BlockModelGenerators.Y_ROT_180))
+                        .select(Direction.WEST, false, idleVar.with(BlockModelGenerators.Y_ROT_270))
+                        .select(Direction.NORTH, true, scanVar)
+                        .select(Direction.EAST, true, scanVar.with(BlockModelGenerators.Y_ROT_90))
+                        .select(Direction.SOUTH, true, scanVar.with(BlockModelGenerators.Y_ROT_180))
+                        .select(Direction.WEST, true, scanVar.with(BlockModelGenerators.Y_ROT_270));
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(bay).with(dispatch));
+        blockModels.registerSimpleItemModel(bay, idleId);
+    }
+
+    private static JsonObject buildResearchBayModel(boolean scanning) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        String frontTex = id(scanning ? "block/research_bay_front_scanning" : "block/research_bay_front_idle").toString();
+        textures.addProperty("particle", id("block/research_bay_side").toString());
+        textures.addProperty("front", frontTex);
+        textures.addProperty("side", id("block/research_bay_side").toString());
+        textures.addProperty("top", id("block/research_bay_top").toString());
+        textures.addProperty("inner", id("block/research_bay_inner").toString());
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        // Base pedestal [0,0,0]->[16,4,16]
+        elements.add(rackElement(0, 0, 0, 16, 4, 16, "#front", "#side", "#side", "#side", "#inner", "#side"));
+        // Top laser hood [0,13,0]->[16,16,16]
+        elements.add(rackElement(0, 13, 0, 16, 16, 16, "#front", "#side", "#side", "#side", "#top", "#inner"));
+        // Rear wall [0,4,13]->[16,13,16]
+        elements.add(rackElement(0, 4, 13, 16, 13, 16, "#inner", "#side", "#side", "#side", "#inner", "#inner"));
+        // Left & right scanner pillars [0,4,0]->[2,13,13] & [14,4,0]->[16,13,13]
+        elements.add(rackElement(0, 4, 0, 2, 13, 13, "#front", "#inner", "#side", "#side", "#inner", "#inner"));
+        elements.add(rackElement(14, 4, 0, 16, 13, 13, "#front", "#side", "#side", "#inner", "#inner", "#inner"));
         root.add("elements", elements);
         return root;
     }

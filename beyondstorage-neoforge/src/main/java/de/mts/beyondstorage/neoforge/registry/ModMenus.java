@@ -37,6 +37,15 @@ public final class ModMenus {
     public static final DeferredHolder<MenuType<?>, MenuType<de.mts.beyondstorage.neoforge.menu.WaferPressMenu>> WAFER_PRESS =
             MENUS.register("wafer_press", () -> IMenuTypeExtension.create(de.mts.beyondstorage.neoforge.menu.WaferPressMenu::new));
 
+    public static final DeferredHolder<MenuType<?>, MenuType<de.mts.beyondstorage.neoforge.menu.ServerBenchMenu>> SERVER_BENCH =
+            MENUS.register("server_bench", () -> IMenuTypeExtension.create(de.mts.beyondstorage.neoforge.menu.ServerBenchMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<de.mts.beyondstorage.neoforge.menu.ResearchBayMenu>> RESEARCH_BAY =
+            MENUS.register("research_bay", () -> IMenuTypeExtension.create(de.mts.beyondstorage.neoforge.menu.ResearchBayMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<de.mts.beyondstorage.neoforge.menu.RouterConfigMenu>> ROUTER_CONFIG =
+            MENUS.register("router_config", () -> IMenuTypeExtension.create(de.mts.beyondstorage.neoforge.menu.RouterConfigMenu::new));
+
     private ModMenus() {
     }
 

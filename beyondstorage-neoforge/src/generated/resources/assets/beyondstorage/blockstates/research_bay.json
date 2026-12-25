@@ -1,7 +1,34 @@
 {
   "variants": {
-    "": {
-      "model": "beyondstorage:block/research_bay"
+    "facing=east,scanning=false": {
+      "model": "beyondstorage:block/research_bay_idle",
+      "y": 90
+    },
+    "facing=east,scanning=true": {
+      "model": "beyondstorage:block/research_bay_scanning",
+      "y": 90
+    },
+    "facing=north,scanning=false": {
+      "model": "beyondstorage:block/research_bay_idle"
+    },
+    "facing=north,scanning=true": {
+      "model": "beyondstorage:block/research_bay_scanning"
+    },
+    "facing=south,scanning=false": {
+      "model": "beyondstorage:block/research_bay_idle",
+      "y": 180
+    },
+    "facing=south,scanning=true": {
+      "model": "beyondstorage:block/research_bay_scanning",
+      "y": 180
+    },
+    "facing=west,scanning=false": {
+      "model": "beyondstorage:block/research_bay_idle",
+      "y": 270
+    },
+    "facing=west,scanning=true": {
+      "model": "beyondstorage:block/research_bay_scanning",
+      "y": 270
     }
   }
 }

@@ -234,4 +234,37 @@ class ResearchManagerTest {
         assertTrue(net.getPowerGrid().isPowered());
         assertEquals(1L, net.getResearchManager().getActiveJob().getCompletedGcu());
     }
+
+    @Test
+    void snapshotGettersAndResearchBayPortAccounting() {
+        ComputePoolState pool = new ComputePoolState();
+        pool.reconfigureTotals(4, 2, 0, 0, 8_192L, 1, 100L, 1_000L, 0);
+
+        ResearchManager rm = new ResearchManager();
+        EmulationKernelSpec k1 = new EmulationKernelSpec(
+                (short) 2, EnergyClass.CLASS_A_MATERIAL_FE, ResearchTier.TIER_1_DIRECT,
+                true, true, 10L, 1_024L, 15_000, 50, 1
+        );
+        EmulationKernelSpec k2 = new EmulationKernelSpec(
+                (short) 5, EnergyClass.CLASS_B_CATALYST_FLUID, ResearchTier.TIER_2_RECIPE_ANALYSIS,
+                true, true, 20L, 2_048L, 25_000, 100, 3
+        );
+        rm.registerKernel(k1);
+        rm.registerKernel(k2);
+        rm.restoreKernelState((short) 5, true, KernelStatus.LOADED, new int[]{101, 202, 303}, pool);
+
+        assertEquals(2, rm.getKernelCount());
+        assertEquals((short) 2, rm.getKernelIdAt(0));
+        assertEquals((short) 5, rm.getKernelIdAt(1));
+        assertEquals(0, rm.getUnlockedRecipeCount((short) 2));
+        assertEquals(3, rm.getUnlockedRecipeCount((short) 5));
+        int[] sum = {0};
+        rm.forEachUnlockedRecipe((short) 5, id -> sum[0] += id);
+        assertEquals(606, sum[0]);
+
+        NetworkState net = new NetworkState(1L);
+        net.setResearchBayCount(2);
+        assertEquals(2, net.getResearchBayCount());
+        assertEquals(2, net.getTotalPortsUsed());
+    }
 }

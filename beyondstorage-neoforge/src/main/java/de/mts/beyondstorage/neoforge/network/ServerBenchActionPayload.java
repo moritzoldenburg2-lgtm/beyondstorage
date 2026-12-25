@@ -1,0 +1,62 @@
+package de.mts.beyondstorage.neoforge.network;
+
+import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.menu.ServerBenchMenu;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+/**
+ * Client-to-server action payload sent from {@code ServerBenchScreen} to build/save hardware
+ * configurations or switch the active drive bay page.
+ */
+public record ServerBenchActionPayload(
+        int containerId,
+        byte action,
+        int value
+) implements CustomPacketPayload {
+    public static final byte ACTION_BUILD_OR_SAVE = 1;
+    public static final byte ACTION_SET_DRIVE_PAGE = 2;
+
+    public static final CustomPacketPayload.Type<ServerBenchActionPayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "server_bench_action"));
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, ServerBenchActionPayload> STREAM_CODEC =
+            StreamCodec.of(ServerBenchActionPayload::encode, ServerBenchActionPayload::decode);
+
+    @Override
+    public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
+    public static void encode(FriendlyByteBuf buf, ServerBenchActionPayload payload) {
+        buf.writeVarInt(payload.containerId);
+        buf.writeByte(payload.action);
+        buf.writeVarInt(payload.value);
+    }
+
+    public static ServerBenchActionPayload decode(FriendlyByteBuf buf) {
+        return new ServerBenchActionPayload(
+                buf.readVarInt(),
+                buf.readByte(),
+                buf.readVarInt()
+        );
+    }
+
+    public static void handleOnServer(ServerBenchActionPayload payload, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player)) {
+            return;
+        }
+        if (!(player.containerMenu instanceof ServerBenchMenu menu)) {
+            return;
+        }
+        if (menu.containerId != payload.containerId || !menu.stillValid(player)) {
+            return;
+        }
+        menu.handleAction(player, payload.action, payload.value);
+    }
+}

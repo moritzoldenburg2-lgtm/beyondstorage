@@ -55,6 +55,7 @@ public final class NetworkState {
     private int gateCount;
     private int terminalCount;
     private int accessPointCount;
+    private int researchBayCount;
     private int externalAccessPointFePerTick;
 
     private long dielectricCoolantKey = ResourceKey.EMPTY;
@@ -281,6 +282,15 @@ public final class NetworkState {
         int clamped = Math.max(0, accessPointCount);
         if (this.accessPointCount != clamped) {
             this.accessPointCount = clamped;
+            this.topologyDirty = true;
+            this.revision++;
+        }
+    }
+
+    public void setResearchBayCount(int researchBayCount) {
+        int clamped = Math.max(0, researchBayCount);
+        if (this.researchBayCount != clamped) {
+            this.researchBayCount = clamped;
             this.topologyDirty = true;
             this.revision++;
         }
@@ -530,6 +540,10 @@ public final class NetworkState {
         return this.accessPointCount;
     }
 
+    public int getResearchBayCount() {
+        return this.researchBayCount;
+    }
+
     public int getExternalAccessPointFePerTick() {
         return this.externalAccessPointFePerTick;
     }
@@ -592,7 +606,7 @@ public final class NetworkState {
         long feDemand = this.externalAccessPointFePerTick;
         long bwPerTick = 0L;
         int portsProvided = 0;
-        int portsUsed = this.rackLinkPorts + this.gateCount + this.terminalCount + this.accessPointCount + eCount;
+        int portsUsed = this.rackLinkPorts + this.gateCount + this.terminalCount + this.accessPointCount + this.researchBayCount + eCount;
         long upsCap = 0L;
         long upsIo = 0L;
 

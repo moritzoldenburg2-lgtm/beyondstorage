@@ -313,6 +313,53 @@ public final class ResearchManager {
         return kernelId > 0 && kernelId < this.researchedById.length && this.researchedById[kernelId];
     }
 
+    public int getKernelCount() {
+        int count = 0;
+        int len = this.specsById.length;
+        for (int id = 1; id < len; id++) {
+            if (this.specsById[id] != null || this.researchedById[id] || this.statusById[id] != KernelStatus.UNRESEARCHED) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public short getKernelIdAt(int index) {
+        if (index < 0) {
+            throw new IndexOutOfBoundsException("Index out of bounds: " + index);
+        }
+        int seen = 0;
+        int len = this.specsById.length;
+        for (int id = 1; id < len; id++) {
+            if (this.specsById[id] != null || this.researchedById[id] || this.statusById[id] != KernelStatus.UNRESEARCHED) {
+                if (seen == index) {
+                    return (short) id;
+                }
+                seen++;
+            }
+        }
+        throw new IndexOutOfBoundsException("Index " + index + " out of bounds for kernel count " + seen);
+    }
+
+    public int getUnlockedRecipeCount(short kernelId) {
+        if (kernelId <= 0 || kernelId >= this.unlockedRecipesById.length) {
+            return 0;
+        }
+        IntOpenSet unlocked = this.unlockedRecipesById[kernelId];
+        return (unlocked == null) ? 0 : unlocked.size();
+    }
+
+    public void forEachUnlockedRecipe(short kernelId, java.util.function.IntConsumer consumer) {
+        Objects.requireNonNull(consumer, "consumer");
+        if (kernelId <= 0 || kernelId >= this.unlockedRecipesById.length) {
+            return;
+        }
+        IntOpenSet unlocked = this.unlockedRecipesById[kernelId];
+        if (unlocked != null) {
+            unlocked.forEach(consumer);
+        }
+    }
+
     public boolean isRecipeUnlocked(short kernelId, int recipeId) {
         if (kernelId <= 0 || kernelId >= this.specsById.length || !this.researchedById[kernelId]) {
             return false;
@@ -519,6 +566,19 @@ public final class ResearchManager {
 
         int size() {
             return this.size + (this.hasZero ? 1 : 0);
+        }
+
+        void forEach(java.util.function.IntConsumer consumer) {
+            if (this.hasZero) {
+                consumer.accept(0);
+            }
+            int[] arr = this.values;
+            for (int i = 0; i < arr.length; i++) {
+                int v = arr[i];
+                if (v != 0) {
+                    consumer.accept(v);
+                }
+            }
         }
 
         int[] toSortedArray() {

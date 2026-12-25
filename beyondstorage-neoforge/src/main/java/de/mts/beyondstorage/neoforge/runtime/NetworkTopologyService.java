@@ -90,6 +90,13 @@ public final class NetworkTopologyService {
     private final Map<NodePos, ExtractorNode> extractorsByPos = new LinkedHashMap<>();
     private final AccessPointRegistry accessPointRegistry = new AccessPointRegistry();
     private final Set<NodePos> terminalsByPos = new LinkedHashSet<>();
+    private final Set<NodePos> researchBaysByPos = new LinkedHashSet<>();
+    private final Map<net.minecraft.resources.Identifier, Short> kernelIdByStation = new LinkedHashMap<>();
+    private final Map<Short, net.minecraft.resources.Identifier> stationByKernelId = new LinkedHashMap<>();
+    private final Map<String, Integer> recipeIdByCanonicalKey = new LinkedHashMap<>();
+    private final Map<Integer, String> recipeKeyById = new LinkedHashMap<>();
+    private final Map<Integer, Short> kernelIdByRecipeId = new LinkedHashMap<>();
+    private final Map<Long, RouterLink> routerLinksById = new LinkedHashMap<>();
     private final RouterCycleGuard routerCycleGuard = new RouterCycleGuard();
 
     private long nextNetworkId = 1L;
@@ -98,6 +105,8 @@ public final class NetworkTopologyService {
     private long nextModuleId = 1L;
     private long nextGateId = 1L;
     private long nextExtractorId = 1L;
+    private int nextKernelId = 1;
+    private int nextRecipeId = 1;
     private long dielectricCoolantKey = ResourceKey.EMPTY;
 
     @Nullable
@@ -492,6 +501,323 @@ public final class NetworkTopologyService {
         }
     }
 
+    public void upsertResearchBay(NodePos pos) {
+        if (this.researchBaysByPos.add(pos)) {
+            ManagedNetwork net = getNetworkAt(pos);
+            if (net != null) {
+                recomputeLinkPortsAndNotify(net);
+            }
+        }
+    }
+
+    public void removeResearchBay(NodePos pos) {
+        if (this.researchBaysByPos.remove(pos)) {
+            ManagedNetwork net = getNetworkAt(pos);
+            if (net != null) {
+                recomputeLinkPortsAndNotify(net);
+            }
+        }
+    }
+
+    public Set<NodePos> getResearchBays() {
+        return Collections.unmodifiableSet(this.researchBaysByPos);
+    }
+
+    public short getOrAllocateKernelId(net.minecraft.resources.Identifier stationId) {
+        Short existing = this.kernelIdByStation.get(stationId);
+        if (existing != null) {
+            return existing;
+        }
+        int id = Math.max(1, this.nextKernelId);
+        while (this.stationByKernelId.containsKey((short) id) && id < Short.MAX_VALUE) {
+            id++;
+        }
+        short assigned = (short) Math.min(Short.MAX_VALUE, id);
+        this.nextKernelId = Math.max(this.nextKernelId, assigned + 1);
+        this.kernelIdByStation.put(stationId, assigned);
+        this.stationByKernelId.put(assigned, stationId);
+        return assigned;
+    }
+
+    public net.minecraft.resources.@Nullable Identifier getStationIdForKernel(short kernelId) {
+        return this.stationByKernelId.get(kernelId);
+    }
+
+    public Map<net.minecraft.resources.Identifier, Short> getKernelIdByStation() {
+        return Collections.unmodifiableMap(this.kernelIdByStation);
+    }
+
+    public int getOrAllocateRecipeId(short kernelId, String recipeKey) {
+        String canonical = kernelId + "|" + recipeKey;
+        Integer existing = this.recipeIdByCanonicalKey.get(canonical);
+        if (existing != null) {
+            return existing;
+        }
+        int id = Math.max(1, this.nextRecipeId);
+        while (this.recipeKeyById.containsKey(id) && id < Integer.MAX_VALUE) {
+            id++;
+        }
+        this.nextRecipeId = (id < Integer.MAX_VALUE) ? (id + 1) : Integer.MAX_VALUE;
+        this.recipeIdByCanonicalKey.put(canonical, id);
+        this.recipeKeyById.put(id, recipeKey);
+        this.kernelIdByRecipeId.put(id, kernelId);
+        return id;
+    }
+
+    public @Nullable String getRecipeKeyForId(int recipeId) {
+        return this.recipeKeyById.get(recipeId);
+    }
+
+    public int getNextKernelId() {
+        return this.nextKernelId;
+    }
+
+    public int getNextRecipeId() {
+        return this.nextRecipeId;
+    }
+
+    public Map<Integer, String> getRecipeKeyById() {
+        return Collections.unmodifiableMap(this.recipeKeyById);
+    }
+
+    public Map<Integer, Short> getKernelIdByRecipeId() {
+        return Collections.unmodifiableMap(this.kernelIdByRecipeId);
+    }
+
+    public void restoreResearchAndRoutingMetadata(
+            BeyondStorageSavedData.ResearchAndRouterSavedRecord saved,
+            de.mts.beyondstorage.core.resource.ResourceKeyInterner interner
+    ) {
+        this.nextKernelId = Math.max(1, saved.nextKernelId());
+        this.nextRecipeId = Math.max(1, saved.nextRecipeId());
+        this.researchBaysByPos.clear();
+        this.researchBaysByPos.addAll(saved.researchBays());
+
+        this.kernelIdByStation.clear();
+        this.stationByKernelId.clear();
+        for (BeyondStorageSavedData.KernelBindingRecord kb : saved.kernelBindings()) {
+            net.minecraft.resources.Identifier id = net.minecraft.resources.Identifier.tryParse(kb.stationId());
+            if (id != null && kb.kernelId() > 0) {
+                this.kernelIdByStation.put(id, kb.kernelId());
+                this.stationByKernelId.put(kb.kernelId(), id);
+                if (kb.kernelId() >= this.nextKernelId) {
+                    this.nextKernelId = kb.kernelId() + 1;
+                }
+            }
+        }
+
+        this.recipeIdByCanonicalKey.clear();
+        this.recipeKeyById.clear();
+        this.kernelIdByRecipeId.clear();
+        for (BeyondStorageSavedData.RecipeBindingRecord rb : saved.recipeBindings()) {
+            if (rb.recipeId() > 0 && rb.kernelId() > 0 && rb.recipeKey() != null && !rb.recipeKey().isEmpty()) {
+                String canonical = rb.kernelId() + "|" + rb.recipeKey();
+                this.recipeIdByCanonicalKey.put(canonical, rb.recipeId());
+                this.recipeKeyById.put(rb.recipeId(), rb.recipeKey());
+                this.kernelIdByRecipeId.put(rb.recipeId(), rb.kernelId());
+                if (rb.recipeId() >= this.nextRecipeId) {
+                    this.nextRecipeId = rb.recipeId() + 1;
+                }
+            }
+        }
+
+        this.routerLinksById.clear();
+        for (BeyondStorageSavedData.PersistedRouterLinkRecord rr : saved.routerLinks()) {
+            RouterLink link = new RouterLink(rr.routerId(), rr.mainNetworkId(), rr.subNetworkId());
+            link.setFeBridgeEnabled(rr.feBridgeEnabled());
+            link.setMaxFeBridgePerTick(rr.maxFeBridgePerTick());
+            link.getInboundRules().setMode(rr.inboundMode());
+            link.getOutboundRules().setMode(rr.outboundMode());
+            for (BeyondStorageSavedData.PersistedRouterRuleRecord rule : rr.inboundRules()) {
+                long key = interner.intern(rule.resourceKind(), rule.canonicalId());
+                link.getInboundRules().setRule(key, rule.permissions());
+            }
+            for (BeyondStorageSavedData.PersistedRouterRuleRecord rule : rr.outboundRules()) {
+                long key = interner.intern(rule.resourceKind(), rule.canonicalId());
+                link.getOutboundRules().setRule(key, rule.permissions());
+            }
+            this.routerLinksById.put(rr.routerId(), link);
+        }
+    }
+
+    public BeyondStorageSavedData.ResearchAndRouterSavedRecord exportResearchAndRoutingMetadata(
+            de.mts.beyondstorage.core.resource.ResourceKeyInterner interner
+    ) {
+        List<BeyondStorageSavedData.KernelBindingRecord> kernelList = new ArrayList<>(this.stationByKernelId.size());
+        for (Map.Entry<Short, net.minecraft.resources.Identifier> e : this.stationByKernelId.entrySet()) {
+            kernelList.add(new BeyondStorageSavedData.KernelBindingRecord(e.getKey(), e.getValue().toString()));
+        }
+        List<BeyondStorageSavedData.RecipeBindingRecord> recipeList = new ArrayList<>(this.recipeKeyById.size());
+        for (Map.Entry<Integer, String> e : this.recipeKeyById.entrySet()) {
+            Short kId = this.kernelIdByRecipeId.get(e.getKey());
+            if (kId != null) {
+                recipeList.add(new BeyondStorageSavedData.RecipeBindingRecord(e.getKey(), kId, e.getValue()));
+            }
+        }
+        List<BeyondStorageSavedData.PersistedRouterLinkRecord> routerList = new ArrayList<>(this.routerLinksById.size());
+        for (RouterLink link : this.routerLinksById.values()) {
+            routerList.add(exportRouterLinkRecord(link, interner));
+        }
+        return new BeyondStorageSavedData.ResearchAndRouterSavedRecord(
+                this.nextKernelId,
+                this.nextRecipeId,
+                new ArrayList<>(this.researchBaysByPos),
+                kernelList,
+                recipeList,
+                routerList
+        );
+    }
+
+    private static BeyondStorageSavedData.PersistedRouterLinkRecord exportRouterLinkRecord(
+            RouterLink link,
+            de.mts.beyondstorage.core.resource.ResourceKeyInterner interner
+    ) {
+        List<BeyondStorageSavedData.PersistedRouterRuleRecord> inRules =
+                exportRuleSet(link.getInboundRules(), interner);
+        List<BeyondStorageSavedData.PersistedRouterRuleRecord> outRules =
+                exportRuleSet(link.getOutboundRules(), interner);
+        return new BeyondStorageSavedData.PersistedRouterLinkRecord(
+                link.getRouterId(),
+                link.getMainNetworkId(),
+                link.getSubNetworkId(),
+                link.isFeBridgeEnabled(),
+                link.getMaxFeBridgePerTick(),
+                link.getInboundRules().getMode(),
+                link.getOutboundRules().getMode(),
+                inRules,
+                outRules
+        );
+    }
+
+    private static List<BeyondStorageSavedData.PersistedRouterRuleRecord> exportRuleSet(
+            de.mts.beyondstorage.core.network.RouterRuleSet ruleSet,
+            de.mts.beyondstorage.core.resource.ResourceKeyInterner interner
+    ) {
+        int count = ruleSet.getRuleCount();
+        List<BeyondStorageSavedData.PersistedRouterRuleRecord> out = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            long key = ruleSet.getRuleKeyAt(i);
+            byte perms = ruleSet.getRulePermissionsAt(i);
+            String canonical = interner.getCanonicalId(key);
+            if (canonical != null && !canonical.isEmpty()) {
+                out.add(new BeyondStorageSavedData.PersistedRouterRuleRecord(
+                        canonical,
+                        ResourceKey.kindOf(key),
+                        perms
+                ));
+            }
+        }
+        return out;
+    }
+
+    public RouterLink getOrCreateRouterLink(long routerId, long mainNetId, long subNetId) {
+        RouterLink existing = this.routerLinksById.get(routerId);
+        if (existing != null) {
+            return existing;
+        }
+        RouterLink created = new RouterLink(routerId, mainNetId, subNetId);
+        this.routerLinksById.put(routerId, created);
+        return created;
+    }
+
+    public @Nullable RouterLink getPersistedRouterLink(long routerId) {
+        return this.routerLinksById.get(routerId);
+    }
+
+    public Collection<RouterLink> getAllRouterLinks() {
+        return Collections.unmodifiableCollection(this.routerLinksById.values());
+    }
+
+    public long findPrimaryRouterModuleId(ManagedNetwork subNet) {
+        NetworkState state = subNet.getState();
+        for (int i = 0; i < state.getRackCount(); i++) {
+            RackState rack = state.getRackAt(i);
+            for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
+                RackModuleSpec spec = rack.getModuleAtBaseU(u);
+                if (spec != null && spec.getKind() == RackModuleKind.ROUTER) {
+                    return spec.getModuleId();
+                }
+            }
+        }
+        return 0L;
+    }
+
+    public record RouterUplinkStatus(
+            RouterLink link,
+            long mainNetworkId,
+            long subNetworkId,
+            boolean uplinkConnected,
+            boolean cycleBlocked,
+            int hopDepth,
+            long effectiveBwPerTick
+    ) {
+    }
+
+    public RouterUplinkStatus inspectRouterStatus(long routerModuleId, long hostNetworkId) {
+        RouterLink link = getOrCreateRouterLink(routerModuleId, 0L, hostNetworkId);
+        long mainNetId = link.getMainNetworkId();
+        long subNetId = link.getSubNetworkId();
+        ManagedNetwork mainNet = (mainNetId > 0L) ? this.networksById.get(mainNetId) : null;
+        ManagedNetwork subNet = (subNetId > 0L) ? this.networksById.get(subNetId) : null;
+        boolean connected = (mainNet != null && subNet != null && mainNetId != subNetId
+                && mainNet.getState().getRouterLink(routerModuleId) != null);
+        boolean cycleBlocked = false;
+        int hopDepth = 0;
+        long effBw = 0L;
+        if (connected) {
+            cycleBlocked = wouldCreateRouterCycle(mainNetId, subNetId);
+            hopDepth = computeHopDepth(mainNetId, subNetId);
+            effBw = Math.min(mainNet.getState().getTotalBwPerTick(), subNet.getState().getTotalBwPerTick());
+        } else {
+            // Check if any active gate link references this host network as main or sub
+            for (ManagedNetwork candidate : this.networksById.values()) {
+                RouterLink active = candidate.getState().getRouterLink(routerModuleId);
+                if (active != null) {
+                    mainNet = this.networksById.get(active.getMainNetworkId());
+                    subNet = this.networksById.get(active.getSubNetworkId());
+                    if (mainNet != null && subNet != null) {
+                        link = active;
+                        mainNetId = active.getMainNetworkId();
+                        subNetId = active.getSubNetworkId();
+                        connected = true;
+                        hopDepth = computeHopDepth(mainNetId, subNetId);
+                        effBw = Math.min(mainNet.getState().getTotalBwPerTick(), subNet.getState().getTotalBwPerTick());
+                    }
+                    break;
+                }
+            }
+        }
+        return new RouterUplinkStatus(link, mainNetId, subNetId, connected, cycleBlocked, hopDepth, effBw);
+    }
+
+    private int computeHopDepth(long mainNetId, long subNetId) {
+        int depth = 1;
+        long curr = mainNetId;
+        Set<Long> seen = new HashSet<>();
+        seen.add(subNetId);
+        while (curr > 0L && seen.add(curr) && depth < RouterCycleGuard.DEFAULT_MAX_HOPS) {
+            boolean foundParent = false;
+            for (ManagedNetwork candidate : this.networksById.values()) {
+                NetworkState st = candidate.getState();
+                for (int i = 0; i < st.getRouterLinkCount(); i++) {
+                    if (st.getRouterLinkAt(i).getSubNetworkId() == curr) {
+                        curr = candidate.getNetworkId();
+                        depth++;
+                        foundParent = true;
+                        break;
+                    }
+                }
+                if (foundParent) {
+                    break;
+                }
+            }
+            if (!foundParent) {
+                break;
+            }
+        }
+        return depth;
+    }
+
     // -------------------------------------------------------------------------
     // SavedData Restore & Cleanup
     // -------------------------------------------------------------------------
@@ -707,6 +1033,7 @@ public final class NetworkTopologyService {
         ExtractorNode removedExtractor = this.extractorsByPos.remove(pos);
         this.accessPointRegistry.remove(pos);
         this.terminalsByPos.remove(pos);
+        this.researchBaysByPos.remove(pos);
 
         Long netId = this.posToNetworkId.remove(pos);
         if (netId == null) {
@@ -1101,10 +1428,14 @@ public final class NetworkTopologyService {
         int apCount = 0;
         int apFeTotal = 0;
         int terminalCount = 0;
+        int researchBayCount = 0;
 
         for (NodePos nodePos : net.getMemberNodes()) {
             if (this.terminalsByPos.contains(nodePos)) {
                 terminalCount++;
+            }
+            if (this.researchBaysByPos.contains(nodePos)) {
+                researchBayCount++;
             }
             EnumMap<Direction, GateNodeMeta> gates = this.gatesByPosAndSide.get(nodePos);
             if (gates != null) {
@@ -1132,6 +1463,7 @@ public final class NetworkTopologyService {
         state.setGateCount(gateCount);
         state.setTerminalCount(terminalCount);
         state.setAccessPointCount(apCount);
+        state.setResearchBayCount(researchBayCount);
         state.setExternalAccessPointFePerTick(apFeTotal);
         state.forceRefreshTopology();
         net.refreshCachedPowerHints();
@@ -1171,7 +1503,7 @@ public final class NetworkTopologyService {
     @Nullable
     public RouterLink syncSubnetUplink(GateNodeMeta gate, ManagedNetwork mainNet) {
         if (gate.mode() != GateMode.SUBNET_UPLINK) {
-            mainNet.getState().removeRouterLink(gate.gateId());
+            disconnectGateRouterLink(gate, mainNet);
             return null;
         }
         NodePos targetPos = gate.pos().relative(gate.facing());
@@ -1179,22 +1511,59 @@ public final class NetworkTopologyService {
         if (subNet == null
                 || subNet.getNetworkId() == mainNet.getNetworkId()
                 || !networkHasRouter(subNet)) {
-            mainNet.getState().removeRouterLink(gate.gateId());
+            disconnectGateRouterLink(gate, mainNet);
             return null;
         }
         if (wouldCreateRouterCycle(mainNet.getNetworkId(), subNet.getNetworkId())) {
-            mainNet.getState().removeRouterLink(gate.gateId());
+            disconnectGateRouterLink(gate, mainNet);
             return null;
         }
-        RouterLink existing = mainNet.getState().getRouterLink(gate.gateId());
-        if (existing == null || existing.getSubNetworkId() != subNet.getNetworkId()) {
-            mainNet.getState().removeRouterLink(gate.gateId());
-            existing = new RouterLink(gate.gateId(), mainNet.getNetworkId(), subNet.getNetworkId());
-            mainNet.getState().addRouterLink(existing);
+        long routerId = findPrimaryRouterModuleId(subNet);
+        if (routerId <= 0L) {
+            routerId = gate.gateId();
         }
-        existing.setFeBridgeEnabled(gate.feBridgeEnabled());
-        existing.setMaxFeBridgePerTick(gate.maxFeBridgePerTick());
-        return existing;
+        boolean newlyCreated = !this.routerLinksById.containsKey(routerId);
+        RouterLink link = getOrCreateRouterLink(routerId, mainNet.getNetworkId(), subNet.getNetworkId());
+        link.updateEndpoints(mainNet.getNetworkId(), subNet.getNetworkId());
+        if (newlyCreated) {
+            link.setFeBridgeEnabled(gate.feBridgeEnabled());
+            link.setMaxFeBridgePerTick(gate.maxFeBridgePerTick());
+        }
+        if (mainNet.getState().getRouterLink(routerId) != link) {
+            mainNet.getState().removeRouterLink(routerId);
+            mainNet.getState().addRouterLink(link);
+        }
+        return link;
+    }
+
+    private void disconnectGateRouterLink(GateNodeMeta gate, ManagedNetwork mainNet) {
+        mainNet.getState().removeRouterLink(gate.gateId());
+        ManagedNetwork subNet = getNetworkAt(gate.pos().relative(gate.facing()));
+        if (subNet != null && subNet.getNetworkId() != mainNet.getNetworkId()) {
+            long routerId = findPrimaryRouterModuleId(subNet);
+            if (routerId > 0L && !hasOtherSubnetUplinkTo(mainNet, subNet.getNetworkId(), gate.gateId())) {
+                mainNet.getState().removeRouterLink(routerId);
+            }
+        }
+    }
+
+    private boolean hasOtherSubnetUplinkTo(ManagedNetwork mainNet, long subNetId, long excludedGateId) {
+        for (NodePos nodePos : mainNet.getMemberNodes()) {
+            EnumMap<Direction, GateNodeMeta> gates = this.gatesByPosAndSide.get(nodePos);
+            if (gates == null) {
+                continue;
+            }
+            for (GateNodeMeta other : gates.values()) {
+                if (other.gateId() == excludedGateId || other.mode() != GateMode.SUBNET_UPLINK) {
+                    continue;
+                }
+                ManagedNetwork otherTarget = getNetworkAt(other.pos().relative(other.facing()));
+                if (otherTarget != null && otherTarget.getNetworkId() == subNetId) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private boolean wouldCreateRouterCycle(long mainNetId, long targetSubNetId) {

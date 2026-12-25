@@ -27,5 +27,10 @@ public final class ModNetworking {
         registrar.playToClient(TerminalSnapshotPayload.TYPE, TerminalSnapshotPayload.STREAM_CODEC);
         registrar.playToServer(TerminalActionPayload.TYPE, TerminalActionPayload.STREAM_CODEC, TerminalActionPayload::handleOnServer);
         registrar.playToClient(WaferPressTelemetryPayload.TYPE, WaferPressTelemetryPayload.STREAM_CODEC);
+        registrar.playToServer(ServerBenchActionPayload.TYPE, ServerBenchActionPayload.STREAM_CODEC, ServerBenchActionPayload::handleOnServer);
+        registrar.playToClient(ResearchBayTelemetryPayload.TYPE, ResearchBayTelemetryPayload.STREAM_CODEC);
+        registrar.playToServer(ResearchBayActionPayload.TYPE, ResearchBayActionPayload.STREAM_CODEC, ResearchBayActionPayload::handleOnServer);
+        registrar.playToClient(RouterConfigTelemetryPayload.TYPE, RouterConfigTelemetryPayload.STREAM_CODEC);
+        registrar.playToServer(RouterConfigActionPayload.TYPE, RouterConfigActionPayload.STREAM_CODEC, RouterConfigActionPayload::handleOnServer);
     }
 }

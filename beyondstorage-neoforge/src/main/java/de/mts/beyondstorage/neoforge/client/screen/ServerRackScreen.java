@@ -89,6 +89,7 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
     private boolean networkOverlayOpen;
     private @Nullable FlatButton networkOverviewButton;
     private @Nullable FlatButton openTerminalButton;
+    private @Nullable FlatButton openRouterButton;
 
     // Carried item preview cache (recomputed only when carried stack changes).
     private ItemStack lastCarriedRef = ItemStack.EMPTY;
@@ -156,6 +157,17 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
         this.openTerminalButton.visible = false;
         this.openTerminalButton.active = false;
 
+        this.openRouterButton = addRenderableWidget(new FlatButton(
+                this.leftPos + RIGHT_X + 4,
+                this.topPos + INSPECTOR_Y + INSPECTOR_H - 15,
+                RIGHT_W - 8,
+                12,
+                Component.literal(I18n.get("beyondstorage.ui.rack.btn_open_router")),
+                this::openSelectedRouterConfig
+        ));
+        this.openRouterButton.visible = false;
+        this.openRouterButton.active = false;
+
         RackTelemetryPayload cached = ClientPayloadHandlers.consumeCachedTelemetry(this.menu.getRackPos());
         if (cached != null) {
             applyTelemetry(cached);
@@ -166,16 +178,23 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
     }
 
     private void refreshOpenTerminalButton() {
-        if (this.openTerminalButton == null) {
-            return;
-        }
-        boolean show = false;
+        boolean showTerminal = false;
+        boolean showRouter = false;
         if (!this.networkOverlayOpen && this.selectedBaseU >= 0 && this.selectedBaseU < CoreConstants.RACK_UNITS) {
             CachedModuleView v = this.moduleByBaseU[this.selectedBaseU];
-            show = (v != null && v.entry().moduleKind() == RackModuleKind.TERMINAL);
+            if (v != null) {
+                showTerminal = (v.entry().moduleKind() == RackModuleKind.TERMINAL);
+                showRouter = (v.entry().moduleKind() == RackModuleKind.ROUTER);
+            }
         }
-        this.openTerminalButton.visible = show;
-        this.openTerminalButton.active = show;
+        if (this.openTerminalButton != null) {
+            this.openTerminalButton.visible = showTerminal;
+            this.openTerminalButton.active = showTerminal;
+        }
+        if (this.openRouterButton != null) {
+            this.openRouterButton.visible = showRouter;
+            this.openRouterButton.active = showRouter;
+        }
     }
 
     private void openSelectedRackTerminal() {
@@ -183,6 +202,17 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
             ClientPacketDistributor.sendToServer(new RackActionPayload(
                     this.menu.getRackPos(),
                     RackActionPayload.ACTION_OPEN_RACK_TERMINAL,
+                    this.selectedBaseU,
+                    false
+            ));
+        }
+    }
+
+    private void openSelectedRouterConfig() {
+        if (this.selectedBaseU >= 0) {
+            ClientPacketDistributor.sendToServer(new RackActionPayload(
+                    this.menu.getRackPos(),
+                    RackActionPayload.ACTION_OPEN_ROUTER_CONFIG,
                     this.selectedBaseU,
                     false
             ));
@@ -408,7 +438,6 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
                 ));
                 rows.add(new CachedRow(I18n.get("beyondstorage.ui.rack.insp_power"), feText, UiTokens.TEXT_PRIMARY));
                 rows.add(new CachedRow(I18n.get("beyondstorage.ui.rack.insp_heat"), heatPair, UiTokens.TEXT_SECONDARY));
-                footerHint = I18n.get("beyondstorage.ui.rack.router_phase3_hint");
             }
             case RackModuleKind.TERMINAL -> {
                 rows.add(new CachedRow(
@@ -893,6 +922,13 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
                             ClientPacketDistributor.sendToServer(new RackActionPayload(
                                     this.menu.getRackPos(),
                                     RackActionPayload.ACTION_OPEN_RACK_TERMINAL,
+                                    ownerBaseU,
+                                    false
+                            ));
+                        } else if (doubleClick && mv != null && mv.entry().moduleKind() == RackModuleKind.ROUTER) {
+                            ClientPacketDistributor.sendToServer(new RackActionPayload(
+                                    this.menu.getRackPos(),
+                                    RackActionPayload.ACTION_OPEN_ROUTER_CONFIG,
                                     ownerBaseU,
                                     false
                             ));

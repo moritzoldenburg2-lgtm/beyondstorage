@@ -81,6 +81,7 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.LongConsumer;
 
 /**
  * Per-{@link MinecraftServer} off-thread simulation bridge managing:
@@ -131,13 +132,52 @@ public final class BeyondStorageRuntimeManager {
     private volatile long serverTickCounter;
     private volatile long dielectricCoolantKey;
     private volatile @Nullable ManagedNetwork[] tickSnapshotNetworks = new ManagedNetwork[0];
+    private volatile @Nullable LongConsumer researchStateChangedListener;
     private @Nullable Thread workerThread;
+
+    public void setResearchStateChangedListener(@Nullable LongConsumer listener) {
+        this.researchStateChangedListener = listener;
+    }
 
     private BeyondStorageRuntimeManager(MinecraftServer server, BeyondStorageSavedData savedData) {
         this.server = server;
         this.savedData = savedData;
         this.worldAccess = new ServerTopologyAccess(server, this.topology);
         this.topology.setRackBindingCallback(this::syncRackBlockEntityBinding);
+        this.researchStateChangedListener = this::syncNetworkResearchBays;
+    }
+
+    private void syncNetworkResearchBays(long networkId) {
+        if (!this.server.isSameThread()) {
+            return;
+        }
+        List<NodePos> bayPositions = null;
+        if (this.simulationLock.tryLock()) {
+            try {
+                ManagedNetwork net = this.topology.getNetwork(networkId);
+                if (net != null) {
+                    bayPositions = new ArrayList<>();
+                    for (NodePos nodePos : net.getMemberNodes()) {
+                        if (this.topology.getResearchBays().contains(nodePos)) {
+                            bayPositions.add(nodePos);
+                        }
+                    }
+                }
+            } finally {
+                this.simulationLock.unlock();
+            }
+        }
+        if (bayPositions == null) {
+            return;
+        }
+        for (NodePos bayPos : bayPositions) {
+            ServerLevel level = this.server.getLevel(bayPos.toDimensionKey());
+            if (level != null && level.isLoaded(bayPos.toBlockPos())
+                    && level.getBlockEntity(bayPos.toBlockPos())
+                    instanceof de.mts.beyondstorage.neoforge.blockentity.ResearchBayBlockEntity bayBe) {
+                bayBe.refreshScanningStateFromRuntime(level);
+            }
+        }
     }
 
     @Nullable
@@ -249,6 +289,8 @@ public final class BeyondStorageRuntimeManager {
             this.topology.upsertTerminal(tPos);
         }
 
+        this.topology.restoreResearchAndRoutingMetadata(this.savedData.getResearchAndRouting(), this.interner);
+
         for (BeyondStorageSavedData.NetworkRecord rec : this.savedData.getNetworks()) {
             this.topology.restoreNetwork(rec);
         }
@@ -311,8 +353,58 @@ public final class BeyondStorageRuntimeManager {
 
         this.workerToMain.drain(this::handleOutboundEvent, 256);
 
+        tickRouterFeBridge();
+
         if (tick % GATE_TRANSFER_INTERVAL_TICKS == 0L && !this.loadedGates.isEmpty()) {
             tickLoadedGates();
+        }
+    }
+
+    private void tickRouterFeBridge() {
+        if (!this.simulationLock.tryLock()) {
+            return;
+        }
+        try {
+            if (this.topology.getAllRouterLinks().isEmpty()) {
+                return;
+            }
+            ManagedNetwork[] snapshot = this.tickSnapshotNetworks;
+            for (ManagedNetwork mainNet : snapshot) {
+                NetworkState mainState = mainNet.getState();
+                int linkCount = mainState.getRouterLinkCount();
+                if (linkCount <= 0) {
+                    continue;
+                }
+                long mainStored = mainState.getPowerGrid().getStoredFe();
+                if (mainStored <= 0L) {
+                    continue;
+                }
+                for (int i = 0; i < linkCount && mainStored > 0L; i++) {
+                    RouterLink link = mainState.getRouterLinkAt(i);
+                    if (!link.isFeBridgeEnabled()) {
+                        continue;
+                    }
+                    ManagedNetwork subNet = this.topology.getNetwork(link.getSubNetworkId());
+                    if (subNet == null || subNet.getNetworkId() == mainNet.getNetworkId()) {
+                        continue;
+                    }
+                    NetworkTopologyService.RouterUplinkStatus status =
+                            this.topology.inspectRouterStatus(link.getRouterId(), subNet.getNetworkId());
+                    if (status == null || !status.uplinkConnected() || status.cycleBlocked()) {
+                        continue;
+                    }
+                    long subFeDemand = Math.max(0L, subNet.getState().getTotalFeDemand());
+                    long allowed = link.computeAllowedFeTransfer(subFeDemand);
+                    long transfer = Math.min(mainStored, allowed);
+                    if (transfer > 0L) {
+                        mainStored -= transfer;
+                        mainState.getPowerGrid().setStoredFe(mainStored);
+                        subNet.addPendingExternalFe(transfer);
+                    }
+                }
+            }
+        } finally {
+            this.simulationLock.unlock();
         }
     }
 
@@ -325,6 +417,11 @@ public final class BeyondStorageRuntimeManager {
             syncNetworkRackRenderStates(networkId);
         } else if (opCode == BridgeOpCode.DISPATCH_EXTERNAL_NODE) {
             handleExternalNodeDispatch(networkId, arg0, arg1, arg2, flags);
+        } else if (opCode == BridgeOpCode.RESEARCH_STATE_CHANGED) {
+            LongConsumer listener = this.researchStateChangedListener;
+            if (listener != null) {
+                listener.accept(networkId);
+            }
         }
     }
 
@@ -754,39 +851,100 @@ public final class BeyondStorageRuntimeManager {
                 didAny = true;
             }
         }
-        if (!GateFilterMatcher.isExporterPaused(filterMode, filters)) {
-            long effBw = link.computeEffectiveBandwidthSubUnits(
-                    mainNet.getState().getBandwidthPool().getRemainingSubUnits(),
-                    subNet.getState().getBandwidthPool().getRemainingSubUnits()
+        long effBw = link.computeEffectiveBandwidthSubUnits(
+                mainNet.getState().getBandwidthPool().getRemainingSubUnits(),
+                subNet.getState().getBandwidthPool().getRemainingSubUnits()
+        );
+        long movedUnits = 0L;
+
+        // MAIN -> SUB governed by inboundRules
+        if (effBw > 0L) {
+            long movedIn = transferAcrossRouter(
+                    mainNet, subNet, link.getInboundRules(), effBw, filterMode, filters
             );
-            StoragePool src = mainNet.getState().getStoragePool();
-            StoragePool dst = subNet.getState().getStoragePool();
-            long movedUnits = 0L;
-            int itemKeyCount = collectDistinctPoolKeys(src, ResourceKind.ITEM);
-            for (int i = 0; i < itemKeyCount && effBw >= CoreConstants.ITEM_BANDWIDTH_UNITS; i++) {
-                long key = this.exportScratchKeys[i];
+            effBw -= movedIn;
+            movedUnits += movedIn;
+            if (movedIn > 0L) {
+                didAny = true;
+            }
+        }
+        // SUB -> MAIN governed by outboundRules
+        if (effBw > 0L) {
+            long movedOut = transferAcrossRouter(
+                    subNet, mainNet, link.getOutboundRules(), effBw, filterMode, filters
+            );
+            movedUnits += movedOut;
+            if (movedOut > 0L) {
+                didAny = true;
+            }
+        }
+        link.setLastTransferredSubUnits(movedUnits);
+        return didAny;
+    }
+
+    private long transferAcrossRouter(
+            ManagedNetwork srcNet,
+            ManagedNetwork dstNet,
+            de.mts.beyondstorage.core.network.RouterRuleSet rules,
+            long maxBwSubUnits,
+            byte filterMode,
+            List<Identifier> filters
+    ) {
+        StoragePool src = srcNet.getState().getStoragePool();
+        StoragePool dst = dstNet.getState().getStoragePool();
+        BandwidthPool srcBw = srcNet.getState().getBandwidthPool();
+        BandwidthPool dstBw = dstNet.getState().getBandwidthPool();
+        long effBw = maxBwSubUnits;
+        long movedUnits = 0L;
+
+        int itemKeyCount = collectDistinctPoolKeys(src, ResourceKind.ITEM);
+        for (int i = 0; i < itemKeyCount && effBw >= CoreConstants.ITEM_BANDWIDTH_UNITS; i++) {
+            long key = this.exportScratchKeys[i];
+            if (!rules.isTransferAllowed(key)) {
+                continue;
+            }
+            if (!filters.isEmpty()) {
                 Identifier regId = this.variantRegistry.getRegistryId(key);
                 if (!GateFilterMatcher.matchesSubnetBridge(filterMode, filters, regId)) {
                     continue;
                 }
-                long maxItems = effBw / (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
-                long avail = src.extract(key, Math.min(MAX_ITEM_TRANSFER_PER_PASS, maxItems), true);
-                long space = dst.insert(key, avail, true);
-                if (space > 0L) {
-                    long cost = space * (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
-                    if (mainNet.getState().getBandwidthPool().tryConsumeExact(cost)
-                            && subNet.getState().getBandwidthPool().tryConsumeExact(cost)) {
-                        src.extract(key, space, false);
-                        dst.insert(key, space, false);
-                        effBw -= cost;
-                        movedUnits += cost;
-                        didAny = true;
-                    }
+            }
+            long maxItems = effBw / (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
+            long avail = src.extract(key, Math.min(MAX_ITEM_TRANSFER_PER_PASS, maxItems), true);
+            long space = dst.insert(key, avail, true);
+            if (space > 0L) {
+                long cost = space * (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
+                if (srcBw.tryConsumeExact(cost) && dstBw.tryConsumeExact(cost)) {
+                    src.extract(key, space, false);
+                    dst.insert(key, space, false);
+                    effBw -= cost;
+                    movedUnits += cost;
                 }
             }
-            link.setLastTransferredSubUnits(movedUnits);
         }
-        return didAny;
+
+        int fluidKeyCount = collectDistinctPoolKeys(src, ResourceKind.FLUID);
+        for (int i = 0; i < fluidKeyCount && effBw > 0L; i++) {
+            long key = this.exportScratchKeys[i];
+            if (!rules.isTransferAllowed(key)) {
+                continue;
+            }
+            if (!filters.isEmpty()) {
+                Identifier regId = this.variantRegistry.getRegistryId(key);
+                if (!GateFilterMatcher.matchesSubnetBridge(filterMode, filters, regId)) {
+                    continue;
+                }
+            }
+            long avail = src.extract(key, Math.min(MAX_FLUID_TRANSFER_MB_PER_PASS, effBw), true);
+            long space = dst.insert(key, avail, true);
+            if (space > 0L && srcBw.tryConsumeExact(space) && dstBw.tryConsumeExact(space)) {
+                src.extract(key, space, false);
+                dst.insert(key, space, false);
+                effBw -= space;
+                movedUnits += space;
+            }
+        }
+        return movedUnits;
     }
 
     public WirelessCheckResult checkWirelessAccess(long networkId, String playerDimension, int playerChunkX, int playerChunkZ) {
@@ -979,8 +1137,13 @@ public final class BeyondStorageRuntimeManager {
         }
 
         long prevRev = state.getRevision();
+        boolean wasResearchActive = state.getResearchManager().getActiveJob().isActive();
         state.tick(arg0, arg1, this.workerToMain);
         managed.refreshCachedPowerHints();
+        boolean nowResearchActive = state.getResearchManager().getActiveJob().isActive();
+        if (wasResearchActive && !nowResearchActive) {
+            this.workerToMain.tryOffer(BridgeOpCode.RESEARCH_STATE_CHANGED, networkId, 0L, 0L, 0L, 0);
+        }
 
         boolean anyCoolingChange = false;
         for (int i = 0; i < rCount; i++) {
@@ -1230,6 +1393,8 @@ public final class BeyondStorageRuntimeManager {
             }
 
             List<NodePos> terminalList = new ArrayList<>(this.topology.getTerminals());
+            BeyondStorageSavedData.ResearchAndRouterSavedRecord researchAndRouting =
+                    this.topology.exportResearchAndRoutingMetadata(this.interner);
 
             this.savedData.replaceSnapshot(
                     this.topology.getNextNetworkId(),
@@ -1244,7 +1409,8 @@ public final class BeyondStorageRuntimeManager {
                     gateRecords,
                     extractorRecords,
                     apRecords,
-                    terminalList
+                    terminalList,
+                    researchAndRouting
             );
         } finally {
             this.simulationLock.unlock();

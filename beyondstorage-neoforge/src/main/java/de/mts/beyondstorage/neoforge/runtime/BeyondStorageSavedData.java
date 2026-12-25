@@ -53,7 +53,9 @@ public final class BeyondStorageSavedData extends SavedData {
             PersistedAccessPointRecord.CODEC.listOf().optionalFieldOf("access_points", List.of())
                     .forGetter(BeyondStorageSavedData::getAccessPoints),
             NodePos.CODEC.listOf().optionalFieldOf("terminals", List.of())
-                    .forGetter(BeyondStorageSavedData::getTerminals)
+                    .forGetter(BeyondStorageSavedData::getTerminals),
+            ResearchAndRouterSavedRecord.CODEC.optionalFieldOf("research_and_routing", ResearchAndRouterSavedRecord.EMPTY)
+                    .forGetter(BeyondStorageSavedData::getResearchAndRouting)
     ).apply(instance, BeyondStorageSavedData::new));
 
     public static final SavedDataType<BeyondStorageSavedData> TYPE = new SavedDataType<>(
@@ -75,6 +77,7 @@ public final class BeyondStorageSavedData extends SavedData {
     private List<PersistedExtractorRecord> extractors = List.of();
     private List<PersistedAccessPointRecord> accessPoints = List.of();
     private List<NodePos> terminals = List.of();
+    private ResearchAndRouterSavedRecord researchAndRouting = ResearchAndRouterSavedRecord.EMPTY;
 
     public BeyondStorageSavedData() {
     }
@@ -125,6 +128,27 @@ public final class BeyondStorageSavedData extends SavedData {
             List<PersistedAccessPointRecord> accessPoints,
             List<NodePos> terminals
     ) {
+        this(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, nextGateId, nextExtractorId,
+                internedKeys, partitions, networks, gates, extractors, accessPoints, terminals,
+                ResearchAndRouterSavedRecord.EMPTY);
+    }
+
+    public BeyondStorageSavedData(
+            long nextNetworkId,
+            long nextRackId,
+            long nextPartitionId,
+            long nextModuleId,
+            long nextGateId,
+            long nextExtractorId,
+            List<InternedKeyRecord> internedKeys,
+            List<PartitionRecord> partitions,
+            List<NetworkRecord> networks,
+            List<PersistedGateRecord> gates,
+            List<PersistedExtractorRecord> extractors,
+            List<PersistedAccessPointRecord> accessPoints,
+            List<NodePos> terminals,
+            ResearchAndRouterSavedRecord researchAndRouting
+    ) {
         this.nextNetworkId = Math.max(1L, nextNetworkId);
         this.nextRackId = Math.max(1L, nextRackId);
         this.nextPartitionId = Math.max(1L, nextPartitionId);
@@ -138,6 +162,7 @@ public final class BeyondStorageSavedData extends SavedData {
         this.extractors = List.copyOf(extractors);
         this.accessPoints = List.copyOf(accessPoints);
         this.terminals = List.copyOf(terminals);
+        this.researchAndRouting = (researchAndRouting == null) ? ResearchAndRouterSavedRecord.EMPTY : researchAndRouting;
     }
 
     public void replaceSnapshot(
@@ -155,7 +180,8 @@ public final class BeyondStorageSavedData extends SavedData {
             List<PersistedAccessPointRecord> accessPoints
     ) {
         replaceSnapshot(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, nextGateId, nextExtractorId,
-                internedKeys, partitions, networks, gates, extractors, accessPoints, List.of());
+                internedKeys, partitions, networks, gates, extractors, accessPoints, List.of(),
+                ResearchAndRouterSavedRecord.EMPTY);
     }
 
     public void replaceSnapshot(
@@ -173,6 +199,27 @@ public final class BeyondStorageSavedData extends SavedData {
             List<PersistedAccessPointRecord> accessPoints,
             List<NodePos> terminals
     ) {
+        replaceSnapshot(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, nextGateId, nextExtractorId,
+                internedKeys, partitions, networks, gates, extractors, accessPoints, terminals,
+                ResearchAndRouterSavedRecord.EMPTY);
+    }
+
+    public void replaceSnapshot(
+            long nextNetworkId,
+            long nextRackId,
+            long nextPartitionId,
+            long nextModuleId,
+            long nextGateId,
+            long nextExtractorId,
+            List<InternedKeyRecord> internedKeys,
+            List<PartitionRecord> partitions,
+            List<NetworkRecord> networks,
+            List<PersistedGateRecord> gates,
+            List<PersistedExtractorRecord> extractors,
+            List<PersistedAccessPointRecord> accessPoints,
+            List<NodePos> terminals,
+            ResearchAndRouterSavedRecord researchAndRouting
+    ) {
         this.nextNetworkId = Math.max(1L, nextNetworkId);
         this.nextRackId = Math.max(1L, nextRackId);
         this.nextPartitionId = Math.max(1L, nextPartitionId);
@@ -186,6 +233,7 @@ public final class BeyondStorageSavedData extends SavedData {
         this.extractors = List.copyOf(extractors);
         this.accessPoints = List.copyOf(accessPoints);
         this.terminals = List.copyOf(terminals);
+        this.researchAndRouting = (researchAndRouting == null) ? ResearchAndRouterSavedRecord.EMPTY : researchAndRouting;
         setDirty();
     }
 
@@ -318,6 +366,10 @@ public final class BeyondStorageSavedData extends SavedData {
 
     public List<NodePos> getTerminals() {
         return this.terminals;
+    }
+
+    public ResearchAndRouterSavedRecord getResearchAndRouting() {
+        return this.researchAndRouting;
     }
 
     public record InternedKeyRecord(long key, String canonicalId) {
@@ -707,5 +759,93 @@ public final class BeyondStorageSavedData extends SavedData {
                 Codec.INT.optionalFieldOf("fe_per_tick", AccessPointRegistry.DEFAULT_FE_PER_TICK)
                         .forGetter(PersistedAccessPointRecord::fePerTick)
         ).apply(instance, PersistedAccessPointRecord::new));
+    }
+
+    public record KernelBindingRecord(short kernelId, String stationId) {
+        public static final Codec<KernelBindingRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.SHORT.fieldOf("kernel_id").forGetter(KernelBindingRecord::kernelId),
+                Codec.STRING.fieldOf("station_id").forGetter(KernelBindingRecord::stationId)
+        ).apply(instance, KernelBindingRecord::new));
+    }
+
+    public record RecipeBindingRecord(int recipeId, short kernelId, String recipeKey) {
+        public static final Codec<RecipeBindingRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.INT.fieldOf("recipe_id").forGetter(RecipeBindingRecord::recipeId),
+                Codec.SHORT.fieldOf("kernel_id").forGetter(RecipeBindingRecord::kernelId),
+                Codec.STRING.fieldOf("recipe_key").forGetter(RecipeBindingRecord::recipeKey)
+        ).apply(instance, RecipeBindingRecord::new));
+    }
+
+    public record PersistedRouterRuleRecord(String canonicalId, byte resourceKind, byte permissions) {
+        public static final Codec<PersistedRouterRuleRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.STRING.fieldOf("id").forGetter(PersistedRouterRuleRecord::canonicalId),
+                Codec.BYTE.fieldOf("kind").forGetter(PersistedRouterRuleRecord::resourceKind),
+                Codec.BYTE.fieldOf("perms").forGetter(PersistedRouterRuleRecord::permissions)
+        ).apply(instance, PersistedRouterRuleRecord::new));
+    }
+
+    public record PersistedRouterLinkRecord(
+            long routerId,
+            long mainNetworkId,
+            long subNetworkId,
+            boolean feBridgeEnabled,
+            long maxFeBridgePerTick,
+            byte inboundMode,
+            byte outboundMode,
+            List<PersistedRouterRuleRecord> inboundRules,
+            List<PersistedRouterRuleRecord> outboundRules
+    ) {
+        public static final Codec<PersistedRouterLinkRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.LONG.fieldOf("router_id").forGetter(PersistedRouterLinkRecord::routerId),
+                Codec.LONG.optionalFieldOf("main_net_id", 0L).forGetter(PersistedRouterLinkRecord::mainNetworkId),
+                Codec.LONG.optionalFieldOf("sub_net_id", 0L).forGetter(PersistedRouterLinkRecord::subNetworkId),
+                Codec.BOOL.optionalFieldOf("fe_bridge", false).forGetter(PersistedRouterLinkRecord::feBridgeEnabled),
+                Codec.LONG.optionalFieldOf("max_fe_bridge", 0L).forGetter(PersistedRouterLinkRecord::maxFeBridgePerTick),
+                Codec.BYTE.optionalFieldOf("in_mode", (byte) 0).forGetter(PersistedRouterLinkRecord::inboundMode),
+                Codec.BYTE.optionalFieldOf("out_mode", (byte) 0).forGetter(PersistedRouterLinkRecord::outboundMode),
+                PersistedRouterRuleRecord.CODEC.listOf().optionalFieldOf("in_rules", List.of())
+                        .forGetter(PersistedRouterLinkRecord::inboundRules),
+                PersistedRouterRuleRecord.CODEC.listOf().optionalFieldOf("out_rules", List.of())
+                        .forGetter(PersistedRouterLinkRecord::outboundRules)
+        ).apply(instance, PersistedRouterLinkRecord::new));
+
+        public PersistedRouterLinkRecord {
+            inboundRules = List.copyOf(inboundRules);
+            outboundRules = List.copyOf(outboundRules);
+        }
+    }
+
+    public record ResearchAndRouterSavedRecord(
+            int nextKernelId,
+            int nextRecipeId,
+            List<NodePos> researchBays,
+            List<KernelBindingRecord> kernelBindings,
+            List<RecipeBindingRecord> recipeBindings,
+            List<PersistedRouterLinkRecord> routerLinks
+    ) {
+        public static final ResearchAndRouterSavedRecord EMPTY =
+                new ResearchAndRouterSavedRecord(1, 1, List.of(), List.of(), List.of(), List.of());
+
+        public static final Codec<ResearchAndRouterSavedRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.INT.optionalFieldOf("next_kernel_id", 1).forGetter(ResearchAndRouterSavedRecord::nextKernelId),
+                Codec.INT.optionalFieldOf("next_recipe_id", 1).forGetter(ResearchAndRouterSavedRecord::nextRecipeId),
+                NodePos.CODEC.listOf().optionalFieldOf("research_bays", List.of())
+                        .forGetter(ResearchAndRouterSavedRecord::researchBays),
+                KernelBindingRecord.CODEC.listOf().optionalFieldOf("kernel_bindings", List.of())
+                        .forGetter(ResearchAndRouterSavedRecord::kernelBindings),
+                RecipeBindingRecord.CODEC.listOf().optionalFieldOf("recipe_bindings", List.of())
+                        .forGetter(ResearchAndRouterSavedRecord::recipeBindings),
+                PersistedRouterLinkRecord.CODEC.listOf().optionalFieldOf("router_links", List.of())
+                        .forGetter(ResearchAndRouterSavedRecord::routerLinks)
+        ).apply(instance, ResearchAndRouterSavedRecord::new));
+
+        public ResearchAndRouterSavedRecord {
+            nextKernelId = Math.max(1, nextKernelId);
+            nextRecipeId = Math.max(1, nextRecipeId);
+            researchBays = List.copyOf(researchBays);
+            kernelBindings = List.copyOf(kernelBindings);
+            recipeBindings = List.copyOf(recipeBindings);
+            routerLinks = List.copyOf(routerLinks);
+        }
     }
 }

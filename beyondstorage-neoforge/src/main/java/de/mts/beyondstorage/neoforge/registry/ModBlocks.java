@@ -41,12 +41,13 @@ public final class ModBlocks {
                     p -> p.strength(2.0f).noOcclusion());
 
     // Workstations & Processing (4)
-    public static final DeferredBlock<Block> SERVER_BENCH =
-            BLOCKS.registerSimpleBlock("server_bench",
-                    p -> p.strength(2.5f).requiresCorrectToolForDrops());
-    public static final DeferredBlock<Block> RESEARCH_BAY =
-            BLOCKS.registerSimpleBlock("research_bay",
-                    p -> p.strength(3.5f).requiresCorrectToolForDrops());
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.ServerBenchBlock> SERVER_BENCH =
+            BLOCKS.registerBlock("server_bench", de.mts.beyondstorage.neoforge.block.ServerBenchBlock::new,
+                    p -> p.strength(2.5f).requiresCorrectToolForDrops().noOcclusion());
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.ResearchBayBlock> RESEARCH_BAY =
+            BLOCKS.registerBlock("research_bay", de.mts.beyondstorage.neoforge.block.ResearchBayBlock::new,
+                    p -> p.strength(3.5f).requiresCorrectToolForDrops().noOcclusion()
+                            .lightLevel(s -> s.getValue(de.mts.beyondstorage.neoforge.block.ResearchBayBlock.SCANNING) ? 9 : 0));
     public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.WaferPressBlock> WAFER_PRESS =
             BLOCKS.registerBlock("wafer_press", de.mts.beyondstorage.neoforge.block.WaferPressBlock::new,
                     p -> p.strength(3.0f).requiresCorrectToolForDrops().noOcclusion());

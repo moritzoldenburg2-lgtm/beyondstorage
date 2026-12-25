@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "beyondstorage:block/research_bay"
+    "model": "beyondstorage:block/research_bay_idle"
   }
 }

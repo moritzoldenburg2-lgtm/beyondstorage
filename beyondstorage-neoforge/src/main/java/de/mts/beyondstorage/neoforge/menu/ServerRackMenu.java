@@ -177,6 +177,10 @@ public final class ServerRackMenu extends AbstractContainerMenu {
                         net.minecraft.network.chat.Component.translatable("beyondstorage.ui.terminal.title_kvm")
                 );
             }
+        } else if (action == RackActionPayload.ACTION_OPEN_ROUTER_CONFIG) {
+            if (this.rackBe.isRouterModuleAt(targetU)) {
+                RouterConfigMenu.open(serverPlayer, this.rackBe, this.rackBe.findBaseUAt(targetU));
+            }
         }
     }
 

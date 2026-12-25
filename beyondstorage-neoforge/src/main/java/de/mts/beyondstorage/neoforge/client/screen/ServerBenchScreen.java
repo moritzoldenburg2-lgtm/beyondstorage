@@ -1,0 +1,592 @@
+package de.mts.beyondstorage.neoforge.client.screen;
+
+import de.mts.beyondstorage.core.rack.ServerFrontVariant;
+import de.mts.beyondstorage.neoforge.client.ui.FlatButton;
+import de.mts.beyondstorage.neoforge.client.ui.SharpPanel;
+import de.mts.beyondstorage.neoforge.client.ui.StatusBadge;
+import de.mts.beyondstorage.neoforge.client.ui.UiNumberFormatter;
+import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
+import de.mts.beyondstorage.neoforge.hardware.ResolvedServerProfile;
+import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine;
+import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.AssembledServerResult;
+import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.BenchLayout;
+import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.BenchMode;
+import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.BladeValidationSummary;
+import de.mts.beyondstorage.neoforge.hardware.ValidationIssue;
+import de.mts.beyondstorage.neoforge.menu.ServerBenchMenu;
+import de.mts.beyondstorage.neoforge.network.ServerBenchActionPayload;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 3-column industrial hardware configurator UI for {@code beyondstorage:server_bench}:
+ * Base/Board/Mode (left), dynamic Component Matrix with 3-page drive bays (center), and live
+ * Telemetry Inspector with Build/Save trigger (right).
+ */
+public final class ServerBenchScreen extends AbstractContainerScreen<ServerBenchMenu> {
+    private static final int LEFT_PANEL_X = 6;
+    private static final int LEFT_PANEL_Y = 24;
+    private static final int LEFT_PANEL_W = 39;
+    private static final int LEFT_PANEL_H = 135;
+
+    private static final int CENTER_PANEL_X = 48;
+    private static final int CENTER_PANEL_Y = 24;
+    private static final int CENTER_PANEL_W = 224;
+    private static final int CENTER_PANEL_H = 135;
+
+    private static final int INV_PANEL_X = 6;
+    private static final int INV_PANEL_Y = 163;
+    private static final int INV_PANEL_W = 169;
+    private static final int INV_PANEL_H = 84;
+
+    private static final int STATUS_PANEL_X = 178;
+    private static final int STATUS_PANEL_Y = 163;
+    private static final int STATUS_PANEL_W = 94;
+    private static final int STATUS_PANEL_H = 84;
+
+    private static final int RIGHT_PANEL_X = 275;
+    private static final int RIGHT_PANEL_Y = 24;
+    private static final int RIGHT_PANEL_W = 87;
+    private static final int RIGHT_PANEL_H = 223;
+
+    private static final int PAGER_X = 234;
+    private static final int PAGER_Y = 134;
+    private static final int PAGER_BTN_SIZE = 16;
+
+    private static final int ACTION_BTN_X = 278;
+    private static final int ACTION_BTN_Y = 224;
+    private static final int ACTION_BTN_W = 81;
+    private static final int ACTION_BTN_H = 18;
+
+    private @Nullable FlatButton prevPageButton;
+    private @Nullable FlatButton nextPageButton;
+    private @Nullable FlatButton actionButton;
+
+    // Cached display state refreshed strictly when menu.getPreviewRevision() changes.
+    private int lastRevision = -1;
+    private String modeBadgeText = "";
+    private int modeBadgeColor = UiTokens.TEXT_SECONDARY;
+    private String statusBadgeText = "";
+    private int statusBadgeColor = UiTokens.TEXT_SECONDARY;
+    private String cpuSectionLabel = "";
+    private String drivePageLabel = "1/3";
+    private boolean synergyActive;
+    private final List<String> issueLines = new ArrayList<>(8);
+    private final List<TelemetryRow> telemetryRows = new ArrayList<>(12);
+
+    public ServerBenchScreen(ServerBenchMenu menu, Inventory playerInventory, Component title) {
+        super(menu, playerInventory, title, ServerBenchMenu.IMAGE_WIDTH, ServerBenchMenu.IMAGE_HEIGHT);
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        this.prevPageButton = addRenderableWidget(new FlatButton(
+                this.leftPos + PAGER_X,
+                this.topPos + PAGER_Y,
+                PAGER_BTN_SIZE,
+                PAGER_BTN_SIZE,
+                Component.literal("<"),
+                () -> setDrivePage(this.menu.getDrivePage() - 1)
+        ));
+        this.nextPageButton = addRenderableWidget(new FlatButton(
+                this.leftPos + PAGER_X + 18,
+                this.topPos + PAGER_Y,
+                PAGER_BTN_SIZE,
+                PAGER_BTN_SIZE,
+                Component.literal(">"),
+                () -> setDrivePage(this.menu.getDrivePage() + 1)
+        ));
+        this.actionButton = addRenderableWidget(new FlatButton(
+                this.leftPos + ACTION_BTN_X,
+                this.topPos + ACTION_BTN_Y,
+                ACTION_BTN_W,
+                ACTION_BTN_H,
+                Component.literal(I18n.get("beyondstorage.ui.bench.btn_build_server")),
+                this::sendBuildOrSave
+        ));
+        this.lastRevision = -1;
+        syncCachedView();
+    }
+
+    private void setDrivePage(int page) {
+        int clamped = Math.clamp(page, 0, ServerBenchEngine.DRIVE_PAGES - 1);
+        if (clamped == this.menu.getDrivePage()) {
+            return;
+        }
+        this.menu.setDrivePageClient(clamped);
+        ClientPacketDistributor.sendToServer(new ServerBenchActionPayload(
+                this.menu.containerId,
+                ServerBenchActionPayload.ACTION_SET_DRIVE_PAGE,
+                clamped
+        ));
+        syncCachedView();
+    }
+
+    private void sendBuildOrSave() {
+        if (!this.menu.canBuildCurrent()) {
+            return;
+        }
+        ClientPacketDistributor.sendToServer(new ServerBenchActionPayload(
+                this.menu.containerId,
+                ServerBenchActionPayload.ACTION_BUILD_OR_SAVE,
+                0
+        ));
+    }
+
+    private void syncCachedView() {
+        int rev = this.menu.getPreviewRevision();
+        if (rev == this.lastRevision) {
+            return;
+        }
+        this.lastRevision = rev;
+
+        BenchLayout layout = this.menu.getCurrentLayout();
+        BenchMode mode = layout.mode();
+        int page = this.menu.getDrivePage();
+        this.drivePageLabel = (page + 1) + "/" + ServerBenchEngine.DRIVE_PAGES;
+
+        if (this.prevPageButton != null) {
+            this.prevPageButton.active = page > 0;
+        }
+        if (this.nextPageButton != null) {
+            this.nextPageButton.active = page < ServerBenchEngine.DRIVE_PAGES - 1;
+        }
+
+        this.cpuSectionLabel = layout.bladeBackplane()
+                ? I18n.get("beyondstorage.ui.bench.section_blades")
+                : I18n.get("beyondstorage.ui.bench.section_cpu");
+
+        this.issueLines.clear();
+        this.telemetryRows.clear();
+        this.synergyActive = false;
+
+        boolean canBuild = this.menu.canBuildCurrent();
+        String btnKey = "beyondstorage.ui.bench.btn_build_server";
+
+        switch (mode) {
+            case NONE -> {
+                this.modeBadgeText = I18n.get("beyondstorage.ui.bench.mode_standby");
+                this.modeBadgeColor = UiTokens.TEXT_SECONDARY;
+                this.statusBadgeText = I18n.get("beyondstorage.ui.bench.status_standby");
+                this.statusBadgeColor = UiTokens.TEXT_SECONDARY;
+                this.issueLines.add(I18n.get("beyondstorage.ui.bench.hint_insert_base"));
+            }
+            case BLADE_MODE -> {
+                btnKey = this.menu.isEditingExistingServer()
+                        ? "beyondstorage.ui.bench.btn_save_changes"
+                        : "beyondstorage.ui.bench.btn_build_blade";
+                this.modeBadgeText = I18n.get("beyondstorage.ui.bench.mode_blade");
+                this.modeBadgeColor = UiTokens.ACCENT_CYAN;
+
+                BladeValidationSummary blade = this.menu.getBladePreview();
+                if (blade != null && blade.valid()) {
+                    this.statusBadgeText = I18n.get("beyondstorage.ui.bench.status_ready");
+                    this.statusBadgeColor = UiTokens.STATUS_EMERALD;
+                } else {
+                    int count = (blade != null) ? blade.issues().size() : 1;
+                    this.statusBadgeText = I18n.get("beyondstorage.ui.bench.status_error", count);
+                    this.statusBadgeColor = UiTokens.STATUS_CRIMSON;
+                    if (blade != null) {
+                        for (ValidationIssue issue : blade.issues()) {
+                            this.issueLines.add(formatIssue(issue));
+                        }
+                    }
+                }
+                if (blade != null) {
+                    populateBladeTelemetry(blade);
+                }
+            }
+            case SERVER_MODE -> {
+                btnKey = this.menu.isEditingExistingServer()
+                        ? "beyondstorage.ui.bench.btn_save_changes"
+                        : "beyondstorage.ui.bench.btn_build_server";
+                this.modeBadgeText = I18n.get("beyondstorage.ui.bench.mode_server");
+                this.modeBadgeColor = UiTokens.ACCENT_CYAN;
+
+                AssembledServerResult srv = this.menu.getServerPreview();
+                if (this.menu.getCurrentSnapshot().boardId() == null) {
+                    this.statusBadgeText = I18n.get("beyondstorage.ui.bench.status_error", 1);
+                    this.statusBadgeColor = UiTokens.STATUS_CRIMSON;
+                    this.issueLines.add(I18n.get("beyondstorage.ui.bench.hint_insert_board"));
+                } else if (srv != null && srv.valid() && srv.validation().profile().isPresent()) {
+                    this.statusBadgeText = I18n.get("beyondstorage.ui.bench.status_ready");
+                    this.statusBadgeColor = UiTokens.STATUS_EMERALD;
+                    ResolvedServerProfile profile = srv.validation().profile().get();
+                    this.synergyActive = profile.sxmSynergyActive();
+                    populateServerTelemetry(profile, srv.totalItemCapacity(), srv.totalFluidCapacityMb());
+                } else {
+                    int count = (srv != null) ? srv.validation().issues().size() : 1;
+                    this.statusBadgeText = I18n.get("beyondstorage.ui.bench.status_error", count);
+                    this.statusBadgeColor = UiTokens.STATUS_CRIMSON;
+                    if (srv != null) {
+                        for (ValidationIssue issue : srv.validation().issues()) {
+                            this.issueLines.add(formatIssue(issue));
+                        }
+                    }
+                }
+            }
+        }
+
+        if (this.actionButton != null) {
+            this.actionButton.active = canBuild;
+            this.actionButton.setMessage(Component.literal(clipToWidth(I18n.get(btnKey), ACTION_BTN_W - 6)));
+            this.actionButton.setAccentColor(canBuild ? UiTokens.STATUS_EMERALD : UiTokens.BORDER_LINE);
+        }
+    }
+
+    private void populateServerTelemetry(ResolvedServerProfile p, long itemCap, long fluidCapMb) {
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_height"),
+                p.heightU() + "U",
+                UiTokens.TEXT_PRIMARY
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_variant"),
+                variantName(p.frontVariant()),
+                UiTokens.ACCENT_CYAN
+        ));
+        int totalCores = p.highClockCores() + p.manyCoreCores();
+        int bestStep = (p.bestHighClockStepTicks() > 0 && p.bestManyCoreStepTicks() > 0)
+                ? Math.min(p.bestHighClockStepTicks(), p.bestManyCoreStepTicks())
+                : Math.max(p.bestHighClockStepTicks(), p.bestManyCoreStepTicks());
+        int estMhz = ServerBenchEngine.estimateDisplayClockMhz(bestStep);
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_cores"),
+                totalCores + "C",
+                UiTokens.TEXT_PRIMARY
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_clock"),
+                estMhz > 0 ? estMhz + "MHz" : "—",
+                UiTokens.TEXT_SECONDARY
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_ram"),
+                UiNumberFormatter.formatRamMb(p.totalRamMb()),
+                UiTokens.TEXT_PRIMARY
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_gpu_batch"),
+                "×" + p.gpuBatchFactor(),
+                p.gpuBatchFactor() > 0 ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_SECONDARY
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_gpu_gcu"),
+                UiNumberFormatter.formatCompact(p.gpuGcuPerSec()),
+                p.gpuGcuPerSec() > 0L ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_SECONDARY
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_gpu_nodes"),
+                UiNumberFormatter.formatCompact(p.gpuMaxGraphNodes()),
+                p.gpuMaxGraphNodes() > 0L ? UiTokens.TEXT_PRIMARY : UiTokens.TEXT_SECONDARY
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_bays"),
+                p.usedDriveBays() + "/" + p.effectiveDriveBays(),
+                UiTokens.TEXT_PRIMARY
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_item_cap"),
+                UiNumberFormatter.formatCompact(itemCap),
+                UiTokens.TEXT_PRIMARY
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_fluid_cap"),
+                UiNumberFormatter.formatBucketsFromMb(fluidCapMb),
+                UiTokens.ACCENT_CYAN
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_bandwidth"),
+                "+" + UiNumberFormatter.formatCompact(p.bonusBandwidthPerTick()),
+                UiTokens.ACCENT_CYAN
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_power"),
+                UiNumberFormatter.formatCompact(p.fePerTick()) + " FE/t",
+                UiTokens.STATUS_AMBER
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_heat"),
+                UiNumberFormatter.formatThousands(p.idleHeatHu()) + "/" + UiNumberFormatter.formatThousands(p.maxHeatHu()),
+                UiTokens.STATUS_CRIMSON
+        ));
+    }
+
+    private void populateBladeTelemetry(BladeValidationSummary b) {
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_variant"),
+                "BLADE",
+                UiTokens.ACCENT_CYAN
+        ));
+        int totalCores = b.highClockCores() + b.manyCoreCores();
+        int bestStep = (b.bestHighClockStepTicks() > 0 && b.bestManyCoreStepTicks() > 0)
+                ? Math.min(b.bestHighClockStepTicks(), b.bestManyCoreStepTicks())
+                : Math.max(b.bestHighClockStepTicks(), b.bestManyCoreStepTicks());
+        int estMhz = ServerBenchEngine.estimateDisplayClockMhz(bestStep);
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_cores"),
+                totalCores + "C",
+                UiTokens.TEXT_PRIMARY
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_clock"),
+                estMhz > 0 ? estMhz + "MHz" : "—",
+                UiTokens.TEXT_SECONDARY
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_ram"),
+                UiNumberFormatter.formatRamMb(b.totalRamMb()),
+                UiTokens.TEXT_PRIMARY
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_power"),
+                UiNumberFormatter.formatCompact(b.fePerTick()) + " FE/t",
+                UiTokens.STATUS_AMBER
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_heat"),
+                UiNumberFormatter.formatThousands(b.idleHeatHu()) + "/" + UiNumberFormatter.formatThousands(b.maxHeatHu()),
+                UiTokens.STATUS_CRIMSON
+        ));
+    }
+
+    @Override
+    protected void extractLabels(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+    }
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(g, mouseX, mouseY, partialTick);
+        syncCachedView();
+
+        int x = this.leftPos;
+        int y = this.topPos;
+        BenchLayout layout = this.menu.getCurrentLayout();
+        int drivePage = this.menu.getDrivePage();
+
+        // Outer sharp chamfered window shell
+        SharpPanel.drawDeepWindow(g, x, y, this.imageWidth, this.imageHeight);
+
+        // 20 px header bar with mode and validation badges
+        g.fill(x + 1, y + 1, x + this.imageWidth - 1, y + UiTokens.HEADER_HEIGHT, UiTokens.PANEL_SURFACE);
+        g.horizontalLine(x + 1, x + this.imageWidth - 2, y + UiTokens.HEADER_HEIGHT - 1, UiTokens.BORDER_LINE);
+        g.text(this.font, I18n.get("beyondstorage.ui.bench.title"), x + 6, y + 6, UiTokens.TEXT_PRIMARY, false);
+
+        int rightEdge = x + this.imageWidth - 6;
+        rightEdge = StatusBadge.drawRight(g, this.font, rightEdge, y + 4, this.statusBadgeText, this.statusBadgeColor);
+        StatusBadge.drawRight(g, this.font, rightEdge, y + 4, this.modeBadgeText, this.modeBadgeColor);
+
+        // Column 1 (Left): Base & Motherboard
+        SharpPanel.draw(g, x + LEFT_PANEL_X, y + LEFT_PANEL_Y, LEFT_PANEL_W, LEFT_PANEL_H,
+                UiTokens.PANEL_SURFACE, UiTokens.BORDER_LINE, false);
+        String baseLbl = I18n.get("beyondstorage.ui.bench.slot_base");
+        g.text(this.font, baseLbl, x + LEFT_PANEL_X + (LEFT_PANEL_W - this.font.width(baseLbl)) / 2, y + 27, UiTokens.ACCENT_CYAN, false);
+        String brdLbl = I18n.get("beyondstorage.ui.bench.slot_board");
+        g.text(this.font, brdLbl, x + LEFT_PANEL_X + (LEFT_PANEL_W - this.font.width(brdLbl)) / 2, y + 63,
+                layout.boardActive() ? UiTokens.TEXT_SECONDARY : UiTokens.BORDER_LINE, false);
+        if (layout.mode() == BenchMode.BLADE_MODE) {
+            g.text(this.font, "—", x + LEFT_PANEL_X + (LEFT_PANEL_W - this.font.width("—")) / 2, y + 96, UiTokens.TEXT_SECONDARY, false);
+        }
+
+        // Column 2 (Center): Dynamic Component Matrix
+        SharpPanel.draw(g, x + CENTER_PANEL_X, y + CENTER_PANEL_Y, CENTER_PANEL_W, CENTER_PANEL_H,
+                UiTokens.PANEL_SURFACE, UiTokens.BORDER_LINE, false);
+        g.text(this.font, this.cpuSectionLabel, x + ServerBenchMenu.CPU_START_X, y + 27, UiTokens.TEXT_SECONDARY, false);
+        g.verticalLine(x + 123, y + 28, y + 54, UiTokens.GRID_LINE_SUBTLE);
+        g.text(this.font, I18n.get("beyondstorage.ui.bench.section_exp"), x + ServerBenchMenu.EXP_START_X, y + 27, UiTokens.TEXT_SECONDARY, false);
+
+        g.text(this.font, I18n.get("beyondstorage.ui.bench.section_ram"), x + ServerBenchMenu.RAM_START_X, y + 58, UiTokens.TEXT_SECONDARY, false);
+        g.text(this.font, I18n.get("beyondstorage.ui.bench.section_drives") + " (" + layout.activeDriveBays() + ")",
+                x + ServerBenchMenu.DRIVE_START_X, y + 107, UiTokens.TEXT_SECONDARY, false);
+
+        int pw = this.font.width(this.drivePageLabel);
+        g.text(this.font, this.drivePageLabel, x + PAGER_X + (34 - pw) / 2, y + 120, UiTokens.ACCENT_CYAN, false);
+
+        // Draw dynamic bench slot frames
+        for (int i = 0; i < ServerBenchMenu.BENCH_SLOT_COUNT; i++) {
+            Slot slot = this.menu.slots.get(i);
+            if (i >= ServerBenchEngine.SLOT_DRIVE_START) {
+                int driveIndex = i - ServerBenchEngine.SLOT_DRIVE_START;
+                if ((driveIndex / ServerBenchEngine.DRIVES_PER_PAGE) != drivePage) {
+                    continue;
+                }
+            }
+
+            int sx = x + slot.x - 1;
+            int sy = y + slot.y - 1;
+
+            if (i == ServerBenchEngine.SLOT_BASE) {
+                SharpPanel.draw(g, sx, sy, 18, 18, UiTokens.SLOT_SURFACE, UiTokens.ACCENT_CYAN, false);
+                continue;
+            }
+
+            if (i >= ServerBenchEngine.SLOT_EXP_START && i < ServerBenchEngine.SLOT_DRIVE_START) {
+                int expIdx = i - ServerBenchEngine.SLOT_EXP_START;
+                if (layout.isExpansionSlotBlockedByDualGpu(expIdx)) {
+                    SharpPanel.draw(g, sx, sy, 18, 18, UiTokens.BG_DEEP, UiTokens.STATUS_AMBER, false);
+                    String lockGlyph = I18n.get("beyondstorage.ui.bench.dual_gpu_locked");
+                    g.text(this.font, lockGlyph, sx + (18 - this.font.width(lockGlyph)) / 2, sy + 5, UiTokens.STATUS_AMBER, false);
+                    continue;
+                }
+            }
+
+            boolean active = (i >= ServerBenchEngine.SLOT_DRIVE_START)
+                    ? (i - ServerBenchEngine.SLOT_DRIVE_START) < layout.activeDriveBays()
+                    : layout.isBenchSlotActive(i);
+            int fill = active ? UiTokens.SLOT_SURFACE : UiTokens.BG_DEEP;
+            int border = active ? UiTokens.BORDER_LINE : UiTokens.GRID_LINE_SUBTLE;
+            SharpPanel.draw(g, sx, sy, 18, 18, fill, border, false);
+        }
+
+        // Bottom-Left: Player Inventory
+        SharpPanel.draw(g, x + INV_PANEL_X, y + INV_PANEL_Y, INV_PANEL_W, INV_PANEL_H,
+                UiTokens.PANEL_SURFACE, UiTokens.BORDER_LINE, false);
+        for (int i = ServerBenchMenu.BENCH_SLOT_COUNT; i < ServerBenchMenu.PLAYER_SLOT_END; i++) {
+            Slot slot = this.menu.slots.get(i);
+            SharpPanel.drawSlotFrame(g, x + slot.x, y + slot.y);
+        }
+
+        // Bottom-Center: Validation / Status Issues Panel
+        SharpPanel.draw(g, x + STATUS_PANEL_X, y + STATUS_PANEL_Y, STATUS_PANEL_W, STATUS_PANEL_H,
+                UiTokens.PANEL_SURFACE, UiTokens.BORDER_LINE, false);
+        g.text(this.font, I18n.get("beyondstorage.ui.bench.section_status"),
+                x + STATUS_PANEL_X + 4, y + STATUS_PANEL_Y + 4, UiTokens.TEXT_SECONDARY, false);
+        g.horizontalLine(x + STATUS_PANEL_X + 1, x + STATUS_PANEL_X + STATUS_PANEL_W - 2,
+                y + STATUS_PANEL_Y + 14, UiTokens.GRID_LINE_SUBTLE);
+        if (this.issueLines.isEmpty()) {
+            String ready = I18n.get("beyondstorage.ui.bench.status_ready");
+            g.text(this.font, ready, x + STATUS_PANEL_X + 4, y + STATUS_PANEL_Y + 19, UiTokens.STATUS_EMERALD, false);
+        } else {
+            int lineY = y + STATUS_PANEL_Y + 18;
+            int maxLines = 6;
+            int textColor = (layout.mode() == BenchMode.NONE) ? UiTokens.TEXT_SECONDARY : UiTokens.STATUS_CRIMSON;
+            for (int i = 0; i < Math.min(maxLines, this.issueLines.size()); i++) {
+                g.text(this.font, clipToWidth(this.issueLines.get(i), STATUS_PANEL_W - 8),
+                        x + STATUS_PANEL_X + 4, lineY, textColor, false);
+                lineY += 10;
+            }
+        }
+
+        // Column 3 (Right): Live Telemetry Inspector
+        SharpPanel.draw(g, x + RIGHT_PANEL_X, y + RIGHT_PANEL_Y, RIGHT_PANEL_W, RIGHT_PANEL_H,
+                UiTokens.PANEL_SURFACE, UiTokens.BORDER_LINE, false);
+        g.text(this.font, I18n.get("beyondstorage.ui.bench.section_telemetry"),
+                x + RIGHT_PANEL_X + 4, y + RIGHT_PANEL_Y + 4, UiTokens.TEXT_SECONDARY, false);
+        g.horizontalLine(x + RIGHT_PANEL_X + 1, x + RIGHT_PANEL_X + RIGHT_PANEL_W - 2,
+                y + RIGHT_PANEL_Y + 14, UiTokens.GRID_LINE_SUBTLE);
+
+        int rowY = y + RIGHT_PANEL_Y + 18;
+        int maxTelemetryY = y + ACTION_BTN_Y - 11;
+        for (TelemetryRow row : this.telemetryRows) {
+            if (rowY > maxTelemetryY) {
+                break;
+            }
+            g.text(this.font, row.label(), x + RIGHT_PANEL_X + 4, rowY, UiTokens.TEXT_SECONDARY, false);
+            int vw = this.font.width(row.value());
+            String clipped = clipToWidth(row.value(), RIGHT_PANEL_W - 8 - this.font.width(row.label()) - 2);
+            vw = this.font.width(clipped);
+            g.text(this.font, clipped, x + RIGHT_PANEL_X + RIGHT_PANEL_W - 4 - vw, rowY, row.color(), false);
+            rowY += 11;
+        }
+        if (this.synergyActive && rowY <= maxTelemetryY) {
+            StatusBadge.draw(g, this.font, x + RIGHT_PANEL_X + 4, rowY,
+                    I18n.get("beyondstorage.ui.bench.synergy_active"), UiTokens.ACCENT_CYAN);
+        }
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(g, mouseX, mouseY, partialTick);
+
+        BenchLayout layout = this.menu.getCurrentLayout();
+        // Tooltip for dual-slot GPU blocked expansion slot
+        for (int k = 0; k < ServerBenchEngine.EXP_SLOT_COUNT; k++) {
+            if (!layout.isExpansionSlotBlockedByDualGpu(k)) {
+                continue;
+            }
+            Slot slot = this.menu.slots.get(ServerBenchEngine.SLOT_EXP_START + k);
+            int sx = this.leftPos + slot.x - 1;
+            int sy = this.topPos + slot.y - 1;
+            if (mouseX >= sx && mouseX < sx + 18 && mouseY >= sy && mouseY < sy + 18) {
+                g.setComponentTooltipForNextFrame(
+                        this.font,
+                        List.of(Component.literal(I18n.get("beyondstorage.ui.bench.dual_gpu_tooltip"))),
+                        mouseX,
+                        mouseY
+                );
+                return;
+            }
+        }
+
+        // Tooltip for blade mode inactive board slot
+        if (layout.mode() == BenchMode.BLADE_MODE) {
+            Slot boardSlot = this.menu.slots.get(ServerBenchEngine.SLOT_BOARD);
+            int bx = this.leftPos + boardSlot.x - 1;
+            int by = this.topPos + boardSlot.y - 1;
+            if (mouseX >= bx && mouseX < bx + 18 && mouseY >= by && mouseY < by + 18) {
+                g.setComponentTooltipForNextFrame(
+                        this.font,
+                        List.of(Component.literal(I18n.get("beyondstorage.ui.bench.blade_no_board"))),
+                        mouseX,
+                        mouseY
+                );
+                return;
+            }
+        }
+
+        // Full untruncated validation issues tooltip when hovering the status panel
+        int spx = this.leftPos + STATUS_PANEL_X;
+        int spy = this.topPos + STATUS_PANEL_Y;
+        if (!this.issueLines.isEmpty() && mouseX >= spx && mouseX < spx + STATUS_PANEL_W && mouseY >= spy && mouseY < spy + STATUS_PANEL_H) {
+            List<Component> tip = new ArrayList<>(this.issueLines.size());
+            for (String line : this.issueLines) {
+                tip.add(Component.literal(line));
+            }
+            g.setComponentTooltipForNextFrame(this.font, tip, mouseX, mouseY);
+        }
+    }
+
+    private static String formatIssue(ValidationIssue issue) {
+        return I18n.get(issue.translationKey(), issue.arguments().toArray());
+    }
+
+    private static String variantName(byte frontVariant) {
+        return switch (frontVariant) {
+            case ServerFrontVariant.STORAGE -> "STORAGE";
+            case ServerFrontVariant.COMPUTE -> "COMPUTE";
+            case ServerFrontVariant.GPU -> "GPU";
+            case ServerFrontVariant.SXM -> "SXM";
+            case ServerFrontVariant.BLADE -> "BLADE";
+            default -> "SERVER";
+        };
+    }
+
+    private String clipToWidth(String text, int maxWidth) {
+        if (maxWidth <= 0) {
+            return "";
+        }
+        if (this.font.width(text) <= maxWidth) {
+            return text;
+        }
+        String ellipsis = "…";
+        int ellW = this.font.width(ellipsis);
+        int end = text.length();
+        while (end > 0 && this.font.width(text.substring(0, end)) + ellW > maxWidth) {
+            end--;
+        }
+        return (end == 0) ? ellipsis : text.substring(0, end) + ellipsis;
+    }
+
+    private record TelemetryRow(String label, String value, int color) {
+    }
+}

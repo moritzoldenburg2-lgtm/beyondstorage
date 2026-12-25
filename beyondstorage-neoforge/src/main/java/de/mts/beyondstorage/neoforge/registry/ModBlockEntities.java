@@ -53,6 +53,10 @@ public final class ModBlockEntities {
             BLOCK_ENTITIES.register("wafer_press",
                     () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.WaferPressBlockEntity::new, ModBlocks.WAFER_PRESS.get()));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.ResearchBayBlockEntity>> RESEARCH_BAY =
+            BLOCK_ENTITIES.register("research_bay",
+                    () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.ResearchBayBlockEntity::new, ModBlocks.RESEARCH_BAY.get()));
+
     private ModBlockEntities() {
     }
 

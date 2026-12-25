@@ -60,6 +60,17 @@ public final class BeyondStorageClient {
         NeoForge.EVENT_BUS.addListener(CableBusHighlightRenderer::onExtractBlockOutline);
         NeoForge.EVENT_BUS.addListener(AccessPointRangeRenderer::onExtractLevelRenderState);
         NeoForge.EVENT_BUS.addListener(AccessPointRangeRenderer::onSubmitCustomGeometry);
+        NeoForge.EVENT_BUS.addListener(BeyondStorageClient::onItemTooltip);
+    }
+
+    private static void onItemTooltip(net.neoforged.neoforge.event.entity.player.ItemTooltipEvent event) {
+        Long partitionId = event.getItemStack().get(de.mts.beyondstorage.neoforge.registry.ModDataComponents.DRIVE_PARTITION.get());
+        if (partitionId != null && partitionId > 0L) {
+            event.getToolTip().add(
+                    net.minecraft.network.chat.Component.translatable("beyondstorage.tooltip.drive.partition", partitionId)
+                            .withColor(de.mts.beyondstorage.neoforge.client.ui.UiTokens.ACCENT_CYAN)
+            );
+        }
     }
 
     private static void onRegisterBlockStateModels(RegisterBlockStateModels event) {
@@ -81,6 +92,10 @@ public final class BeyondStorageClient {
                 ModBlockEntities.WAFER_PRESS.get(),
                 de.mts.beyondstorage.neoforge.client.renderer.WaferPressBlockEntityRenderer::new
         );
+        event.registerBlockEntityRenderer(
+                ModBlockEntities.RESEARCH_BAY.get(),
+                de.mts.beyondstorage.neoforge.client.renderer.ResearchBayBlockEntityRenderer::new
+        );
     }
 
     private static void onRegisterMenuScreens(RegisterMenuScreensEvent event) {
@@ -90,6 +105,9 @@ public final class BeyondStorageClient {
         event.register(ModMenus.ACCESS_POINT.get(), AccessPointScreen::new);
         event.register(ModMenus.TERMINAL.get(), de.mts.beyondstorage.neoforge.client.screen.TerminalScreen::new);
         event.register(ModMenus.WAFER_PRESS.get(), de.mts.beyondstorage.neoforge.client.screen.WaferPressScreen::new);
+        event.register(ModMenus.SERVER_BENCH.get(), de.mts.beyondstorage.neoforge.client.screen.ServerBenchScreen::new);
+        event.register(ModMenus.RESEARCH_BAY.get(), de.mts.beyondstorage.neoforge.client.screen.ResearchBayScreen::new);
+        event.register(ModMenus.ROUTER_CONFIG.get(), de.mts.beyondstorage.neoforge.client.screen.RouterConfigScreen::new);
     }
 
     private static void onRegisterClientPayloads(RegisterClientPayloadHandlersEvent event) {
@@ -99,6 +117,8 @@ public final class BeyondStorageClient {
         event.register(AccessPointTelemetryPayload.TYPE, ClientPayloadHandlers::handleApTelemetry);
         event.register(de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TYPE, ClientPayloadHandlers::handleTerminalSnapshot);
         event.register(de.mts.beyondstorage.neoforge.network.WaferPressTelemetryPayload.TYPE, ClientPayloadHandlers::handleWaferPressTelemetry);
+        event.register(de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload.TYPE, ClientPayloadHandlers::handleResearchBayTelemetry);
+        event.register(de.mts.beyondstorage.neoforge.network.RouterConfigTelemetryPayload.TYPE, ClientPayloadHandlers::handleRouterConfigTelemetry);
     }
 
     private static void onRegisterFluidModels(RegisterFluidModelsEvent event) {
