@@ -100,7 +100,9 @@ class DataGenAuditTest {
             "beyondstorage.validation.invalid_cpu_category",
             "beyondstorage.validation.incompatible_cpu_socket",
             "beyondstorage.validation.invalid_ram_category",
-            "beyondstorage.validation.incompatible_memory_type"
+            "beyondstorage.validation.incompatible_memory_type",
+            "beyondstorage.validation.lanes_exceeded",
+            "beyondstorage.validation.expander_requires_controller"
     );
 
     private static final List<String> EXOTIC_KEYS = List.of(
@@ -285,6 +287,8 @@ class DataGenAuditTest {
             "beyondstorage.ui.bench.insp_gpu_gcu",
             "beyondstorage.ui.bench.insp_gpu_nodes",
             "beyondstorage.ui.bench.insp_bays",
+            "beyondstorage.ui.bench.insp_lanes",
+            "beyondstorage.ui.bench.no_local_ram_hint",
             "beyondstorage.ui.bench.insp_item_cap",
             "beyondstorage.ui.bench.insp_fluid_cap",
             "beyondstorage.ui.bench.insp_bandwidth",
@@ -352,7 +356,71 @@ class DataGenAuditTest {
             "beyondstorage.ui.router.hint_controls",
             "beyondstorage.ui.router.tooltip_perm_v",
             "beyondstorage.ui.router.tooltip_perm_t",
-            "beyondstorage.ui.router.tooltip_perm_c"
+            "beyondstorage.ui.router.tooltip_perm_c",
+            "beyondstorage.tooltip.label.memory",
+            "beyondstorage.tooltip.label.cores",
+            "beyondstorage.tooltip.label.clock",
+            "beyondstorage.tooltip.label.socket",
+            "beyondstorage.tooltip.label.fits",
+            "beyondstorage.tooltip.label.min_chassis",
+            "beyondstorage.tooltip.label.blade_bays",
+            "beyondstorage.tooltip.label.cpu_sockets",
+            "beyondstorage.tooltip.label.expansion",
+            "beyondstorage.tooltip.label.native_drives",
+            "beyondstorage.tooltip.label.slot",
+            "beyondstorage.tooltip.label.batch_factor",
+            "beyondstorage.tooltip.label.max_nodes",
+            "beyondstorage.tooltip.label.height",
+            "beyondstorage.tooltip.label.max_drive_bays",
+            "beyondstorage.tooltip.label.max_expansion",
+            "beyondstorage.tooltip.label.form_factor",
+            "beyondstorage.tooltip.label.capacity",
+            "beyondstorage.tooltip.label.installed_cpus",
+            "beyondstorage.tooltip.label.installed_ram",
+            "beyondstorage.tooltip.label.cooling",
+            "beyondstorage.tooltip.label.stored",
+            "beyondstorage.tooltip.label.range",
+            "beyondstorage.tooltip.label.output",
+            "beyondstorage.tooltip.label.board",
+            "beyondstorage.tooltip.label.blades",
+            "beyondstorage.tooltip.label.cpu",
+            "beyondstorage.tooltip.label.ram",
+            "beyondstorage.tooltip.label.gpu",
+            "beyondstorage.tooltip.label.drives",
+            "beyondstorage.tooltip.label.power",
+            "beyondstorage.tooltip.label.heat",
+            "beyondstorage.tooltip.lanes_count",
+            "beyondstorage.tooltip.lanes_short",
+            "beyondstorage.tooltip.slot_single",
+            "beyondstorage.tooltip.slot_dual",
+            "beyondstorage.tooltip.cpu.profile_high_clock",
+            "beyondstorage.tooltip.cpu.profile_many_core",
+            "beyondstorage.tooltip.cpu.profile_standard",
+            "beyondstorage.tooltip.cpu.step_ticks",
+            "beyondstorage.tooltip.board.ram_slots",
+            "beyondstorage.tooltip.board.ram_via_blades",
+            "beyondstorage.tooltip.board.onboard_bays",
+            "beyondstorage.tooltip.board.synergy",
+            "beyondstorage.tooltip.gpu.role_sxm",
+            "beyondstorage.tooltip.gpu.role_mbc",
+            "beyondstorage.tooltip.gpu.role_vidia",
+            "beyondstorage.tooltip.gpu.sxm_synergy",
+            "beyondstorage.tooltip.chassis.max_gpus",
+            "beyondstorage.tooltip.blade.capacity",
+            "beyondstorage.tooltip.card.max_per_server",
+            "beyondstorage.tooltip.card.sas_expander",
+            "beyondstorage.tooltip.card.hba",
+            "beyondstorage.tooltip.card.bandwidth",
+            "beyondstorage.tooltip.card.overdrive",
+            "beyondstorage.tooltip.card.eco",
+            "beyondstorage.tooltip.card.research",
+            "beyondstorage.tooltip.drive.item",
+            "beyondstorage.tooltip.drive.fluid",
+            "beyondstorage.tooltip.router.summary",
+            "beyondstorage.tooltip.rack_terminal.summary",
+            "beyondstorage.tooltip.extractor.base_fe",
+            "beyondstorage.tooltip.bezel.summary",
+            "beyondstorage.tooltip.bezel.usage"
     );
 
     private static Identifier id(String path) {
@@ -376,13 +444,14 @@ class DataGenAuditTest {
     }
 
     @Test
-    void hardwareDatapackContains107ValidDefinitionsAndValidatesRealBuilds() throws IOException {
+    void hardwareDatapackContains109ValidDefinitionsAndValidatesRealBuilds() throws IOException {
         Path hwDir = GENERATED_ROOT.resolve("data/beyondstorage/beyondstorage/hardware");
         List<Path> files = listJsonFiles(hwDir);
-        assertEquals(107, files.size(), "Expected exactly 107 hardware datapack JSON files");
+        assertEquals(109, files.size(), "Expected exactly 109 hardware datapack JSON files");
 
         List<HardwareDefinition> definitions = new ArrayList<>(files.size());
         Map<String, Integer> categoryCounts = new TreeMap<>();
+        int boardWithLanes = 0;
         for (Path file : files) {
             JsonObject json = readJson(file);
             HardwareDefinition def = HardwareDefinition.CODEC
@@ -390,7 +459,12 @@ class DataGenAuditTest {
                     .getOrThrow(err -> new IllegalStateException("Failed to parse " + file + ": " + err));
             definitions.add(def);
             categoryCounts.merge(def.category(), 1, Integer::sum);
+            if ("board".equals(def.category())) {
+                assertTrue(def.slots().pcieLanes() > 0, () -> "Board must declare pcie_lanes > 0: " + def.item());
+                boardWithLanes++;
+            }
         }
+        assertEquals(13, boardWithLanes, "Expected all 13 boards to declare pcie_lanes > 0");
 
         Map<String, Integer> expectedCategories = new TreeMap<>();
         expectedCategories.put("chassis", 8);
@@ -399,7 +473,7 @@ class DataGenAuditTest {
         expectedCategories.put("cpu", 20);
         expectedCategories.put("ram", 5);
         expectedCategories.put("gpu", 15);
-        expectedCategories.put("expansion_card", 7);
+        expectedCategories.put("expansion_card", 9);
         expectedCategories.put("drive", 12);
         expectedCategories.put("switch", 12);
         expectedCategories.put("router", 1);
@@ -411,6 +485,18 @@ class DataGenAuditTest {
         assertEquals(expectedCategories, categoryCounts, "Hardware category distribution mismatch");
 
         HardwareLookup lookup = HardwareLookup.ofDefinitions(definitions);
+
+        HardwareDefinition exp24 = lookup.findByItem(id("card_sas_expander_24"))
+                .orElseThrow(() -> new AssertionError("Missing card_sas_expander_24"));
+        assertEquals(24, exp24.modifiers().addDriveBays());
+        assertEquals(8, exp24.compatibility().lanesRequired());
+        assertTrue(exp24.compatibility().requiresStorageController());
+
+        HardwareDefinition exp48 = lookup.findByItem(id("card_sas_expander_48"))
+                .orElseThrow(() -> new AssertionError("Missing card_sas_expander_48"));
+        assertEquals(48, exp48.modifiers().addDriveBays());
+        assertEquals(8, exp48.compatibility().lanesRequired());
+        assertTrue(exp48.compatibility().requiresStorageController());
 
         RackModuleSpec kvmSpec = ServerProfileBuilder.buildSimpleRackModuleSpec(99L, id("rack_terminal"), lookup, ScalingSnapshot.DEFAULT)
                 .orElseThrow(() -> new AssertionError("rack_terminal must build a RackModuleSpec"));
@@ -641,7 +727,7 @@ class DataGenAuditTest {
         }
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/neoforge/biome_modifier/add_silicate_ores.json")));
 
-        // 3. Blockstates (15 gameplay + 3 fluid blocks = 18) and client item defs (171)
+        // 3. Blockstates (15 gameplay + 3 fluid blocks = 18) and client item defs (173)
         Path blockstatesDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
         List<Path> blockstates = listJsonFiles(blockstatesDir);
         assertEquals(18, blockstates.size(), "Expected 18 blockstates (15 gameplay + 3 fluid blocks)");
@@ -654,7 +740,7 @@ class DataGenAuditTest {
 
         Path itemsDir = GENERATED_ROOT.resolve("assets/beyondstorage/items");
         List<Path> itemDefs = listJsonFiles(itemsDir);
-        assertEquals(171, itemDefs.size(), "Expected 171 client item definitions");
+        assertEquals(173, itemDefs.size(), "Expected 173 client item definitions");
 
         // 4. Every beyondstorage: texture referenced by any model JSON exists as a valid 16x16 PNG
         Path modelsDir = GENERATED_ROOT.resolve("assets/beyondstorage/models");

@@ -79,6 +79,7 @@ public final class HardwareProfileValidator {
         int bladeBaseFe = 0;
         int bladeBaseHeat = 0;
         int installedBladeCount = 0;
+        int usedPcieLanes = 0;
 
         if (isBladeBoard) {
             int maxBlades = board.slots().cpuSockets() > 0
@@ -107,6 +108,7 @@ public final class HardwareProfileValidator {
                 }
                 incrementCount(itemCounts, bladeDef.item());
                 installedBladeCount++;
+                usedPcieLanes += Math.max(0, bladeDef.compatibility().lanesRequired());
                 checkChassisRequirements(bladeDef, chassisHeightU, chassisTag, issues, "blade");
 
                 BladeHardwareComponent bladeHw = entry.bladeHardware().orElse(BladeHardwareComponent.EMPTY);
@@ -195,11 +197,14 @@ public final class HardwareProfileValidator {
                 issues.add(ValidationIssue.of("beyondstorage.validation.incompatible_gpu_slot", gpu.item().toString(), gpuSlot, boardSlotType));
             }
             usedExpansionSlots += Math.max(1, gpu.compatibility().slotWidth());
+            usedPcieLanes += Math.max(0, gpu.compatibility().lanesRequired());
             resolvedGpus.add(gpu);
         }
 
         // 5. Expansion Cards
         List<HardwareDefinition> resolvedCards = new ArrayList<>();
+        List<HardwareDefinition> expanderCards = new ArrayList<>();
+        boolean hasHbaController = false;
         int addDriveBays = 0;
         int bonusBandwidthPerTick = 0;
         double clockMultiplier = 1.0;
@@ -231,9 +236,15 @@ public final class HardwareProfileValidator {
                 issues.add(ValidationIssue.of("beyondstorage.validation.incompatible_card_slot", card.item().toString(), cardSlot, effectiveCardBoardSlot));
             }
             usedExpansionSlots += Math.max(1, card.compatibility().slotWidth());
+            usedPcieLanes += Math.max(0, card.compatibility().lanesRequired());
             resolvedCards.add(card);
 
             HardwareDefinition.Modifiers mod = card.modifiers();
+            if (card.compatibility().requiresStorageController()) {
+                expanderCards.add(card);
+            } else if (mod.addDriveBays() > 0) {
+                hasHbaController = true;
+            }
             addDriveBays += Math.max(0, mod.addDriveBays());
             bonusBandwidthPerTick += Math.max(0, mod.addBandwidthPerTick());
             clockMultiplier += (mod.clockMultiplier() - 1.0);
@@ -245,13 +256,33 @@ public final class HardwareProfileValidator {
             idleHeatMultiplier *= mod.idleHeatMultiplier();
         }
 
+        // SAS Expander validation: requires onboard drive ports or a non-expander HBA, plus chassis drive bays.
+        if (!expanderCards.isEmpty()) {
+            boolean hasStorageController = board.slots().onboardDrivePorts() > 0 || hasHbaController;
+            boolean chassisHasBays = chassis.slots().maxDriveBays() > 0;
+            if (!hasStorageController || !chassisHasBays) {
+                for (HardwareDefinition expander : expanderCards) {
+                    issues.add(ValidationIssue.of(
+                            "beyondstorage.validation.expander_requires_controller",
+                            expander.item().toString()
+                    ));
+                }
+            }
+        }
+
+        int totalPcieLanes = Math.max(0, board.slots().pcieLanes());
+        if (totalPcieLanes > 0 && usedPcieLanes > totalPcieLanes) {
+            issues.add(ValidationIssue.of("beyondstorage.validation.lanes_exceeded", usedPcieLanes, totalPcieLanes));
+        }
+
         int effectiveExpansionSlots = Math.min(chassis.slots().maxExpansionSlots(), board.slots().expansionSlots());
         if (usedExpansionSlots > effectiveExpansionSlots) {
             issues.add(ValidationIssue.of("beyondstorage.validation.expansion_slots_exceeded", usedExpansionSlots, effectiveExpansionSlots));
         }
 
         // 6. Drives
-        int effectiveDriveBays = Math.min(chassis.slots().maxDriveBays(), board.slots().onboardDrivePorts() + addDriveBays);
+        int maxChassisDriveBays = Math.max(0, chassis.slots().maxDriveBays());
+        int effectiveDriveBays = Math.min(maxChassisDriveBays, board.slots().onboardDrivePorts() + addDriveBays);
         List<HardwareDefinition> resolvedDrives = new ArrayList<>();
         long[] partitionIds = new long[server.drives().size()];
         for (int i = 0; i < server.drives().size(); i++) {
@@ -414,6 +445,10 @@ public final class HardwareProfileValidator {
                 usedExpansionSlots,
                 effectiveDriveBays,
                 server.drives().size(),
+                maxChassisDriveBays,
+                totalPcieLanes,
+                usedPcieLanes,
+                totalRamMb <= 0L,
                 sxmSynergyActive,
                 highClockCores,
                 bestHighClockStepTicks,

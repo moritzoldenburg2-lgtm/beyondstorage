@@ -65,11 +65,13 @@ public record HardwareDefinition(
             Optional<String> slotType,
             int slotWidth,
             int maxPerServer,
-            int maxGpus
+            int maxGpus,
+            int lanesRequired,
+            boolean requiresStorageController
     ) {
         public static final Compatibility EMPTY = new Compatibility(
                 1, Optional.empty(), Optional.empty(), Optional.empty(), List.of(),
-                Optional.empty(), Optional.empty(), 1, 0, 0
+                Optional.empty(), Optional.empty(), 1, 0, 0, 0, false
         );
 
         public static final Codec<Compatibility> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -82,8 +84,26 @@ public record HardwareDefinition(
                 Codec.STRING.optionalFieldOf("slot_type").forGetter(Compatibility::slotType),
                 Codec.INT.optionalFieldOf("slot_width", 1).forGetter(Compatibility::slotWidth),
                 Codec.INT.optionalFieldOf("max_per_server", 0).forGetter(Compatibility::maxPerServer),
-                Codec.INT.optionalFieldOf("max_gpus", 0).forGetter(Compatibility::maxGpus)
+                Codec.INT.optionalFieldOf("max_gpus", 0).forGetter(Compatibility::maxGpus),
+                Codec.INT.optionalFieldOf("lanes_required", 0).forGetter(Compatibility::lanesRequired),
+                Codec.BOOL.optionalFieldOf("requires_storage_controller", false).forGetter(Compatibility::requiresStorageController)
         ).apply(instance, Compatibility::new));
+
+        public Compatibility(
+                int minChassisU,
+                Optional<String> requiredChassisTag,
+                Optional<String> chassisTag,
+                Optional<String> socketId,
+                List<String> socketIds,
+                Optional<String> memoryType,
+                Optional<String> slotType,
+                int slotWidth,
+                int maxPerServer,
+                int maxGpus
+        ) {
+            this(minChassisU, requiredChassisTag, chassisTag, socketId, socketIds, memoryType, slotType,
+                    slotWidth, maxPerServer, maxGpus, 0, false);
+        }
 
         public Compatibility {
             requiredChassisTag = (requiredChassisTag == null) ? Optional.empty() : requiredChassisTag;
@@ -97,6 +117,9 @@ public record HardwareDefinition(
             }
             if (slotWidth < 1) {
                 slotWidth = 1;
+            }
+            if (lanesRequired < 0) {
+                lanesRequired = 0;
             }
         }
 
@@ -120,9 +143,10 @@ public record HardwareDefinition(
             int expansionSlots,
             int onboardDrivePorts,
             int maxDriveBays,
-            int maxExpansionSlots
+            int maxExpansionSlots,
+            int pcieLanes
     ) {
-        public static final Slots EMPTY = new Slots(0, 0, 0, 0, 0, 0);
+        public static final Slots EMPTY = new Slots(0, 0, 0, 0, 0, 0, 0);
 
         public static final Codec<Slots> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.INT.optionalFieldOf("cpu_sockets", 0).forGetter(Slots::cpuSockets),
@@ -130,8 +154,26 @@ public record HardwareDefinition(
                 Codec.INT.optionalFieldOf("expansion_slots", 0).forGetter(Slots::expansionSlots),
                 Codec.INT.optionalFieldOf("onboard_drive_ports", 0).forGetter(Slots::onboardDrivePorts),
                 Codec.INT.optionalFieldOf("max_drive_bays", 0).forGetter(Slots::maxDriveBays),
-                Codec.INT.optionalFieldOf("max_expansion_slots", 0).forGetter(Slots::maxExpansionSlots)
+                Codec.INT.optionalFieldOf("max_expansion_slots", 0).forGetter(Slots::maxExpansionSlots),
+                Codec.INT.optionalFieldOf("pcie_lanes", 0).forGetter(Slots::pcieLanes)
         ).apply(instance, Slots::new));
+
+        public Slots(
+                int cpuSockets,
+                int ramSlots,
+                int expansionSlots,
+                int onboardDrivePorts,
+                int maxDriveBays,
+                int maxExpansionSlots
+        ) {
+            this(cpuSockets, ramSlots, expansionSlots, onboardDrivePorts, maxDriveBays, maxExpansionSlots, 0);
+        }
+
+        public Slots {
+            if (pcieLanes < 0) {
+                pcieLanes = 0;
+            }
+        }
     }
 
     public record Synergy(

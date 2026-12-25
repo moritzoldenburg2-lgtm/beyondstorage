@@ -95,26 +95,26 @@ public final class ModDatapackEntries {
         regHw(ctx, chassis("chassis_4u_blade", 4, 0, 4, "blade_bay", Optional.of("blade"), 0, 80, 60));
 
         // ---------------------------------------------------------------------
-        // 13 Boards
+        // 13 Boards (with pcie_lanes)
         // ---------------------------------------------------------------------
         HardwareDefinition.Synergy sxmSynergy = new HardwareDefinition.Synergy(2, 1.35, 1.25, 1.25);
 
-        regHw(ctx, board("board_e1_entry", List.of("exon_g1"), 1, "ddr1", 2, 4, "pcie_lp", 1, 1, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 20, 15));
-        regHw(ctx, board("board_m1_entry", List.of("mbc_g1"), 1, "ddr1", 2, 4, "pcie_lp", 2, 1, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 20, 15));
-        regHw(ctx, board("board_e2_std", List.of("exon_g2"), 1, "ddr2", 4, 6, "pcie_lp", 2, 1, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 30, 20));
-        regHw(ctx, board("board_m2_std", List.of("mbc_g2"), 1, "ddr2", 4, 8, "pcie_fh", 3, 2, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 35, 22));
-        regHw(ctx, board("board_e3_dual", List.of("exon_g3"), 2, "ddr3", 8, 8, "pcie_fh", 3, 2, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 50, 30));
-        regHw(ctx, board("board_m3_dual", List.of("mbc_g3"), 2, "ddr3", 8, 8, "pcie_fh", 4, 2, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 55, 32));
-        regHw(ctx, board("board_e4_ent", List.of("exon_g4"), 2, "ddr4", 12, 8, "pcie_fh", 4, 2, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 80, 45));
-        regHw(ctx, board("board_m4_ent", List.of("mbc_g4"), 2, "ddr4", 16, 12, "pcie_fh", 6, 3, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 95, 50));
-        regHw(ctx, board("board_e5_hyper", List.of("exon_g5"), 2, "ddr5", 16, 12, "pcie_fh", 5, 3, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 120, 60));
-        regHw(ctx, board("board_m5_hyper", List.of("mbc_g5"), 2, "ddr5", 24, 12, "pcie_fh", 8, 3, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 140, 70));
-        regHw(ctx, board("board_sxm2_quad", List.of("exon_g4", "mbc_g4"), 1, "ddr4", 4, 0, "sxm2", 4, 2, Optional.of("sxm"), sxmSynergy, 110, 60));
-        regHw(ctx, board("board_sxm5_octa", List.of("exon_g5", "mbc_g5"), 2, "ddr5", 8, 0, "sxm5", 8, 4, Optional.of("sxm"), sxmSynergy, 180, 90));
-        regHw(ctx, board("board_blade_backplane", List.of(), 0, "none", 0, 0, "blade_bay", 4, 4, Optional.of("blade"), HardwareDefinition.Synergy.DEFAULT, 120, 60));
+        regHw(ctx, board("board_e1_entry", List.of("exon_g1"), 1, "ddr1", 2, 4, "pcie_lp", 1, 16, 1, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 20, 15));
+        regHw(ctx, board("board_m1_entry", List.of("mbc_g1"), 1, "ddr1", 2, 4, "pcie_lp", 2, 20, 1, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 20, 15));
+        regHw(ctx, board("board_e2_std", List.of("exon_g2"), 1, "ddr2", 4, 6, "pcie_lp", 2, 24, 1, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 30, 20));
+        regHw(ctx, board("board_m2_std", List.of("mbc_g2"), 1, "ddr2", 4, 8, "pcie_fh", 3, 32, 2, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 35, 22));
+        regHw(ctx, board("board_e3_dual", List.of("exon_g3"), 2, "ddr3", 8, 8, "pcie_fh", 3, 40, 2, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 50, 30));
+        regHw(ctx, board("board_m3_dual", List.of("mbc_g3"), 2, "ddr3", 8, 8, "pcie_fh", 4, 48, 2, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 55, 32));
+        regHw(ctx, board("board_e4_ent", List.of("exon_g4"), 2, "ddr4", 12, 8, "pcie_fh", 4, 64, 2, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 80, 45));
+        regHw(ctx, board("board_m4_ent", List.of("mbc_g4"), 2, "ddr4", 16, 12, "pcie_fh", 6, 96, 3, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 95, 50));
+        regHw(ctx, board("board_e5_hyper", List.of("exon_g5"), 2, "ddr5", 16, 12, "pcie_fh", 5, 80, 3, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 120, 60));
+        regHw(ctx, board("board_m5_hyper", List.of("mbc_g5"), 2, "ddr5", 24, 12, "pcie_fh", 8, 128, 3, Optional.empty(), HardwareDefinition.Synergy.DEFAULT, 140, 70));
+        regHw(ctx, board("board_sxm2_quad", List.of("exon_g4", "mbc_g4"), 1, "ddr4", 4, 0, "sxm2", 4, 64, 2, Optional.of("sxm"), sxmSynergy, 110, 60));
+        regHw(ctx, board("board_sxm5_octa", List.of("exon_g5", "mbc_g5"), 2, "ddr5", 8, 0, "sxm5", 8, 128, 4, Optional.of("sxm"), sxmSynergy, 180, 90));
+        regHw(ctx, board("board_blade_backplane", List.of(), 0, "none", 0, 0, "blade_bay", 4, 128, 4, Optional.of("blade"), HardwareDefinition.Synergy.DEFAULT, 120, 60));
 
         // ---------------------------------------------------------------------
-        // 2 Blade Nodes
+        // 2 Blade Nodes (32 lanes each -> 4 blades = 128 lanes)
         // ---------------------------------------------------------------------
         regHw(ctx, blade("blade_node_e5", "exon_g5", 2, "ddr5", 8, 20, 15, 15));
         regHw(ctx, blade("blade_node_m5", "mbc_g5", 2, "ddr5", 8, 20, 15, 15));
@@ -155,32 +155,34 @@ public final class ModDatapackEntries {
         // ---------------------------------------------------------------------
         // 15 GPUs (11 PCIe + 4 SXM)
         // ---------------------------------------------------------------------
-        regHw(ctx, gpu("gpu_vidia_t4", "pcie_lp", 1, 1, Optional.empty(), 2, 80L, 512L, 120, 10, 40));
-        regHw(ctx, gpu("gpu_vidia_k80", "pcie_fh", 2, 2, Optional.empty(), 4, 150L, 1_024L, 280, 20, 65));
-        regHw(ctx, gpu("gpu_mbc_mi50", "pcie_fh", 2, 2, Optional.empty(), 2, 420L, 2_048L, 340, 22, 75));
-        regHw(ctx, gpu("gpu_vidia_p40", "pcie_fh", 2, 2, Optional.empty(), 6, 280L, 2_048L, 420, 24, 85));
-        regHw(ctx, gpu("gpu_mbc_mi100", "pcie_fh", 2, 2, Optional.empty(), 4, 1_200L, 4_096L, 650, 28, 100));
-        regHw(ctx, gpu("gpu_vidia_v100", "pcie_fh", 2, 2, Optional.empty(), 8, 720L, 4_096L, 720, 30, 110));
-        regHw(ctx, gpu("gpu_mbc_mi210", "pcie_fh", 2, 2, Optional.empty(), 6, 3_600L, 16_384L, 1_100, 36, 135));
-        regHw(ctx, gpu("gpu_vidia_a100", "pcie_fh", 2, 2, Optional.empty(), 16, 1_900L, 16_384L, 1_600, 42, 160));
-        regHw(ctx, gpu("gpu_vidia_h100", "pcie_fh", 2, 3, Optional.empty(), 32, 4_800L, 32_768L, 2_800, 52, 210));
-        regHw(ctx, gpu("gpu_mbc_mi300x", "pcie_fh", 2, 3, Optional.empty(), 16, 14_400L, 65_536L, 3_200, 58, 235));
-        regHw(ctx, gpu("gpu_vidia_b200", "pcie_fh", 2, 3, Optional.empty(), 48, 12_800L, 131_072L, 5_200, 68, 290));
-        regHw(ctx, gpu("gpu_vidia_v100_sxm2", "sxm2", 1, 2, Optional.of("sxm"), 12, 1_600L, 8_192L, 900, 35, 130));
-        regHw(ctx, gpu("gpu_vidia_a100_sxm", "sxm2", 1, 2, Optional.of("sxm"), 24, 4_800L, 32_768L, 1_900, 48, 185));
-        regHw(ctx, gpu("gpu_vidia_h100_sxm", "sxm5", 1, 4, Optional.of("sxm"), 48, 16_000L, 131_072L, 3_600, 60, 250));
-        regHw(ctx, gpu("gpu_vidia_b200_sxm", "sxm5", 1, 4, Optional.of("sxm"), 64, 51_200L, 262_144L, 7_600, 75, 340));
+        regHw(ctx, gpu("gpu_vidia_t4", "pcie_lp", 1, 8, 1, Optional.empty(), 2, 80L, 512L, 120, 10, 40));
+        regHw(ctx, gpu("gpu_vidia_k80", "pcie_fh", 2, 16, 2, Optional.empty(), 4, 150L, 1_024L, 280, 20, 65));
+        regHw(ctx, gpu("gpu_mbc_mi50", "pcie_fh", 2, 16, 2, Optional.empty(), 2, 420L, 2_048L, 340, 22, 75));
+        regHw(ctx, gpu("gpu_vidia_p40", "pcie_fh", 2, 16, 2, Optional.empty(), 6, 280L, 2_048L, 420, 24, 85));
+        regHw(ctx, gpu("gpu_mbc_mi100", "pcie_fh", 2, 16, 2, Optional.empty(), 4, 1_200L, 4_096L, 650, 28, 100));
+        regHw(ctx, gpu("gpu_vidia_v100", "pcie_fh", 2, 16, 2, Optional.empty(), 8, 720L, 4_096L, 720, 30, 110));
+        regHw(ctx, gpu("gpu_mbc_mi210", "pcie_fh", 2, 16, 2, Optional.empty(), 6, 3_600L, 16_384L, 1_100, 36, 135));
+        regHw(ctx, gpu("gpu_vidia_a100", "pcie_fh", 2, 16, 2, Optional.empty(), 16, 1_900L, 16_384L, 1_600, 42, 160));
+        regHw(ctx, gpu("gpu_vidia_h100", "pcie_fh", 2, 16, 3, Optional.empty(), 32, 4_800L, 32_768L, 2_800, 52, 210));
+        regHw(ctx, gpu("gpu_mbc_mi300x", "pcie_fh", 2, 16, 3, Optional.empty(), 16, 14_400L, 65_536L, 3_200, 58, 235));
+        regHw(ctx, gpu("gpu_vidia_b200", "pcie_fh", 2, 16, 3, Optional.empty(), 48, 12_800L, 131_072L, 5_200, 68, 290));
+        regHw(ctx, gpu("gpu_vidia_v100_sxm2", "sxm2", 1, 16, 2, Optional.of("sxm"), 12, 1_600L, 8_192L, 900, 35, 130));
+        regHw(ctx, gpu("gpu_vidia_a100_sxm", "sxm2", 1, 16, 2, Optional.of("sxm"), 24, 4_800L, 32_768L, 1_900, 48, 185));
+        regHw(ctx, gpu("gpu_vidia_h100_sxm", "sxm5", 1, 16, 4, Optional.of("sxm"), 48, 16_000L, 131_072L, 3_600, 60, 250));
+        regHw(ctx, gpu("gpu_vidia_b200_sxm", "sxm5", 1, 16, 4, Optional.of("sxm"), 64, 51_200L, 262_144L, 7_600, 75, 340));
 
         // ---------------------------------------------------------------------
-        // 7 PCIe Expansion Cards (pcie_lp, w=1)
+        // 9 PCIe Expansion Cards (7 pcie_lp + 2 SAS expanders)
         // ---------------------------------------------------------------------
-        regHw(ctx, card("card_hba_8", 0, new HardwareDefinition.Modifiers(8, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 20, 10));
-        regHw(ctx, card("card_hba_16", 0, new HardwareDefinition.Modifiers(16, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 50, 20));
-        regHw(ctx, card("card_hba_24", 0, new HardwareDefinition.Modifiers(24, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 120, 35));
-        regHw(ctx, card("card_clock_overdrive", 2, new HardwareDefinition.Modifiers(0, 0, 1.20, 1.30, 1.30, 1.0, 0.0, 1.0, 1.0), 80, 25));
-        regHw(ctx, card("card_nic_offload", 2, new HardwareDefinition.Modifiers(0, 2048, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 150, 25));
-        regHw(ctx, card("card_eco_controller", 1, new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.65, 0.65), 10, 5));
-        regHw(ctx, card("card_research_coproc", 1, new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.50, 1.0, 1.0), 250, 40));
+        regHw(ctx, card("card_hba_8", "pcie_lp", 8, false, 0, new HardwareDefinition.Modifiers(8, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 20, 10, 10));
+        regHw(ctx, card("card_hba_16", "pcie_lp", 8, false, 0, new HardwareDefinition.Modifiers(16, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 50, 20, 20));
+        regHw(ctx, card("card_hba_24", "pcie_lp", 8, false, 0, new HardwareDefinition.Modifiers(24, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 120, 35, 35));
+        regHw(ctx, card("card_sas_expander_24", "pcie_lp", 8, true, 0, new HardwareDefinition.Modifiers(24, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 45, 15, 15));
+        regHw(ctx, card("card_sas_expander_48", "pcie_fh", 8, true, 0, new HardwareDefinition.Modifiers(48, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 90, 30, 30));
+        regHw(ctx, card("card_clock_overdrive", "pcie_lp", 4, false, 2, new HardwareDefinition.Modifiers(0, 0, 1.20, 1.30, 1.30, 1.0, 0.0, 1.0, 1.0), 80, 25, 25));
+        regHw(ctx, card("card_nic_offload", "pcie_lp", 8, false, 2, new HardwareDefinition.Modifiers(0, 2048, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 150, 25, 25));
+        regHw(ctx, card("card_eco_controller", "pcie_lp", 4, false, 1, new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.65, 0.65), 10, 5, 5));
+        regHw(ctx, card("card_research_coproc", "pcie_lp", 8, false, 1, new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.50, 1.0, 1.0), 250, 40, 40));
 
         // ---------------------------------------------------------------------
         // 12 Storage Drives (6 Item + 6 Fluid)
@@ -370,14 +372,14 @@ public final class ModDatapackEntries {
 
     private static HardwareDefinition board(
             String name, List<String> sockets, int cpuSockets, String memType, int ramSlots,
-            int onboardDrives, String slotType, int expSlots, int minChassisU,
+            int onboardDrives, String slotType, int expSlots, int pcieLanes, int minChassisU,
             Optional<String> reqTag, HardwareDefinition.Synergy synergy, int fe, int idleHu
     ) {
         return new HardwareDefinition(
                 id(name), "board",
                 new HardwareDefinition.Compatibility(minChassisU, reqTag, Optional.empty(), Optional.empty(), sockets,
                         Optional.of(memType), Optional.of(slotType), 1, 0, 0),
-                new HardwareDefinition.Slots(cpuSockets, ramSlots, expSlots, onboardDrives, 0, 0),
+                new HardwareDefinition.Slots(cpuSockets, ramSlots, expSlots, onboardDrives, 0, 0, pcieLanes),
                 synergy,
                 HardwareDefinition.Modifiers.DEFAULT,
                 new HardwareDefinition.Stats(0, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
@@ -391,7 +393,7 @@ public final class ModDatapackEntries {
         return new HardwareDefinition(
                 id(name), "blade",
                 new HardwareDefinition.Compatibility(4, Optional.of("blade"), Optional.empty(), Optional.of(socket), List.of(),
-                        Optional.of(memType), Optional.of("blade_bay"), 1, 0, 0),
+                        Optional.of(memType), Optional.of("blade_bay"), 1, 0, 0, 32, false),
                 new HardwareDefinition.Slots(cpuSockets, ramSlots, 0, 0, 0, 0),
                 HardwareDefinition.Synergy.DEFAULT,
                 HardwareDefinition.Modifiers.DEFAULT,
@@ -429,13 +431,13 @@ public final class ModDatapackEntries {
     }
 
     private static HardwareDefinition gpu(
-            String name, String slotType, int width, int minChassisU, Optional<String> reqTag,
+            String name, String slotType, int width, int lanesRequired, int minChassisU, Optional<String> reqTag,
             int batchFactor, long gcuPerSec, long maxNodes, int fe, int idleHu, int loadHu
     ) {
         return new HardwareDefinition(
                 id(name), "gpu",
                 new HardwareDefinition.Compatibility(minChassisU, reqTag, Optional.empty(), Optional.empty(), List.of(),
-                        Optional.empty(), Optional.of(slotType), width, 0, 0),
+                        Optional.empty(), Optional.of(slotType), width, 0, 0, lanesRequired, false),
                 HardwareDefinition.Slots.EMPTY,
                 HardwareDefinition.Synergy.DEFAULT,
                 HardwareDefinition.Modifiers.DEFAULT,
@@ -445,17 +447,18 @@ public final class ModDatapackEntries {
     }
 
     private static HardwareDefinition card(
-            String name, int maxPerServer, HardwareDefinition.Modifiers modifiers, int fe, int idleHu
+            String name, String slotType, int lanesRequired, boolean requiresStorageController,
+            int maxPerServer, HardwareDefinition.Modifiers modifiers, int fe, int idleHu, int loadHu
     ) {
         return new HardwareDefinition(
                 id(name), "expansion_card",
                 new HardwareDefinition.Compatibility(1, Optional.empty(), Optional.empty(), Optional.empty(), List.of(),
-                        Optional.empty(), Optional.of("pcie_lp"), 1, maxPerServer, 0),
+                        Optional.empty(), Optional.of(slotType), 1, maxPerServer, 0, lanesRequired, requiresStorageController),
                 HardwareDefinition.Slots.EMPTY,
                 HardwareDefinition.Synergy.DEFAULT,
                 modifiers,
                 new HardwareDefinition.Stats(0, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
-                        0, 0, 0, 0L, 0L, 0, 0, fe, idleHu, idleHu)
+                        0, 0, 0, 0L, 0L, 0, 0, fe, idleHu, loadHu)
         );
     }
 

@@ -57,7 +57,7 @@ import java.util.Optional;
  * backing, atomic non-destructive unpack/save, and server-authoritative partition registration).
  */
 public final class ServerBenchMenu extends AbstractContainerMenu {
-    public static final int IMAGE_WIDTH = 368;
+    public static final int IMAGE_WIDTH = 388;
     public static final int IMAGE_HEIGHT = 252;
 
     public static final int BASE_SLOT_X = 17;
@@ -828,6 +828,10 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             }
         }
         return true;
+    }
+
+    public HardwareLookup getHardwareLookup() {
+        return getLookup();
     }
 
     private HardwareLookup getLookup() {

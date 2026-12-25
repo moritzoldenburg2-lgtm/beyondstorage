@@ -1,6 +1,7 @@
 {
   "category": "expansion_card",
   "compatibility": {
+    "lanes_required": 8,
     "slot_type": "pcie_lp"
   },
   "item": "beyondstorage:card_hba_8",

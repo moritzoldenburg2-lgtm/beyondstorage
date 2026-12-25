@@ -13,6 +13,7 @@
     "cpu_sockets": 2,
     "expansion_slots": 6,
     "onboard_drive_ports": 12,
+    "pcie_lanes": 96,
     "ram_slots": 16
   },
   "stats": {

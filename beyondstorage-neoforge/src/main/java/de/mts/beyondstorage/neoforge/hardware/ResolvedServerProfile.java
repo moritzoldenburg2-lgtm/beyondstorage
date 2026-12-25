@@ -15,6 +15,10 @@ public record ResolvedServerProfile(
         int usedExpansionSlots,
         int effectiveDriveBays,
         int usedDriveBays,
+        int maxChassisDriveBays,
+        int totalPcieLanes,
+        int usedPcieLanes,
+        boolean noLocalRamWarning,
         boolean sxmSynergyActive,
         int highClockCores,
         int bestHighClockStepTicks,
@@ -43,6 +47,41 @@ public record ResolvedServerProfile(
                 ? EMPTY_LONG_ARRAY
                 : partitionIds.clone();
         computeProfile = (computeProfile == null) ? ComputeProfile.NONE : computeProfile;
+    }
+
+    public ResolvedServerProfile(
+            int heightU,
+            byte frontVariant,
+            int effectiveExpansionSlots,
+            int usedExpansionSlots,
+            int effectiveDriveBays,
+            int usedDriveBays,
+            boolean sxmSynergyActive,
+            int highClockCores,
+            int bestHighClockStepTicks,
+            int manyCoreCores,
+            int bestManyCoreStepTicks,
+            long totalRamMb,
+            int gpuBatchFactor,
+            long gpuGcuPerSec,
+            long gpuMaxGraphNodes,
+            int gpuLoadHeatHu,
+            int researchSpeedBonusBps,
+            int bonusBandwidthPerTick,
+            int fePerTick,
+            int idleHeatHu,
+            int maxHeatHu,
+            long[] partitionIds,
+            ComputeProfile computeProfile
+    ) {
+        this(
+                heightU, frontVariant, effectiveExpansionSlots, usedExpansionSlots,
+                effectiveDriveBays, usedDriveBays, effectiveDriveBays, 0, 0, totalRamMb <= 0L,
+                sxmSynergyActive, highClockCores, bestHighClockStepTicks, manyCoreCores,
+                bestManyCoreStepTicks, totalRamMb, gpuBatchFactor, gpuGcuPerSec,
+                gpuMaxGraphNodes, gpuLoadHeatHu, researchSpeedBonusBps, bonusBandwidthPerTick,
+                fePerTick, idleHeatHu, maxHeatHu, partitionIds, computeProfile
+        );
     }
 
     @Override

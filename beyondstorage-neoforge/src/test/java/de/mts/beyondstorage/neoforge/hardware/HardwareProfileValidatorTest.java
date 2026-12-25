@@ -492,4 +492,246 @@ class HardwareProfileValidatorTest {
                         0, 0, 0, 0L, 0L, 0, 0, fe, 0, 0)
         );
     }
+
+    @Test
+    void pureComputeServerWithZeroDrivesZeroGpusZeroLocalRamIsValid() {
+        HardwareLookup lookup = HardwareLookup.ofDefinitions(List.of(
+                chassis("chassis_3u", 3, "standard", 36, 5),
+                boardWithLanes("board_m5_hyper", 3, Optional.empty(), List.of("mbc_g5"), "ddr5", "pcie_fh",
+                        2, 24, 8, 12, 0, 128, 140, 70),
+                cpu("cpu_mbc_epyk_9754", "mbc_g5", 128, 2_300, false, 2_200, 105, 240)
+        ));
+        ServerHardwareComponent server = new ServerHardwareComponent(
+                id("chassis_3u"),
+                id("board_m5_hyper"),
+                List.of(ServerHardwareComponent.InstalledBlade.cpu(id("cpu_mbc_epyk_9754"))),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of()
+        );
+        HardwareValidationResult res = HardwareProfileValidator.validate(server, lookup, ScalingSnapshot.DEFAULT);
+        assertTrue(res.valid(), () -> "Pure compute build failed: " + res.issues());
+        ResolvedServerProfile profile = res.profile().orElseThrow();
+        assertEquals(ServerFrontVariant.COMPUTE, profile.frontVariant());
+        assertEquals(128, profile.manyCoreCores());
+        assertEquals(0L, profile.totalRamMb());
+        assertTrue(profile.noLocalRamWarning());
+        assertEquals(128, profile.totalPcieLanes());
+        assertEquals(0, profile.usedPcieLanes());
+        assertEquals(12, profile.effectiveDriveBays());
+        assertEquals(36, profile.maxChassisDriveBays());
+    }
+
+    @Test
+    void bladeNodeWithSingleCpuAndZeroLocalRamIsValid() {
+        HardwareLookup lookup = HardwareLookup.ofDefinitions(List.of(
+                chassis("chassis_4u_blade", 4, "blade", 0, 4),
+                boardWithLanes("board_blade_backplane", 4, Optional.of("blade"), List.of(), "none", "blade_bay",
+                        0, 0, 4, 0, 0, 128, 120, 60),
+                bladeWithLanes("blade_node_m5", "mbc_g5", "ddr5", 2, 8, 32, 20, 15),
+                cpu("cpu_mbc_epyk_9754", "mbc_g5", 128, 2_300, false, 2_200, 105, 240)
+        ));
+        BladeHardwareComponent bladeHw = new BladeHardwareComponent(
+                List.of(id("cpu_mbc_epyk_9754")),
+                List.of()
+        );
+        ServerHardwareComponent server = new ServerHardwareComponent(
+                id("chassis_4u_blade"),
+                id("board_blade_backplane"),
+                List.of(ServerHardwareComponent.InstalledBlade.blade(id("blade_node_m5"), bladeHw)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of()
+        );
+        HardwareValidationResult res = HardwareProfileValidator.validate(server, lookup, ScalingSnapshot.DEFAULT);
+        assertTrue(res.valid(), () -> "Single-CPU blade build failed: " + res.issues());
+        ResolvedServerProfile profile = res.profile().orElseThrow();
+        assertEquals(ServerFrontVariant.BLADE, profile.frontVariant());
+        assertEquals(128, profile.manyCoreCores());
+        assertTrue(profile.noLocalRamWarning());
+        assertEquals(32, profile.usedPcieLanes());
+        assertEquals(128, profile.totalPcieLanes());
+    }
+
+    @Test
+    void sasExpanderUnlocksAll60DriveBaysAndRejectsBoardWithoutStorageController() {
+        HardwareDefinition expander48 = cardWithLanes("card_sas_expander_48", "pcie_fh", 8, true, 48, 90, 30);
+        HardwareDefinition hba8 = cardWithLanes("card_hba_8", "pcie_lp", 8, false, 8, 20, 10);
+        HardwareLookup lookup = HardwareLookup.ofDefinitions(List.of(
+                chassis("chassis_4u", 4, "standard", 60, 8),
+                chassis("chassis_4u_sxm", 4, "sxm", 0, 8),
+                boardWithLanes("board_e4_ent", 2, Optional.empty(), List.of("exon_g4"), "ddr4", "pcie_fh",
+                        2, 12, 4, 8, 0, 64, 80, 45),
+                boardWithLanes("board_sxm5_octa", 4, Optional.of("sxm"), List.of("mbc_g5"), "ddr5", "sxm5",
+                        2, 8, 8, 0, 0, 128, 180, 90),
+                boardWithLanes("board_no_onboard", 2, Optional.empty(), List.of("exon_g4"), "ddr4", "pcie_fh",
+                        2, 8, 4, 0, 0, 64, 80, 45),
+                cpu("cpu_exon_plat_8280", "exon_g4", 28, 2_700, false, 720, 60, 145),
+                cpu("cpu_mbc_epyk_9754", "mbc_g5", 128, 2_300, false, 2_200, 105, 240),
+                drive("item_drive_t1", "item", 4_000L, 5),
+                expander48,
+                hba8
+        ));
+
+        // 8 onboard + 48 expander + 8 HBA = 64 -> capped at chassis_4u.maxDriveBays = 60!
+        List<ServerHardwareComponent.DriveRef> sixtyDrives = java.util.stream.IntStream.range(1, 61)
+                .mapToObj(i -> new ServerHardwareComponent.DriveRef(id("item_drive_t1"), i))
+                .toList();
+        ServerHardwareComponent full60 = new ServerHardwareComponent(
+                id("chassis_4u"),
+                id("board_e4_ent"),
+                List.of(ServerHardwareComponent.InstalledBlade.cpu(id("cpu_exon_plat_8280"))),
+                List.of(),
+                List.of(),
+                List.of(id("card_sas_expander_48"), id("card_hba_8")),
+                sixtyDrives
+        );
+        HardwareValidationResult ok60 = HardwareProfileValidator.validate(full60, lookup, ScalingSnapshot.DEFAULT);
+        assertTrue(ok60.valid(), () -> "60-bay SAS expander build failed: " + ok60.issues());
+        assertEquals(60, ok60.profile().orElseThrow().effectiveDriveBays());
+        assertEquals(60, ok60.profile().orElseThrow().usedDriveBays());
+        assertEquals(60, ok60.profile().orElseThrow().maxChassisDriveBays());
+        assertEquals(16, ok60.profile().orElseThrow().usedPcieLanes());
+
+        // Negative 1: SXM5 octa board has 0 onboard ports and 0 chassis bays.
+        ServerHardwareComponent badSxm = new ServerHardwareComponent(
+                id("chassis_4u_sxm"),
+                id("board_sxm5_octa"),
+                List.of(ServerHardwareComponent.InstalledBlade.cpu(id("cpu_mbc_epyk_9754"))),
+                List.of(),
+                List.of(),
+                List.of(id("card_sas_expander_48")),
+                List.of()
+        );
+        HardwareValidationResult resBadSxm = HardwareProfileValidator.validate(badSxm, lookup, ScalingSnapshot.DEFAULT);
+        assertFalse(resBadSxm.valid());
+        assertTrue(resBadSxm.hasIssueKey("beyondstorage.validation.expander_requires_controller"));
+
+        // Negative 2: Standard chassis with 60 bays, board with 0 onboard ports, and NO HBA card.
+        ServerHardwareComponent badNoHba = new ServerHardwareComponent(
+                id("chassis_4u"),
+                id("board_no_onboard"),
+                List.of(ServerHardwareComponent.InstalledBlade.cpu(id("cpu_exon_plat_8280"))),
+                List.of(),
+                List.of(),
+                List.of(id("card_sas_expander_48")),
+                List.of()
+        );
+        HardwareValidationResult resNoHba = HardwareProfileValidator.validate(badNoHba, lookup, ScalingSnapshot.DEFAULT);
+        assertFalse(resNoHba.valid());
+        assertTrue(resNoHba.hasIssueKey("beyondstorage.validation.expander_requires_controller"));
+
+        // ServerBenchEngine.computeLayout should also gate expander bays without controller.
+        ServerBenchEngine.BenchSnapshot noHbaSnap = new ServerBenchEngine.BenchSnapshot(
+                id("chassis_4u"),
+                id("board_no_onboard"),
+                new ServerBenchEngine.BladeSlotInput[ServerBenchEngine.CPU_SLOT_COUNT],
+                new Identifier[ServerBenchEngine.RAM_SLOT_COUNT],
+                new Identifier[]{id("card_sas_expander_48"), null, null, null, null, null, null, null},
+                new ServerBenchEngine.DriveSlotInput[ServerBenchEngine.DRIVE_SLOT_COUNT]
+        );
+        assertEquals(0, ServerBenchEngine.computeLayout(noHbaSnap, lookup).activeDriveBays());
+    }
+
+    @Test
+    void pcieLaneBudgetExceededTriggersValidationError() {
+        HardwareLookup lookup = HardwareLookup.ofDefinitions(List.of(
+                chassis("chassis_4u", 4, "standard", 60, 8),
+                boardWithLanes("board_e3_dual", 2, Optional.empty(), List.of("exon_g3"), "ddr3", "pcie_fh",
+                        2, 8, 5, 8, 0, 40, 50, 30),
+                cpu("cpu_exon_e5_2680", "exon_g3", 8, 2_700, false, 240, 35, 85),
+                gpuWithLanes("gpu_vidia_a100", 2, "pcie_fh", 1, 16, 16, 1_900L, 16_384L, 1_600, 42, 160),
+                cardWithLanes("card_hba_8", "pcie_lp", 8, false, 8, 20, 10)
+        ));
+        // 3 GPUs * 16 = 48 lanes > 40 board lanes!
+        ServerHardwareComponent overloaded = new ServerHardwareComponent(
+                id("chassis_4u"),
+                id("board_e3_dual"),
+                List.of(ServerHardwareComponent.InstalledBlade.cpu(id("cpu_exon_e5_2680"))),
+                List.of(),
+                List.of(id("gpu_vidia_a100"), id("gpu_vidia_a100"), id("gpu_vidia_a100")),
+                List.of(),
+                List.of()
+        );
+        HardwareValidationResult bad = HardwareProfileValidator.validate(overloaded, lookup, ScalingSnapshot.DEFAULT);
+        assertFalse(bad.valid());
+        assertTrue(bad.hasIssueKey("beyondstorage.validation.lanes_exceeded"));
+
+        // 2 GPUs * 16 + 1 HBA * 8 = 40 == 40 board lanes -> exact fit!
+        ServerHardwareComponent exact = new ServerHardwareComponent(
+                id("chassis_4u"),
+                id("board_e3_dual"),
+                List.of(ServerHardwareComponent.InstalledBlade.cpu(id("cpu_exon_e5_2680"))),
+                List.of(),
+                List.of(id("gpu_vidia_a100"), id("gpu_vidia_a100")),
+                List.of(id("card_hba_8")),
+                List.of()
+        );
+        HardwareValidationResult ok = HardwareProfileValidator.validate(exact, lookup, ScalingSnapshot.DEFAULT);
+        assertTrue(ok.valid(), () -> "Exact 40-lane build failed: " + ok.issues());
+        assertEquals(40, ok.profile().orElseThrow().usedPcieLanes());
+        assertEquals(40, ok.profile().orElseThrow().totalPcieLanes());
+    }
+
+    private static HardwareDefinition boardWithLanes(
+            String name, int minU, Optional<String> reqTag, List<String> sockets, String memType, String slotType,
+            int cpuSockets, int ramSlots, int expSlots, int onboardDrives, int maxGpus, int pcieLanes,
+            int fe, int idleHeat
+    ) {
+        return new HardwareDefinition(
+                id(name), "board",
+                new HardwareDefinition.Compatibility(minU, reqTag, Optional.empty(), Optional.empty(), sockets,
+                        memType.isEmpty() ? Optional.empty() : Optional.of(memType), Optional.of(slotType), 1, 0, maxGpus),
+                new HardwareDefinition.Slots(cpuSockets, ramSlots, expSlots, onboardDrives, 0, 0, pcieLanes),
+                HardwareDefinition.Synergy.DEFAULT,
+                HardwareDefinition.Modifiers.DEFAULT,
+                new HardwareDefinition.Stats(0, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
+                        0, 0, 0, 0L, 0L, 0, 0, fe, idleHeat, idleHeat)
+        );
+    }
+
+    private static HardwareDefinition bladeWithLanes(
+            String name, String socket, String memType, int cpuSockets, int ramSlots, int lanesRequired, int fe, int idleHeat
+    ) {
+        return new HardwareDefinition(
+                id(name), "blade",
+                new HardwareDefinition.Compatibility(4, Optional.of("blade"), Optional.empty(), Optional.of(socket), List.of(),
+                        Optional.of(memType), Optional.of("blade_bay"), 1, 0, 0, lanesRequired, false),
+                new HardwareDefinition.Slots(cpuSockets, ramSlots, 0, 0, 0, 0),
+                HardwareDefinition.Synergy.DEFAULT,
+                HardwareDefinition.Modifiers.DEFAULT,
+                new HardwareDefinition.Stats(0, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
+                        0, 0, 0, 0L, 0L, 0, 0, fe, idleHeat, idleHeat)
+        );
+    }
+
+    private static HardwareDefinition gpuWithLanes(
+            String name, int minU, String slotType, int slotWidth, int lanesRequired, int batch, long gcu, long maxNodes,
+            int fe, int idleHeat, int loadHeat
+    ) {
+        return new HardwareDefinition(
+                id(name), "gpu",
+                new HardwareDefinition.Compatibility(minU, Optional.empty(), Optional.empty(), Optional.empty(), List.of(),
+                        Optional.empty(), Optional.of(slotType), slotWidth, 0, 0, lanesRequired, false),
+                HardwareDefinition.Slots.EMPTY, HardwareDefinition.Synergy.DEFAULT, HardwareDefinition.Modifiers.DEFAULT,
+                new HardwareDefinition.Stats(0, 0, 0, false, 0L, batch, gcu, maxNodes, Optional.empty(), 0L,
+                        0, 0, 0, 0L, 0L, 0, 0, fe, idleHeat, loadHeat)
+        );
+    }
+
+    private static HardwareDefinition cardWithLanes(
+            String name, String slotType, int lanesRequired, boolean requiresController, int addBays, int fe, int idleHeat
+    ) {
+        return new HardwareDefinition(
+                id(name), "expansion_card",
+                new HardwareDefinition.Compatibility(1, Optional.empty(), Optional.empty(), Optional.empty(), List.of(),
+                        Optional.empty(), Optional.of(slotType), 1, 0, 0, lanesRequired, requiresController),
+                HardwareDefinition.Slots.EMPTY, HardwareDefinition.Synergy.DEFAULT,
+                new HardwareDefinition.Modifiers(addBays, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0),
+                new HardwareDefinition.Stats(0, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
+                        0, 0, 0, 0L, 0L, 0, 0, fe, idleHeat, idleHeat)
+        );
+    }
 }

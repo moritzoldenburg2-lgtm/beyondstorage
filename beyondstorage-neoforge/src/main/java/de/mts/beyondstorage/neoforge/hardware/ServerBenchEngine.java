@@ -483,7 +483,8 @@ public final class ServerBenchEngine {
 
         boolean[] blocked = new boolean[EXP_SLOT_COUNT];
         int lockedMask = 0;
-        int bonusDriveBays = 0;
+        int hbaDriveBays = 0;
+        int expanderDriveBays = 0;
 
         for (int k = 0; k < EXP_SLOT_COUNT; k++) {
             if (blocked[k]) {
@@ -503,10 +504,17 @@ public final class ServerBenchEngine {
                 lockedMask |= (1 << (k + 1));
             }
             if (cat == HardwareCategory.EXPANSION_CARD && k < activeExp) {
-                bonusDriveBays += Math.max(0, expDef.modifiers().addDriveBays());
+                int add = Math.max(0, expDef.modifiers().addDriveBays());
+                if (expDef.compatibility().requiresStorageController()) {
+                    expanderDriveBays += add;
+                } else {
+                    hbaDriveBays += add;
+                }
             }
         }
 
+        boolean hasStorageController = boardDef.slots().onboardDrivePorts() > 0 || hbaDriveBays > 0;
+        int bonusDriveBays = hbaDriveBays + (hasStorageController ? expanderDriveBays : 0);
         int activeDrives = Math.max(0, Math.min(
                 DRIVE_SLOT_COUNT,
                 Math.min(chassisDef.slots().maxDriveBays(), boardDef.slots().onboardDrivePorts() + bonusDriveBays)

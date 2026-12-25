@@ -1,0 +1,851 @@
+package de.mts.beyondstorage.neoforge.hardware;
+
+import de.mts.beyondstorage.core.CoreConstants;
+import de.mts.beyondstorage.core.rack.ServerFrontVariant;
+import de.mts.beyondstorage.neoforge.client.ui.UiNumberFormatter;
+import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
+import de.mts.beyondstorage.neoforge.component.BladeHardwareComponent;
+import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
+import de.mts.beyondstorage.neoforge.data.hardware.HardwareCategory;
+import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Pure, FML-free formatter that builds datacenter-styled tooltip lines for every Beyond Storage
+ * hardware item from the synchronized {@code beyondstorage:hardware} registry.
+ *
+ * <p>Decoupled from {@code BuiltInRegistries} and {@code I18n} via functional interfaces so it is
+ * directly unit-testable in headless JUnit 5 tests.
+ */
+public final class HardwareTooltipFormatter {
+    private static final int COMPAT_WRAP_PER_LINE = 3;
+
+    private HardwareTooltipFormatter() {
+    }
+
+    public record StyledSpan(String text, int colorArgb) {
+        public StyledSpan {
+            Objects.requireNonNull(text, "text");
+        }
+    }
+
+    public record TooltipLine(List<StyledSpan> spans) {
+        public TooltipLine {
+            spans = List.copyOf(Objects.requireNonNull(spans, "spans"));
+        }
+
+        public static TooltipLine single(String text, int colorArgb) {
+            return new TooltipLine(List.of(new StyledSpan(text, colorArgb)));
+        }
+
+        public static TooltipLine labeled(String label, String value, int valueColor) {
+            return new TooltipLine(List.of(
+                    new StyledSpan(label + ": ", UiTokens.TEXT_SECONDARY),
+                    new StyledSpan(value, valueColor)
+            ));
+        }
+
+        public String plainText() {
+            StringBuilder sb = new StringBuilder();
+            for (StyledSpan s : this.spans) {
+                sb.append(s.text());
+            }
+            return sb.toString();
+        }
+    }
+
+    @FunctionalInterface
+    public interface Translator {
+        String translate(String key, Object... args);
+    }
+
+    @FunctionalInterface
+    public interface ItemNameResolver {
+        String resolveName(Identifier itemId);
+    }
+
+    public record StackTooltipData(
+            @Nullable ServerHardwareComponent serverHardware,
+            @Nullable BladeHardwareComponent bladeHardware,
+            long drivePartitionId,
+            long storedEnergyFe,
+            boolean isBezel
+    ) {
+        public static final StackTooltipData EMPTY = new StackTooltipData(null, null, 0L, -1L, false);
+    }
+
+    /**
+     * Precomputed socket -> compatible boards/blades lookup cache rebuilt only on registry reload.
+     */
+    public static final class SocketBoardIndex {
+        public static final SocketBoardIndex EMPTY = new SocketBoardIndex(Map.of(), List.of());
+
+        private final Map<String, List<Identifier>> hostsBySocket;
+        private final List<Identifier> bladeBackplanes;
+
+        private SocketBoardIndex(Map<String, List<Identifier>> hostsBySocket, List<Identifier> bladeBackplanes) {
+            this.hostsBySocket = hostsBySocket;
+            this.bladeBackplanes = bladeBackplanes;
+        }
+
+        public static SocketBoardIndex build(Collection<HardwareDefinition> definitions) {
+            if (definitions == null || definitions.isEmpty()) {
+                return EMPTY;
+            }
+            List<HardwareDefinition> sorted = new ArrayList<>();
+            for (HardwareDefinition def : definitions) {
+                if (def == null) {
+                    continue;
+                }
+                HardwareCategory cat = def.parsedCategory().orElse(null);
+                if (cat == HardwareCategory.BOARD || cat == HardwareCategory.BLADE) {
+                    sorted.add(def);
+                }
+            }
+            sorted.sort(Comparator
+                    .comparingInt((HardwareDefinition d) ->
+                            d.parsedCategory().orElse(null) == HardwareCategory.BOARD ? 0 : 1)
+                    .thenComparingInt(d -> d.compatibility().minChassisU())
+                    .thenComparing(d -> d.item().toString()));
+
+            Map<String, List<Identifier>> map = new LinkedHashMap<>();
+            List<Identifier> backplanes = new ArrayList<>();
+            for (HardwareDefinition def : sorted) {
+                HardwareCategory cat = def.parsedCategory().orElse(null);
+                if (cat == HardwareCategory.BOARD && ServerBenchEngine.isBladeBackplane(def)) {
+                    backplanes.add(def.item());
+                }
+                for (String socket : def.compatibility().effectiveSocketIds()) {
+                    String norm = socket.trim().toLowerCase(Locale.ROOT);
+                    if (!norm.isEmpty() && !"blade_bay".equals(norm)) {
+                        map.computeIfAbsent(norm, k -> new ArrayList<>()).add(def.item());
+                    }
+                }
+            }
+
+            Map<String, List<Identifier>> immutable = new HashMap<>(map.size() * 2);
+            for (Map.Entry<String, List<Identifier>> e : map.entrySet()) {
+                immutable.put(e.getKey(), List.copyOf(e.getValue()));
+            }
+            return new SocketBoardIndex(Map.copyOf(immutable), List.copyOf(backplanes));
+        }
+
+        public List<Identifier> hostsForSocket(String socketId) {
+            if (socketId == null || socketId.isBlank()) {
+                return List.of();
+            }
+            return this.hostsBySocket.getOrDefault(socketId.trim().toLowerCase(Locale.ROOT), List.of());
+        }
+
+        public List<Identifier> bladeBackplanes() {
+            return this.bladeBackplanes;
+        }
+    }
+
+    public static List<TooltipLine> formatTooltip(
+            Identifier itemId,
+            @Nullable HardwareDefinition def,
+            StackTooltipData stackData,
+            SocketBoardIndex index,
+            HardwareLookup lookup,
+            ScalingSnapshot scaling,
+            Translator tr,
+            ItemNameResolver names
+    ) {
+        Objects.requireNonNull(itemId, "itemId");
+        StackTooltipData data = (stackData == null) ? StackTooltipData.EMPTY : stackData;
+        SocketBoardIndex socketIndex = (index == null) ? SocketBoardIndex.EMPTY : index;
+        ScalingSnapshot effectiveScaling = (scaling == null) ? ScalingSnapshot.DEFAULT : scaling;
+        List<TooltipLine> lines = new ArrayList<>(8);
+
+        // 10. Assembled Servers (no HardwareDefinition entry for server_1u..4u)
+        if (data.serverHardware() != null && ServerBenchEngine.isAssembledServerItemId(itemId)) {
+            formatAssembledServer(data.serverHardware(), lookup, effectiveScaling, tr, names, lines);
+            return lines;
+        }
+
+        // 9h. Cosmetic Server Front Bezels
+        if (data.isBezel() || BezelCatalog.isBezelItemId(itemId)) {
+            lines.add(TooltipLine.single(tr.translate("beyondstorage.tooltip.bezel.summary"), UiTokens.TEXT_PRIMARY));
+            lines.add(TooltipLine.single(tr.translate("beyondstorage.tooltip.bezel.usage"), UiTokens.TEXT_SECONDARY));
+            return lines;
+        }
+
+        if (def == null) {
+            if (data.drivePartitionId() > 0L) {
+                lines.add(TooltipLine.single(
+                        tr.translate("beyondstorage.tooltip.drive.partition", data.drivePartitionId()),
+                        UiTokens.STATUS_EMERALD
+                ));
+            }
+            return lines;
+        }
+
+        HardwareCategory cat = def.parsedCategory().orElse(null);
+        if (cat == null) {
+            return lines;
+        }
+
+        switch (cat) {
+            case RAM -> formatRam(def, tr, lines);
+            case CPU -> formatCpu(def, socketIndex, tr, names, lines);
+            case BOARD -> formatBoard(def, tr, lines);
+            case GPU -> formatGpu(def, tr, lines);
+            case CHASSIS -> formatChassis(def, tr, lines);
+            case BLADE -> formatBlade(def, data.bladeHardware(), socketIndex, lookup, tr, names, lines);
+            case EXPANSION_CARD -> formatCard(def, tr, lines);
+            case DRIVE -> formatDrive(def, data.drivePartitionId(), effectiveScaling, tr, lines);
+            case SWITCH -> formatSwitch(def, tr, lines);
+            case ROUTER -> formatRouter(def, tr, lines);
+            case RACK_TERMINAL -> formatRackTerminal(def, tr, lines);
+            case COOLING -> formatCooling(def, tr, lines);
+            case POWER -> formatPower(def, data.storedEnergyFe(), tr, lines);
+            case TRANSCEIVER -> formatTransceiver(def, tr, lines);
+            case EXTRACTOR_CORE -> formatExtractorCore(def, tr, lines);
+        }
+
+        return lines;
+    }
+
+    /**
+     * Replaces raw registry IDs ({@code beyondstorage:*}) inside validation issue arguments with
+     * localized item display names and formats socket collections cleanly.
+     */
+    public static Object[] localizeIssueArguments(ValidationIssue issue, ItemNameResolver names) {
+        List<Object> raw = issue.arguments();
+        if (raw.isEmpty()) {
+            return new Object[0];
+        }
+        Object[] out = new Object[raw.size()];
+        for (int i = 0; i < raw.size(); i++) {
+            out[i] = localizeArg(raw.get(i), names);
+        }
+        return out;
+    }
+
+    private static Object localizeArg(Object arg, ItemNameResolver names) {
+        if (arg instanceof Identifier id) {
+            return names.resolveName(id);
+        }
+        if (arg instanceof Collection<?> col) {
+            if (col.isEmpty()) {
+                return "—";
+            }
+            List<String> parts = new ArrayList<>(col.size());
+            for (Object item : col) {
+                parts.add(String.valueOf(localizeArg(item, names)));
+            }
+            return String.join("/", parts);
+        }
+        if (arg instanceof String s && s.contains(":") && !s.contains(" ")) {
+            Identifier parsed = Identifier.tryParse(s);
+            if (parsed != null) {
+                String resolved = names.resolveName(parsed);
+                if (resolved != null && !resolved.isBlank()) {
+                    return resolved;
+                }
+            }
+        }
+        return arg;
+    }
+
+    private static void formatRam(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
+        String cap = UiNumberFormatter.formatRamMbSpaced(def.stats().ramMb());
+        String type = def.compatibility().memoryType().map(s -> s.toUpperCase(Locale.ROOT)).orElse("RAM");
+        lines.add(new TooltipLine(List.of(
+                new StyledSpan(tr.translate("beyondstorage.tooltip.label.memory") + ": ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(cap, UiTokens.ACCENT_CYAN),
+                new StyledSpan(" · " + type, UiTokens.TEXT_PRIMARY)
+        )));
+        addPowerHeatLine(def.stats().fePerTick(), def.stats().idleHeatHu(), def.stats().loadHeatHu(), tr, lines);
+    }
+
+    private static void formatCpu(
+            HardwareDefinition def,
+            SocketBoardIndex index,
+            Translator tr,
+            ItemNameResolver names,
+            List<TooltipLine> lines
+    ) {
+        HardwareDefinition.Stats s = def.stats();
+        String profileKey = s.highClock()
+                ? "beyondstorage.tooltip.cpu.profile_high_clock"
+                : (s.cores() >= 16 ? "beyondstorage.tooltip.cpu.profile_many_core" : "beyondstorage.tooltip.cpu.profile_standard");
+        lines.add(new TooltipLine(List.of(
+                new StyledSpan(tr.translate("beyondstorage.tooltip.label.cores") + ": ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(Integer.toString(s.cores()), UiTokens.ACCENT_CYAN),
+                new StyledSpan(" (" + tr.translate(profileKey) + ")", UiTokens.TEXT_PRIMARY)
+        )));
+
+        String ghz = formatGhz(s.clockMhz());
+        int stepTicks = CoreConstants.stepTicksForClockMhz(s.clockMhz());
+        lines.add(new TooltipLine(List.of(
+                new StyledSpan(tr.translate("beyondstorage.tooltip.label.clock") + ": ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(ghz, UiTokens.ACCENT_CYAN),
+                new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(tr.translate("beyondstorage.tooltip.cpu.step_ticks", stepTicks), UiTokens.TEXT_PRIMARY)
+        )));
+
+        Set<String> sockets = def.compatibility().effectiveSocketIds();
+        if (!sockets.isEmpty()) {
+            String socketStr = String.join(", ", sockets);
+            lines.add(TooltipLine.labeled(tr.translate("beyondstorage.tooltip.label.socket"), socketStr, UiTokens.TEXT_PRIMARY));
+
+            List<Identifier> compatible = new ArrayList<>();
+            for (String socket : sockets) {
+                for (Identifier hostId : index.hostsForSocket(socket)) {
+                    if (!compatible.contains(hostId)) {
+                        compatible.add(hostId);
+                    }
+                }
+            }
+            addFitsLines(compatible, tr, names, lines);
+        }
+
+        addPowerHeatLine(s.fePerTick(), s.idleHeatHu(), s.loadHeatHu(), tr, lines);
+    }
+
+    private static void formatBoard(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
+        HardwareDefinition.Compatibility c = def.compatibility();
+        HardwareDefinition.Slots sl = def.slots();
+        String slotTypeRaw = c.slotType().orElse("");
+        boolean isBladeBackplane = ServerBenchEngine.isBladeBackplane(def);
+
+        List<StyledSpan> formSpans = new ArrayList<>();
+        formSpans.add(new StyledSpan(tr.translate("beyondstorage.tooltip.label.min_chassis") + ": ", UiTokens.TEXT_SECONDARY));
+        formSpans.add(new StyledSpan(c.minChassisU() + "U", UiTokens.ACCENT_CYAN));
+        c.requiredChassisTag().ifPresent(tag ->
+                formSpans.add(new StyledSpan(" [" + formatTag(tag) + "]", UiTokens.STATUS_AMBER)));
+        lines.add(new TooltipLine(formSpans));
+
+        if (isBladeBackplane) {
+            int maxBlades = sl.cpuSockets() > 0 ? sl.cpuSockets() : sl.expansionSlots();
+            lines.add(TooltipLine.labeled(
+                    tr.translate("beyondstorage.tooltip.label.blade_bays"),
+                    maxBlades + "×",
+                    UiTokens.ACCENT_CYAN
+            ));
+        } else {
+            Set<String> sockets = c.effectiveSocketIds();
+            String sockList = sockets.isEmpty() ? "—" : "[" + String.join(", ", sockets) + "]";
+            lines.add(new TooltipLine(List.of(
+                    new StyledSpan(tr.translate("beyondstorage.tooltip.label.cpu_sockets") + ": ", UiTokens.TEXT_SECONDARY),
+                    new StyledSpan(sl.cpuSockets() + "× ", UiTokens.ACCENT_CYAN),
+                    new StyledSpan(sockList, UiTokens.TEXT_PRIMARY)
+            )));
+        }
+
+        if (sl.ramSlots() > 0) {
+            String memType = c.memoryType().map(m -> m.toUpperCase(Locale.ROOT)).orElse("RAM");
+            lines.add(new TooltipLine(List.of(
+                    new StyledSpan(tr.translate("beyondstorage.tooltip.label.memory") + ": ", UiTokens.TEXT_SECONDARY),
+                    new StyledSpan(sl.ramSlots() + "× ", UiTokens.ACCENT_CYAN),
+                    new StyledSpan(tr.translate("beyondstorage.tooltip.board.ram_slots", memType), UiTokens.TEXT_PRIMARY)
+            )));
+        } else if (isBladeBackplane) {
+            lines.add(TooltipLine.labeled(
+                    tr.translate("beyondstorage.tooltip.label.memory"),
+                    tr.translate("beyondstorage.tooltip.board.ram_via_blades"),
+                    UiTokens.TEXT_SECONDARY
+            ));
+        }
+
+        lines.add(new TooltipLine(List.of(
+                new StyledSpan(tr.translate("beyondstorage.tooltip.label.expansion") + ": ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(sl.expansionSlots() + "× " + formatSlotType(slotTypeRaw), UiTokens.TEXT_PRIMARY),
+                new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(tr.translate("beyondstorage.tooltip.lanes_count", sl.pcieLanes()), UiTokens.ACCENT_CYAN)
+        )));
+
+        lines.add(TooltipLine.labeled(
+                tr.translate("beyondstorage.tooltip.label.native_drives"),
+                tr.translate("beyondstorage.tooltip.board.onboard_bays", sl.onboardDrivePorts()),
+                sl.onboardDrivePorts() > 0 ? UiTokens.TEXT_PRIMARY : UiTokens.TEXT_SECONDARY
+        ));
+
+        HardwareDefinition.Synergy syn = def.synergy();
+        if (syn.minIdenticalGpus() > 0) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.board.synergy",
+                            syn.minIdenticalGpus(),
+                            formatMult(syn.gcuBonusMultiplier()),
+                            formatMult(syn.batchBonusMultiplier()),
+                            formatMult(syn.heatPenaltyMultiplier())),
+                    UiTokens.STATUS_EMERALD
+            ));
+        }
+
+        addPowerHeatLine(def.stats().fePerTick(), def.stats().idleHeatHu(), def.stats().loadHeatHu(), tr, lines);
+    }
+
+    private static void formatGpu(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
+        String path = def.item().getPath();
+        HardwareDefinition.Compatibility c = def.compatibility();
+        HardwareDefinition.Stats s = def.stats();
+        String slotRaw = c.slotType().orElse("pcie_fh");
+        boolean isSxm = slotRaw.equalsIgnoreCase("sxm2") || slotRaw.equalsIgnoreCase("sxm5");
+
+        String roleKey = isSxm
+                ? "beyondstorage.tooltip.gpu.role_sxm"
+                : (path.contains("_mbc_") ? "beyondstorage.tooltip.gpu.role_mbc" : "beyondstorage.tooltip.gpu.role_vidia");
+        lines.add(TooltipLine.single(tr.translate(roleKey), isSxm ? UiTokens.STATUS_EMERALD : UiTokens.TEXT_PRIMARY));
+
+        String widthLabel = tr.translate(c.slotWidth() >= 2
+                ? "beyondstorage.tooltip.slot_dual"
+                : "beyondstorage.tooltip.slot_single");
+        lines.add(new TooltipLine(List.of(
+                new StyledSpan(tr.translate("beyondstorage.tooltip.label.slot") + ": ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(formatSlotType(slotRaw) + " (" + widthLabel + ")", UiTokens.TEXT_PRIMARY),
+                new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(tr.translate("beyondstorage.tooltip.lanes_short", c.lanesRequired()), UiTokens.ACCENT_CYAN),
+                new StyledSpan(" · Min " + c.minChassisU() + "U", UiTokens.TEXT_SECONDARY)
+        )));
+
+        lines.add(new TooltipLine(List.of(
+                new StyledSpan(tr.translate("beyondstorage.tooltip.label.batch_factor") + ": ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan("×" + s.gpuBatchFactor(), UiTokens.ACCENT_CYAN),
+                new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(UiNumberFormatter.formatCompact(s.gpuGcuPerSec()) + " GCU/s", UiTokens.ACCENT_CYAN)
+        )));
+
+        lines.add(TooltipLine.labeled(
+                tr.translate("beyondstorage.tooltip.label.max_nodes"),
+                UiNumberFormatter.formatCompact(s.gpuMaxNodes()),
+                UiTokens.TEXT_PRIMARY
+        ));
+
+        if (isSxm) {
+            lines.add(TooltipLine.single(tr.translate("beyondstorage.tooltip.gpu.sxm_synergy"), UiTokens.STATUS_EMERALD));
+        }
+
+        addPowerHeatLine(s.fePerTick(), s.idleHeatHu(), s.loadHeatHu(), tr, lines);
+    }
+
+    private static void formatChassis(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
+        HardwareDefinition.Compatibility c = def.compatibility();
+        HardwareDefinition.Slots sl = def.slots();
+        List<StyledSpan> heightSpans = new ArrayList<>();
+        heightSpans.add(new StyledSpan(tr.translate("beyondstorage.tooltip.label.height") + ": ", UiTokens.TEXT_SECONDARY));
+        heightSpans.add(new StyledSpan(def.stats().heightU() + "U", UiTokens.ACCENT_CYAN));
+        c.chassisTag().ifPresent(tag ->
+                heightSpans.add(new StyledSpan(" [" + formatTag(tag) + "]", UiTokens.STATUS_AMBER)));
+        lines.add(new TooltipLine(heightSpans));
+
+        lines.add(TooltipLine.labeled(
+                tr.translate("beyondstorage.tooltip.label.max_drive_bays"),
+                Integer.toString(sl.maxDriveBays()),
+                sl.maxDriveBays() > 0 ? UiTokens.TEXT_PRIMARY : UiTokens.TEXT_SECONDARY
+        ));
+
+        String expText = sl.maxExpansionSlots() + "× " + formatSlotType(c.slotType().orElse("pcie_fh"));
+        if (c.maxGpus() > 0) {
+            expText += " (" + tr.translate("beyondstorage.tooltip.chassis.max_gpus", c.maxGpus()) + ")";
+        }
+        lines.add(TooltipLine.labeled(tr.translate("beyondstorage.tooltip.label.max_expansion"), expText, UiTokens.TEXT_PRIMARY));
+        addPowerHeatLine(def.stats().fePerTick(), def.stats().idleHeatHu(), def.stats().loadHeatHu(), tr, lines);
+    }
+
+    private static void formatBlade(
+            HardwareDefinition def,
+            @Nullable BladeHardwareComponent bladeHw,
+            SocketBoardIndex index,
+            HardwareLookup lookup,
+            Translator tr,
+            ItemNameResolver names,
+            List<TooltipLine> lines
+    ) {
+        HardwareDefinition.Compatibility c = def.compatibility();
+        HardwareDefinition.Slots sl = def.slots();
+        String fitsText = index.bladeBackplanes().isEmpty()
+                ? "Board Blade Backplane"
+                : joinNames(index.bladeBackplanes(), names);
+
+        lines.add(new TooltipLine(List.of(
+                new StyledSpan(tr.translate("beyondstorage.tooltip.label.form_factor") + ": ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan("Blade Bay (" + tr.translate("beyondstorage.tooltip.lanes_short", c.lanesRequired()) + ")", UiTokens.ACCENT_CYAN),
+                new StyledSpan(" · " + tr.translate("beyondstorage.tooltip.label.fits") + ": ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(fitsText, UiTokens.TEXT_PRIMARY)
+        )));
+
+        String socketStr = String.join(", ", c.effectiveSocketIds());
+        String memStr = c.memoryType().map(m -> m.toUpperCase(Locale.ROOT)).orElse("DDR5");
+        lines.add(TooltipLine.labeled(
+                tr.translate("beyondstorage.tooltip.label.capacity"),
+                tr.translate("beyondstorage.tooltip.blade.capacity", sl.cpuSockets(), socketStr, sl.ramSlots(), memStr),
+                UiTokens.TEXT_PRIMARY
+        ));
+
+        addPowerHeatLine(def.stats().fePerTick(), def.stats().idleHeatHu(), def.stats().loadHeatHu(), tr, lines);
+
+        if (bladeHw != null && (!bladeHw.cpuIds().isEmpty() || !bladeHw.ramIds().isEmpty())) {
+            int totalCores = 0;
+            List<String> cpuNames = new ArrayList<>(bladeHw.cpuIds().size());
+            for (Identifier cpuId : bladeHw.cpuIds()) {
+                cpuNames.add(names.resolveName(cpuId));
+                Optional<HardwareDefinition> cpuDef = lookup.findByItem(cpuId);
+                if (cpuDef.isPresent()) {
+                    totalCores += Math.max(0, cpuDef.get().stats().cores());
+                }
+            }
+            long ramMb = 0L;
+            for (Identifier ramId : bladeHw.ramIds()) {
+                Optional<HardwareDefinition> ramDef = lookup.findByItem(ramId);
+                if (ramDef.isPresent()) {
+                    ramMb += Math.max(0L, ramDef.get().stats().ramMb());
+                }
+            }
+            lines.add(TooltipLine.labeled(
+                    tr.translate("beyondstorage.tooltip.label.installed_cpus"),
+                    String.join(", ", cpuNames) + " (" + totalCores + "C)",
+                    UiTokens.STATUS_EMERALD
+            ));
+            lines.add(TooltipLine.labeled(
+                    tr.translate("beyondstorage.tooltip.label.installed_ram"),
+                    UiNumberFormatter.formatRamMbSpaced(ramMb),
+                    ramMb > 0L ? UiTokens.ACCENT_CYAN : UiTokens.STATUS_AMBER
+            ));
+        }
+    }
+
+    private static void formatCard(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
+        HardwareDefinition.Compatibility c = def.compatibility();
+        HardwareDefinition.Modifiers m = def.modifiers();
+        String widthLabel = tr.translate(c.slotWidth() >= 2
+                ? "beyondstorage.tooltip.slot_dual"
+                : "beyondstorage.tooltip.slot_single");
+
+        List<StyledSpan> slotSpans = new ArrayList<>();
+        slotSpans.add(new StyledSpan(tr.translate("beyondstorage.tooltip.label.slot") + ": ", UiTokens.TEXT_SECONDARY));
+        slotSpans.add(new StyledSpan(formatSlotType(c.slotType().orElse("pcie_lp")) + " (" + widthLabel + ")", UiTokens.TEXT_PRIMARY));
+        slotSpans.add(new StyledSpan(" · ", UiTokens.TEXT_SECONDARY));
+        slotSpans.add(new StyledSpan(tr.translate("beyondstorage.tooltip.lanes_short", c.lanesRequired()), UiTokens.ACCENT_CYAN));
+        if (c.maxPerServer() > 0) {
+            slotSpans.add(new StyledSpan(" · " + tr.translate("beyondstorage.tooltip.card.max_per_server", c.maxPerServer()), UiTokens.STATUS_AMBER));
+        }
+        lines.add(new TooltipLine(slotSpans));
+
+        if (m.addDriveBays() > 0) {
+            if (c.requiresStorageController()) {
+                lines.add(TooltipLine.single(
+                        tr.translate("beyondstorage.tooltip.card.sas_expander", m.addDriveBays()),
+                        UiTokens.STATUS_EMERALD
+                ));
+            } else {
+                lines.add(TooltipLine.single(
+                        tr.translate("beyondstorage.tooltip.card.hba", m.addDriveBays()),
+                        UiTokens.STATUS_EMERALD
+                ));
+            }
+        }
+        if (m.addBandwidthPerTick() > 0) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.card.bandwidth", m.addBandwidthPerTick()),
+                    UiTokens.ACCENT_CYAN
+            ));
+        }
+        if (Math.abs(m.clockMultiplier() - 1.0) > 1e-6) {
+            int clkPct = (int) Math.round((m.clockMultiplier() - 1.0) * 100.0);
+            int fePct = (int) Math.round((m.cpuFeMultiplier() - 1.0) * 100.0);
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.card.overdrive", clkPct, fePct),
+                    UiTokens.STATUS_AMBER
+            ));
+        }
+        if (m.idlePowerMultiplier() < 0.999) {
+            int pct = (int) Math.round((1.0 - m.idlePowerMultiplier()) * 100.0);
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.card.eco", pct),
+                    UiTokens.STATUS_EMERALD
+            ));
+        }
+        if (m.researchGcuBonusMultiplier() > 1e-6) {
+            int pct = (int) Math.round(m.researchGcuBonusMultiplier() * 100.0);
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.card.research", pct),
+                    UiTokens.STATUS_EMERALD
+            ));
+        }
+
+        addPowerHeatLine(def.stats().fePerTick(), def.stats().idleHeatHu(), def.stats().loadHeatHu(), tr, lines);
+    }
+
+    private static void formatDrive(
+            HardwareDefinition def,
+            long partitionId,
+            ScalingSnapshot scaling,
+            Translator tr,
+            List<TooltipLine> lines
+    ) {
+        long scaledCap = ServerBenchEngine.scaleDriveCapacity(def, scaling);
+        boolean fluid = ServerBenchEngine.isFluidDrive(def);
+        if (fluid) {
+            lines.add(new TooltipLine(List.of(
+                    new StyledSpan(tr.translate("beyondstorage.tooltip.drive.fluid") + ": ", UiTokens.TEXT_SECONDARY),
+                    new StyledSpan(UiNumberFormatter.formatBucketsFromMb(scaledCap), UiTokens.ACCENT_CYAN),
+                    new StyledSpan(" (" + UiNumberFormatter.formatThousands(scaledCap) + " mB)", UiTokens.TEXT_PRIMARY)
+            )));
+        } else {
+            lines.add(new TooltipLine(List.of(
+                    new StyledSpan(tr.translate("beyondstorage.tooltip.drive.item") + ": ", UiTokens.TEXT_SECONDARY),
+                    new StyledSpan(UiNumberFormatter.formatCompact(scaledCap) + " Items", UiTokens.ACCENT_CYAN)
+            )));
+        }
+        addPowerHeatLine(def.stats().fePerTick(), def.stats().idleHeatHu(), def.stats().loadHeatHu(), tr, lines);
+        if (partitionId > 0L) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.drive.partition", partitionId),
+                    UiTokens.STATUS_EMERALD
+            ));
+        }
+    }
+
+    private static void formatSwitch(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
+        HardwareDefinition.Stats s = def.stats();
+        lines.add(new TooltipLine(List.of(
+                new StyledSpan(s.heightU() + "U", UiTokens.TEXT_PRIMARY),
+                new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(s.portsProvided() + " Ports", UiTokens.ACCENT_CYAN),
+                new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(UiNumberFormatter.formatCompact(s.bandwidthPerTick()) + " BW/t", UiTokens.ACCENT_CYAN)
+        )));
+        addPowerHeatLine(s.fePerTick(), s.idleHeatHu(), s.loadHeatHu(), tr, lines);
+    }
+
+    private static void formatRouter(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
+        HardwareDefinition.Stats s = def.stats();
+        lines.add(TooltipLine.single(tr.translate("beyondstorage.tooltip.router.summary", s.heightU()), UiTokens.TEXT_PRIMARY));
+        addPowerHeatLine(s.fePerTick(), s.idleHeatHu(), s.loadHeatHu(), tr, lines);
+    }
+
+    private static void formatRackTerminal(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
+        HardwareDefinition.Stats s = def.stats();
+        lines.add(TooltipLine.single(tr.translate("beyondstorage.tooltip.rack_terminal.summary", s.heightU()), UiTokens.TEXT_PRIMARY));
+        addPowerHeatLine(s.fePerTick(), s.idleHeatHu(), s.loadHeatHu(), tr, lines);
+    }
+
+    private static void formatCooling(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
+        HardwareDefinition.Stats s = def.stats();
+        lines.add(new TooltipLine(List.of(
+                new StyledSpan(s.heightU() + "U · " + tr.translate("beyondstorage.tooltip.label.cooling") + ": ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan("-" + s.coolingCapacityHu() + " HU", UiTokens.STATUS_EMERALD),
+                new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(s.fePerTick() + " FE/t", UiTokens.STATUS_AMBER)
+        )));
+    }
+
+    private static void formatPower(HardwareDefinition def, long storedEnergyFe, Translator tr, List<TooltipLine> lines) {
+        HardwareDefinition.Stats s = def.stats();
+        lines.add(new TooltipLine(List.of(
+                new StyledSpan(s.heightU() + "U · " + tr.translate("beyondstorage.tooltip.label.capacity") + ": ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(UiNumberFormatter.formatFe(s.energyCapacityFe()), UiTokens.ACCENT_CYAN),
+                new StyledSpan(" · I/O: ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(UiNumberFormatter.formatCompact(s.energyIoPerTick()) + " FE/t", UiTokens.TEXT_PRIMARY)
+        )));
+        long clampedStored = Math.max(0L, Math.min(s.energyCapacityFe(), storedEnergyFe < 0L ? 0L : storedEnergyFe));
+        lines.add(TooltipLine.labeled(
+                tr.translate("beyondstorage.tooltip.label.stored"),
+                UiNumberFormatter.formatFePair(clampedStored, s.energyCapacityFe()),
+                clampedStored > 0L ? UiTokens.STATUS_EMERALD : UiTokens.TEXT_SECONDARY
+        ));
+        if (s.idleHeatHu() > 0 || s.loadHeatHu() > 0) {
+            addPowerHeatLine(0, s.idleHeatHu(), s.loadHeatHu(), tr, lines);
+        }
+    }
+
+    private static void formatTransceiver(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
+        HardwareDefinition.Stats s = def.stats();
+        int diameter = s.chunkRadius() * 2 + 1;
+        lines.add(new TooltipLine(List.of(
+                new StyledSpan(tr.translate("beyondstorage.tooltip.label.range") + ": ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(s.chunkRadius() + " Chunks", UiTokens.ACCENT_CYAN),
+                new StyledSpan(" (" + diameter + "×" + diameter + ") · " + s.fePerTick() + " FE/t", UiTokens.TEXT_PRIMARY)
+        )));
+    }
+
+    private static void formatExtractorCore(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
+        HardwareDefinition.Stats s = def.stats();
+        lines.add(new TooltipLine(List.of(
+                new StyledSpan(tr.translate("beyondstorage.tooltip.label.output") + ": ", UiTokens.TEXT_SECONDARY),
+                new StyledSpan(UiNumberFormatter.formatThousands(s.extractorMbPerSec()) + " mB/s", UiTokens.ACCENT_CYAN),
+                new StyledSpan(" (20-Tick Batch) · " + tr.translate("beyondstorage.tooltip.extractor.base_fe", s.fePerTick()), UiTokens.TEXT_PRIMARY)
+        )));
+    }
+
+    private static void formatAssembledServer(
+            ServerHardwareComponent hw,
+            HardwareLookup lookup,
+            ScalingSnapshot scaling,
+            Translator tr,
+            ItemNameResolver names,
+            List<TooltipLine> lines
+    ) {
+        lines.add(TooltipLine.labeled(
+                tr.translate("beyondstorage.tooltip.label.board"),
+                names.resolveName(hw.boardId()),
+                UiTokens.TEXT_PRIMARY
+        ));
+
+        HardwareValidationResult res = HardwareProfileValidator.validate(hw, lookup, scaling);
+        if (res.valid() && res.profile().isPresent()) {
+            ResolvedServerProfile p = res.profile().get();
+            int totalCores = p.highClockCores() + p.manyCoreCores();
+            int bestStep = (p.bestHighClockStepTicks() > 0 && p.bestManyCoreStepTicks() > 0)
+                    ? Math.min(p.bestHighClockStepTicks(), p.bestManyCoreStepTicks())
+                    : Math.max(p.bestHighClockStepTicks(), p.bestManyCoreStepTicks());
+            int estMhz = ServerBenchEngine.estimateDisplayClockMhz(bestStep);
+
+            if (p.frontVariant() == ServerFrontVariant.BLADE) {
+                lines.add(TooltipLine.labeled(
+                        tr.translate("beyondstorage.tooltip.label.blades"),
+                        hw.cpuOrBladeIds().size() + "× Blade (" + totalCores + "C)",
+                        UiTokens.ACCENT_CYAN
+                ));
+            } else {
+                String cpuVal = hw.cpuOrBladeIds().size() + "× CPU (" + totalCores + "C"
+                        + (estMhz > 0 ? " · " + formatGhz(estMhz) : "") + ")";
+                lines.add(TooltipLine.labeled(tr.translate("beyondstorage.tooltip.label.cpu"), cpuVal, UiTokens.ACCENT_CYAN));
+            }
+
+            if (p.noLocalRamWarning()) {
+                lines.add(TooltipLine.labeled(
+                        tr.translate("beyondstorage.tooltip.label.ram"),
+                        tr.translate("beyondstorage.ui.bench.no_local_ram_hint"),
+                        UiTokens.STATUS_AMBER
+                ));
+            } else {
+                lines.add(TooltipLine.labeled(
+                        tr.translate("beyondstorage.tooltip.label.ram"),
+                        UiNumberFormatter.formatRamMbSpaced(p.totalRamMb()),
+                        UiTokens.TEXT_PRIMARY
+                ));
+            }
+
+            if (!hw.gpuIds().isEmpty()) {
+                String gpuVal = hw.gpuIds().size() + "× GPU (×" + p.gpuBatchFactor() + " · "
+                        + UiNumberFormatter.formatCompact(p.gpuGcuPerSec()) + " GCU/s)"
+                        + (p.sxmSynergyActive() ? " [SXM]" : "");
+                lines.add(TooltipLine.labeled(
+                        tr.translate("beyondstorage.tooltip.label.gpu"),
+                        gpuVal,
+                        p.sxmSynergyActive() ? UiTokens.STATUS_EMERALD : UiTokens.ACCENT_CYAN
+                ));
+            }
+
+            int boundCount = 0;
+            for (ServerHardwareComponent.DriveRef ref : hw.drives()) {
+                if (ref.partitionId() > 0L) {
+                    boundCount++;
+                }
+            }
+            String driveVal = hw.drives().size() + "/" + p.effectiveDriveBays() + " Drives"
+                    + (boundCount > 0 ? " (" + boundCount + " bound)" : "");
+            lines.add(TooltipLine.labeled(tr.translate("beyondstorage.tooltip.label.drives"), driveVal, UiTokens.TEXT_PRIMARY));
+
+            addPowerHeatLine(p.fePerTick(), p.idleHeatHu(), p.maxHeatHu(), tr, lines);
+        }
+
+        hw.bezelId().ifPresent(bezelId -> {
+            if (BezelCatalog.isBezelItemId(bezelId)) {
+                lines.add(TooltipLine.single(
+                        tr.translate("tooltip.beyondstorage.server_bezel", names.resolveName(bezelId)),
+                        UiTokens.TEXT_SECONDARY
+                ));
+            }
+        });
+    }
+
+    private static void addFitsLines(
+            List<Identifier> compatible,
+            Translator tr,
+            ItemNameResolver names,
+            List<TooltipLine> lines
+    ) {
+        if (compatible.isEmpty()) {
+            return;
+        }
+        String label = tr.translate("beyondstorage.tooltip.label.fits") + ": ";
+        for (int i = 0; i < compatible.size(); i += COMPAT_WRAP_PER_LINE) {
+            int end = Math.min(compatible.size(), i + COMPAT_WRAP_PER_LINE);
+            String joined = joinNames(compatible.subList(i, end), names);
+            if (i == 0) {
+                lines.add(new TooltipLine(List.of(
+                        new StyledSpan(label, UiTokens.TEXT_SECONDARY),
+                        new StyledSpan(joined, UiTokens.STATUS_EMERALD)
+                )));
+            } else {
+                lines.add(TooltipLine.single("  " + joined, UiTokens.STATUS_EMERALD));
+            }
+        }
+    }
+
+    private static void addPowerHeatLine(int fe, int idleHu, int loadHu, Translator tr, List<TooltipLine> lines) {
+        List<StyledSpan> spans = new ArrayList<>(5);
+        if (fe > 0) {
+            spans.add(new StyledSpan(tr.translate("beyondstorage.tooltip.label.power") + ": ", UiTokens.TEXT_SECONDARY));
+            spans.add(new StyledSpan(UiNumberFormatter.formatCompact(fe) + " FE/t", UiTokens.STATUS_AMBER));
+        }
+        if (idleHu > 0 || loadHu > 0) {
+            if (!spans.isEmpty()) {
+                spans.add(new StyledSpan(" · ", UiTokens.TEXT_SECONDARY));
+            }
+            spans.add(new StyledSpan(tr.translate("beyondstorage.tooltip.label.heat") + ": ", UiTokens.TEXT_SECONDARY));
+            String huText = (loadHu > idleHu)
+                    ? idleHu + " / " + loadHu + " HU"
+                    : Math.max(idleHu, loadHu) + " HU";
+            spans.add(new StyledSpan(huText, UiTokens.TEXT_PRIMARY));
+        }
+        if (!spans.isEmpty()) {
+            lines.add(new TooltipLine(spans));
+        }
+    }
+
+    private static String joinNames(List<Identifier> ids, ItemNameResolver names) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < ids.size(); i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append(names.resolveName(ids.get(i)));
+        }
+        return sb.toString();
+    }
+
+    private static String formatGhz(int clockMhz) {
+        return String.format(Locale.ROOT, "%.2f GHz", Math.max(0, clockMhz) / 1000.0);
+    }
+
+    private static String formatMult(double mult) {
+        return String.format(Locale.ROOT, "×%.2f", mult);
+    }
+
+    private static String formatTag(String tag) {
+        return tag.toUpperCase(Locale.ROOT);
+    }
+
+    public static String formatSlotType(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "—";
+        }
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case "pcie_lp" -> "PCIe LP";
+            case "pcie_fh" -> "PCIe FH";
+            case "sxm2" -> "SXM2";
+            case "sxm5" -> "SXM5";
+            case "blade_bay" -> "Blade Bay";
+            default -> raw;
+        };
+    }
+}

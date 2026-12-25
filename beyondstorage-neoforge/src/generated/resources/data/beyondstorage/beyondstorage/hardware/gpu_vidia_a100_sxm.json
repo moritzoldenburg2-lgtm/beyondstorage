@@ -1,6 +1,7 @@
 {
   "category": "gpu",
   "compatibility": {
+    "lanes_required": 16,
     "min_chassis_u": 2,
     "required_chassis_tag": "sxm",
     "slot_type": "sxm2"

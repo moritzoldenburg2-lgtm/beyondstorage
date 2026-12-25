@@ -597,11 +597,33 @@ public final class ModRecipeProvider extends RecipeProvider {
         sxmUpgrade("gpu_vidia_b200_sxm", ModItems.GPU_VIDIA_B200.get(), ModItems.INTERPOSER_3D.get(), ModItems.OPTIC_DIE.get(), M_OPTIC, ModItems.OPTIC_DIE.get());
 
         // ---------------------------------------------------------------------
-        // 11. All 7 PCIe Expansion Cards
+        // 11. All 9 PCIe Expansion Cards
         // ---------------------------------------------------------------------
         cardRecipe("card_hba_8", ModItems.SWITCH_FABRIC_T1.get(), Items.CHEST, M_WAFER, ModItems.SILICON_WAFER.get());
         cardRecipe("card_hba_16", ModItems.SWITCH_FABRIC_T2.get(), Items.BARREL, M_PROC2, ModItems.PROCESSOR_T2.get());
         cardRecipe("card_hba_24", ModItems.SWITCH_FABRIC_T3.get(), Items.ENDER_CHEST, M_PROC2, ModItems.PROCESSOR_T2.get());
+        shaped(RecipeCategory.MISC, ModItems.CARD_SAS_EXPANDER_24.get())
+                .pattern("ISI")
+                .pattern("FHF")
+                .pattern("GSG")
+                .define('I', net.neoforged.neoforge.common.Tags.Items.INGOTS_IRON)
+                .define('S', ModItems.CERAMIC_SUBSTRATE.get())
+                .define('F', ModItems.SWITCH_FABRIC_T2.get())
+                .define('H', ModItems.CARD_HBA_16.get())
+                .define('G', ModItems.GOLD_TRACE.get())
+                .unlockedBy(M_PROC2, has(ModItems.PROCESSOR_T2.get()))
+                .save(this.output, key("card_sas_expander_24"));
+        shaped(RecipeCategory.MISC, ModItems.CARD_SAS_EXPANDER_48.get())
+                .pattern("IGI")
+                .pattern("FEF")
+                .pattern("OGO")
+                .define('I', net.neoforged.neoforge.common.Tags.Items.INGOTS_IRON)
+                .define('G', ModItems.GRAPHITE_HEATSPREADER.get())
+                .define('F', ModItems.SWITCH_FABRIC_T4.get())
+                .define('E', ModItems.CARD_SAS_EXPANDER_24.get())
+                .define('O', ModItems.OPTIC_BUS.get())
+                .unlockedBy(M_OPTIC, has(ModItems.OPTIC_DIE.get()))
+                .save(this.output, key("card_sas_expander_48"));
         cardRecipe("card_clock_overdrive", ModItems.PIEZO_OSCILLATOR.get(), ModItems.THERMAL_COMPOUND.get(), M_PROC2, ModItems.PROCESSOR_T2.get());
         cardRecipe("card_nic_offload", ModItems.OPTIC_BUS.get(), ModItems.SWITCH_FABRIC_T3.get(), M_OPTIC, ModItems.OPTIC_DIE.get());
         cardRecipe("card_eco_controller", ModItems.LOGIC_DIE.get(), Items.COMPARATOR, M_WAFER, ModItems.SILICON_WAFER.get());

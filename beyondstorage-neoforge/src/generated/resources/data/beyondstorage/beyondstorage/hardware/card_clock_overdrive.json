@@ -1,6 +1,7 @@
 {
   "category": "expansion_card",
   "compatibility": {
+    "lanes_required": 4,
     "max_per_server": 2,
     "slot_type": "pcie_lp"
   },

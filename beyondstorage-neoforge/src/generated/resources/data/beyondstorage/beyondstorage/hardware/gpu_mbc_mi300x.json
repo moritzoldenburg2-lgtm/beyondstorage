@@ -1,6 +1,7 @@
 {
   "category": "gpu",
   "compatibility": {
+    "lanes_required": 16,
     "min_chassis_u": 3,
     "slot_type": "pcie_fh",
     "slot_width": 2

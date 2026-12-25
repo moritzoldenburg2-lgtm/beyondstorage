@@ -14,6 +14,7 @@
   "slots": {
     "cpu_sockets": 1,
     "expansion_slots": 4,
+    "pcie_lanes": 64,
     "ram_slots": 4
   },
   "stats": {

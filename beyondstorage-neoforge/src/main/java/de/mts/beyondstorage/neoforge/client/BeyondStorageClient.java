@@ -61,30 +61,7 @@ public final class BeyondStorageClient {
         NeoForge.EVENT_BUS.addListener(CableBusHighlightRenderer::onExtractBlockOutline);
         NeoForge.EVENT_BUS.addListener(AccessPointRangeRenderer::onExtractLevelRenderState);
         NeoForge.EVENT_BUS.addListener(AccessPointRangeRenderer::onSubmitCustomGeometry);
-        NeoForge.EVENT_BUS.addListener(BeyondStorageClient::onItemTooltip);
-    }
-
-    private static void onItemTooltip(net.neoforged.neoforge.event.entity.player.ItemTooltipEvent event) {
-        Long partitionId = event.getItemStack().get(de.mts.beyondstorage.neoforge.registry.ModDataComponents.DRIVE_PARTITION.get());
-        if (partitionId != null && partitionId > 0L) {
-            event.getToolTip().add(
-                    net.minecraft.network.chat.Component.translatable("beyondstorage.tooltip.drive.partition", partitionId)
-                            .withColor(de.mts.beyondstorage.neoforge.client.ui.UiTokens.ACCENT_CYAN)
-            );
-        }
-        de.mts.beyondstorage.neoforge.component.ServerHardwareComponent serverHardware =
-                event.getItemStack().get(de.mts.beyondstorage.neoforge.registry.ModDataComponents.SERVER_HARDWARE.get());
-        if (serverHardware != null && serverHardware.bezelId().isPresent()) {
-            Identifier bezelId = serverHardware.bezelId().get();
-            if (de.mts.beyondstorage.neoforge.hardware.BezelCatalog.isBezelItemId(bezelId)) {
-                event.getToolTip().add(
-                        net.minecraft.network.chat.Component.translatable(
-                                "tooltip.beyondstorage.server_bezel",
-                                net.minecraft.network.chat.Component.translatable("item.beyondstorage." + bezelId.getPath())
-                        ).withStyle(net.minecraft.ChatFormatting.GRAY)
-                );
-            }
-        }
+        NeoForge.EVENT_BUS.addListener(HardwareTooltipHandler::onItemTooltip);
     }
 
     private static void onRegisterSelectItemModelProperties(

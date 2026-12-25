@@ -55,7 +55,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
 
     private static final int RIGHT_PANEL_X = 275;
     private static final int RIGHT_PANEL_Y = 24;
-    private static final int RIGHT_PANEL_W = 87;
+    private static final int RIGHT_PANEL_W = 107;
     private static final int RIGHT_PANEL_H = 223;
 
     private static final int PAGER_X = 234;
@@ -64,7 +64,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
 
     private static final int ACTION_BTN_X = 278;
     private static final int ACTION_BTN_Y = 224;
-    private static final int ACTION_BTN_W = 81;
+    private static final int ACTION_BTN_W = 101;
     private static final int ACTION_BTN_H = 18;
 
     private @Nullable FlatButton prevPageButton;
@@ -80,8 +80,10 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
     private String cpuSectionLabel = "";
     private String drivePageLabel = "1/3";
     private boolean synergyActive;
-    private final List<String> issueLines = new ArrayList<>(8);
-    private final List<TelemetryRow> telemetryRows = new ArrayList<>(12);
+    private boolean noLocalRamWarning;
+    private final List<String> fullIssueLines = new ArrayList<>(8);
+    private final List<net.minecraft.util.FormattedCharSequence> wrappedIssueLines = new ArrayList<>(12);
+    private final List<TelemetryRow> telemetryRows = new ArrayList<>(16);
 
     public ServerBenchScreen(ServerBenchMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, ServerBenchMenu.IMAGE_WIDTH, ServerBenchMenu.IMAGE_HEIGHT);
@@ -166,9 +168,11 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 ? I18n.get("beyondstorage.ui.bench.section_blades")
                 : I18n.get("beyondstorage.ui.bench.section_cpu");
 
-        this.issueLines.clear();
+        this.fullIssueLines.clear();
+        this.wrappedIssueLines.clear();
         this.telemetryRows.clear();
         this.synergyActive = false;
+        this.noLocalRamWarning = false;
 
         boolean canBuild = this.menu.canBuildCurrent();
         String btnKey = "beyondstorage.ui.bench.btn_build_server";
@@ -179,7 +183,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 this.modeBadgeColor = UiTokens.TEXT_SECONDARY;
                 this.statusBadgeText = I18n.get("beyondstorage.ui.bench.status_standby");
                 this.statusBadgeColor = UiTokens.TEXT_SECONDARY;
-                this.issueLines.add(I18n.get("beyondstorage.ui.bench.hint_insert_base"));
+                addWrappedIssue(I18n.get("beyondstorage.ui.bench.hint_insert_base"));
             }
             case BLADE_MODE -> {
                 btnKey = this.menu.isEditingExistingServer()
@@ -198,7 +202,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                     this.statusBadgeColor = UiTokens.STATUS_CRIMSON;
                     if (blade != null) {
                         for (ValidationIssue issue : blade.issues()) {
-                            this.issueLines.add(formatIssue(issue));
+                            addWrappedIssue(formatIssue(issue));
                         }
                     }
                 }
@@ -217,12 +221,13 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 if (this.menu.getCurrentSnapshot().boardId() == null) {
                     this.statusBadgeText = I18n.get("beyondstorage.ui.bench.status_error", 1);
                     this.statusBadgeColor = UiTokens.STATUS_CRIMSON;
-                    this.issueLines.add(I18n.get("beyondstorage.ui.bench.hint_insert_board"));
+                    addWrappedIssue(I18n.get("beyondstorage.ui.bench.hint_insert_board"));
                 } else if (srv != null && srv.valid() && srv.validation().profile().isPresent()) {
                     this.statusBadgeText = I18n.get("beyondstorage.ui.bench.status_ready");
                     this.statusBadgeColor = UiTokens.STATUS_EMERALD;
                     ResolvedServerProfile profile = srv.validation().profile().get();
                     this.synergyActive = profile.sxmSynergyActive();
+                    this.noLocalRamWarning = profile.noLocalRamWarning();
                     populateServerTelemetry(profile, srv.totalItemCapacity(), srv.totalFluidCapacityMb());
                 } else {
                     int count = (srv != null) ? srv.validation().issues().size() : 1;
@@ -230,9 +235,10 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                     this.statusBadgeColor = UiTokens.STATUS_CRIMSON;
                     if (srv != null) {
                         for (ValidationIssue issue : srv.validation().issues()) {
-                            this.issueLines.add(formatIssue(issue));
+                            addWrappedIssue(formatIssue(issue));
                         }
                     }
+                    populateFallbackBudgetTelemetry(layout);
                 }
             }
         }
@@ -242,6 +248,58 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
             this.actionButton.setMessage(Component.literal(clipToWidth(I18n.get(btnKey), ACTION_BTN_W - 6)));
             this.actionButton.setAccentColor(canBuild ? UiTokens.STATUS_EMERALD : UiTokens.BORDER_LINE);
         }
+    }
+
+    private void addWrappedIssue(String text) {
+        this.fullIssueLines.add(text);
+        List<net.minecraft.util.FormattedCharSequence> split =
+                this.font.split(Component.literal(text), STATUS_PANEL_W - 8);
+        this.wrappedIssueLines.addAll(split);
+    }
+
+    private void populateFallbackBudgetTelemetry(BenchLayout layout) {
+        ServerBenchEngine.BenchSnapshot snap = this.menu.getCurrentSnapshot();
+        de.mts.beyondstorage.neoforge.hardware.HardwareLookup lookup = this.menu.getHardwareLookup();
+        int totalLanes = 0;
+        int usedLanes = 0;
+        int maxChassisBays = 0;
+
+        if (snap.baseId() != null) {
+            maxChassisBays = lookup.findByItem(snap.baseId())
+                    .map(def -> def.slots().maxDriveBays())
+                    .orElse(0);
+        }
+        if (snap.boardId() != null) {
+            totalLanes = lookup.findByItem(snap.boardId())
+                    .map(def -> def.slots().pcieLanes())
+                    .orElse(0);
+        }
+        for (ServerBenchEngine.BladeSlotInput entry : snap.cpuOrBladeSlots()) {
+            if (entry != null && layout.bladeBackplane()) {
+                usedLanes += lookup.findByItem(entry.itemId())
+                        .map(def -> def.compatibility().lanesRequired())
+                        .orElse(0);
+            }
+        }
+        for (net.minecraft.resources.Identifier expId : snap.expansionSlots()) {
+            if (expId != null) {
+                usedLanes += lookup.findByItem(expId)
+                        .map(def -> def.compatibility().lanesRequired())
+                        .orElse(0);
+            }
+        }
+        int installedDrives = ServerBenchEngine.countOccupied(snap.driveSlots());
+        boolean lanesExceeded = totalLanes > 0 && usedLanes > totalLanes;
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_lanes"),
+                usedLanes + "/" + totalLanes,
+                lanesExceeded ? UiTokens.STATUS_CRIMSON : UiTokens.ACCENT_CYAN
+        ));
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_bays"),
+                installedDrives + "/" + layout.activeDriveBays() + " (" + maxChassisBays + ")",
+                UiTokens.TEXT_PRIMARY
+        ));
     }
 
     private void populateServerTelemetry(ResolvedServerProfile p, long itemCap, long fluidCapMb) {
@@ -272,8 +330,14 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         ));
         this.telemetryRows.add(new TelemetryRow(
                 I18n.get("beyondstorage.ui.bench.insp_ram"),
-                UiNumberFormatter.formatRamMb(p.totalRamMb()),
-                UiTokens.TEXT_PRIMARY
+                p.noLocalRamWarning() ? "0 GB (Net)" : UiNumberFormatter.formatRamMb(p.totalRamMb()),
+                p.noLocalRamWarning() ? UiTokens.STATUS_AMBER : UiTokens.TEXT_PRIMARY
+        ));
+        boolean lanesExceeded = p.totalPcieLanes() > 0 && p.usedPcieLanes() > p.totalPcieLanes();
+        this.telemetryRows.add(new TelemetryRow(
+                I18n.get("beyondstorage.ui.bench.insp_lanes"),
+                p.usedPcieLanes() + "/" + p.totalPcieLanes(),
+                lanesExceeded ? UiTokens.STATUS_CRIMSON : UiTokens.ACCENT_CYAN
         ));
         this.telemetryRows.add(new TelemetryRow(
                 I18n.get("beyondstorage.ui.bench.insp_gpu_batch"),
@@ -292,7 +356,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         ));
         this.telemetryRows.add(new TelemetryRow(
                 I18n.get("beyondstorage.ui.bench.insp_bays"),
-                p.usedDriveBays() + "/" + p.effectiveDriveBays(),
+                p.usedDriveBays() + "/" + p.effectiveDriveBays() + " (" + p.maxChassisDriveBays() + ")",
                 UiTokens.TEXT_PRIMARY
         ));
         this.telemetryRows.add(new TelemetryRow(
@@ -323,6 +387,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
     }
 
     private void populateBladeTelemetry(BladeValidationSummary b) {
+        this.noLocalRamWarning = (b.totalRamMb() <= 0L);
         this.telemetryRows.add(new TelemetryRow(
                 I18n.get("beyondstorage.ui.bench.insp_variant"),
                 "BLADE",
@@ -345,8 +410,8 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         ));
         this.telemetryRows.add(new TelemetryRow(
                 I18n.get("beyondstorage.ui.bench.insp_ram"),
-                UiNumberFormatter.formatRamMb(b.totalRamMb()),
-                UiTokens.TEXT_PRIMARY
+                this.noLocalRamWarning ? "0 GB (Net)" : UiNumberFormatter.formatRamMb(b.totalRamMb()),
+                this.noLocalRamWarning ? UiTokens.STATUS_AMBER : UiTokens.TEXT_PRIMARY
         ));
         this.telemetryRows.add(new TelemetryRow(
                 I18n.get("beyondstorage.ui.bench.insp_power"),
@@ -470,17 +535,24 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 x + STATUS_PANEL_X + 4, y + STATUS_PANEL_Y + 4, UiTokens.TEXT_SECONDARY, false);
         g.horizontalLine(x + STATUS_PANEL_X + 1, x + STATUS_PANEL_X + STATUS_PANEL_W - 2,
                 y + STATUS_PANEL_Y + 14, UiTokens.GRID_LINE_SUBTLE);
-        if (this.issueLines.isEmpty()) {
+        if (this.wrappedIssueLines.isEmpty()) {
             String ready = I18n.get("beyondstorage.ui.bench.status_ready");
             g.text(this.font, ready, x + STATUS_PANEL_X + 4, y + STATUS_PANEL_Y + 19, UiTokens.STATUS_EMERALD, false);
         } else {
             int lineY = y + STATUS_PANEL_Y + 18;
             int maxLines = 6;
             int textColor = (layout.mode() == BenchMode.NONE) ? UiTokens.TEXT_SECONDARY : UiTokens.STATUS_CRIMSON;
-            for (int i = 0; i < Math.min(maxLines, this.issueLines.size()); i++) {
-                g.text(this.font, clipToWidth(this.issueLines.get(i), STATUS_PANEL_W - 8),
+            int visible = Math.min(maxLines, this.wrappedIssueLines.size());
+            boolean overflow = this.wrappedIssueLines.size() > maxLines;
+            for (int i = 0; i < (overflow ? maxLines - 1 : visible); i++) {
+                g.text(this.font, this.wrappedIssueLines.get(i),
                         x + STATUS_PANEL_X + 4, lineY, textColor, false);
                 lineY += 10;
+            }
+            if (overflow) {
+                int extra = this.wrappedIssueLines.size() - (maxLines - 1);
+                g.text(this.font, "+" + extra + " more…",
+                        x + STATUS_PANEL_X + 4, lineY, UiTokens.STATUS_AMBER, false);
             }
         }
 
@@ -499,10 +571,14 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 break;
             }
             g.text(this.font, row.label(), x + RIGHT_PANEL_X + 4, rowY, UiTokens.TEXT_SECONDARY, false);
-            int vw = this.font.width(row.value());
             String clipped = clipToWidth(row.value(), RIGHT_PANEL_W - 8 - this.font.width(row.label()) - 2);
-            vw = this.font.width(clipped);
+            int vw = this.font.width(clipped);
             g.text(this.font, clipped, x + RIGHT_PANEL_X + RIGHT_PANEL_W - 4 - vw, rowY, row.color(), false);
+            rowY += 10;
+        }
+        if (this.noLocalRamWarning && rowY <= maxTelemetryY) {
+            String hint = clipToWidth(I18n.get("beyondstorage.ui.bench.no_local_ram_hint"), RIGHT_PANEL_W - 8);
+            g.text(this.font, hint, x + RIGHT_PANEL_X + 4, rowY, UiTokens.STATUS_AMBER, false);
             rowY += 11;
         }
         if (this.synergyActive && rowY <= maxTelemetryY) {
@@ -564,12 +640,12 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
             }
         }
 
-        // Full untruncated validation issues tooltip when hovering the status panel
+        // Full untruncated localized validation issues tooltip when hovering the status panel
         int spx = this.leftPos + STATUS_PANEL_X;
         int spy = this.topPos + STATUS_PANEL_Y;
-        if (!this.issueLines.isEmpty() && mouseX >= spx && mouseX < spx + STATUS_PANEL_W && mouseY >= spy && mouseY < spy + STATUS_PANEL_H) {
-            List<Component> tip = new ArrayList<>(this.issueLines.size());
-            for (String line : this.issueLines) {
+        if (!this.fullIssueLines.isEmpty() && mouseX >= spx && mouseX < spx + STATUS_PANEL_W && mouseY >= spy && mouseY < spy + STATUS_PANEL_H) {
+            List<Component> tip = new ArrayList<>(this.fullIssueLines.size());
+            for (String line : this.fullIssueLines) {
                 tip.add(Component.literal(line));
             }
             g.setComponentTooltipForNextFrame(this.font, tip, mouseX, mouseY);
@@ -577,7 +653,11 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
     }
 
     private static String formatIssue(ValidationIssue issue) {
-        return I18n.get(issue.translationKey(), issue.arguments().toArray());
+        Object[] localizedArgs = de.mts.beyondstorage.neoforge.hardware.HardwareTooltipFormatter.localizeIssueArguments(
+                issue,
+                de.mts.beyondstorage.neoforge.client.HardwareTooltipHandler::resolveLocalizedItemName
+        );
+        return I18n.get(issue.translationKey(), localizedArgs);
     }
 
     private static String variantName(byte frontVariant) {

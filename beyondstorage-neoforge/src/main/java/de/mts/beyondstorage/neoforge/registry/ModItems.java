@@ -149,11 +149,13 @@ public final class ModItems {
     public static final DeferredItem<Item> GPU_VIDIA_B200_SXM = simple("gpu_vidia_b200_sxm");
 
     // -------------------------------------------------------------------------
-    // PCIe Expansion Cards (7)
+    // PCIe Expansion Cards (9)
     // -------------------------------------------------------------------------
     public static final DeferredItem<Item> CARD_HBA_8 = simple("card_hba_8");
     public static final DeferredItem<Item> CARD_HBA_16 = simple("card_hba_16");
     public static final DeferredItem<Item> CARD_HBA_24 = simple("card_hba_24");
+    public static final DeferredItem<Item> CARD_SAS_EXPANDER_24 = simple("card_sas_expander_24");
+    public static final DeferredItem<Item> CARD_SAS_EXPANDER_48 = simple("card_sas_expander_48");
     public static final DeferredItem<Item> CARD_CLOCK_OVERDRIVE = simple("card_clock_overdrive");
     public static final DeferredItem<Item> CARD_NIC_OFFLOAD = simple("card_nic_offload");
     public static final DeferredItem<Item> CARD_ECO_CONTROLLER = simple("card_eco_controller");
@@ -304,8 +306,8 @@ public final class ModItems {
             GPU_VIDIA_T4, GPU_VIDIA_K80, GPU_MBC_MI50, GPU_VIDIA_P40, GPU_MBC_MI100,
             GPU_VIDIA_V100, GPU_MBC_MI210, GPU_VIDIA_A100, GPU_VIDIA_H100, GPU_MBC_MI300X,
             GPU_VIDIA_B200, GPU_VIDIA_V100_SXM2, GPU_VIDIA_A100_SXM, GPU_VIDIA_H100_SXM, GPU_VIDIA_B200_SXM,
-            // 11. PCIe-Erweiterungskarten (7)
-            CARD_HBA_8, CARD_HBA_16, CARD_HBA_24, CARD_CLOCK_OVERDRIVE,
+            // 11. PCIe-Erweiterungskarten (9)
+            CARD_HBA_8, CARD_HBA_16, CARD_HBA_24, CARD_SAS_EXPANDER_24, CARD_SAS_EXPANDER_48, CARD_CLOCK_OVERDRIVE,
             CARD_NIC_OFFLOAD, CARD_ECO_CONTROLLER, CARD_RESEARCH_COPROC,
             // 12. Server-Kosmetik / Bezels (5)
             BEZEL_PROLINE, BEZEL_POWEREDGE, BEZEL_THINKSYS, BEZEL_UNIFI_ALU, BEZEL_OBSIDIAN_MESH

@@ -1406,6 +1406,38 @@ public final class ModTextureProvider implements DataProvider {
             fillRect(img, 2, 4, 12, 1, accent);
             return img;
         }
+        if (name.startsWith("card_sas_expander_")) {
+            int accent = name.endsWith("_48") ? COOLANT : TIER_COLORS[1];
+            // Silver L-shaped PCIe slot bracket (left edge)
+            fillRect(img, 0, 2, 3, 1, STEEL_LIGHT);
+            fillRect(img, 1, 3, 2, 10, STEEL_LIGHT);
+            fillRect(img, 1, 4, 1, 8, CERAMIC);
+            // Dark PCB body & top trace accent
+            fillRect(img, 3, 4, 12, 8, PCB_DARK);
+            fillRect(img, 3, 4, 12, 1, accent);
+            fillRect(img, 3, 10, 11, 1, ANTHRACITE);
+            // Central SAS expander controller chip with heatsink
+            fillRect(img, 4, 5, 5, 4, STEEL);
+            fillRect(img, 5, 6, 3, 2, ANTHRACITE);
+            img.setRGB(6, 6, LED_CYAN);
+            // Wide Mini-SAS HD port bar on right
+            fillRect(img, 10, 5, 5, 5, STEEL_LIGHT);
+            fillRect(img, 11, 6, 1, 3, VOID_DARK);
+            fillRect(img, 13, 6, 1, 3, VOID_DARK);
+            img.setRGB(10, 5, accent);
+            img.setRGB(14, 5, accent);
+            if (name.endsWith("_48")) {
+                // Extra port row indicator for 48-port FH expander
+                fillRect(img, 10, 3, 5, 1, STEEL_LIGHT);
+                img.setRGB(11, 3, COOLANT);
+                img.setRGB(13, 3, COOLANT);
+            }
+            // Gold PCIe edge connector fingers along bottom
+            fillRect(img, 4, 11, 9, 1, GOLD);
+            img.setRGB(6, 11, COPPER_DARK);
+            img.setRGB(10, 11, COPPER_DARK);
+            return img;
+        }
         if (name.startsWith("card_")) {
             fillRect(img, 2, 4, 12, 8, PCB_DARK);
             fillRect(img, 4, 6, 8, 4, STEEL_LIGHT);

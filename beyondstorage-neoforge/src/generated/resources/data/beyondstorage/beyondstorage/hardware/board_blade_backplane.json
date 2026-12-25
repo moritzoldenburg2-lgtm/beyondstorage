@@ -8,7 +8,8 @@
   },
   "item": "beyondstorage:board_blade_backplane",
   "slots": {
-    "expansion_slots": 4
+    "expansion_slots": 4,
+    "pcie_lanes": 128
   },
   "stats": {
     "fe_per_tick": 120,

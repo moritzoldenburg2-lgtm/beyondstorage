@@ -91,6 +91,8 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.validation.incompatible_cpu_socket", "CPU %s Sockel %s ist inkompatibel mit %s");
         add("beyondstorage.validation.invalid_ram_category", "Item %s ist kein RAM-Modul");
         add("beyondstorage.validation.incompatible_memory_type", "RAM %s (%s) ist inkompatibel mit %s");
+        add("beyondstorage.validation.lanes_exceeded", "PCIe-Lanes überschritten (%s / %s)");
+        add("beyondstorage.validation.expander_requires_controller", "%s benötigt Onboard-Ports oder einen HBA-Controller");
 
         // Class-C Exotic adapter descriptions
         add("beyondstorage.exotic.fe_conversion", "%s FE (Fremdenergie-Umwandlung)");
@@ -284,14 +286,16 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.bench.insp_gpu_gcu", "GPU GCU/s");
         add("beyondstorage.ui.bench.insp_gpu_nodes", "Max. Knoten");
         add("beyondstorage.ui.bench.insp_bays", "Drive-Bays");
+        add("beyondstorage.ui.bench.insp_lanes", "PCIe-Lanes");
+        add("beyondstorage.ui.bench.no_local_ram_hint", "0 GB lokaler RAM (Netz-Pool)");
         add("beyondstorage.ui.bench.insp_item_cap", "Item-Kap.");
         add("beyondstorage.ui.bench.insp_fluid_cap", "Fluid-Kap.");
         add("beyondstorage.ui.bench.insp_bandwidth", "Bandbreite");
         add("beyondstorage.ui.bench.insp_power", "Strom");
         add("beyondstorage.ui.bench.insp_heat", "Wärme");
-        add("beyondstorage.ui.bench.btn_build_server", "[SERVER BAUEN]");
-        add("beyondstorage.ui.bench.btn_save_changes", "[SPEICHERN]");
-        add("beyondstorage.ui.bench.btn_build_blade", "[BLADE BAUEN]");
+        add("beyondstorage.ui.bench.btn_build_server", "SERVER BAUEN");
+        add("beyondstorage.ui.bench.btn_save_changes", "SPEICHERN");
+        add("beyondstorage.ui.bench.btn_build_blade", "BLADE SPEICHERN");
 
         // Research Bay UI (Screen 3)
         add("beyondstorage.ui.research.title", "FORSCHUNGSSTATION");
@@ -365,6 +369,72 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.rack.msg_bezel_swapped", "Blende gewechselt: %s → %s");
         add("beyondstorage.ui.rack.msg_bezel_identical", "Diese Blende ist bereits montiert");
         add("beyondstorage.ui.rack.msg_bezel_not_server", "Blenden passen nur auf Server-Module");
+
+        // Phase 2.4C-1.5: Data-driven hardware tooltip keys
+        add("beyondstorage.tooltip.label.memory", "Speicher");
+        add("beyondstorage.tooltip.label.cores", "Kerne");
+        add("beyondstorage.tooltip.label.clock", "Takt");
+        add("beyondstorage.tooltip.label.socket", "Sockel");
+        add("beyondstorage.tooltip.label.fits", "Passt in");
+        add("beyondstorage.tooltip.label.min_chassis", "Min. Chassis");
+        add("beyondstorage.tooltip.label.blade_bays", "Blade-Bays");
+        add("beyondstorage.tooltip.label.cpu_sockets", "CPU-Sockel");
+        add("beyondstorage.tooltip.label.expansion", "Erweiterung");
+        add("beyondstorage.tooltip.label.native_drives", "Native Drives");
+        add("beyondstorage.tooltip.label.slot", "Slot");
+        add("beyondstorage.tooltip.label.batch_factor", "Batch-Faktor");
+        add("beyondstorage.tooltip.label.max_nodes", "Max. Knoten");
+        add("beyondstorage.tooltip.label.height", "Höhe");
+        add("beyondstorage.tooltip.label.max_drive_bays", "Max. Drive-Bays");
+        add("beyondstorage.tooltip.label.max_expansion", "Max. Erweiterung");
+        add("beyondstorage.tooltip.label.form_factor", "Formfaktor");
+        add("beyondstorage.tooltip.label.capacity", "Kapazität");
+        add("beyondstorage.tooltip.label.installed_cpus", "Verbaute CPUs");
+        add("beyondstorage.tooltip.label.installed_ram", "Verbauter RAM");
+        add("beyondstorage.tooltip.label.cooling", "Kühlung");
+        add("beyondstorage.tooltip.label.stored", "Gespeichert");
+        add("beyondstorage.tooltip.label.range", "Funkreichweite");
+        add("beyondstorage.tooltip.label.output", "Ausstoß");
+        add("beyondstorage.tooltip.label.board", "Platine");
+        add("beyondstorage.tooltip.label.blades", "Blades");
+        add("beyondstorage.tooltip.label.cpu", "CPU");
+        add("beyondstorage.tooltip.label.ram", "RAM");
+        add("beyondstorage.tooltip.label.gpu", "GPU");
+        add("beyondstorage.tooltip.label.drives", "Drives");
+        add("beyondstorage.tooltip.label.power", "Strom");
+        add("beyondstorage.tooltip.label.heat", "Wärme");
+        add("beyondstorage.tooltip.lanes_count", "%s PCIe-Lanes");
+        add("beyondstorage.tooltip.lanes_short", "%s Lanes");
+        add("beyondstorage.tooltip.slot_single", "Single-Slot");
+        add("beyondstorage.tooltip.slot_dual", "Dual-Slot");
+        add("beyondstorage.tooltip.cpu.profile_high_clock", "High-Clock");
+        add("beyondstorage.tooltip.cpu.profile_many_core", "Many-Core");
+        add("beyondstorage.tooltip.cpu.profile_standard", "Standard");
+        add("beyondstorage.tooltip.cpu.step_ticks", "%s Ticks/Schritt");
+        add("beyondstorage.tooltip.board.ram_slots", "%s Slots");
+        add("beyondstorage.tooltip.board.ram_via_blades", "Über Blade-Nodes");
+        add("beyondstorage.tooltip.board.onboard_bays", "%s Onboard-Bays");
+        add("beyondstorage.tooltip.board.synergy", "Synergie (%s+ gleiche GPUs): GCU %s · Batch %s · Hitze %s");
+        add("beyondstorage.tooltip.gpu.role_sxm", "SXM-Interconnect-Beschleuniger");
+        add("beyondstorage.tooltip.gpu.role_mbc", "MBC Instinct — GCU-/Graph-Fokus");
+        add("beyondstorage.tooltip.gpu.role_vidia", "Vidia — Batch-Fokus");
+        add("beyondstorage.tooltip.gpu.sxm_synergy", "Unterstützt SXM-Multi-GPU-Synergie");
+        add("beyondstorage.tooltip.chassis.max_gpus", "max. %s GPUs");
+        add("beyondstorage.tooltip.blade.capacity", "%s× [%s] CPU · %s× %s RAM");
+        add("beyondstorage.tooltip.card.max_per_server", "Max. %s/Server");
+        add("beyondstorage.tooltip.card.sas_expander", "+%s Drive-Bays (SAS-Expander — benötigt Onboard/HBA)");
+        add("beyondstorage.tooltip.card.hba", "+%s Drive-Bays (HBA-Controller)");
+        add("beyondstorage.tooltip.card.bandwidth", "+%s BW/t");
+        add("beyondstorage.tooltip.card.overdrive", "+%s%% Takt (+%s%% CPU FE/HU)");
+        add("beyondstorage.tooltip.card.eco", "-%s%% Idle FE/HU");
+        add("beyondstorage.tooltip.card.research", "+%s%% Forschungs-GCU/s");
+        add("beyondstorage.tooltip.drive.item", "Item-Speicher");
+        add("beyondstorage.tooltip.drive.fluid", "Fluid-Speicher");
+        add("beyondstorage.tooltip.router.summary", "%sU · Subnetz-Grenze (1 Port)");
+        add("beyondstorage.tooltip.rack_terminal.summary", "%sU · Ausfahrbare KVM-Konsole (1 Port)");
+        add("beyondstorage.tooltip.extractor.base_fe", "Basis %s FE/t");
+        add("beyondstorage.tooltip.bezel.summary", "Kosmetische Server-Frontblende (1U–4U)");
+        add("beyondstorage.tooltip.bezel.usage", "Rechtsklick auf Server im Rack oder in der Server-Werkbank");
     }
 
     private static String translateItem(String path) {
@@ -403,6 +473,8 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
             case "bezel_thinksys" -> "ThinkSys-Blende";
             case "bezel_unifi_alu" -> "UniFi-Alu-Blende";
             case "bezel_obsidian_mesh" -> "Obsidian-Mesh-Blende";
+            case "card_sas_expander_24" -> "SAS-Expander 24-Port";
+            case "card_sas_expander_48" -> "SAS-Expander 48-Port";
             default -> ModEnUsLanguageProvider.humanize(path);
         };
     }

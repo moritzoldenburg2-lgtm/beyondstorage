@@ -1,6 +1,7 @@
 {
   "category": "blade",
   "compatibility": {
+    "lanes_required": 32,
     "memory_type": "ddr5",
     "min_chassis_u": 4,
     "required_chassis_tag": "blade",
