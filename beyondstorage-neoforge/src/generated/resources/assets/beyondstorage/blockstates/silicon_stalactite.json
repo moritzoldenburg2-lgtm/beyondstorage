@@ -1,12 +1,21 @@
 {
   "variants": {
-    "age=0": {
+    "age=0,variant=photonic": {
+      "model": "beyondstorage:block/silicon_stalactite_photonic_age0"
+    },
+    "age=0,variant=silicon": {
       "model": "beyondstorage:block/silicon_stalactite_age0"
     },
-    "age=1": {
+    "age=1,variant=photonic": {
+      "model": "beyondstorage:block/silicon_stalactite_photonic_age1"
+    },
+    "age=1,variant=silicon": {
       "model": "beyondstorage:block/silicon_stalactite_age1"
     },
-    "age=2": {
+    "age=2,variant=photonic": {
+      "model": "beyondstorage:block/silicon_stalactite_photonic_age2"
+    },
+    "age=2,variant=silicon": {
       "model": "beyondstorage:block/silicon_stalactite_age2"
     }
   }

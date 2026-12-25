@@ -1,19 +1,34 @@
 {
   "variants": {
     "facing=east": {
-      "model": "beyondstorage:block/condensate_extractor",
-      "y": 90
+      "type": "beyondstorage:condensate_extractor",
+      "facing": "east",
+      "frame": {
+        "model": "beyondstorage:block/condensate_extractor_frame",
+        "y": 90
+      }
     },
     "facing=north": {
-      "model": "beyondstorage:block/condensate_extractor"
+      "type": "beyondstorage:condensate_extractor",
+      "frame": {
+        "model": "beyondstorage:block/condensate_extractor_frame"
+      }
     },
     "facing=south": {
-      "model": "beyondstorage:block/condensate_extractor",
-      "y": 180
+      "type": "beyondstorage:condensate_extractor",
+      "facing": "south",
+      "frame": {
+        "model": "beyondstorage:block/condensate_extractor_frame",
+        "y": 180
+      }
     },
     "facing=west": {
-      "model": "beyondstorage:block/condensate_extractor",
-      "y": 270
+      "type": "beyondstorage:condensate_extractor",
+      "facing": "west",
+      "frame": {
+        "model": "beyondstorage:block/condensate_extractor_frame",
+        "y": 270
+      }
     }
   }
 }

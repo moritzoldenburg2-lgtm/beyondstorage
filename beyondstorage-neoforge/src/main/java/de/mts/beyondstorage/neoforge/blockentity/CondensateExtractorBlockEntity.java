@@ -48,6 +48,7 @@ public class CondensateExtractorBlockEntity extends BlockEntity implements MenuP
     public static final int SLOT_COUNT = ExtractorNode.SLOT_COUNT;
 
     private long extractorNodeId;
+    private ExtractorRenderState renderState = ExtractorRenderState.DEFAULT;
     private final Identifier[] targetFluids = new Identifier[SLOT_COUNT];
     private final SimpleContainer coreInventory = new SimpleContainer(SLOT_COUNT) {
         @Override
@@ -137,7 +138,8 @@ public class CondensateExtractorBlockEntity extends BlockEntity implements MenuP
         de.mts.beyondstorage.neoforge.runtime.ResourceVariantRegistry variants = runtime.getVariantRegistry();
         NodePos gPos = NodePos.of(serverLevel.dimension(), this.worldPosition);
 
-        Long resolvedNodeId = runtime.withExclusiveBarrier(topo -> {
+        Object[] out = new Object[2]; // [Long nodeId, ExtractorRenderState nextState]
+        runtime.withExclusiveBarrier(topo -> {
             ExtractorNode node = topo.getOrCreateExtractor(gPos, this.extractorNodeId);
             for (int slot = 0; slot < SLOT_COUNT; slot++) {
                 ItemStack stack = this.coreInventory.getItem(slot);
@@ -184,16 +186,99 @@ public class CondensateExtractorBlockEntity extends BlockEntity implements MenuP
                         fePerTick
                 );
             }
-            if (topo.getNetworkAt(gPos) != null) {
-                topo.recomputeLinkPortsAndNotify(topo.getNetworkAt(gPos));
+            de.mts.beyondstorage.neoforge.runtime.ManagedNetwork net = topo.getNetworkAt(gPos);
+            boolean online = false;
+            if (net != null) {
+                topo.recomputeLinkPortsAndNotify(net);
+                online = net.getState().getPowerGrid().isPowered() && !net.getState().hasPortDeficit();
             }
+            out[0] = node.getNodeId();
+            out[1] = buildRenderState(node, online);
             return node.getNodeId();
         });
 
+        Long resolvedNodeId = (Long) out[0];
         if (resolvedNodeId != null && resolvedNodeId > 0L && this.extractorNodeId != resolvedNodeId) {
             this.extractorNodeId = resolvedNodeId;
             setChanged();
         }
+        if (out[1] instanceof ExtractorRenderState next) {
+            setRenderStateFromRuntime(next);
+        }
+    }
+
+    public ExtractorRenderState buildRenderState(@Nullable ExtractorNode node, boolean networkOnline) {
+        List<ExtractorRenderState.PillarVisual> pillars = new ArrayList<>(SLOT_COUNT);
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            ItemStack stack = this.coreInventory.getItem(i);
+            if (stack.isEmpty() || !isValidCoreItem(stack)) {
+                pillars.add(ExtractorRenderState.EMPTY_PILLAR);
+                continue;
+            }
+            Identifier coreId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+            int tierArgb = ExtractorRenderState.tierColorForCoreId(coreId);
+            int fluidArgb = ExtractorRenderState.fluidColorForId(this.targetFluids[i]);
+            boolean slotActive = false;
+            if (networkOnline && node != null && node.isSlotInstalled(i)) {
+                byte st = node.getSlotStatus(i);
+                slotActive = (st == de.mts.beyondstorage.core.network.ExtractorSlotStatus.OK
+                        || st == de.mts.beyondstorage.core.network.ExtractorSlotStatus.BANDWIDTH_SCALED);
+            }
+            pillars.add(new ExtractorRenderState.PillarVisual(true, tierArgb, fluidArgb, slotActive));
+        }
+        return new ExtractorRenderState(pillars);
+    }
+
+    public void setRenderStateFromRuntime(ExtractorRenderState next) {
+        if (!this.renderState.equals(next)) {
+            this.renderState = next;
+            setChanged();
+            if (this.level != null && !this.level.isClientSide()) {
+                BlockState state = getBlockState();
+                this.level.sendBlockUpdated(this.worldPosition, state, state, net.minecraft.world.level.block.Block.UPDATE_ALL);
+            }
+        }
+    }
+
+    @Override
+    public net.neoforged.neoforge.model.data.ModelData getModelData() {
+        return net.neoforged.neoforge.model.data.ModelData.of(ExtractorRenderState.PROPERTY, this.renderState);
+    }
+
+    @Override
+    public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderLookup.Provider registries) {
+        net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            ExtractorRenderState.PillarVisual p = this.renderState.pillar(i);
+            tag.putBoolean("p_inst_" + i, p.installed());
+            tag.putInt("p_tier_" + i, p.tierAccentArgb());
+            tag.putInt("p_fluid_" + i, p.fluidArgb());
+            tag.putBoolean("p_act_" + i, p.active());
+        }
+        return tag;
+    }
+
+    @Override
+    public void handleUpdateTag(ValueInput input) {
+        List<ExtractorRenderState.PillarVisual> pillars = new ArrayList<>(SLOT_COUNT);
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            boolean inst = input.getBooleanOr("p_inst_" + i, false);
+            int tier = input.getIntOr("p_tier_" + i, 0xFF1A1E26);
+            int fluid = input.getIntOr("p_fluid_" + i, ExtractorRenderState.FLUID_COLOR_MONOSILICON);
+            boolean act = input.getBooleanOr("p_act_" + i, false);
+            pillars.add(new ExtractorRenderState.PillarVisual(inst, tier, fluid, act));
+        }
+        this.renderState = new ExtractorRenderState(pillars);
+        requestModelDataUpdate();
+        if (this.level != null) {
+            BlockState st = getBlockState();
+            this.level.sendBlockUpdated(this.worldPosition, st, st, net.minecraft.world.level.block.Block.UPDATE_IMMEDIATE);
+        }
+    }
+
+    @Override
+    public net.minecraft.network.protocol.@Nullable Packet<net.minecraft.network.protocol.game.ClientGamePacketListener> getUpdatePacket() {
+        return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
     }
 
     @Override

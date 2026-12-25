@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cross",
+  "textures": {
+    "cross": "beyondstorage:block/silicon_stalactite_photonic_age1"
+  }
+}

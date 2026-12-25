@@ -48,6 +48,7 @@ public final class NetworkCableDynamicModel implements DynamicBlockStateModel {
 
     private static final int MAX_CACHE_ENTRIES = 512;
     private static final Direction[] DIRS = Direction.values();
+    private static volatile Material.@org.jspecify.annotations.Nullable Baked lastBakedWhiteMaterial;
 
     private final Material.Baked cableMat;
     private final Material.Baked collarMat;
@@ -69,6 +70,7 @@ public final class NetworkCableDynamicModel implements DynamicBlockStateModel {
         this.whiteMat = whiteMat;
         this.gateMat = gateMat;
         this.gatePlateMat = gatePlateMat;
+        lastBakedWhiteMaterial = whiteMat;
 
         QuadCollection.Builder builder = new QuadCollection.Builder();
         NetworkCableQuadBuilder.buildCableQuads(
@@ -76,6 +78,10 @@ public final class NetworkCableDynamicModel implements DynamicBlockStateModel {
                 0, 0, CableRenderState.DEFAULT
         );
         this.defaultCorePart = new SimpleModelWrapper(builder.build(), true, cableMat);
+    }
+
+    public static Material.@org.jspecify.annotations.Nullable Baked getBakedWhiteMaterial() {
+        return lastBakedWhiteMaterial;
     }
 
     @Override

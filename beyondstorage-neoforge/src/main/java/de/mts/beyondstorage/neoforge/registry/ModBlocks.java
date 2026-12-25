@@ -47,23 +47,23 @@ public final class ModBlocks {
     public static final DeferredBlock<Block> RESEARCH_BAY =
             BLOCKS.registerSimpleBlock("research_bay",
                     p -> p.strength(3.5f).requiresCorrectToolForDrops());
-    public static final DeferredBlock<Block> WAFER_PRESS =
-            BLOCKS.registerSimpleBlock("wafer_press",
-                    p -> p.strength(3.0f).requiresCorrectToolForDrops());
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.WaferPressBlock> WAFER_PRESS =
+            BLOCKS.registerBlock("wafer_press", de.mts.beyondstorage.neoforge.block.WaferPressBlock::new,
+                    p -> p.strength(3.0f).requiresCorrectToolForDrops().noOcclusion());
     public static final DeferredBlock<CondensateExtractorBlock> CONDENSATE_EXTRACTOR =
             BLOCKS.registerBlock("condensate_extractor", CondensateExtractorBlock::new,
-                    p -> p.strength(3.5f).requiresCorrectToolForDrops());
+                    p -> p.strength(3.5f).requiresCorrectToolForDrops().noOcclusion());
 
     // Early-Game & Ore (5)
-    public static final DeferredBlock<Block> SILICA_MATRIX =
-            BLOCKS.registerSimpleBlock("silica_matrix",
-                    p -> p.strength(2.5f).requiresCorrectToolForDrops());
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.SilicaMatrixBlock> SILICA_MATRIX =
+            BLOCKS.registerBlock("silica_matrix", de.mts.beyondstorage.neoforge.block.SilicaMatrixBlock::new,
+                    p -> p.strength(2.5f).requiresCorrectToolForDrops().randomTicks());
     public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.SiliconStalactiteBlock> SILICON_STALACTITE =
             BLOCKS.registerBlock("silicon_stalactite", de.mts.beyondstorage.neoforge.block.SiliconStalactiteBlock::new,
                     p -> p.strength(1.0f).noOcclusion());
-    public static final DeferredBlock<Block> CONDENSATE_BASIN =
-            BLOCKS.registerSimpleBlock("condensate_basin",
-                    p -> p.strength(2.5f).requiresCorrectToolForDrops());
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.CondensateBasinBlock> CONDENSATE_BASIN =
+            BLOCKS.registerBlock("condensate_basin", de.mts.beyondstorage.neoforge.block.CondensateBasinBlock::new,
+                    p -> p.strength(2.5f).requiresCorrectToolForDrops().noOcclusion());
     public static final DeferredBlock<Block> SILICATE_ORE =
             BLOCKS.registerSimpleBlock("silicate_ore",
                     p -> p.strength(3.0f).requiresCorrectToolForDrops());

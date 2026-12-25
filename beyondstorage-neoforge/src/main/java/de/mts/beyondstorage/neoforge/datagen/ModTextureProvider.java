@@ -109,15 +109,30 @@ public final class ModTextureProvider implements DataProvider {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_extractor.png"), drawCondensateExtractorFront()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_extractor_side.png"), drawCondensateExtractorSide()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_extractor_top.png"), drawCondensateExtractorTop()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_extractor_cavity.png"), drawCondensateExtractorCavity()));
             } else if ("terminal".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/terminal_front_online.png"), drawTerminalFront(true)));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/terminal_front_offline.png"), drawTerminalFront(false)));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/terminal_side.png"), drawTerminalSide()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/terminal_back.png"), drawTerminalBack()));
+            } else if ("silica_matrix".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silica_matrix.png"), drawSilicaMatrix(STEEL)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silica_matrix_silicon.png"), drawSilicaMatrix(MONOSILICON)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silica_matrix_photonic.png"), drawSilicaMatrix(PHOTONIC)));
             } else if ("silicon_stalactite".equals(path)) {
-                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_age0.png"), drawStalactite(0)));
-                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_age1.png"), drawStalactite(1)));
-                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_age2.png"), drawStalactite(2)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_age0.png"), drawStalactiteVariant(0, MONOSILICON, 0xFF94A3B8)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_age1.png"), drawStalactiteVariant(1, MONOSILICON, 0xFF94A3B8)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_age2.png"), drawStalactiteVariant(2, MONOSILICON, 0xFF94A3B8)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_photonic_age0.png"), drawStalactiteVariant(0, PHOTONIC, 0xFF7E22CE)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_photonic_age1.png"), drawStalactiteVariant(1, PHOTONIC, 0xFF7E22CE)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicon_stalactite_photonic_age2.png"), drawStalactiteVariant(2, PHOTONIC, 0xFF7E22CE)));
+            } else if ("condensate_basin".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_basin.png"), drawBasinExterior()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_basin_inner.png"), drawBasinInner()));
+            } else if ("wafer_press".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/wafer_press.png"), drawWaferPressSide(false)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/wafer_press_working.png"), drawWaferPressSide(true)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/wafer_press_bed.png"), drawWaferPressBed()));
             } else if ("silicate_ore".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicate_ore.png"), drawOre(0xFF7D7D7D, 0xFF686868, MONOSILICON)));
             } else if ("deepslate_silicate_ore".equals(path)) {
@@ -1157,6 +1172,101 @@ public final class ModTextureProvider implements DataProvider {
         fillRect(img, 4, 4, 8, 8, PANEL_DARK);
         fillRect(img, 5, 5, 6, 6, STEEL);
         fillRect(img, 6, 6, 4, 4, LED_CYAN);
+        fillRect(img, 7, 7, 2, 2, COOLANT_DIM);
+        return img;
+    }
+
+    private static BufferedImage drawCondensateExtractorCavity() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, VOID_DARK);
+        fillRect(img, 1, 1, 14, 14, PANEL_DARK);
+        for (int y = 2; y < 14; y += 2) {
+            fillRect(img, 2, y, 12, 1, BG_DEEP);
+        }
+        return img;
+    }
+
+    private static BufferedImage drawSilicaMatrix(int accent) {
+        BufferedImage img = blank();
+        drawBevelBox(img, ANTHRACITE, SLATE, STEEL_LIGHT);
+        fillRect(img, 2, 2, 12, 12, PANEL_DARK);
+        // Lattice nozzle grid with catalyst tint
+        for (int y = 3; y <= 11; y += 4) {
+            for (int x = 3; x <= 11; x += 4) {
+                fillRect(img, x, y, 2, 2, STEEL);
+                img.setRGB(x + 1, y + 1, accent);
+            }
+        }
+        fillRect(img, 6, 6, 4, 4, accent);
+        fillRect(img, 7, 7, 2, 2, VOID_DARK);
+        return img;
+    }
+
+    private static BufferedImage drawStalactiteVariant(int age, int body, int shade) {
+        BufferedImage img = blank();
+        if (age == 0) {
+            fillRect(img, 6, 0, 4, 4, shade);
+            fillRect(img, 7, 0, 2, 3, body);
+        } else if (age == 1) {
+            fillRect(img, 5, 0, 6, 6, shade);
+            fillRect(img, 6, 0, 4, 5, body);
+            fillRect(img, 7, 6, 2, 4, body);
+            img.setRGB(7, 9, shade);
+        } else {
+            fillRect(img, 5, 0, 6, 5, shade);
+            fillRect(img, 6, 0, 4, 5, body);
+            fillRect(img, 6, 5, 4, 6, shade);
+            fillRect(img, 7, 5, 2, 6, body);
+            fillRect(img, 7, 11, 2, 5, body);
+            img.setRGB(8, 15, shade);
+        }
+        return img;
+    }
+
+    private static BufferedImage drawBasinExterior() {
+        BufferedImage img = blank();
+        drawBevelBox(img, ANTHRACITE, SLATE, STEEL_LIGHT);
+        fillRect(img, 1, 2, 14, 1, VOID_DARK);
+        fillRect(img, 2, 6, 12, 6, PANEL_DARK);
+        fillRect(img, 3, 7, 10, 4, STEEL);
+        fillRect(img, 4, 8, 8, 2, SLATE);
+        // Corner feet accents
+        fillRect(img, 0, 14, 2, 2, STEEL_LIGHT);
+        fillRect(img, 14, 14, 2, 2, STEEL_LIGHT);
+        return img;
+    }
+
+    private static BufferedImage drawBasinInner() {
+        BufferedImage img = blank();
+        fillRect(img, 0, 0, 16, 16, PANEL_DARK);
+        fillRect(img, 2, 2, 12, 12, VOID_DARK);
+        fillRect(img, 3, 3, 10, 10, BG_DEEP);
+        fillRect(img, 6, 6, 4, 4, STEEL);
+        return img;
+    }
+
+    private static BufferedImage drawWaferPressSide(boolean working) {
+        BufferedImage img = blank();
+        drawBevelBox(img, ANTHRACITE, SLATE, STEEL_LIGHT);
+        fillRect(img, 2, 4, 12, 1, VOID_DARK);
+        fillRect(img, 2, 11, 12, 1, VOID_DARK);
+        // Status strip at top bezel
+        fillRect(img, 5, 1, 6, 2, working ? LED_CYAN : VOID_DARK);
+        if (working) {
+            fillRect(img, 6, 1, 4, 1, LED_EMERALD);
+        }
+        // Vent louvers on lower base
+        fillRect(img, 3, 13, 10, 1, VOID_DARK);
+        return img;
+    }
+
+    private static BufferedImage drawWaferPressBed() {
+        BufferedImage img = blank();
+        drawBevelBox(img, STEEL, SLATE, STEEL_LIGHT);
+        fillRect(img, 4, 4, 8, 8, PANEL_DARK);
+        fillRect(img, 5, 5, 6, 6, VOID_DARK);
+        // Vacuum chuck reticle
+        fillRect(img, 6, 6, 4, 4, STEEL);
         fillRect(img, 7, 7, 2, 2, COOLANT_DIM);
         return img;
     }

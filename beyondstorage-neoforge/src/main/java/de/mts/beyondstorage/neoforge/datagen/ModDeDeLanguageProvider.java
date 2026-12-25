@@ -234,6 +234,17 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         // Network Tablet Tooltip
         add("beyondstorage.tooltip.tablet.unlinked", "Nicht gekoppelt — Im Access Point koppeln");
         add("beyondstorage.tooltip.tablet.linked", "Gekoppelt: NET #%s (%s)");
+
+        // Wafer Press UI
+        add("beyondstorage.ui.press.title", "WAFER-PRESSE");
+        add("beyondstorage.ui.press.status.idle", "BEREIT");
+        add("beyondstorage.ui.press.status.pressing", "PRESST");
+        add("beyondstorage.ui.press.status.no_power", "STROMLOS");
+        add("beyondstorage.ui.press.status.output_full", "AUSGANG VOLL");
+        add("beyondstorage.ui.press.slot.mask", "MASKE");
+        add("beyondstorage.ui.press.fluid_tooltip", "Fluid: %s (%s / %s mB)");
+        add("beyondstorage.ui.press.progress", "Fortschritt: %s%%");
+        add("beyondstorage.ui.press.energy", "FE: %s / %s");
     }
 
     private static String translateItem(String path) {

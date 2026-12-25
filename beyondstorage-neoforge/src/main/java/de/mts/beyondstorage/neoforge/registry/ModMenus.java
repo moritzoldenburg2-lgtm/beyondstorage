@@ -34,6 +34,9 @@ public final class ModMenus {
     public static final DeferredHolder<MenuType<?>, MenuType<de.mts.beyondstorage.neoforge.menu.TerminalMenu>> TERMINAL =
             MENUS.register("terminal", () -> IMenuTypeExtension.create(de.mts.beyondstorage.neoforge.menu.TerminalMenu::new));
 
+    public static final DeferredHolder<MenuType<?>, MenuType<de.mts.beyondstorage.neoforge.menu.WaferPressMenu>> WAFER_PRESS =
+            MENUS.register("wafer_press", () -> IMenuTypeExtension.create(de.mts.beyondstorage.neoforge.menu.WaferPressMenu::new));
+
     private ModMenus() {
     }
 

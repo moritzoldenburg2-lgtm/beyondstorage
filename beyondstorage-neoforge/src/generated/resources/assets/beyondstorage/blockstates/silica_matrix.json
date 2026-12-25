@@ -1,7 +1,13 @@
 {
   "variants": {
-    "": {
+    "catalyst=none": {
       "model": "beyondstorage:block/silica_matrix"
+    },
+    "catalyst=photonic": {
+      "model": "beyondstorage:block/silica_matrix_photonic"
+    },
+    "catalyst=silicon": {
+      "model": "beyondstorage:block/silica_matrix_silicon"
     }
   }
 }

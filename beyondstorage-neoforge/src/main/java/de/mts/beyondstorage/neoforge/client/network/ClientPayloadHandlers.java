@@ -140,4 +140,30 @@ public final class ClientPayloadHandlers {
     public static void clearTerminalCache() {
         cachedTerminalSnapshot = null;
     }
+
+    private static de.mts.beyondstorage.neoforge.network.@Nullable WaferPressTelemetryPayload cachedWaferPressTelemetry;
+
+    public static void handleWaferPressTelemetry(
+            de.mts.beyondstorage.neoforge.network.WaferPressTelemetryPayload payload,
+            IPayloadContext context
+    ) {
+        cachedWaferPressTelemetry = payload;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof de.mts.beyondstorage.neoforge.client.screen.WaferPressScreen screen
+                && screen.getMenu().getPressPos().equals(payload.pos())) {
+            screen.applyTelemetry(payload);
+        }
+    }
+
+    public static de.mts.beyondstorage.neoforge.network.@Nullable WaferPressTelemetryPayload consumeCachedWaferPressTelemetry(BlockPos pos) {
+        de.mts.beyondstorage.neoforge.network.WaferPressTelemetryPayload cached = cachedWaferPressTelemetry;
+        return (cached != null && cached.pos().equals(pos)) ? cached : null;
+    }
+
+    public static void clearWaferPressCache(BlockPos pos) {
+        de.mts.beyondstorage.neoforge.network.WaferPressTelemetryPayload cached = cachedWaferPressTelemetry;
+        if (cached != null && cached.pos().equals(pos)) {
+            cachedWaferPressTelemetry = null;
+        }
+    }
 }

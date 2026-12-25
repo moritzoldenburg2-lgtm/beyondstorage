@@ -45,6 +45,14 @@ public final class ModBlockEntities {
             BLOCK_ENTITIES.register("network_cable",
                     () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.NetworkCableBlockEntity::new, ModBlocks.NETWORK_CABLE.get()));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.CondensateBasinBlockEntity>> CONDENSATE_BASIN =
+            BLOCK_ENTITIES.register("condensate_basin",
+                    () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.CondensateBasinBlockEntity::new, ModBlocks.CONDENSATE_BASIN.get()));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.WaferPressBlockEntity>> WAFER_PRESS =
+            BLOCK_ENTITIES.register("wafer_press",
+                    () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.WaferPressBlockEntity::new, ModBlocks.WAFER_PRESS.get()));
+
     private ModBlockEntities() {
     }
 
@@ -58,6 +66,31 @@ public final class ModBlockEntities {
                 Capabilities.Energy.BLOCK,
                 SERVER_RACK.get(),
                 ServerRackBlockEntity::getEnergyHandler
+        );
+        event.registerBlockEntity(
+                Capabilities.Fluid.BLOCK,
+                CONDENSATE_BASIN.get(),
+                (be, side) -> be.getFluidHandler()
+        );
+        event.registerBlockEntity(
+                Capabilities.Item.BLOCK,
+                CONDENSATE_BASIN.get(),
+                (be, side) -> be.getExtractOnlyItemHandler()
+        );
+        event.registerBlockEntity(
+                Capabilities.Energy.BLOCK,
+                WAFER_PRESS.get(),
+                (be, side) -> be.getEnergyHandler()
+        );
+        event.registerBlockEntity(
+                Capabilities.Fluid.BLOCK,
+                WAFER_PRESS.get(),
+                (be, side) -> be.getFluidHandler()
+        );
+        event.registerBlockEntity(
+                Capabilities.Item.BLOCK,
+                WAFER_PRESS.get(),
+                (be, side) -> be.getAutomationItemHandler()
         );
     }
 }

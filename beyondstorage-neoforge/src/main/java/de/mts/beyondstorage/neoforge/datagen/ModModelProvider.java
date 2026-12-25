@@ -80,10 +80,19 @@ public final class ModModelProvider extends ModelProvider {
         // 7. Terminal (6-way 14x14x2 monitor + 4x4x4 rear cable adapter x ONLINE)
         registerTerminal(blockModels);
 
-        // 8. Silicon Stalactite (age = 0..2, no BlockItem)
+        // 8. Silicon Stalactite (age = 0..2 x variant = silicon/photonic, no BlockItem)
         registerSiliconStalactite(blockModels);
 
-        // 9. Remaining 7 trivial cube gameplay blocks
+        // 9. Silica Matrix (catalyst = none/silicon/photonic)
+        registerSilicaMatrix(blockModels);
+
+        // 10. Condensate Basin (hollow [0,0,0]->[16,12,16] basin with corner feet)
+        registerCondensateBasin(blockModels);
+
+        // 11. Wafer Press (facing x working, open front chamber)
+        registerWaferPress(blockModels);
+
+        // 12. Remaining trivial cube gameplay blocks
         for (DeferredHolder<Block, ? extends Block> entry : ModBlocks.BLOCKS.getEntries()) {
             Block block = entry.get();
             if (block == ModBlocks.SERVER_RACK.get()
@@ -93,7 +102,10 @@ public final class ModModelProvider extends ModelProvider {
                     || block == ModBlocks.ACCESS_POINT.get()
                     || block == ModBlocks.CONDENSATE_EXTRACTOR.get()
                     || block == ModBlocks.TERMINAL.get()
-                    || block == ModBlocks.SILICON_STALACTITE.get()) {
+                    || block == ModBlocks.SILICON_STALACTITE.get()
+                    || block == ModBlocks.SILICA_MATRIX.get()
+                    || block == ModBlocks.CONDENSATE_BASIN.get()
+                    || block == ModBlocks.WAFER_PRESS.get()) {
                 continue;
             }
             blockModels.createTrivialCube(block);
@@ -385,20 +397,131 @@ public final class ModModelProvider extends ModelProvider {
 
     private void registerSiliconStalactite(BlockModelGenerators blockModels) {
         Block block = ModBlocks.SILICON_STALACTITE.get();
-        Identifier m0 = ModelTemplates.CROSS.createWithSuffix(block, "_age0",
-                TextureMapping.cross(new Material(id("block/silicon_stalactite_age0"))), blockModels.modelOutput);
-        Identifier m1 = ModelTemplates.CROSS.createWithSuffix(block, "_age1",
-                TextureMapping.cross(new Material(id("block/silicon_stalactite_age1"))), blockModels.modelOutput);
-        Identifier m2 = ModelTemplates.CROSS.createWithSuffix(block, "_age2",
-                TextureMapping.cross(new Material(id("block/silicon_stalactite_age2"))), blockModels.modelOutput);
+        PropertyDispatch.C2<MultiVariant, Integer, de.mts.beyondstorage.neoforge.block.StalactiteVariant> dispatch =
+                PropertyDispatch.initial(SiliconStalactiteBlock.AGE, SiliconStalactiteBlock.VARIANT);
+
+        for (de.mts.beyondstorage.neoforge.block.StalactiteVariant variant : de.mts.beyondstorage.neoforge.block.StalactiteVariant.values()) {
+            String texPrefix = (variant == de.mts.beyondstorage.neoforge.block.StalactiteVariant.PHOTONIC)
+                    ? "block/silicon_stalactite_photonic_age"
+                    : "block/silicon_stalactite_age";
+            String modelPrefix = (variant == de.mts.beyondstorage.neoforge.block.StalactiteVariant.PHOTONIC)
+                    ? "_photonic_age"
+                    : "_age";
+            for (int age = 0; age <= 2; age++) {
+                Identifier modelId = ModelTemplates.CROSS.createWithSuffix(
+                        block,
+                        modelPrefix + age,
+                        TextureMapping.cross(new Material(id(texPrefix + age))),
+                        blockModels.modelOutput
+                );
+                dispatch.select(age, variant, BlockModelGenerators.plainVariant(modelId));
+            }
+        }
+
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(block).with(dispatch));
+    }
+
+    private void registerSilicaMatrix(BlockModelGenerators blockModels) {
+        Block block = ModBlocks.SILICA_MATRIX.get();
+        Identifier noneId = ModelTemplates.CUBE_ALL.create(
+                block, TextureMapping.cube(new Material(id("block/silica_matrix"))), blockModels.modelOutput);
+        Identifier silId = ModelTemplates.CUBE_ALL.createWithSuffix(
+                block, "_silicon", TextureMapping.cube(new Material(id("block/silica_matrix_silicon"))), blockModels.modelOutput);
+        Identifier phoId = ModelTemplates.CUBE_ALL.createWithSuffix(
+                block, "_photonic", TextureMapping.cube(new Material(id("block/silica_matrix_photonic"))), blockModels.modelOutput);
 
         blockModels.blockStateOutput.accept(
                 MultiVariantGenerator.dispatch(block)
-                        .with(PropertyDispatch.initial(SiliconStalactiteBlock.AGE)
-                                .select(0, BlockModelGenerators.plainVariant(m0))
-                                .select(1, BlockModelGenerators.plainVariant(m1))
-                                .select(2, BlockModelGenerators.plainVariant(m2)))
+                        .with(PropertyDispatch.initial(de.mts.beyondstorage.neoforge.block.SilicaMatrixBlock.CATALYST)
+                                .select(de.mts.beyondstorage.neoforge.block.SilicaCatalyst.NONE, BlockModelGenerators.plainVariant(noneId))
+                                .select(de.mts.beyondstorage.neoforge.block.SilicaCatalyst.SILICON, BlockModelGenerators.plainVariant(silId))
+                                .select(de.mts.beyondstorage.neoforge.block.SilicaCatalyst.PHOTONIC, BlockModelGenerators.plainVariant(phoId)))
         );
+        blockModels.registerSimpleItemModel(block, noneId);
+    }
+
+    private void registerCondensateBasin(BlockModelGenerators blockModels) {
+        Block basin = ModBlocks.CONDENSATE_BASIN.get();
+        Identifier modelId = id("block/condensate_basin");
+        blockModels.modelOutput.accept(modelId, ModModelProvider::buildCondensateBasinModel);
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(basin, BlockModelGenerators.plainVariant(modelId)));
+        blockModels.registerSimpleItemModel(basin, modelId);
+    }
+
+    private static JsonObject buildCondensateBasinModel() {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", id("block/condensate_basin").toString());
+        textures.addProperty("ext", id("block/condensate_basin").toString());
+        textures.addProperty("inner", id("block/condensate_basin_inner").toString());
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        // 4 corner feet [2x1x2]
+        elements.add(cuboid(0, 0, 0, 2, 1, 2, "#ext"));
+        elements.add(cuboid(14, 0, 0, 16, 1, 2, "#ext"));
+        elements.add(cuboid(0, 0, 14, 2, 1, 16, "#ext"));
+        elements.add(cuboid(14, 0, 14, 16, 1, 16, "#ext"));
+        // Floor slab [0,1,0]->[16,2,16]
+        elements.add(rackElement(0, 1, 0, 16, 2, 16, "#ext", "#ext", "#ext", "#ext", "#inner", "#ext"));
+        // 4 outer 2px walls leaving [2,2,2]->[14,12,14] hollow
+        elements.add(rackElement(0, 2, 0, 16, 12, 2, "#ext", "#ext", "#inner", "#ext", "#ext", "#ext"));
+        elements.add(rackElement(0, 2, 14, 16, 12, 16, "#inner", "#ext", "#ext", "#ext", "#ext", "#ext"));
+        elements.add(rackElement(0, 2, 2, 2, 12, 14, "#ext", "#inner", "#ext", "#ext", "#ext", "#ext"));
+        elements.add(rackElement(14, 2, 2, 16, 12, 14, "#ext", "#ext", "#ext", "#inner", "#ext", "#ext"));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private void registerWaferPress(BlockModelGenerators blockModels) {
+        Block press = ModBlocks.WAFER_PRESS.get();
+        Identifier idleId = id("block/wafer_press_idle");
+        Identifier workId = id("block/wafer_press_working");
+        blockModels.modelOutput.accept(idleId, () -> buildWaferPressModel(false));
+        blockModels.modelOutput.accept(workId, () -> buildWaferPressModel(true));
+
+        PropertyDispatch.C2<MultiVariant, Direction, Boolean> dispatch =
+                PropertyDispatch.initial(
+                        de.mts.beyondstorage.neoforge.block.WaferPressBlock.FACING,
+                        de.mts.beyondstorage.neoforge.block.WaferPressBlock.WORKING
+                );
+        MultiVariant idleVar = BlockModelGenerators.plainVariant(idleId);
+        MultiVariant workVar = BlockModelGenerators.plainVariant(workId);
+        dispatch.select(Direction.NORTH, false, idleVar);
+        dispatch.select(Direction.EAST, false, idleVar.with(BlockModelGenerators.Y_ROT_90));
+        dispatch.select(Direction.SOUTH, false, idleVar.with(BlockModelGenerators.Y_ROT_180));
+        dispatch.select(Direction.WEST, false, idleVar.with(BlockModelGenerators.Y_ROT_270));
+        dispatch.select(Direction.NORTH, true, workVar);
+        dispatch.select(Direction.EAST, true, workVar.with(BlockModelGenerators.Y_ROT_90));
+        dispatch.select(Direction.SOUTH, true, workVar.with(BlockModelGenerators.Y_ROT_180));
+        dispatch.select(Direction.WEST, true, workVar.with(BlockModelGenerators.Y_ROT_270));
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(press).with(dispatch));
+        blockModels.registerSimpleItemModel(press, idleId);
+    }
+
+    private static JsonObject buildWaferPressModel(boolean working) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        String sideTex = id(working ? "block/wafer_press_working" : "block/wafer_press").toString();
+        textures.addProperty("particle", sideTex);
+        textures.addProperty("side", sideTex);
+        textures.addProperty("bed", id("block/wafer_press_bed").toString());
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        // Base pedestal [0,0,0]->[16,5,16]
+        elements.add(rackElement(0, 0, 0, 16, 5, 16, "#side", "#side", "#side", "#side", "#bed", "#side"));
+        // Left & right pillars [0,5,0]->[3,13,16] and [13,5,0]->[16,13,16]
+        elements.add(cuboid(0, 5, 0, 3, 13, 16, "#side"));
+        elements.add(cuboid(13, 5, 0, 16, 13, 16, "#side"));
+        // Back wall [3,5,12]->[13,13,16]
+        elements.add(cuboid(3, 5, 12, 13, 13, 16, "#side"));
+        // Top bridge [0,13,0]->[16,16,16]
+        elements.add(cuboid(0, 13, 0, 16, 16, 16, "#side"));
+        root.add("elements", elements);
+        return root;
     }
 
     private void registerMachineGate(BlockModelGenerators blockModels) {
@@ -540,17 +663,64 @@ public final class ModModelProvider extends ModelProvider {
 
     private void registerCondensateExtractor(BlockModelGenerators blockModels) {
         Block ext = ModBlocks.CONDENSATE_EXTRACTOR.get();
-        TextureMapping mapping = new TextureMapping()
-                .put(TextureSlot.FRONT, new Material(id("block/condensate_extractor")))
-                .put(TextureSlot.SIDE, new Material(id("block/condensate_extractor_side")))
-                .put(TextureSlot.TOP, new Material(id("block/condensate_extractor_top")));
-        Identifier modelId = ModelTemplates.CUBE_ORIENTABLE.create(ext, mapping, blockModels.modelOutput);
+        Identifier frameId = id("block/condensate_extractor_frame");
+        Identifier itemModelId = id("block/condensate_extractor");
+        blockModels.modelOutput.accept(frameId, ModModelProvider::buildCondensateExtractorFrameModel);
+        blockModels.modelOutput.accept(itemModelId, ModModelProvider::buildCondensateExtractorItemModel);
 
-        blockModels.blockStateOutput.accept(
-                MultiVariantGenerator.dispatch(ext, BlockModelGenerators.plainVariant(modelId))
-                        .with(BlockModelGenerators.ROTATION_HORIZONTAL_FACING)
-        );
-        blockModels.registerSimpleItemModel(ext, modelId);
+        PropertyDispatch.C1<MultiVariant, Direction> dispatch =
+                PropertyDispatch.initial(CondensateExtractorBlock.FACING);
+        for (Direction facing : Direction.Plane.HORIZONTAL) {
+            Quadrant yRot = switch (facing) {
+                case EAST -> Quadrant.R90;
+                case SOUTH -> Quadrant.R180;
+                case WEST -> Quadrant.R270;
+                default -> Quadrant.R0;
+            };
+            dispatch.select(facing, MultiVariant.of(new CustomBlockStateModelBuilder.Simple(
+                    new de.mts.beyondstorage.neoforge.client.model.CondensateExtractorDynamicModel.Unbaked(
+                            new Variant(frameId).withYRot(yRot), facing))));
+        }
+
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(ext).with(dispatch));
+        blockModels.registerSimpleItemModel(ext, itemModelId);
+    }
+
+    private static JsonObject buildCondensateExtractorFrameModel() {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", id("block/condensate_extractor_side").toString());
+        textures.addProperty("side", id("block/condensate_extractor_side").toString());
+        textures.addProperty("top", id("block/condensate_extractor_top").toString());
+        textures.addProperty("cavity", id("block/condensate_extractor_cavity").toString());
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        // Base [0,0,0]->[16,2,16]
+        elements.add(rackElement(0, 0, 0, 16, 2, 16, "#side", "#side", "#side", "#side", "#cavity", "#side"));
+        // Top [0,13,0]->[16,16,16]
+        elements.add(rackElement(0, 13, 0, 16, 16, 16, "#side", "#side", "#side", "#side", "#top", "#cavity"));
+        // Left & right walls framing the recessed front cavity [0,2,0]->[2,13,16] & [14,2,0]->[16,13,16]
+        elements.add(rackElement(0, 2, 0, 2, 13, 16, "#side", "#cavity", "#side", "#side", "#side", "#side"));
+        elements.add(rackElement(14, 2, 0, 16, 13, 16, "#side", "#side", "#side", "#cavity", "#side", "#side"));
+        // Recessed back core [2,2,6]->[14,13,16] leaving front [2..14, 2..13, 0..6] open for 4 dynamic pillars
+        elements.add(rackElement(2, 2, 6, 14, 13, 16, "#cavity", "#side", "#side", "#side", "#side", "#side"));
+        // Center divider mullion between pillar pairs [7,2,2]->[9,13,6]
+        elements.add(cuboid(7, 2, 2, 9, 13, 6, "#side"));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private static JsonObject buildCondensateExtractorItemModel() {
+        JsonObject root = buildCondensateExtractorFrameModel();
+        root.getAsJsonObject("textures").addProperty("front", id("block/condensate_extractor").toString());
+        // Static item preview shows the recessed front plate texture
+        root.getAsJsonArray("elements").add(cuboid(2, 3, 3, 4, 13, 5, "#front"));
+        root.getAsJsonArray("elements").add(cuboid(5, 3, 3, 7, 13, 5, "#front"));
+        root.getAsJsonArray("elements").add(cuboid(9, 3, 3, 11, 13, 5, "#front"));
+        root.getAsJsonArray("elements").add(cuboid(12, 3, 3, 14, 13, 5, "#front"));
+        return root;
     }
 
     private void registerTerminal(BlockModelGenerators blockModels) {

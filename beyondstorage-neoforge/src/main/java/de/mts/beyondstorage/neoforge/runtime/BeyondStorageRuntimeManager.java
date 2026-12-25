@@ -896,6 +896,10 @@ public final class BeyondStorageRuntimeManager {
             }
             if (level.getBlockEntity(nodePos.toBlockPos()) instanceof NetworkCableBlockEntity cableBe) {
                 cableBe.updateCableStatusFromRuntime(cableStatus);
+            } else if (level.getBlockEntity(nodePos.toBlockPos()) instanceof de.mts.beyondstorage.neoforge.blockentity.CondensateExtractorBlockEntity extBe) {
+                boolean netOnline = managed.getState().getPowerGrid().isPowered() && !managed.getState().hasPortDeficit();
+                ExtractorNode extNode = this.topology.getExtractorAt(nodePos);
+                extBe.setRenderStateFromRuntime(extBe.buildRenderState(extNode, netOnline));
             }
         }
     }

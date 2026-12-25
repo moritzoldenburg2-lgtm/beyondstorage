@@ -223,6 +223,17 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         // Network Tablet Tooltip
         add("beyondstorage.tooltip.tablet.unlinked", "Unlinked — Pair in Access Point");
         add("beyondstorage.tooltip.tablet.linked", "Linked: NET #%s (%s)");
+
+        // Wafer Press UI
+        add("beyondstorage.ui.press.title", "WAFER PRESS");
+        add("beyondstorage.ui.press.status.idle", "IDLE");
+        add("beyondstorage.ui.press.status.pressing", "PRESSING");
+        add("beyondstorage.ui.press.status.no_power", "NO POWER");
+        add("beyondstorage.ui.press.status.output_full", "OUTPUT FULL");
+        add("beyondstorage.ui.press.slot.mask", "MASK");
+        add("beyondstorage.ui.press.fluid_tooltip", "Fluid: %s (%s / %s mB)");
+        add("beyondstorage.ui.press.progress", "Progress: %s%%");
+        add("beyondstorage.ui.press.energy", "FE: %s / %s");
     }
 
     static String humanize(String path) {

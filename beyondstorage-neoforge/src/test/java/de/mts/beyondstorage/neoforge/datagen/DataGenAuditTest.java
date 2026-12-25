@@ -235,7 +235,16 @@ class DataGenAuditTest {
             "beyondstorage.ui.terminal.subnets",
             "beyondstorage.ui.terminal.no_subnets",
             "beyondstorage.tooltip.tablet.unlinked",
-            "beyondstorage.tooltip.tablet.linked"
+            "beyondstorage.tooltip.tablet.linked",
+            "beyondstorage.ui.press.title",
+            "beyondstorage.ui.press.status.idle",
+            "beyondstorage.ui.press.status.pressing",
+            "beyondstorage.ui.press.status.no_power",
+            "beyondstorage.ui.press.status.output_full",
+            "beyondstorage.ui.press.slot.mask",
+            "beyondstorage.ui.press.fluid_tooltip",
+            "beyondstorage.ui.press.progress",
+            "beyondstorage.ui.press.energy"
     );
 
     private static Identifier id(String path) {
@@ -628,5 +637,36 @@ class DataGenAuditTest {
         if (!missingDe.isEmpty()) {
             fail("Missing de_de.json keys: " + missingDe);
         }
+    }
+
+    @Test
+    void phase24aBlockstatesAndLootTablesMatchSpec() throws IOException {
+        Path bsDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
+        JsonObject matrixBs = readJson(bsDir.resolve("silica_matrix.json"));
+        assertTrue(matrixBs.getAsJsonObject("variants").has("catalyst=none"));
+        assertTrue(matrixBs.getAsJsonObject("variants").has("catalyst=silicon"));
+        assertTrue(matrixBs.getAsJsonObject("variants").has("catalyst=photonic"));
+
+        JsonObject stalactiteBs = readJson(bsDir.resolve("silicon_stalactite.json"));
+        assertEquals(6, stalactiteBs.getAsJsonObject("variants").size(),
+                "silicon_stalactite should have 3 ages x 2 variants");
+
+        assertTrue(Files.exists(bsDir.resolve("condensate_basin.json")));
+
+        JsonObject pressBs = readJson(bsDir.resolve("wafer_press.json"));
+        assertEquals(8, pressBs.getAsJsonObject("variants").size(),
+                "wafer_press should have 4 horizontal facings x 2 working states");
+
+        JsonObject extBs = readJson(bsDir.resolve("condensate_extractor.json"));
+        assertTrue(extBs.toString().contains("beyondstorage:condensate_extractor"),
+                "condensate_extractor should reference its dynamic model");
+
+        Path lootDir = GENERATED_ROOT.resolve("data/beyondstorage/loot_table/blocks");
+        String pressLoot = Files.readString(lootDir.resolve("wafer_press.json"), StandardCharsets.UTF_8);
+        assertTrue(pressLoot.contains("beyondstorage:press_mask"));
+        assertTrue(pressLoot.contains("beyondstorage:fluid_tank"));
+
+        String basinLoot = Files.readString(lootDir.resolve("condensate_basin.json"), StandardCharsets.UTF_8);
+        assertTrue(basinLoot.contains("beyondstorage:fluid_tank"));
     }
 }

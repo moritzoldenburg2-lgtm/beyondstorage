@@ -65,10 +65,22 @@ public final class BeyondStorageClient {
     private static void onRegisterBlockStateModels(RegisterBlockStateModels event) {
         event.registerModel(ServerRackDynamicModel.MODEL_ID, ServerRackDynamicModel.Unbaked.MAP_CODEC);
         event.registerModel(NetworkCableDynamicModel.MODEL_ID, NetworkCableDynamicModel.Unbaked.MAP_CODEC);
+        event.registerModel(
+                de.mts.beyondstorage.neoforge.client.model.CondensateExtractorDynamicModel.MODEL_ID,
+                de.mts.beyondstorage.neoforge.client.model.CondensateExtractorDynamicModel.Unbaked.MAP_CODEC
+        );
     }
 
     private static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.SERVER_RACK.get(), ServerRackBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(
+                ModBlockEntities.CONDENSATE_BASIN.get(),
+                de.mts.beyondstorage.neoforge.client.renderer.CondensateBasinBlockEntityRenderer::new
+        );
+        event.registerBlockEntityRenderer(
+                ModBlockEntities.WAFER_PRESS.get(),
+                de.mts.beyondstorage.neoforge.client.renderer.WaferPressBlockEntityRenderer::new
+        );
     }
 
     private static void onRegisterMenuScreens(RegisterMenuScreensEvent event) {
@@ -77,6 +89,7 @@ public final class BeyondStorageClient {
         event.register(ModMenus.CONDENSATE_EXTRACTOR.get(), CondensateExtractorScreen::new);
         event.register(ModMenus.ACCESS_POINT.get(), AccessPointScreen::new);
         event.register(ModMenus.TERMINAL.get(), de.mts.beyondstorage.neoforge.client.screen.TerminalScreen::new);
+        event.register(ModMenus.WAFER_PRESS.get(), de.mts.beyondstorage.neoforge.client.screen.WaferPressScreen::new);
     }
 
     private static void onRegisterClientPayloads(RegisterClientPayloadHandlersEvent event) {
@@ -85,6 +98,7 @@ public final class BeyondStorageClient {
         event.register(ExtractorTelemetryPayload.TYPE, ClientPayloadHandlers::handleExtractorTelemetry);
         event.register(AccessPointTelemetryPayload.TYPE, ClientPayloadHandlers::handleApTelemetry);
         event.register(de.mts.beyondstorage.neoforge.network.TerminalSnapshotPayload.TYPE, ClientPayloadHandlers::handleTerminalSnapshot);
+        event.register(de.mts.beyondstorage.neoforge.network.WaferPressTelemetryPayload.TYPE, ClientPayloadHandlers::handleWaferPressTelemetry);
     }
 
     private static void onRegisterFluidModels(RegisterFluidModelsEvent event) {
