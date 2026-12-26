@@ -74,7 +74,10 @@ public final class CreativeBenchmarkEngine {
         }
 
         long attempt = Math.min(requested, switchLimit);
+        storage.getHsmEngine().consumeRecentBypassFlag();
         long inserted = storage.insertThrottled(itemKey, attempt, false);
+        boolean cacheBypassed = storage.hasHsmAssignedPartitions()
+                && storage.getHsmEngine().didLastWriteBypassSaturatedTier0();
         if (inserted > 0L) {
             bwPool.consumeUpTo(inserted * CoreConstants.ITEM_BANDWIDTH_UNITS, BandwidthPool.DIR_INGRESS);
         }
@@ -82,6 +85,8 @@ public final class CreativeBenchmarkEngine {
 
         if (inserted == 0L) {
             this.lastBottleneck = BenchmarkBottleneck.DRIVE_BW_LIMITED;
+        } else if (cacheBypassed) {
+            this.lastBottleneck = BenchmarkBottleneck.CACHE_SATURATED_BYPASS;
         } else if (maxItemsPerTick > 0 && inserted >= maxItemsPerTick) {
             this.lastBottleneck = BenchmarkBottleneck.RATE_CAPPED;
         } else if (inserted < attempt) {

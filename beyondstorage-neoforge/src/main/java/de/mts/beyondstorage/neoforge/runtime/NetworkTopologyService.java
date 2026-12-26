@@ -143,6 +143,11 @@ public final class NetworkTopologyService {
     private RackBindingCallback bindingCallback;
     @Nullable
     private GateRemovedCallback gateRemovedCallback;
+    private de.mts.beyondstorage.core.resource.@Nullable ResourceKeyInterner interner;
+
+    public void setInterner(de.mts.beyondstorage.core.resource.@Nullable ResourceKeyInterner interner) {
+        this.interner = interner;
+    }
 
     public void setRackBindingCallback(@Nullable RackBindingCallback callback) {
         this.bindingCallback = callback;
@@ -660,6 +665,7 @@ public final class NetworkTopologyService {
             BeyondStorageSavedData.ResearchAndRouterSavedRecord saved,
             de.mts.beyondstorage.core.resource.ResourceKeyInterner interner
     ) {
+        this.interner = interner;
         this.nextKernelId = Math.max(1, saved.nextKernelId());
         this.nextRecipeId = Math.max(1, saved.nextRecipeId());
         this.researchBaysByPos.clear();
@@ -936,6 +942,7 @@ public final class NetworkTopologyService {
         if (rec.anchorRackId() != 0L) {
             state.setAnchorRackId(rec.anchorRackId());
         }
+        managed.getHsmController().restoreFromSavedRecord(rec.hsmConfig());
         recomputeLinkPortsAndNotify(managed);
         state.getPowerGrid().setStoredFe(rec.storedFe());
 
@@ -1700,6 +1707,7 @@ public final class NetworkTopologyService {
         state.setResearchBayCount(researchBayCount);
         state.setExternalAccessPointFePerTick(apFeTotal);
         state.forceRefreshTopology();
+        net.getHsmController().syncToNetwork(state, this.interner);
         net.refreshCachedPowerHints();
 
         if (this.bindingCallback != null) {

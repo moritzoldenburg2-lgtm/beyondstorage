@@ -8,6 +8,7 @@ import de.mts.beyondstorage.core.crafting.CraftingJobManager;
 import de.mts.beyondstorage.core.crafting.ExternalGateRegistry;
 import de.mts.beyondstorage.core.crafting.PinnedPlanCache;
 import de.mts.beyondstorage.core.crafting.RecipeTable;
+import de.mts.beyondstorage.core.fabric.FabricSnapshot;
 import de.mts.beyondstorage.core.rack.CoolingMode;
 import de.mts.beyondstorage.core.rack.RackModuleKind;
 import de.mts.beyondstorage.core.rack.RackModuleSpec;
@@ -61,6 +62,7 @@ public final class NetworkState {
     private int externalAccessPointFePerTick;
 
     private long dielectricCoolantKey = ResourceKey.EMPTY;
+    private FabricSnapshot activeFabricSnapshot = FabricSnapshot.EMPTY;
 
     private boolean topologyDirty = true;
     private long cachedSubTopologyHash = Long.MIN_VALUE;
@@ -458,6 +460,11 @@ public final class NetworkState {
             changed = true;
         }
 
+        // 3-layer HSM tick (zero allocations when idle or active).
+        if (powered && this.storagePool.hasHsmAssignedPartitions()) {
+            this.storagePool.getHsmEngine().tick(currentTick, this.activeFabricSnapshot);
+        }
+
         // 20-tick extractor batches.
         if (isBatchTick) {
             final ExtractorNode[] extArr = this.extractors;
@@ -590,6 +597,14 @@ public final class NetworkState {
 
     public long getDielectricCoolantKey() {
         return this.dielectricCoolantKey;
+    }
+
+    public FabricSnapshot getActiveFabricSnapshot() {
+        return this.activeFabricSnapshot;
+    }
+
+    public void setActiveFabricSnapshot(FabricSnapshot activeFabricSnapshot) {
+        this.activeFabricSnapshot = (activeFabricSnapshot == null) ? FabricSnapshot.EMPTY : activeFabricSnapshot;
     }
 
     public long getTotalFeDemand() {

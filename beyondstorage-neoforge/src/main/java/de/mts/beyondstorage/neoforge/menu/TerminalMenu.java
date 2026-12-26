@@ -58,7 +58,8 @@ public final class TerminalMenu extends AbstractContainerMenu {
     public static final int TAB_COMPUTE_JOBS = 1;
     public static final int TAB_TOPOLOGY = 2;
     public static final int TAB_RECIPES_KERNELS = 3;
-    public static final int TAB_COUNT = 4;
+    public static final int TAB_STORAGE_TREE = 4;
+    public static final int TAB_COUNT = 5;
 
     public static final int INV_LEFT_X = 108;
     public static final int INV_TOP_Y = 156;
@@ -101,6 +102,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
     private @Nullable TerminalTopologyDeltaPayload lastSentTopology;
     private @Nullable TerminalRecipesDeltaPayload lastSentRecipes;
     private @Nullable TerminalPlanPreviewPayload lastSentPlanPreview;
+    private de.mts.beyondstorage.neoforge.network.terminal.@Nullable TerminalStorageTreeDeltaPayload lastSentStorageTree;
 
     public TerminalMenu(int containerId, Inventory playerInventory, TerminalAccessSource accessSource) {
         super(ModMenus.TERMINAL.get(), containerId);
@@ -175,7 +177,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
     }
 
     public void setActiveTabClient(int tab) {
-        this.activeTab = Math.clamp(tab, TAB_STORAGE, TAB_RECIPES_KERNELS);
+        this.activeTab = Math.clamp(tab, TAB_STORAGE, TAB_STORAGE_TREE);
     }
 
     @Override
@@ -354,6 +356,14 @@ public final class TerminalMenu extends AbstractContainerMenu {
                     PacketDistributor.sendToPlayer(serverPlayer, payload);
                 }
             }
+            case TAB_STORAGE_TREE -> {
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload payload =
+                        runtime.buildTerminalStorageTreeDelta(netId, wireless, this.cachedApDistance, this.cachedApRange);
+                if (force || !Objects.equals(payload, this.lastSentStorageTree)) {
+                    this.lastSentStorageTree = payload;
+                    PacketDistributor.sendToPlayer(serverPlayer, payload);
+                }
+            }
             default -> {
             }
         }
@@ -384,7 +394,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
 
         switch (payload.action()) {
             case TerminalActionPayload.SWITCH_TAB -> {
-                int nextTab = Math.clamp(payload.intArg(), TAB_STORAGE, TAB_RECIPES_KERNELS);
+                int nextTab = Math.clamp(payload.intArg(), TAB_STORAGE, TAB_STORAGE_TREE);
                 this.activeTab = nextTab;
                 this.ticksSinceLastPoll = 0;
                 pushActiveTabTelemetryIfChanged(serverPlayer, serverLevel, true);
@@ -487,6 +497,24 @@ public final class TerminalMenu extends AbstractContainerMenu {
             }
             default -> {
             }
+        }
+    }
+
+    public void handleHsmAction(
+            ServerPlayer serverPlayer,
+            de.mts.beyondstorage.neoforge.network.terminal.TerminalHsmActionPayload payload
+    ) {
+        if (!(serverPlayer.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        long netId = resolveNetworkId(serverLevel);
+        if (runtime == null || netId <= 0L) {
+            return;
+        }
+        if (runtime.handleTerminalHsmAction(netId, payload)) {
+            this.lastSentStorageTree = null;
+            forcePushTelemetry();
         }
     }
 

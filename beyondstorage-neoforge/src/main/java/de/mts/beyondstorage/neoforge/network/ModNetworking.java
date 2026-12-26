@@ -64,5 +64,14 @@ public final class ModNetworking {
         registrar.playToClient(CreativeBenchmarkTelemetryPayload.TYPE, CreativeBenchmarkTelemetryPayload.STREAM_CODEC);
         registrar.playToServer(CreativeBenchmarkActionPayload.TYPE, CreativeBenchmarkActionPayload.STREAM_CODEC, CreativeBenchmarkActionPayload::handleOnServer);
         registrar.playToServer(CreativeBenchmarkInspectRequestPayload.TYPE, CreativeBenchmarkInspectRequestPayload.STREAM_CODEC, CreativeBenchmarkInspectRequestPayload::handleOnServer);
+        registrar.playToClient(
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.STREAM_CODEC
+        );
+        registrar.playToServer(
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalHsmActionPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalHsmActionPayload.STREAM_CODEC,
+                de.mts.beyondstorage.neoforge.network.terminal.TerminalHsmActionPayload::handleOnServer
+        );
     }
 }

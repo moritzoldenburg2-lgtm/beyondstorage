@@ -14,6 +14,8 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class ManagedNetwork {
     private final NetworkState state;
     private final FabricTopologyManager fabricTopology = new FabricTopologyManager();
+    private final de.mts.beyondstorage.neoforge.hsm.HsmNetworkController hsmController =
+            new de.mts.beyondstorage.neoforge.hsm.HsmNetworkController();
     private final Set<NodePos> memberRacks = new LinkedHashSet<>();
     private final Set<NodePos> memberNodes = new LinkedHashSet<>();
     private final AtomicLong pendingExternalFe = new AtomicLong();
@@ -42,6 +44,10 @@ public final class ManagedNetwork {
 
     public FabricTopologyManager getFabricTopology() {
         return this.fabricTopology;
+    }
+
+    public de.mts.beyondstorage.neoforge.hsm.HsmNetworkController getHsmController() {
+        return this.hsmController;
     }
 
     public void markFabricDirty() {

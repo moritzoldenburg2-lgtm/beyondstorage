@@ -129,6 +129,7 @@ public final class ClientPayloadHandlers {
     private static @Nullable TerminalTopologyDeltaPayload cachedTerminalTopology;
     private static @Nullable TerminalRecipesDeltaPayload cachedTerminalRecipes;
     private static @Nullable TerminalPlanPreviewPayload cachedTerminalPlanPreview;
+    private static de.mts.beyondstorage.neoforge.network.terminal.@Nullable TerminalStorageTreeDeltaPayload cachedTerminalStorageTree;
 
     public static void handleTerminalStorageDelta(TerminalStorageDeltaPayload payload, IPayloadContext context) {
         cachedTerminalStorage = payload;
@@ -170,6 +171,17 @@ public final class ClientPayloadHandlers {
         }
     }
 
+    public static void handleTerminalStorageTreeDelta(
+            de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload payload,
+            IPayloadContext context
+    ) {
+        cachedTerminalStorageTree = payload;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof TerminalScreen screen) {
+            screen.applyStorageTreeDelta(payload);
+        }
+    }
+
     public static @Nullable TerminalStorageDeltaPayload consumeCachedTerminalStorage() {
         return cachedTerminalStorage;
     }
@@ -190,12 +202,17 @@ public final class ClientPayloadHandlers {
         return cachedTerminalPlanPreview;
     }
 
+    public static de.mts.beyondstorage.neoforge.network.terminal.@Nullable TerminalStorageTreeDeltaPayload consumeCachedTerminalStorageTree() {
+        return cachedTerminalStorageTree;
+    }
+
     public static void clearTerminalCache() {
         cachedTerminalStorage = null;
         cachedTerminalCompute = null;
         cachedTerminalTopology = null;
         cachedTerminalRecipes = null;
         cachedTerminalPlanPreview = null;
+        cachedTerminalStorageTree = null;
     }
 
     private static de.mts.beyondstorage.neoforge.network.@Nullable WaferPressTelemetryPayload cachedWaferPressTelemetry;

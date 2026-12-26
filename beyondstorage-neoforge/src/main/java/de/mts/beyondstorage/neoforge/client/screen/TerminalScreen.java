@@ -7,6 +7,9 @@ import de.mts.beyondstorage.core.crafting.NodeExecutionKind;
 import de.mts.beyondstorage.core.crafting.PlanValidity;
 import de.mts.beyondstorage.core.rack.CoolingMode;
 import de.mts.beyondstorage.core.resource.ResourceKind;
+import de.mts.beyondstorage.core.storage.hsm.HsmTieringEngine;
+import de.mts.beyondstorage.core.storage.hsm.StorageLayerRole;
+import de.mts.beyondstorage.core.storage.hsm.TieringPolicy;
 import de.mts.beyondstorage.neoforge.client.locator.ServerLocatorBeaconManager;
 import de.mts.beyondstorage.neoforge.client.network.ClientPayloadHandlers;
 import de.mts.beyondstorage.neoforge.client.ui.FlatButton;
@@ -20,9 +23,11 @@ import de.mts.beyondstorage.neoforge.menu.TerminalMenu;
 import de.mts.beyondstorage.neoforge.network.terminal.TerminalActionPayload;
 import de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload;
 import de.mts.beyondstorage.neoforge.network.terminal.TerminalHeaderSnapshot;
+import de.mts.beyondstorage.neoforge.network.terminal.TerminalHsmActionPayload;
 import de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload;
 import de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload;
 import de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload;
+import de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload;
 import de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
@@ -33,6 +38,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -52,9 +58,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Unified 4-tab industrial control screen for {@code terminal}, 1U {@code rack_terminal} KVM console,
- * and wireless {@code network_tablet}, including the Crafting Request Modal overlay and HP iLO Locator
- * Beacon row triggers.
+ * Unified 5-tab industrial control screen for {@code terminal}, 1U {@code rack_terminal} KVM console,
+ * and wireless {@code network_tablet}, including the Crafting Request Modal overlay, HP iLO Locator
+ * Beacon row triggers, and the 3-Layer HSM Storage-Tree tab.
  *
  * <p>All telemetry strings, clipped names, and hover tooltips are pre-formatted strictly when delta
  * payloads arrive or user filters change — zero per-frame formatting or Component allocations.
@@ -66,8 +72,8 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
 
     private static final int TAB_Y = 22;
     private static final int TAB_H = 14;
-    private static final int[] TAB_X = {6, 86, 188, 266};
-    private static final int[] TAB_W = {78, 100, 76, 112};
+    private static final int[] TAB_X = {6, 76, 158, 228, 304};
+    private static final int[] TAB_W = {68, 80, 68, 74, 74};
 
     private static final int INNER_X = 6;
     private static final int INNER_W = 372;
@@ -391,6 +397,70 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private @Nullable EditBox modalAmountBox;
     private @Nullable FlatButton modalPinPlanBtn;
 
+    // Tab 4 (HSM STORAGE-TREE) geometry (x = 6..378, y = 39..234, 372×195)
+    private static final int HSM_TOP_Y = 39;
+    private static final int HSM_TOP_H = 28;
+    private static final int HSM_BODY_Y = 70;
+    private static final int HSM_BODY_H = 164;
+    private static final int HSM_TREE_X = 6;
+    private static final int HSM_TREE_W = 204;
+    private static final int HSM_INSP_X = 214;
+    private static final int HSM_INSP_W = 164;
+    private static final int HSM_ROW_H = 12;
+    private static final int HSM_TREE_VISIBLE = 12;
+    private static final int HSM_POL_VISIBLE = 7;
+
+    private static final int HSM_INSP_NODE = 0;
+    private static final int HSM_INSP_POLICIES = 1;
+
+    private @Nullable TerminalStorageTreeDeltaPayload hsmDelta;
+    private int hsmSelectedVolumeId;
+    private long hsmSelectedServerId;
+    private int hsmInspectorMode = HSM_INSP_NODE;
+    private int hsmTreeScroll;
+    private int hsmPolicyScroll;
+    private String hsmPolicyInputText = "";
+    private byte hsmPolicySelectedCode = TieringPolicy.PIN_TO_HOT.code();
+
+    private final List<CachedHsmTreeRow> hsmTreeRows = new ArrayList<>();
+    private final List<CachedHsmPolicyRow> hsmPolicyRows = new ArrayList<>();
+    private String hsmHeaderVolLabel = "Main-Fabric";
+    private String hsmHeaderBadgeText = "IDLE";
+    private int hsmHeaderBadgeColor = UiTokens.STATUS_EMERALD;
+    private String hsmHeaderMetricsLine = "HIT 0%  T0:0% T1:0% T2:0%";
+    private String hsmHeaderRatesLine = "DST 0/s  PRM 0/s  BYP 0/s";
+    private String hsmSelectedServerLine = "Select a server node";
+    private String hsmSelectedServerVolBtn = "VOL: Main-Fabric";
+    private String hsmT0HighText = "80%";
+    private String hsmT0LowText = "60%";
+    private String hsmT1HighText = "85%";
+    private String hsmT1LowText = "65%";
+    private String hsmPromoHeatText = "1024";
+    private byte hsmSelectedServerRole = StorageLayerRole.UNASSIGNED_CODE;
+    private boolean hsmSelectedServerManual;
+    private String hsmLblEmptyTree = "No HSM storage volumes";
+    private String hsmLblEmptyPol = "No tiering policies";
+    private String hsmLblNodeBtn = "NODE / VOL";
+    private String hsmLblPolBtn = "POLICIES";
+    private String hsmLblPin = "PIN HOT";
+    private String hsmLblCold = "COLD";
+    private String hsmLblAdd = "+ADD";
+    private String hsmLblRoleHdr = "TIER ROLE";
+    private String hsmLblWmHdr = "WATERMARKS";
+    private String hsmLblT0H = "T0 HI";
+    private String hsmLblT0L = "T0 LO";
+    private String hsmLblT1H = "T1 HI";
+    private String hsmLblT1L = "T1 LO";
+    private String hsmLblPromo = "PROMO";
+
+    private @Nullable FlatButton hsmAddVolBtn;
+    private @Nullable FlatButton hsmDelVolBtn;
+    private @Nullable FlatButton hsmInspNodeBtn;
+    private @Nullable FlatButton hsmInspPolBtn;
+    private @Nullable EditBox hsmPolicyInputBox;
+    private @Nullable FlatButton hsmPolicyModeBtn;
+    private @Nullable FlatButton hsmPolicyAddBtn;
+
     public TerminalScreen(TerminalMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, TerminalMenu.IMAGE_WIDTH, TerminalMenu.IMAGE_HEIGHT);
     }
@@ -407,11 +477,16 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 ? I18n.get("beyondstorage.ui.terminal.tab_recipes")
                 : "4 RECIPES";
         String tabRecipesLabel = tabRecipesRaw.startsWith("4 ") ? tabRecipesRaw : ("4 " + tabRecipesRaw);
+        String tabTreeRaw = I18n.exists("beyondstorage.ui.terminal.tab_storage_tree")
+                ? I18n.get("beyondstorage.ui.terminal.tab_storage_tree")
+                : "5 TREE";
+        String tabTreeLabel = tabTreeRaw.startsWith("5 ") ? tabTreeRaw : ("5 " + tabTreeRaw);
         String[] tabLabels = {
                 "1 " + I18n.get("beyondstorage.ui.terminal.tab_storage"),
                 "2 " + I18n.get("beyondstorage.ui.terminal.tab_compute"),
                 "3 " + I18n.get("beyondstorage.ui.terminal.tab_topology"),
-                tabRecipesLabel
+                tabRecipesLabel,
+                tabTreeLabel
         };
         for (int i = 0; i < TerminalMenu.TAB_COUNT; i++) {
             final int tabIdx = i;
@@ -586,6 +661,73 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.modalPinPlanBtn.visible = this.modalOpen;
         this.modalPinPlanBtn.active = false;
 
+        // Tab 4 (HSM STORAGE-TREE) controls
+        this.hsmAddVolBtn = addRenderableWidget(new FlatButton(
+                x + INNER_X + INNER_W - 60, y + HSM_TOP_Y + 3, 28, 11,
+                Component.literal("+VOL"),
+                () -> {
+                    int nextNum = (this.hsmDelta != null ? this.hsmDelta.volumes().size() : 1);
+                    ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.createVolume("Volume-" + nextNum));
+                }
+        ));
+        this.hsmAddVolBtn.setAccentColor(UiTokens.ACCENT_CYAN);
+        this.hsmDelVolBtn = addRenderableWidget(new FlatButton(
+                x + INNER_X + INNER_W - 30, y + HSM_TOP_Y + 3, 26, 11,
+                Component.literal("-VOL"),
+                () -> {
+                    if (this.hsmSelectedVolumeId > 0) {
+                        ClientPacketDistributor.sendToServer(
+                                TerminalHsmActionPayload.deleteVolume(this.hsmSelectedVolumeId));
+                        this.hsmSelectedVolumeId = 0;
+                    }
+                }
+        ));
+        this.hsmInspNodeBtn = addRenderableWidget(new FlatButton(
+                x + HSM_INSP_X + 3, y + HSM_BODY_Y + 3, 78, 12,
+                Component.literal(this.hsmLblNodeBtn),
+                () -> {
+                    this.hsmInspectorMode = HSM_INSP_NODE;
+                    refreshWidgetVisibility();
+                }
+        ));
+        this.hsmInspPolBtn = addRenderableWidget(new FlatButton(
+                x + HSM_INSP_X + 83, y + HSM_BODY_Y + 3, 78, 12,
+                Component.literal(this.hsmLblPolBtn),
+                () -> {
+                    this.hsmInspectorMode = HSM_INSP_POLICIES;
+                    refreshWidgetVisibility();
+                }
+        ));
+        this.hsmPolicyInputBox = addRenderableWidget(new EditBox(
+                this.font, x + HSM_INSP_X + 4, y + HSM_BODY_Y + 20, 156, 12,
+                Component.literal("Policy Target")
+        ));
+        this.hsmPolicyInputBox.setMaxLength(96);
+        this.hsmPolicyInputBox.setBordered(true);
+        this.hsmPolicyInputBox.setTextColor(UiTokens.TEXT_PRIMARY);
+        this.hsmPolicyInputBox.setHint(Component.literal("item_id or #tag").withColor(UiTokens.TEXT_SECONDARY));
+        this.hsmPolicyInputBox.setValue(this.hsmPolicyInputText);
+        this.hsmPolicyInputBox.setResponder(text -> this.hsmPolicyInputText = text);
+
+        this.hsmPolicyModeBtn = addRenderableWidget(new FlatButton(
+                x + HSM_INSP_X + 4, y + HSM_BODY_Y + 35, 96, 12,
+                Component.literal(hsmPolicyModeLabel()),
+                () -> {
+                    this.hsmPolicySelectedCode = (this.hsmPolicySelectedCode == TieringPolicy.PIN_TO_HOT.code())
+                            ? TieringPolicy.WRITE_AROUND_COLD.code()
+                            : TieringPolicy.PIN_TO_HOT.code();
+                    if (this.hsmPolicyModeBtn != null) {
+                        this.hsmPolicyModeBtn.setMessage(Component.literal(hsmPolicyModeLabel()));
+                    }
+                }
+        ));
+        this.hsmPolicyAddBtn = addRenderableWidget(new FlatButton(
+                x + HSM_INSP_X + 104, y + HSM_BODY_Y + 35, 56, 12,
+                Component.literal(this.hsmLblAdd),
+                this::onHsmPolicyAddClicked
+        ));
+        this.hsmPolicyAddBtn.setAccentColor(UiTokens.STATUS_EMERALD);
+
         // Restore any cached delta snapshots received immediately on open.
         TerminalStorageDeltaPayload stg = ClientPayloadHandlers.consumeCachedTerminalStorage();
         if (stg != null) {
@@ -602,6 +744,10 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         TerminalRecipesDeltaPayload rec = ClientPayloadHandlers.consumeCachedTerminalRecipes();
         if (rec != null) {
             applyRecipesDelta(rec);
+        }
+        TerminalStorageTreeDeltaPayload tree = ClientPayloadHandlers.consumeCachedTerminalStorageTree();
+        if (tree != null) {
+            applyStorageTreeDelta(tree);
         }
         TerminalPlanPreviewPayload prev = ClientPayloadHandlers.consumeCachedTerminalPlanPreview();
         if (prev != null && this.modalOpen) {
@@ -741,6 +887,34 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                         ? I18n.get("beyondstorage.ui.terminal.tooltip_craft_refill_off")
                         : "Auto-Refill: OFF (click to enable)"
         ).withColor(UiTokens.TEXT_SECONDARY));
+        this.hsmLblEmptyTree = I18n.exists("beyondstorage.ui.terminal.hsm.empty_tree")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.empty_tree") : "No HSM storage volumes";
+        this.hsmLblEmptyPol = I18n.exists("beyondstorage.ui.terminal.hsm.empty_policies")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.empty_policies") : "No tiering policies";
+        this.hsmLblNodeBtn = I18n.exists("beyondstorage.ui.terminal.hsm.tab_node")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.tab_node") : "NODE / VOL";
+        this.hsmLblPolBtn = I18n.exists("beyondstorage.ui.terminal.hsm.tab_policies")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.tab_policies") : "POLICIES";
+        this.hsmLblPin = I18n.exists("beyondstorage.ui.terminal.hsm.policy_pin_hot")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.policy_pin_hot") : "PIN HOT";
+        this.hsmLblCold = I18n.exists("beyondstorage.ui.terminal.hsm.policy_write_cold")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.policy_write_cold") : "COLD";
+        this.hsmLblAdd = I18n.exists("beyondstorage.ui.terminal.hsm.btn_add")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.btn_add") : "+ADD";
+        this.hsmLblRoleHdr = I18n.exists("beyondstorage.ui.terminal.hsm.lbl_role")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.lbl_role") : "TIER ROLE";
+        this.hsmLblWmHdr = I18n.exists("beyondstorage.ui.terminal.hsm.lbl_watermarks")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.lbl_watermarks") : "WATERMARKS";
+        this.hsmLblT0H = I18n.exists("beyondstorage.ui.terminal.hsm.lbl_t0_high")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.lbl_t0_high") : "T0 HI";
+        this.hsmLblT0L = I18n.exists("beyondstorage.ui.terminal.hsm.lbl_t0_low")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.lbl_t0_low") : "T0 LO";
+        this.hsmLblT1H = I18n.exists("beyondstorage.ui.terminal.hsm.lbl_t1_high")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.lbl_t1_high") : "T1 HI";
+        this.hsmLblT1L = I18n.exists("beyondstorage.ui.terminal.hsm.lbl_t1_low")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.lbl_t1_low") : "T1 LO";
+        this.hsmLblPromo = I18n.exists("beyondstorage.ui.terminal.hsm.lbl_promo_heat")
+                ? I18n.get("beyondstorage.ui.terminal.hsm.lbl_promo_heat") : "PROMO";
         refreshStorageToolbarTooltips();
     }
 
@@ -814,7 +988,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         if (this.modalOpen) {
             return;
         }
-        int clamped = Math.clamp(tabIdx, TerminalMenu.TAB_STORAGE, TerminalMenu.TAB_RECIPES_KERNELS);
+        int clamped = Math.clamp(tabIdx, TerminalMenu.TAB_STORAGE, TerminalMenu.TAB_STORAGE_TREE);
         this.menu.setActiveTabClient(clamped);
         this.setFocused(null);
         ClientPacketDistributor.sendToServer(TerminalActionPayload.switchTab(clamped));
@@ -832,6 +1006,8 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         boolean isStg = (tab == TerminalMenu.TAB_STORAGE);
         boolean isTopo = (tab == TerminalMenu.TAB_TOPOLOGY);
         boolean isRec = (tab == TerminalMenu.TAB_RECIPES_KERNELS);
+        boolean isHsm = (tab == TerminalMenu.TAB_STORAGE_TREE);
+        boolean isHsmPol = isHsm && (this.hsmInspectorMode == HSM_INSP_POLICIES);
 
         if (this.storageSearchBox != null) {
             boolean allowStgSearch = isStg && !this.modalOpen;
@@ -893,6 +1069,42 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         if (this.recipeFilterBtn != null) {
             this.recipeFilterBtn.visible = isRec;
             this.recipeFilterBtn.active = isRec && !this.modalOpen;
+        }
+        if (this.hsmAddVolBtn != null) {
+            this.hsmAddVolBtn.visible = isHsm;
+            this.hsmAddVolBtn.active = isHsm && !this.modalOpen;
+        }
+        if (this.hsmDelVolBtn != null) {
+            this.hsmDelVolBtn.visible = isHsm;
+            this.hsmDelVolBtn.active = isHsm && !this.modalOpen && this.hsmSelectedVolumeId > 0;
+        }
+        if (this.hsmInspNodeBtn != null) {
+            this.hsmInspNodeBtn.visible = isHsm;
+            this.hsmInspNodeBtn.active = isHsm && !this.modalOpen;
+            this.hsmInspNodeBtn.setToggled(this.hsmInspectorMode == HSM_INSP_NODE);
+        }
+        if (this.hsmInspPolBtn != null) {
+            this.hsmInspPolBtn.visible = isHsm;
+            this.hsmInspPolBtn.active = isHsm && !this.modalOpen;
+            this.hsmInspPolBtn.setToggled(this.hsmInspectorMode == HSM_INSP_POLICIES);
+        }
+        if (this.hsmPolicyInputBox != null) {
+            boolean allowInput = isHsmPol && !this.modalOpen;
+            this.hsmPolicyInputBox.visible = isHsmPol;
+            this.hsmPolicyInputBox.setVisible(isHsmPol);
+            this.hsmPolicyInputBox.active = allowInput;
+            this.hsmPolicyInputBox.setEditable(allowInput);
+            if (!allowInput) {
+                this.hsmPolicyInputBox.setFocused(false);
+            }
+        }
+        if (this.hsmPolicyModeBtn != null) {
+            this.hsmPolicyModeBtn.visible = isHsmPol;
+            this.hsmPolicyModeBtn.active = isHsmPol && !this.modalOpen;
+        }
+        if (this.hsmPolicyAddBtn != null) {
+            this.hsmPolicyAddBtn.visible = isHsmPol;
+            this.hsmPolicyAddBtn.active = isHsmPol && !this.modalOpen;
         }
         if (!this.modalOpen) {
             if (this.modalAmountBox != null) {
@@ -1639,6 +1851,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             case TerminalMenu.TAB_COMPUTE_JOBS -> drawComputeTab(g, x, y, mouseX, mouseY);
             case TerminalMenu.TAB_TOPOLOGY -> drawTopologyTab(g, x, y, mouseX, mouseY);
             case TerminalMenu.TAB_RECIPES_KERNELS -> drawRecipesTab(g, x, y, mouseX, mouseY);
+            case TerminalMenu.TAB_STORAGE_TREE -> drawStorageTreeTab(g, x, y, mouseX, mouseY);
             default -> {
             }
         }
@@ -2535,6 +2748,10 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 );
                 return true;
             }
+        } else if (tab == TerminalMenu.TAB_STORAGE_TREE) {
+            if (handleStorageTreeClick(event.x(), event.y())) {
+                return true;
+            }
         }
         return super.mouseClicked(event, doubleClick);
     }
@@ -2651,6 +2868,16 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             this.recipesScroll = Math.clamp(this.recipesScroll + delta, 0, Math.max(0, this.filteredRecipes.size() - REC_VISIBLE));
             return true;
         }
+        if (tab == TerminalMenu.TAB_STORAGE_TREE) {
+            if (mouseX < this.leftPos + HSM_INSP_X) {
+                int max = Math.max(0, this.hsmTreeRows.size() - HSM_TREE_VISIBLE);
+                this.hsmTreeScroll = Math.clamp(this.hsmTreeScroll + delta, 0, max);
+            } else if (this.hsmInspectorMode == HSM_INSP_POLICIES) {
+                int max = Math.max(0, this.hsmPolicyRows.size() - HSM_POL_VISIBLE);
+                this.hsmPolicyScroll = Math.clamp(this.hsmPolicyScroll + delta, 0, max);
+            }
+            return true;
+        }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
@@ -2679,6 +2906,12 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             activeSearch = this.storageSearchBox;
         } else if (tab == TerminalMenu.TAB_RECIPES_KERNELS && this.recipeSearchBox != null && this.recipeSearchBox.isFocused()) {
             activeSearch = this.recipeSearchBox;
+        } else if (tab == TerminalMenu.TAB_STORAGE_TREE && this.hsmPolicyInputBox != null && this.hsmPolicyInputBox.isFocused()) {
+            if (event.isConfirmation()) {
+                onHsmPolicyAddClicked();
+                return true;
+            }
+            activeSearch = this.hsmPolicyInputBox;
         }
         if (activeSearch != null) {
             if (event.isEscape()) {
@@ -2711,6 +2944,10 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 return this.modalAmountBox.charTyped(event);
             }
             return true;
+        }
+        if (this.menu.getActiveTab() == TerminalMenu.TAB_STORAGE_TREE
+                && this.hsmPolicyInputBox != null && this.hsmPolicyInputBox.isFocused()) {
+            return this.hsmPolicyInputBox.charTyped(event);
         }
         return super.charTyped(event);
     }
@@ -2999,5 +3236,459 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     }
 
     private record CachedMaterialLine(ItemStack icon, String name, String qtyLine, int color) {
+    }
+
+    // -------------------------------------------------------------------------
+    // Tab 4: 3-Layer HSM Storage-Tree (zero per-frame string formatting!)
+    // -------------------------------------------------------------------------
+
+    private static final int HSM_ROW_VOLUME = 0;
+    private static final int HSM_ROW_TIER = 1;
+    private static final int HSM_ROW_SERVER = 2;
+
+    private record CachedHsmTreeRow(
+            int kind,
+            int volumeId,
+            byte roleCode,
+            long serverModuleId,
+            TerminalStorageTreeDeltaPayload.@Nullable ServerNodeView server,
+            String label,
+            String rightLabel,
+            int color,
+            double barRatio,
+            boolean hasBar
+    ) {
+    }
+
+    private record CachedHsmPolicyRow(
+            TerminalStorageTreeDeltaPayload.PolicyView policy,
+            String displayText,
+            String badgeText,
+            int badgeColor
+    ) {
+    }
+
+    public void applyStorageTreeDelta(TerminalStorageTreeDeltaPayload payload) {
+        this.hsmDelta = payload;
+        applyHeader(payload.header());
+        rebuildHsmCache();
+        refreshWidgetVisibility();
+    }
+
+    private String hsmPolicyModeLabel() {
+        return (this.hsmPolicySelectedCode == TieringPolicy.PIN_TO_HOT.code()) ? this.hsmLblPin : this.hsmLblCold;
+    }
+
+    private void onHsmPolicyAddClicked() {
+        if (this.hsmPolicyInputBox == null) {
+            return;
+        }
+        String raw = this.hsmPolicyInputBox.getValue().trim();
+        if (raw.isEmpty()) {
+            return;
+        }
+        boolean isTag = raw.startsWith("#");
+        String target = isTag ? raw.substring(1).trim() : raw;
+        if (target.isEmpty()) {
+            return;
+        }
+        ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.upsertPolicy(
+                this.hsmSelectedVolumeId, isTag, target, this.hsmPolicySelectedCode));
+        this.hsmPolicyInputBox.setValue("");
+        this.hsmPolicyInputText = "";
+    }
+
+    private void rebuildHsmCache() {
+        this.hsmTreeRows.clear();
+        this.hsmPolicyRows.clear();
+        TerminalStorageTreeDeltaPayload delta = this.hsmDelta;
+        if (delta == null || delta.volumes().isEmpty()) {
+            this.hsmHeaderVolLabel = "OFFLINE";
+            this.hsmHeaderBadgeText = "IDLE";
+            this.hsmHeaderBadgeColor = UiTokens.TEXT_SECONDARY;
+            this.hsmHeaderMetricsLine = "";
+            this.hsmHeaderRatesLine = "";
+            this.hsmSelectedServerLine = "";
+            this.hsmSelectedServerRole = StorageLayerRole.UNASSIGNED_CODE;
+            this.hsmSelectedServerManual = false;
+            return;
+        }
+
+        // Ensure selected volume still exists
+        TerminalStorageTreeDeltaPayload.VolumeView selVol = null;
+        for (TerminalStorageTreeDeltaPayload.VolumeView v : delta.volumes()) {
+            if (v.volumeId() == this.hsmSelectedVolumeId) {
+                selVol = v;
+                break;
+            }
+        }
+        if (selVol == null) {
+            selVol = delta.volumes().get(0);
+            this.hsmSelectedVolumeId = selVol.volumeId();
+        }
+
+        // Build hierarchical tree rows across all volumes
+        TerminalStorageTreeDeltaPayload.ServerNodeView selSrv = null;
+        for (TerminalStorageTreeDeltaPayload.VolumeView v : delta.volumes()) {
+            String volPrefix = "[V" + v.volumeId() + "] ";
+            String volRight = v.tier0FillPct() + "%/" + v.tier1FillPct() + "%/" + v.tier2FillPct() + "%";
+            this.hsmTreeRows.add(new CachedHsmTreeRow(
+                    HSM_ROW_VOLUME, v.volumeId(), StorageLayerRole.UNASSIGNED_CODE, 0L, null,
+                    clipToWidth(volPrefix + v.name(), 142), volRight, UiTokens.TEXT_PRIMARY, 0.0, false
+            ));
+
+            byte[] tierCodes = {
+                    StorageLayerRole.HOT_CACHE.code(),
+                    StorageLayerRole.WARM_ACTIVE.code(),
+                    StorageLayerRole.COLD_BULK.code()
+            };
+            String[] tierNames = {
+                    "├─ T0 HOT_CACHE",
+                    "├─ T1 WARM_ACTIVE",
+                    "└─ T2 COLD_BULK"
+            };
+            long[] tierUsed = {v.tier0Used(), v.tier1Used(), v.tier2Used()};
+            long[] tierCap = {v.tier0Cap(), v.tier1Cap(), v.tier2Cap()};
+            int[] tierPct = {v.tier0FillPct(), v.tier1FillPct(), v.tier2FillPct()};
+            int[] tierColor = {UiTokens.ACCENT_CYAN, UiTokens.STATUS_EMERALD, UiTokens.TEXT_SECONDARY};
+
+            for (int t = 0; t < 3; t++) {
+                String tRight = (tierCap[t] > 0L)
+                        ? (UiNumberFormatter.formatCompact(tierUsed[t]) + "/" + UiNumberFormatter.formatCompact(tierCap[t]))
+                        : "EMPTY";
+                this.hsmTreeRows.add(new CachedHsmTreeRow(
+                        HSM_ROW_TIER, v.volumeId(), tierCodes[t], 0L, null,
+                        tierNames[t], tRight, tierColor[t], tierPct[t] / 100.0, tierCap[t] > 0L
+                ));
+
+                String branchPrefix = (t < 2) ? "│  └─ " : "   └─ ";
+                for (TerminalStorageTreeDeltaPayload.ServerNodeView s : v.servers()) {
+                    if (s.roleCode() != tierCodes[t]) {
+                        continue;
+                    }
+                    if (s.serverModuleId() == this.hsmSelectedServerId) {
+                        selSrv = s;
+                    }
+                    String tag = s.manualOverride() ? "* " : "";
+                    String sLabel = clipToWidth(branchPrefix + tag + s.label() + " @U" + s.baseU(), 150);
+                    String sRight = UiNumberFormatter.formatCompact(s.used());
+                    this.hsmTreeRows.add(new CachedHsmTreeRow(
+                            HSM_ROW_SERVER, v.volumeId(), s.roleCode(), s.serverModuleId(), s,
+                            sLabel, sRight, UiTokens.TEXT_PRIMARY,
+                            s.capacity() > 0L ? Math.min(1.0, (double) s.used() / s.capacity()) : 0.0,
+                            false
+                    ));
+                }
+            }
+        }
+
+        // Header telemetry strip for selected volume
+        this.hsmHeaderVolLabel = clipToWidth("VOL " + selVol.volumeId() + ": " + selVol.name(), 120);
+        if (selVol.hysteresisStatus() == HsmTieringEngine.STATUS_BYPASS_SATURATED) {
+            this.hsmHeaderBadgeText = "BYPASS";
+            this.hsmHeaderBadgeColor = UiTokens.STATUS_AMBER;
+        } else if (selVol.hysteresisStatus() == HsmTieringEngine.STATUS_DESTAGING_ACTIVE) {
+            this.hsmHeaderBadgeText = "DESTAGING";
+            this.hsmHeaderBadgeColor = UiTokens.ACCENT_CYAN;
+        } else {
+            this.hsmHeaderBadgeText = "IDLE";
+            this.hsmHeaderBadgeColor = UiTokens.STATUS_EMERALD;
+        }
+        this.hsmHeaderMetricsLine = "HIT " + selVol.cacheHitRatePct() + "%  "
+                + "T0:" + selVol.tier0FillPct() + "%  "
+                + "T1:" + selVol.tier1FillPct() + "%  "
+                + "T2:" + selVol.tier2FillPct() + "%";
+        this.hsmHeaderRatesLine = "DST " + UiNumberFormatter.formatCompact(selVol.destagingItemsPerSec()) + "/s  "
+                + "PRM " + UiNumberFormatter.formatCompact(selVol.promotionsPerSec()) + "/s  "
+                + "BYP " + UiNumberFormatter.formatCompact(selVol.bypassItemsPerSec()) + "/s";
+
+        this.hsmT0HighText = selVol.tier0HighPct() + "%";
+        this.hsmT0LowText = selVol.tier0LowPct() + "%";
+        this.hsmT1HighText = selVol.tier1HighPct() + "%";
+        this.hsmT1LowText = selVol.tier1LowPct() + "%";
+        this.hsmPromoHeatText = Integer.toString(selVol.promotionHeatThreshold());
+
+        if (selSrv != null) {
+            this.hsmSelectedServerLine = clipToWidth(selSrv.label() + " @U" + selSrv.baseU(), 154);
+            this.hsmSelectedServerRole = selSrv.roleCode();
+            this.hsmSelectedServerManual = selSrv.manualOverride();
+            this.hsmSelectedServerVolBtn = clipToWidth("VOL: " + selVol.volumeId() + " " + selVol.name() + " >", 150);
+        } else {
+            this.hsmSelectedServerId = 0L;
+            this.hsmSelectedServerLine = "Select a server node";
+            this.hsmSelectedServerRole = StorageLayerRole.UNASSIGNED_CODE;
+            this.hsmSelectedServerManual = false;
+            this.hsmSelectedServerVolBtn = clipToWidth("VOL: " + selVol.volumeId() + " " + selVol.name(), 150);
+        }
+
+        // Policy list for selected volume
+        for (TerminalStorageTreeDeltaPayload.PolicyView p : delta.policies()) {
+            if (p.volumeId() != selVol.volumeId()) {
+                continue;
+            }
+            String prefix = p.isTag() ? "#" : "";
+            String badge = (p.policyCode() == TieringPolicy.PIN_TO_HOT.code()) ? "HOT" : "COLD";
+            int bColor = (p.policyCode() == TieringPolicy.PIN_TO_HOT.code())
+                    ? UiTokens.ACCENT_CYAN : UiTokens.STATUS_AMBER;
+            this.hsmPolicyRows.add(new CachedHsmPolicyRow(
+                    p, clipToWidth(prefix + p.targetId(), 106), badge, bColor
+            ));
+        }
+
+        this.hsmTreeScroll = Math.clamp(this.hsmTreeScroll, 0, Math.max(0, this.hsmTreeRows.size() - HSM_TREE_VISIBLE));
+        this.hsmPolicyScroll = Math.clamp(this.hsmPolicyScroll, 0, Math.max(0, this.hsmPolicyRows.size() - HSM_POL_VISIBLE));
+    }
+
+    private void drawStorageTreeTab(GuiGraphicsExtractor g, int x, int y, int mouseX, int mouseY) {
+        // Top live telemetry strip (y = 39..67)
+        SharpPanel.drawPanel(g, x + INNER_X, y + HSM_TOP_Y, INNER_W, HSM_TOP_H);
+        g.text(this.font, this.hsmHeaderVolLabel, x + INNER_X + 5, y + HSM_TOP_Y + 4, UiTokens.TEXT_PRIMARY, false);
+        int badgeX = x + INNER_X + 132;
+        StatusBadge.draw(g, this.font, badgeX, y + HSM_TOP_Y + 3, this.hsmHeaderBadgeText, this.hsmHeaderBadgeColor);
+        g.text(this.font, this.hsmHeaderMetricsLine, x + INNER_X + 5, y + HSM_TOP_Y + 16, UiTokens.ACCENT_CYAN, false);
+        int ratesW = this.font.width(this.hsmHeaderRatesLine);
+        g.text(this.font, this.hsmHeaderRatesLine, x + INNER_X + INNER_W - ratesW - 5, y + HSM_TOP_Y + 16,
+                UiTokens.TEXT_SECONDARY, false);
+
+        // Left hierarchical Storage-Tree panel
+        SharpPanel.drawPanel(g, x + HSM_TREE_X, y + HSM_BODY_Y, HSM_TREE_W, HSM_BODY_H);
+        if (this.hsmTreeRows.isEmpty()) {
+            g.text(this.font, this.hsmLblEmptyTree, x + HSM_TREE_X + 8, y + HSM_BODY_Y + 14, UiTokens.TEXT_SECONDARY, false);
+        } else {
+            int rowY = y + HSM_BODY_Y + 6;
+            int end = Math.min(this.hsmTreeRows.size(), this.hsmTreeScroll + HSM_TREE_VISIBLE);
+            for (int i = this.hsmTreeScroll; i < end; i++) {
+                CachedHsmTreeRow row = this.hsmTreeRows.get(i);
+                int rx = x + HSM_TREE_X + 3;
+                int rw = HSM_TREE_W - 6;
+                boolean selected = (row.kind == HSM_ROW_VOLUME && row.volumeId == this.hsmSelectedVolumeId)
+                        || (row.kind == HSM_ROW_SERVER && row.serverModuleId == this.hsmSelectedServerId);
+                boolean hovered = inRect(mouseX, mouseY, rx, rowY, rw, HSM_ROW_H);
+                if (selected) {
+                    g.fill(rx, rowY, rx + rw, rowY + HSM_ROW_H - 1, 0xFF1D3342);
+                    g.outline(rx, rowY, rw, HSM_ROW_H - 1, UiTokens.ACCENT_CYAN);
+                } else if (hovered) {
+                    g.fill(rx, rowY, rx + rw, rowY + HSM_ROW_H - 1, UiTokens.SLOT_SURFACE);
+                }
+                g.text(this.font, row.label, rx + 3, rowY + 2, row.color, false);
+
+                if (row.kind == HSM_ROW_SERVER && row.server != null) {
+                    // Inline [LOC] beacon button on right side of server row
+                    int locX = rx + rw - 24;
+                    boolean locHover = inRect(mouseX, mouseY, locX, rowY + 1, 22, 9);
+                    g.fill(locX, rowY + 1, locX + 22, rowY + 10, locHover ? 0xFF1D3342 : UiTokens.BG_DEEP);
+                    g.outline(locX, rowY + 1, 22, 9, UiTokens.ACCENT_CYAN);
+                    g.text(this.font, "LOC", locX + 3, rowY + 2, UiTokens.ACCENT_CYAN, false);
+                } else {
+                    int rightW = this.font.width(row.rightLabel);
+                    int rColor = (row.kind == HSM_ROW_TIER && row.hasBar) ? row.color : UiTokens.TEXT_SECONDARY;
+                    g.text(this.font, row.rightLabel, rx + rw - rightW - 3, rowY + 2, rColor, false);
+                }
+                rowY += HSM_ROW_H;
+            }
+        }
+
+        // Right Inspector panel
+        SharpPanel.drawPanel(g, x + HSM_INSP_X, y + HSM_BODY_Y, HSM_INSP_W, HSM_BODY_H);
+        int ix = x + HSM_INSP_X + 4;
+        int iy = y + HSM_BODY_Y;
+        if (this.hsmInspectorMode == HSM_INSP_NODE) {
+            g.text(this.font, this.hsmSelectedServerLine, ix, iy + 20, UiTokens.TEXT_PRIMARY, false);
+            g.text(this.font, this.hsmLblRoleHdr, ix, iy + 32, UiTokens.TEXT_SECONDARY, false);
+
+            // 4 role buttons: [HOT] [WARM] [COLD] [AUTO]
+            String[] roleLabels = {"HOT", "WARM", "COLD", "AUTO"};
+            byte[] roleCodes = {
+                    StorageLayerRole.HOT_CACHE.code(),
+                    StorageLayerRole.WARM_ACTIVE.code(),
+                    StorageLayerRole.COLD_BULK.code(),
+                    StorageLayerRole.UNASSIGNED_CODE
+            };
+            int bx = ix;
+            for (int r = 0; r < 4; r++) {
+                boolean active = (this.hsmSelectedServerId > 0L) && (
+                        (r == 3 && !this.hsmSelectedServerManual)
+                                || (r < 3 && this.hsmSelectedServerManual && this.hsmSelectedServerRole == roleCodes[r])
+                );
+                drawHsmMicroBtn(g, bx, iy + 42, 37, 13, roleLabels[r], active, mouseX, mouseY);
+                bx += 39;
+            }
+
+            // Volume reassignment button
+            drawHsmMicroBtn(g, ix, iy + 59, 156, 13, this.hsmSelectedServerVolBtn, false, mouseX, mouseY);
+
+            g.horizontalLine(ix, ix + 155, iy + 77, UiTokens.BORDER_LINE);
+            g.text(this.font, this.hsmLblWmHdr, ix, iy + 82, UiTokens.TEXT_SECONDARY, false);
+
+            drawHsmStepperRow(g, ix, iy + 94, this.hsmLblT0H, this.hsmT0HighText, mouseX, mouseY);
+            drawHsmStepperRow(g, ix, iy + 109, this.hsmLblT0L, this.hsmT0LowText, mouseX, mouseY);
+            drawHsmStepperRow(g, ix, iy + 124, this.hsmLblT1H, this.hsmT1HighText, mouseX, mouseY);
+            drawHsmStepperRow(g, ix, iy + 139, this.hsmLblT1L, this.hsmT1LowText, mouseX, mouseY);
+            drawHsmStepperRow(g, ix, iy + 151, this.hsmLblPromo, this.hsmPromoHeatText, mouseX, mouseY);
+        } else {
+            // Policy list below EditBox + buttons
+            int py = iy + 53;
+            g.horizontalLine(ix, ix + 155, py - 2, UiTokens.BORDER_LINE);
+            if (this.hsmPolicyRows.isEmpty()) {
+                g.text(this.font, this.hsmLblEmptyPol, ix + 2, py + 8, UiTokens.TEXT_SECONDARY, false);
+            } else {
+                int end = Math.min(this.hsmPolicyRows.size(), this.hsmPolicyScroll + HSM_POL_VISIBLE);
+                for (int i = this.hsmPolicyScroll; i < end; i++) {
+                    CachedHsmPolicyRow pr = this.hsmPolicyRows.get(i);
+                    g.fill(ix, py, ix + 156, py + 13, UiTokens.SLOT_SURFACE);
+                    g.text(this.font, pr.displayText, ix + 3, py + 3, UiTokens.TEXT_PRIMARY, false);
+                    StatusBadge.draw(g, this.font, ix + 111, py + 1, pr.badgeText, pr.badgeColor);
+                    int delX = ix + 143;
+                    boolean delHover = inRect(mouseX, mouseY, delX, py + 1, 12, 11);
+                    g.fill(delX, py + 1, delX + 12, py + 12, delHover ? UiTokens.STATUS_CRIMSON : UiTokens.BG_DEEP);
+                    g.outline(delX, py + 1, 12, 11, UiTokens.BORDER_LINE);
+                    g.text(this.font, "X", delX + 3, py + 3, UiTokens.TEXT_PRIMARY, false);
+                    py += 15;
+                }
+            }
+        }
+    }
+
+    private void drawHsmMicroBtn(
+            GuiGraphicsExtractor g, int bx, int by, int bw, int bh, String text,
+            boolean active, int mouseX, int mouseY
+    ) {
+        boolean hover = inRect(mouseX, mouseY, bx, by, bw, bh);
+        int bg = active ? 0xFF1D3342 : (hover ? 0xFF28303E : UiTokens.SLOT_SURFACE);
+        int border = active ? UiTokens.ACCENT_CYAN : (hover ? UiTokens.ACCENT_CYAN : UiTokens.BORDER_LINE);
+        g.fill(bx, by, bx + bw, by + bh, bg);
+        g.outline(bx, by, bw, bh, border);
+        int tw = this.font.width(text);
+        g.text(this.font, text, bx + Math.max(2, (bw - tw) / 2), by + Math.max(1, (bh - 8) / 2),
+                active ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_PRIMARY, false);
+    }
+
+    private void drawHsmStepperRow(
+            GuiGraphicsExtractor g, int ix, int ry, String label, String valueText, int mouseX, int mouseY
+    ) {
+        g.text(this.font, label, ix, ry + 2, UiTokens.TEXT_SECONDARY, false);
+        drawHsmMicroBtn(g, ix + 68, ry, 18, 11, "-", false, mouseX, mouseY);
+        int vw = this.font.width(valueText);
+        g.text(this.font, valueText, ix + 112 - vw / 2, ry + 2, UiTokens.TEXT_PRIMARY, false);
+        drawHsmMicroBtn(g, ix + 138, ry, 18, 11, "+", false, mouseX, mouseY);
+    }
+
+    private boolean handleStorageTreeClick(double mouseX, double mouseY) {
+        int x = this.leftPos;
+        int y = this.topPos;
+
+        // Left tree panel click
+        if (inRect(mouseX, mouseY, x + HSM_TREE_X + 3, y + HSM_BODY_Y + 6, HSM_TREE_W - 6, HSM_TREE_VISIBLE * HSM_ROW_H)) {
+            int rowIdx = this.hsmTreeScroll + (int) ((mouseY - (y + HSM_BODY_Y + 6)) / HSM_ROW_H);
+            if (rowIdx >= 0 && rowIdx < this.hsmTreeRows.size()) {
+                CachedHsmTreeRow row = this.hsmTreeRows.get(rowIdx);
+                if (row.kind == HSM_ROW_SERVER && row.server != null) {
+                    int rx = x + HSM_TREE_X + 3;
+                    int rw = HSM_TREE_W - 6;
+                    if (mouseX >= rx + rw - 24) {
+                        Identifier dim = currentClientDimensionId();
+                        if (dim != null) {
+                            Direction facing = Direction.from3DDataValue(row.server.rackFacing3D() & 7);
+                            ServerLocatorBeaconManager.getInstance().toggleServer(
+                                    row.server.rackPos(), facing, row.server.baseU(), row.server.heightU(),
+                                    dim, row.server.label());
+                        }
+                        return true;
+                    }
+                    this.hsmSelectedServerId = row.serverModuleId;
+                    this.hsmSelectedVolumeId = row.volumeId;
+                } else {
+                    this.hsmSelectedVolumeId = row.volumeId;
+                }
+                rebuildHsmCache();
+                refreshWidgetVisibility();
+                return true;
+            }
+        }
+
+        // Right inspector panel click
+        int ix = x + HSM_INSP_X + 4;
+        int iy = y + HSM_BODY_Y;
+        if (this.hsmInspectorMode == HSM_INSP_NODE) {
+            if (this.hsmSelectedServerId > 0L && inRect(mouseX, mouseY, ix, iy + 42, 156, 13)) {
+                byte[] roleCodes = {
+                        StorageLayerRole.HOT_CACHE.code(),
+                        StorageLayerRole.WARM_ACTIVE.code(),
+                        StorageLayerRole.COLD_BULK.code(),
+                        StorageLayerRole.UNASSIGNED_CODE
+                };
+                int idx = (int) ((mouseX - ix) / 39);
+                if (idx >= 0 && idx < 4) {
+                    ClientPacketDistributor.sendToServer(
+                            TerminalHsmActionPayload.setServerRole(this.hsmSelectedServerId, roleCodes[idx]));
+                    return true;
+                }
+            }
+            if (this.hsmSelectedServerId > 0L && this.hsmDelta != null && this.hsmDelta.volumes().size() > 1
+                    && inRect(mouseX, mouseY, ix, iy + 59, 156, 13)) {
+                List<TerminalStorageTreeDeltaPayload.VolumeView> vols = this.hsmDelta.volumes();
+                int curPos = 0;
+                for (int i = 0; i < vols.size(); i++) {
+                    if (vols.get(i).volumeId() == this.hsmSelectedVolumeId) {
+                        curPos = i;
+                        break;
+                    }
+                }
+                int nextVolId = vols.get((curPos + 1) % vols.size()).volumeId();
+                ClientPacketDistributor.sendToServer(
+                        TerminalHsmActionPayload.setServerVolume(this.hsmSelectedServerId, nextVolId));
+                this.hsmSelectedVolumeId = nextVolId;
+                return true;
+            }
+            TerminalStorageTreeDeltaPayload.VolumeView selVol = findSelectedHsmVolume();
+            if (selVol != null) {
+                int[] rowYs = {iy + 94, iy + 109, iy + 124, iy + 139, iy + 151};
+                int[] vals = {
+                        selVol.tier0HighPct(), selVol.tier0LowPct(),
+                        selVol.tier1HighPct(), selVol.tier1LowPct(),
+                        selVol.promotionHeatThreshold()
+                };
+                int[] steps = {5, 5, 5, 5, 256};
+                for (int i = 0; i < 5; i++) {
+                    if (inRect(mouseX, mouseY, ix + 68, rowYs[i], 18, 11)) {
+                        ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.updateVolumeConfig(
+                                selVol.volumeId(), (byte) i, Math.max(1, vals[i] - steps[i])));
+                        return true;
+                    }
+                    if (inRect(mouseX, mouseY, ix + 138, rowYs[i], 18, 11)) {
+                        int max = (i == 4) ? 65_535 : 100;
+                        ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.updateVolumeConfig(
+                                selVol.volumeId(), (byte) i, Math.min(max, vals[i] + steps[i])));
+                        return true;
+                    }
+                }
+            }
+        } else {
+            // Policy delete [X] buttons
+            int py = iy + 53;
+            int end = Math.min(this.hsmPolicyRows.size(), this.hsmPolicyScroll + HSM_POL_VISIBLE);
+            for (int i = this.hsmPolicyScroll; i < end; i++) {
+                if (inRect(mouseX, mouseY, ix + 143, py + 1, 12, 11)) {
+                    TerminalStorageTreeDeltaPayload.PolicyView p = this.hsmPolicyRows.get(i).policy;
+                    ClientPacketDistributor.sendToServer(
+                            TerminalHsmActionPayload.removePolicy(p.volumeId(), p.isTag(), p.targetId()));
+                    return true;
+                }
+                py += 15;
+            }
+        }
+        return false;
+    }
+
+    private TerminalStorageTreeDeltaPayload.@Nullable VolumeView findSelectedHsmVolume() {
+        if (this.hsmDelta == null) {
+            return null;
+        }
+        for (TerminalStorageTreeDeltaPayload.VolumeView v : this.hsmDelta.volumes()) {
+            if (v.volumeId() == this.hsmSelectedVolumeId) {
+                return v;
+            }
+        }
+        return this.hsmDelta.volumes().isEmpty() ? null : this.hsmDelta.volumes().get(0);
     }
 }

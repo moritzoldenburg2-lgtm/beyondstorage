@@ -3,6 +3,7 @@ package de.mts.beyondstorage.core.rack;
 import de.mts.beyondstorage.core.CoreConstants;
 import de.mts.beyondstorage.core.storage.StoragePartition;
 import de.mts.beyondstorage.core.storage.StoragePool;
+import de.mts.beyondstorage.core.storage.hsm.StorageLayerRole;
 
 import java.util.Arrays;
 import java.util.Objects;
@@ -237,11 +238,17 @@ public final class RackState {
             }
             int raw = mod.getIdleHeatHu();
             if (pool != null) {
+                boolean hsmRelief = pool.getHsmEngine().isThermalReliefEnabled();
+                long lastTick = pool.getHsmEngine().getLastTickSeen();
                 long[] partIds = mod.rawPartitionIds();
                 for (int p = 0; p < partIds.length; p++) {
                     StoragePartition part = pool.getPartition(partIds[p]);
                     if (part != null) {
-                        raw = saturatingAddInt(raw, part.getCurrentHeatHu());
+                        int partHeat = (hsmRelief && part.getLayerRoleCode() == StorageLayerRole.COLD_BULK.code())
+                                ? RackThermalCalculator.computeHsmAdjustedPartitionHeatHu(
+                                        part, lastTick, RackThermalCalculator.DEFAULT_COLD_IDLE_SPINDOWN_TICKS)
+                                : part.getCurrentHeatHu();
+                        raw = saturatingAddInt(raw, partHeat);
                     }
                 }
             }

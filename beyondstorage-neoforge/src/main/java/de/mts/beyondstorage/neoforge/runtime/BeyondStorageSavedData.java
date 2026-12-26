@@ -905,7 +905,8 @@ public final class BeyondStorageSavedData extends SavedData {
             Set<NodePos> memberNodes,
             List<PersistedRackRecord> rackStates,
             List<KernelProgressRecord> research,
-            List<PinnedPlanRecord> pinnedPlans
+            List<PinnedPlanRecord> pinnedPlans,
+            de.mts.beyondstorage.neoforge.hsm.HsmNetworkController.NetworkHsmSavedRecord hsmConfig
     ) {
         public static final Codec<NetworkRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.LONG.fieldOf("network_id").forGetter(NetworkRecord::networkId),
@@ -922,7 +923,10 @@ public final class BeyondStorageSavedData extends SavedData {
                 KernelProgressRecord.CODEC.listOf().optionalFieldOf("research", List.of())
                         .forGetter(NetworkRecord::research),
                 PinnedPlanRecord.CODEC.listOf().optionalFieldOf("pinned_plans", List.of())
-                        .forGetter(NetworkRecord::pinnedPlans)
+                        .forGetter(NetworkRecord::pinnedPlans),
+                de.mts.beyondstorage.neoforge.hsm.HsmNetworkController.NetworkHsmSavedRecord.CODEC
+                        .optionalFieldOf("hsm_config", de.mts.beyondstorage.neoforge.hsm.HsmNetworkController.NetworkHsmSavedRecord.EMPTY)
+                        .forGetter(NetworkRecord::hsmConfig)
         ).apply(instance, NetworkRecord::new));
 
         public NetworkRecord(
@@ -934,7 +938,22 @@ public final class BeyondStorageSavedData extends SavedData {
                 List<PersistedRackRecord> rackStates,
                 List<KernelProgressRecord> research
         ) {
-            this(networkId, anchorRackId, storedFe, memberRacks, memberNodes, rackStates, research, List.of());
+            this(networkId, anchorRackId, storedFe, memberRacks, memberNodes, rackStates, research,
+                    List.of(), de.mts.beyondstorage.neoforge.hsm.HsmNetworkController.NetworkHsmSavedRecord.EMPTY);
+        }
+
+        public NetworkRecord(
+                long networkId,
+                long anchorRackId,
+                long storedFe,
+                Set<NodePos> memberRacks,
+                Set<NodePos> memberNodes,
+                List<PersistedRackRecord> rackStates,
+                List<KernelProgressRecord> research,
+                List<PinnedPlanRecord> pinnedPlans
+        ) {
+            this(networkId, anchorRackId, storedFe, memberRacks, memberNodes, rackStates, research,
+                    pinnedPlans, de.mts.beyondstorage.neoforge.hsm.HsmNetworkController.NetworkHsmSavedRecord.EMPTY);
         }
 
         public NetworkRecord {
@@ -943,6 +962,9 @@ public final class BeyondStorageSavedData extends SavedData {
             rackStates = List.copyOf(rackStates);
             research = List.copyOf(research);
             pinnedPlans = (pinnedPlans == null) ? List.of() : List.copyOf(pinnedPlans);
+            hsmConfig = (hsmConfig == null)
+                    ? de.mts.beyondstorage.neoforge.hsm.HsmNetworkController.NetworkHsmSavedRecord.EMPTY
+                    : hsmConfig;
         }
     }
 

@@ -1,6 +1,8 @@
 package de.mts.beyondstorage.core.rack;
 
 import de.mts.beyondstorage.core.CoreConstants;
+import de.mts.beyondstorage.core.storage.StoragePartition;
+import de.mts.beyondstorage.core.storage.hsm.StorageLayerRole;
 
 /**
  * Pure reference calculator for rack tower cooling capacity and thermal soft-throttling efficiency.
@@ -9,6 +11,7 @@ public final class RackThermalCalculator {
     public static final int DEFAULT_TOWER_AIR_COOLING_HU = CoreConstants.COOLING_TOWER_AIR_HU;
     public static final int DEFAULT_TOWER_FLUID_COOLING_HU = CoreConstants.COOLING_TOWER_COOLANT_HU;
     public static final double DEFAULT_MIN_EFFICIENCY = CoreConstants.MIN_THERMAL_EFFICIENCY;
+    public static final int DEFAULT_COLD_IDLE_SPINDOWN_TICKS = 100;
 
     private RackThermalCalculator() {
     }
@@ -54,5 +57,43 @@ public final class RackThermalCalculator {
      */
     public static int computeTowerCoolingHu(boolean fluidMode) {
         return computeTowerCoolingHu(fluidMode, DEFAULT_TOWER_AIR_COOLING_HU, DEFAULT_TOWER_FLUID_COOLING_HU);
+    }
+
+    /**
+     * Computes partition heat load in HU accounting for HSM cold-tier spin-down relief.
+     *
+     * <p>When a {@link StorageLayerRole#COLD_BULK} partition has seen no I/O for at least
+     * {@code idleSpinDownTicks} (e.g. because Tier-0 NVMe cache absorbed reads/writes), it stays
+     * at {@link StoragePartition#getIdleHeatHu()}. All other partitions report standard heat.
+     */
+    public static int computeHsmAdjustedPartitionHeatHu(
+            StoragePartition partition,
+            long currentTick,
+            int idleSpinDownTicks
+    ) {
+        if (partition == null) {
+            return 0;
+        }
+        if (partition.getLayerRoleCode() == StorageLayerRole.COLD_BULK.code() && idleSpinDownTicks >= 0) {
+            long lastIo = partition.getLastIoTick();
+            if (lastIo == Long.MIN_VALUE || currentTick - lastIo >= idleSpinDownTicks) {
+                return partition.getIdleHeatHu();
+            }
+        }
+        return partition.getCurrentHeatHu();
+    }
+
+    /**
+     * Computes how many HU are saved on a {@link StorageLayerRole#COLD_BULK} partition given the
+     * active Tier-0 cache hit rate percentage ({@code 0..100}).
+     */
+    public static int computeHsmRackDriveHeatReliefHu(StoragePartition partition, int tier0CacheHitRatePct) {
+        if (partition == null || partition.getLayerRoleCode() != StorageLayerRole.COLD_BULK.code()) {
+            return 0;
+        }
+        int hitPct = Math.clamp(tier0CacheHitRatePct, 0, 100);
+        int current = partition.getCurrentHeatHu();
+        int dynamicRange = Math.max(0, current - partition.getIdleHeatHu());
+        return (int) (((long) dynamicRange * hitPct) / 100L);
     }
 }

@@ -2,6 +2,8 @@ package de.mts.beyondstorage.core.storage;
 
 import de.mts.beyondstorage.core.resource.ResourceKey;
 import de.mts.beyondstorage.core.resource.ResourceKind;
+import de.mts.beyondstorage.core.storage.hsm.StorageLayerRole;
+import de.mts.beyondstorage.core.storage.hsm.StorageVolumeConfig;
 
 import java.util.Arrays;
 import java.util.Objects;
@@ -30,6 +32,14 @@ public final class StoragePartition {
 
     private long serverModuleId;
     private int priority;
+
+    // HSM 3-layer metadata (unassigned by default for 100% legacy compatibility)
+    private int volumeId = StorageVolumeConfig.DEFAULT_VOLUME_ID;
+    private byte layerRoleCode = StorageLayerRole.UNASSIGNED_CODE;
+    private boolean manualLayerRoleOverride;
+    private int rackColumnIndex = -1;
+    private int vlanId = 1;
+    private long lastIoTick = Long.MIN_VALUE;
 
     private long[] keys;
     private long[] amounts;
@@ -345,6 +355,76 @@ public final class StoragePartition {
 
     public int getPriority() {
         return this.priority;
+    }
+
+    public int getVolumeId() {
+        return this.volumeId;
+    }
+
+    public void setVolumeId(int volumeId) {
+        this.volumeId = Math.max(0, volumeId);
+    }
+
+    public byte getLayerRoleCode() {
+        return this.layerRoleCode;
+    }
+
+    public StorageLayerRole getLayerRole() {
+        return StorageLayerRole.fromCode(this.layerRoleCode);
+    }
+
+    public void setLayerRole(StorageLayerRole role, boolean manualOverride) {
+        if (role == null) {
+            clearLayerRole();
+            return;
+        }
+        this.layerRoleCode = role.code();
+        this.manualLayerRoleOverride = manualOverride;
+    }
+
+    public void clearLayerRole() {
+        this.layerRoleCode = StorageLayerRole.UNASSIGNED_CODE;
+        this.manualLayerRoleOverride = false;
+    }
+
+    public boolean isManualLayerRoleOverride() {
+        return this.manualLayerRoleOverride;
+    }
+
+    public int getRackColumnIndex() {
+        return this.rackColumnIndex;
+    }
+
+    public void setRackColumnIndex(int rackColumnIndex) {
+        this.rackColumnIndex = rackColumnIndex;
+    }
+
+    public int getVlanId() {
+        return this.vlanId;
+    }
+
+    public void setVlanId(int vlanId) {
+        this.vlanId = Math.clamp(vlanId, 1, 4094);
+    }
+
+    public void markIoActivity(long currentTick) {
+        this.lastIoTick = currentTick;
+    }
+
+    public long getLastIoTick() {
+        return this.lastIoTick;
+    }
+
+    public int rawTableLength() {
+        return this.keys.length;
+    }
+
+    public long rawKeyAt(int slot) {
+        return this.keys[slot];
+    }
+
+    public long rawAmountAt(int slot) {
+        return this.amounts[slot];
     }
 
     public long getUsedAmount() {

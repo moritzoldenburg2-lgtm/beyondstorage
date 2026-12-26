@@ -2,6 +2,8 @@ package de.mts.beyondstorage.core.storage;
 
 import de.mts.beyondstorage.core.resource.ResourceKey;
 import de.mts.beyondstorage.core.resource.ResourceKind;
+import de.mts.beyondstorage.core.storage.hsm.HsmTieringEngine;
+import de.mts.beyondstorage.core.storage.hsm.StorageLayerRole;
 
 import java.util.Arrays;
 import java.util.Objects;
@@ -18,6 +20,9 @@ public final class StoragePool {
     private static final int DEFAULT_SERVER_CAPACITY = 8;
     private static final int MIN_HASH_CAPACITY = 16;
     private static final int BW_HISTORY_WINDOW = 20;
+
+    private final HsmTieringEngine hsmEngine = new HsmTieringEngine(this);
+    private boolean hasHsmAssignedPartitions;
 
     private StoragePartition[] partitions;
     private int[] partitionServerIdx;
@@ -75,6 +80,30 @@ public final class StoragePool {
         this.srvHashMask = srvHashCap - 1;
     }
 
+    public HsmTieringEngine getHsmEngine() {
+        return this.hsmEngine;
+    }
+
+    public boolean hasHsmAssignedPartitions() {
+        return this.hasHsmAssignedPartitions;
+    }
+
+    /**
+     * Recomputes whether any currently mounted partition carries an explicit HSM layer role.
+     * Call after changing {@link StoragePartition#setLayerRole(StorageLayerRole, boolean)} directly.
+     */
+    public void refreshHsmAssignedFlag() {
+        boolean any = false;
+        final StoragePartition[] parts = this.partitions;
+        for (int i = 0, n = this.count; i < n; i++) {
+            if (parts[i].getLayerRoleCode() != StorageLayerRole.UNASSIGNED_CODE) {
+                any = true;
+                break;
+            }
+        }
+        this.hasHsmAssignedPartitions = any;
+    }
+
     /**
      * Mounts a partition if its {@code partitionId} is not already mounted, keeping partitions
      * sorted in stable descending {@code priority} order.
@@ -115,6 +144,9 @@ public final class StoragePool {
             this.partitionServerIdx[idx] = srvIdx;
             this.count++;
             putPartitionIndex(partitionId, idx);
+        }
+        if (partition.getLayerRoleCode() != StorageLayerRole.UNASSIGNED_CODE) {
+            this.hasHsmAssignedPartitions = true;
         }
         return true;
     }
@@ -172,6 +204,9 @@ public final class StoragePool {
         parts[last] = null;
         srvIndices[last] = -1;
         rebuildPartitionIndex();
+        if (this.hasHsmAssignedPartitions && removed.getLayerRoleCode() != StorageLayerRole.UNASSIGNED_CODE) {
+            refreshHsmAssignedFlag();
+        }
         return removed;
     }
 
@@ -365,6 +400,32 @@ public final class StoragePool {
         return total;
     }
 
+    public long getRemainingServerBandwidthUnits(long serverModuleId, long unitCost) {
+        if (serverModuleId == 0L || unitCost <= 0L) {
+            return Long.MAX_VALUE;
+        }
+        int idx = findServerIndex(serverModuleId);
+        if (idx < 0) {
+            return Long.MAX_VALUE;
+        }
+        long cap = this.serverBwCapacitySubUnits[idx];
+        if (cap == Long.MAX_VALUE) {
+            return Long.MAX_VALUE;
+        }
+        return Math.max(0L, cap - this.serverBwUsedSubUnits[idx]) / unitCost;
+    }
+
+    public void consumeServerBandwidthSubUnits(long serverModuleId, long subUnits) {
+        if (subUnits <= 0L || serverModuleId == 0L) {
+            return;
+        }
+        int idx = findServerIndex(serverModuleId);
+        if (idx < 0 || this.serverBwCapacitySubUnits[idx] == Long.MAX_VALUE) {
+            return;
+        }
+        this.serverBwUsedSubUnits[idx] = saturatingAdd(this.serverBwUsedSubUnits[idx], subUnits);
+    }
+
     /**
      * Inserts unthrottled, priority-group by priority-group (descending):
      * <ol>
@@ -381,6 +442,9 @@ public final class StoragePool {
         byte kind = ResourceKey.kindOf(key);
         if (kind == 0 || this.count == 0) {
             return 0L;
+        }
+        if (this.hasHsmAssignedPartitions) {
+            return this.hsmEngine.writeAcrossNetwork(key, amount, false, simulate);
         }
 
         long remaining = amount;
@@ -435,6 +499,9 @@ public final class StoragePool {
         byte kind = ResourceKey.kindOf(key);
         if (kind == 0 || this.count == 0) {
             return 0L;
+        }
+        if (this.hasHsmAssignedPartitions) {
+            return this.hsmEngine.writeAcrossNetwork(key, amount, true, simulate);
         }
 
         long unitCost = ResourceKind.bandwidthUnitsFor(kind, 1L);
@@ -540,6 +607,9 @@ public final class StoragePool {
         if (kind == 0 || this.count == 0) {
             return 0L;
         }
+        if (this.hasHsmAssignedPartitions) {
+            return this.hsmEngine.readAcrossNetwork(key, amount, false, simulate);
+        }
 
         long remaining = amount;
         final StoragePartition[] parts = this.partitions;
@@ -569,6 +639,9 @@ public final class StoragePool {
         byte kind = ResourceKey.kindOf(key);
         if (kind == 0 || this.count == 0) {
             return 0L;
+        }
+        if (this.hasHsmAssignedPartitions) {
+            return this.hsmEngine.readAcrossNetwork(key, amount, true, simulate);
         }
 
         long unitCost = ResourceKind.bandwidthUnitsFor(kind, 1L);
