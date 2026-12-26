@@ -1,0 +1,16 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:hba_sas4_24i_fh",
+  "modifiers": {
+    "add_sas_ports": 24
+  },
+  "stats": {
+    "fe_per_tick": 162,
+    "idle_heat_hu": 44,
+    "load_heat_hu": 58
+  }
+}

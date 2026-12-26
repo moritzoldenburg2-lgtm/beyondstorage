@@ -1,0 +1,32 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 8,
+    "memory_type": "ddr5",
+    "min_chassis_u": 4,
+    "required_chassis_tag": "sxm",
+    "slot_type": "sxm5",
+    "socket_ids": [
+      "mbc_g6"
+    ]
+  },
+  "item": "beyondstorage:board_4u_sxm5_octa_m6",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 8,
+    "onboard_drive_ports": 8,
+    "pcie_lanes": 512,
+    "ram_slots": 32
+  },
+  "stats": {
+    "fe_per_tick": 355,
+    "idle_heat_hu": 182,
+    "load_heat_hu": 182
+  },
+  "synergy": {
+    "batch_bonus_multiplier": 1.25,
+    "gcu_bonus_multiplier": 1.35,
+    "heat_penalty_multiplier": 1.25,
+    "min_identical_gpus": 2
+  }
+}

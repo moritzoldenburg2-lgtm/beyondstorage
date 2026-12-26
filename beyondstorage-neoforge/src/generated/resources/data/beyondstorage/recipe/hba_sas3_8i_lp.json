@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:hba_sas3_4i_lp",
+    "beyondstorage:gold_trace",
+    "beyondstorage:graphite_heatspreader"
+  ],
+  "result": {
+    "id": "beyondstorage:hba_sas3_8i_lp"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "category": "router",
+  "item": "beyondstorage:router_core_16p_400g",
+  "stats": {
+    "fe_per_tick": 3100,
+    "height_u": 4,
+    "idle_heat_hu": 260,
+    "load_heat_hu": 395,
+    "ports_provided": 16
+  }
+}

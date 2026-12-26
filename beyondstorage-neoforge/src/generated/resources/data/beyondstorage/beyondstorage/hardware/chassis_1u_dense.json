@@ -1,0 +1,19 @@
+{
+  "category": "chassis",
+  "compatibility": {
+    "max_gpus": 2,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:chassis_1u_dense",
+  "slots": {
+    "front_slots": 4,
+    "max_drive_bays": 32,
+    "max_expansion_slots": 3
+  },
+  "stats": {
+    "fe_per_tick": 18,
+    "height_u": 1,
+    "idle_heat_hu": 18,
+    "load_heat_hu": 18
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_2_5g_dual_lp",
+    "beyondstorage:transceiver_sfp_plus_10g",
+    "beyondstorage:graphite_heatspreader"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_10g_single_rj45_lp"
+  }
+}

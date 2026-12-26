@@ -1,0 +1,17 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "requires_storage_controller": true,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:sas_expander_32p_fh",
+  "modifiers": {
+    "add_drive_bays": 32,
+    "add_sas_ports": 32
+  },
+  "stats": {
+    "fe_per_tick": 48,
+    "idle_heat_hu": 18,
+    "load_heat_hu": 27
+  }
+}

@@ -1,18 +1,13 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "minecraft:crafting_shapeless",
   "category": "redstone",
-  "key": {
-    "M": "beyondstorage:fiber_om4_100g",
-    "O": "beyondstorage:optic_bus",
-    "P": "minecraft:magenta_dye"
-  },
-  "pattern": [
-    "M M",
-    "OPO",
-    "M M"
+  "ingredients": [
+    "beyondstorage:optical_fiber_ribbon",
+    "beyondstorage:transceiver_qsfp_dd_400g",
+    "minecraft:magenta_dye"
   ],
   "result": {
-    "count": 2,
+    "count": 8,
     "id": "beyondstorage:mpo_400g"
   }
 }

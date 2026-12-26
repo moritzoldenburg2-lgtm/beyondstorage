@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_10g_dual_rj45_lp",
+    "beyondstorage:graphite_heatspreader",
+    "minecraft:iron_ingot"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_10g_dual_rj45_fh"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:blade_node_m4",
+    "beyondstorage:processor_t6",
+    "beyondstorage:optic_bus"
+  ],
+  "result": {
+    "id": "beyondstorage:blade_node_e6"
+  }
+}

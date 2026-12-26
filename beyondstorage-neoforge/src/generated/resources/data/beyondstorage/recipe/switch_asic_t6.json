@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:switch_fabric_t6",
+    "beyondstorage:compute_die",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:optic_die"
+  ],
+  "result": {
+    "id": "beyondstorage:switch_asic_t6"
+  }
+}

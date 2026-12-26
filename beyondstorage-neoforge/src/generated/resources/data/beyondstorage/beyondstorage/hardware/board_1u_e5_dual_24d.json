@@ -1,0 +1,24 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 3,
+    "memory_type": "ddr5",
+    "slot_type": "pcie_lp",
+    "socket_ids": [
+      "exon_g5"
+    ]
+  },
+  "item": "beyondstorage:board_1u_e5_dual_24d",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 3,
+    "onboard_drive_ports": 12,
+    "pcie_lanes": 192,
+    "ram_slots": 24
+  },
+  "stats": {
+    "fe_per_tick": 148,
+    "idle_heat_hu": 76,
+    "load_heat_hu": 76
+  }
+}

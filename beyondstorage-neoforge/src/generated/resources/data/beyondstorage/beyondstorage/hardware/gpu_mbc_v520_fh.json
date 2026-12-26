@@ -1,0 +1,17 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:gpu_mbc_v520_fh",
+  "stats": {
+    "fe_per_tick": 420,
+    "gpu_batch_factor": 4,
+    "gpu_gcu_per_sec": 620,
+    "gpu_max_nodes": 3072,
+    "idle_heat_hu": 24,
+    "load_heat_hu": 84
+  }
+}

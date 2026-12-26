@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "required_chassis_tag": "sxm",
+    "slot_type": "sxm2"
+  },
+  "item": "beyondstorage:gpu_vidia_v100_32g_sxm2",
+  "stats": {
+    "fe_per_tick": 960,
+    "gpu_batch_factor": 14,
+    "gpu_gcu_per_sec": 1850,
+    "gpu_max_nodes": 10240,
+    "idle_heat_hu": 36,
+    "load_heat_hu": 134
+  }
+}

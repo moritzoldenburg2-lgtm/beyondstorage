@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:cpu_mbc_epyk_7713",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:compute_die"
+  ],
+  "result": {
+    "id": "beyondstorage:cpu_mbc_epyk_7773x"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "values": [
+    "beyondstorage:ram_ddr5",
+    "beyondstorage:ram_ddr5_16g_4800",
+    "beyondstorage:ram_ddr5_32g_4800",
+    "beyondstorage:ram_ddr5_32g_5600",
+    "beyondstorage:ram_ddr5_32g_6400",
+    "beyondstorage:ram_ddr5_64g_4800",
+    "beyondstorage:ram_ddr5_64g_5600",
+    "beyondstorage:ram_ddr5_64g_6400",
+    "beyondstorage:ram_ddr5_96g_5600",
+    "beyondstorage:ram_ddr5_96g_6400",
+    "beyondstorage:ram_ddr5_128g_4800",
+    "beyondstorage:ram_ddr5_128g_5600",
+    "beyondstorage:ram_ddr5_128g_3ds_6400",
+    "beyondstorage:ram_ddr5_256g_3ds_5600",
+    "beyondstorage:ram_ddr5_256g_mcrdimm_8800",
+    "beyondstorage:ram_ddr5_512g_mcrdimm_8800"
+  ]
+}

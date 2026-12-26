@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g4"
+  },
+  "item": "beyondstorage:cpu_intrix_plat_8380",
+  "slots": {
+    "pcie_lanes": 64
+  },
+  "stats": {
+    "clock_mhz": 2300,
+    "cores": 40,
+    "fe_per_tick": 960,
+    "idle_heat_hu": 70,
+    "load_heat_hu": 168
+  }
+}

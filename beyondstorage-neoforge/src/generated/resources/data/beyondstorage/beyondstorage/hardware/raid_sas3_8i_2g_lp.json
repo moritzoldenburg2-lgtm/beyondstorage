@@ -1,0 +1,16 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 8,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:raid_sas3_8i_2g_lp",
+  "modifiers": {
+    "add_sas_ports": 8
+  },
+  "stats": {
+    "fe_per_tick": 62,
+    "idle_heat_hu": 22,
+    "load_heat_hu": 28
+  }
+}

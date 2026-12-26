@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:cpu_intrix_plat_8562y",
+    "beyondstorage:interposer_3d"
+  ],
+  "result": {
+    "id": "beyondstorage:cpu_intrix_plat_8568y"
+  }
+}

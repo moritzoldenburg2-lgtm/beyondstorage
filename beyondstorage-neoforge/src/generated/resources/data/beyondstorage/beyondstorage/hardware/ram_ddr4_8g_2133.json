@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr4"
+  },
+  "item": "beyondstorage:ram_ddr4_8g_2133",
+  "stats": {
+    "fe_per_tick": 18,
+    "idle_heat_hu": 4,
+    "load_heat_hu": 4,
+    "ram_mb": 8192
+  }
+}

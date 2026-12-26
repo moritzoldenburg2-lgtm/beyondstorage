@@ -1,18 +1,14 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "minecraft:crafting_shapeless",
   "category": "redstone",
-  "key": {
-    "C": "beyondstorage:copper_trace",
-    "K": "minecraft:black_dye",
-    "N": "minecraft:iron_nugget"
-  },
-  "pattern": [
-    "N N",
-    "CKC",
-    "N N"
+  "ingredients": [
+    "beyondstorage:shielded_copper_pair",
+    "beyondstorage:transceiver_qsfp28_100g",
+    "beyondstorage:transceiver_qsfp28_100g",
+    "minecraft:black_dye"
   ],
   "result": {
-    "count": 2,
+    "count": 8,
     "id": "beyondstorage:dac_100g"
   }
 }

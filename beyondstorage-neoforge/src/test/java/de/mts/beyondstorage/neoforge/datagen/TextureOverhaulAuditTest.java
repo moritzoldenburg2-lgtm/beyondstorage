@@ -468,7 +468,7 @@ class TextureOverhaulAuditTest {
                     "Excluded legacy PNG must NOT be referenced via layer0: " + excluded);
         }
         List<Path> active2d = listDirectItemPngs();
-        assertEquals(161, active2d.size(), "Expected 161 active 2D item PNGs (incl. machine_gate.png and 9 cable strands)");
+        assertEquals(679, active2d.size(), "Expected 679 active 2D item PNGs (161 legacy + 518 catalog SKUs)");
         for (String ref : layer0Refs) {
             assertTrue(Files.isRegularFile(ITEM_DIR.resolve(ref)),
                     "Missing layer0-referenced 2D item PNG: " + ref);

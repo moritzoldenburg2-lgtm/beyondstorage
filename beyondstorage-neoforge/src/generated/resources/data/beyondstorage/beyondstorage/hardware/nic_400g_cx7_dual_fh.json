@@ -1,0 +1,18 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:nic_400g_cx7_dual_fh",
+  "modifiers": {
+    "add_bandwidth_per_tick": 7680
+  },
+  "stats": {
+    "fe_per_tick": 395,
+    "idle_heat_hu": 62,
+    "load_heat_hu": 112,
+    "nic_port_mbps": 400000,
+    "nic_ports": 2
+  }
+}

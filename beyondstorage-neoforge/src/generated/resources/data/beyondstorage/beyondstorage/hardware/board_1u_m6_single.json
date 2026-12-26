@@ -1,0 +1,24 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 2,
+    "memory_type": "ddr5",
+    "slot_type": "pcie_lp",
+    "socket_ids": [
+      "mbc_g6"
+    ]
+  },
+  "item": "beyondstorage:board_1u_m6_single",
+  "slots": {
+    "cpu_sockets": 1,
+    "expansion_slots": 3,
+    "onboard_drive_ports": 12,
+    "pcie_lanes": 160,
+    "ram_slots": 16
+  },
+  "stats": {
+    "fe_per_tick": 128,
+    "idle_heat_hu": 66,
+    "load_heat_hu": 66
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "required_chassis_tag": "sxm",
+    "slot_type": "sxm2"
+  },
+  "item": "beyondstorage:gpu_vidia_a100_80g_sxm4",
+  "stats": {
+    "fe_per_tick": 2100,
+    "gpu_batch_factor": 28,
+    "gpu_gcu_per_sec": 5600,
+    "gpu_max_nodes": 40960,
+    "idle_heat_hu": 50,
+    "load_heat_hu": 196
+  }
+}

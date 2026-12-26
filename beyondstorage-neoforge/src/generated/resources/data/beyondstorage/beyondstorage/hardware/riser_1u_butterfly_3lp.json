@@ -1,0 +1,16 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "riser_profile": "riser_1u_butterfly_3lp",
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:riser_1u_butterfly_3lp",
+  "slots": {
+    "expansion_slots": 3
+  },
+  "stats": {
+    "fe_per_tick": 8,
+    "idle_heat_hu": 6,
+    "load_heat_hu": 6
+  }
+}

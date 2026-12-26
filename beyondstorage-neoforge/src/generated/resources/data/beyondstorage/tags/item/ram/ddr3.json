@@ -1,0 +1,17 @@
+{
+  "values": [
+    "beyondstorage:ram_ddr3",
+    "beyondstorage:ram_ddr3_4g_1333",
+    "beyondstorage:ram_ddr3_8g_1333",
+    "beyondstorage:ram_ddr3_8g_1600",
+    "beyondstorage:ram_ddr3_16g_1333",
+    "beyondstorage:ram_ddr3_16g_1600",
+    "beyondstorage:ram_ddr3_16g_1866",
+    "beyondstorage:ram_ddr3_32g_1333l",
+    "beyondstorage:ram_ddr3_32g_1600",
+    "beyondstorage:ram_ddr3_32g_1866",
+    "beyondstorage:ram_ddr3_64g_lrdimm_1333",
+    "beyondstorage:ram_ddr3_64g_lrdimm_1600",
+    "beyondstorage:ram_ddr3_64g_lrdimm_1866"
+  ]
+}

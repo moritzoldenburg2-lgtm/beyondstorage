@@ -1,11 +1,11 @@
 {
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_silicon_wafer": {
+    "has_chassis_1u": {
       "conditions": {
         "items": [
           {
-            "items": "beyondstorage:silicon_wafer"
+            "items": "beyondstorage:chassis_1u"
           }
         ]
       },
@@ -21,7 +21,7 @@
   "requirements": [
     [
       "has_the_recipe",
-      "has_silicon_wafer"
+      "has_chassis_1u"
     ]
   ],
   "rewards": {

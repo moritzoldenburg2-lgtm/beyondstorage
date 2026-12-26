@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g6"
+  },
+  "item": "beyondstorage:cpu_intrix_exon_6979p",
+  "slots": {
+    "pcie_lanes": 128
+  },
+  "stats": {
+    "clock_mhz": 2200,
+    "cores": 120,
+    "fe_per_tick": 3240,
+    "idle_heat_hu": 136,
+    "load_heat_hu": 336
+  }
+}

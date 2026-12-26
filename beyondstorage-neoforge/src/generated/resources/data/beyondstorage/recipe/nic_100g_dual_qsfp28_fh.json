@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_100g_dual_qsfp28_lp",
+    "beyondstorage:graphite_heatspreader",
+    "beyondstorage:logic_die"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_100g_dual_qsfp28_fh"
+  }
+}

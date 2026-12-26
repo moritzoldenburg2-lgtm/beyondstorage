@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:hba_sas4_24i_fh",
+    "beyondstorage:optic_bus",
+    "beyondstorage:optic_bus",
+    "beyondstorage:logic_die"
+  ],
+  "result": {
+    "id": "beyondstorage:hba_sas4_32i_fh"
+  }
+}

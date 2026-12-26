@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr5"
+  },
+  "item": "beyondstorage:ram_ddr5_512g_mcrdimm_8800",
+  "stats": {
+    "fe_per_tick": 160,
+    "idle_heat_hu": 18,
+    "load_heat_hu": 18,
+    "ram_mb": 524288
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr4"
+  },
+  "item": "beyondstorage:ram_ddr4_256g_3ds_3200",
+  "stats": {
+    "fe_per_tick": 80,
+    "idle_heat_hu": 11,
+    "load_heat_hu": 11,
+    "ram_mb": 262144
+  }
+}

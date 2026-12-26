@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_mbc_mi250_pcie",
+  "stats": {
+    "fe_per_tick": 1950,
+    "gpu_batch_factor": 10,
+    "gpu_gcu_per_sec": 6800,
+    "gpu_max_nodes": 32768,
+    "idle_heat_hu": 46,
+    "load_heat_hu": 178
+  }
+}

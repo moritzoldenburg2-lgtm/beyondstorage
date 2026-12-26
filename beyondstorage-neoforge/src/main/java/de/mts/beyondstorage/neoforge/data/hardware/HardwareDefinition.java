@@ -57,7 +57,7 @@ public record HardwareDefinition(
     }
 
     /**
-     * 17 flat fields inside {@code "compatibility"}, split into two internal {@link MapCodec}s
+     * 18 flat fields inside {@code "compatibility"}, split into two internal {@link MapCodec}s
      * to stay within DataFixerUpper's 16-field {@link RecordCodecBuilder#group} limit.
      */
     public record Compatibility(
@@ -77,12 +77,14 @@ public record HardwareDefinition(
             List<String> allowedFrontModules,
             Optional<String> formFactor,
             Optional<String> storageInterface,
-            boolean pulloutCapable
+            boolean pulloutCapable,
+            Optional<String> riserProfile
     ) {
         public static final Compatibility EMPTY = new Compatibility(
                 1, Optional.empty(), Optional.empty(), Optional.empty(), List.of(),
                 Optional.empty(), Optional.empty(), 1, 0, 0, 0, false,
-                List.of(), List.of(), Optional.empty(), Optional.empty(), false
+                List.of(), List.of(), Optional.empty(), Optional.empty(), false,
+                Optional.empty()
         );
 
         private record PartA(
@@ -120,14 +122,16 @@ public record HardwareDefinition(
                 List<String> allowedFrontModules,
                 Optional<String> formFactor,
                 Optional<String> storageInterface,
-                boolean pulloutCapable
+                boolean pulloutCapable,
+                Optional<String> riserProfile
         ) {
             static final MapCodec<PartB> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                     Codec.STRING.listOf().optionalFieldOf("memory_types", List.of()).forGetter(PartB::memoryTypes),
                     Codec.STRING.listOf().optionalFieldOf("allowed_front_modules", List.of()).forGetter(PartB::allowedFrontModules),
                     Codec.STRING.optionalFieldOf("form_factor").forGetter(PartB::formFactor),
                     Codec.STRING.optionalFieldOf("storage_interface").forGetter(PartB::storageInterface),
-                    Codec.BOOL.optionalFieldOf("pullout_capable", false).forGetter(PartB::pulloutCapable)
+                    Codec.BOOL.optionalFieldOf("pullout_capable", false).forGetter(PartB::pulloutCapable),
+                    Codec.STRING.optionalFieldOf("riser_profile").forGetter(PartB::riserProfile)
             ).apply(instance, PartB::new));
         }
 
@@ -138,13 +142,15 @@ public record HardwareDefinition(
                         c.lanesRequired, c.requiresStorageController
                 )),
                 PartB.MAP_CODEC.forGetter(c -> new PartB(
-                        c.memoryTypes, c.allowedFrontModules, c.formFactor, c.storageInterface, c.pulloutCapable
+                        c.memoryTypes, c.allowedFrontModules, c.formFactor, c.storageInterface, c.pulloutCapable,
+                        c.riserProfile
                 ))
         ).apply(instance, (a, b) -> new Compatibility(
                 a.minChassisU, a.requiredChassisTag, a.chassisTag, a.socketId, a.socketIds,
                 a.memoryType, a.slotType, a.slotWidth, a.maxPerServer, a.maxGpus,
                 a.lanesRequired, a.requiresStorageController,
-                b.memoryTypes, b.allowedFrontModules, b.formFactor, b.storageInterface, b.pulloutCapable
+                b.memoryTypes, b.allowedFrontModules, b.formFactor, b.storageInterface, b.pulloutCapable,
+                b.riserProfile
         )));
 
         public Compatibility(
@@ -161,7 +167,8 @@ public record HardwareDefinition(
         ) {
             this(minChassisU, requiredChassisTag, chassisTag, socketId, socketIds, memoryType, slotType,
                     slotWidth, maxPerServer, maxGpus, 0, false,
-                    List.of(), List.of(), Optional.empty(), Optional.empty(), false);
+                    List.of(), List.of(), Optional.empty(), Optional.empty(), false,
+                    Optional.empty());
         }
 
         public Compatibility(
@@ -180,7 +187,33 @@ public record HardwareDefinition(
         ) {
             this(minChassisU, requiredChassisTag, chassisTag, socketId, socketIds, memoryType, slotType,
                     slotWidth, maxPerServer, maxGpus, lanesRequired, requiresStorageController,
-                    List.of(), List.of(), Optional.empty(), Optional.empty(), false);
+                    List.of(), List.of(), Optional.empty(), Optional.empty(), false,
+                    Optional.empty());
+        }
+
+        public Compatibility(
+                int minChassisU,
+                Optional<String> requiredChassisTag,
+                Optional<String> chassisTag,
+                Optional<String> socketId,
+                List<String> socketIds,
+                Optional<String> memoryType,
+                Optional<String> slotType,
+                int slotWidth,
+                int maxPerServer,
+                int maxGpus,
+                int lanesRequired,
+                boolean requiresStorageController,
+                List<String> memoryTypes,
+                List<String> allowedFrontModules,
+                Optional<String> formFactor,
+                Optional<String> storageInterface,
+                boolean pulloutCapable
+        ) {
+            this(minChassisU, requiredChassisTag, chassisTag, socketId, socketIds, memoryType, slotType,
+                    slotWidth, maxPerServer, maxGpus, lanesRequired, requiresStorageController,
+                    memoryTypes, allowedFrontModules, formFactor, storageInterface, pulloutCapable,
+                    Optional.empty());
         }
 
         public Compatibility {
@@ -194,6 +227,7 @@ public record HardwareDefinition(
             allowedFrontModules = (allowedFrontModules == null) ? List.of() : List.copyOf(allowedFrontModules);
             formFactor = (formFactor == null) ? Optional.empty() : formFactor;
             storageInterface = (storageInterface == null) ? Optional.empty() : storageInterface;
+            riserProfile = (riserProfile == null) ? Optional.empty() : riserProfile;
             if (minChassisU < 1) {
                 minChassisU = 1;
             }
@@ -393,7 +427,7 @@ public record HardwareDefinition(
     }
 
     /**
-     * 22 flat primitive fields inside {@code "stats"}, split into two internal {@link MapCodec}s
+     * 25 flat primitive fields inside {@code "stats"}, split into two internal {@link MapCodec}s
      * to stay within DataFixerUpper's 16-field {@link RecordCodecBuilder#group} limit.
      */
     public record Stats(
@@ -419,14 +453,17 @@ public record HardwareDefinition(
             int loadHeatHu,
             int driveBandwidthPerTick,
             int fanCoolingHu,
-            boolean creativePower
+            boolean creativePower,
+            int nicPorts,
+            int nicPortMbps
     ) {
         public static final Stats EMPTY = new Stats(
                 0, 0, 0, false, 0L,
                 0, 0L, 0L, Optional.empty(), 0L,
                 0, 0, 0, 0L, 0L,
                 0, 0, 0, 0, 0,
-                0, 0, false
+                0, 0, false,
+                0, 0
         );
 
         public Stats(
@@ -455,7 +492,8 @@ public record HardwareDefinition(
                     gpuBatchFactor, gpuGcuPerSec, gpuMaxNodes, driveKind, driveCapacity,
                     portsProvided, bandwidthPerTick, coolingCapacityHu, energyCapacityFe, energyIoPerTick,
                     chunkRadius, extractorMbPerSec, fePerTick, idleHeatHu, loadHeatHu,
-                    0, 0, false);
+                    0, 0, false,
+                    0, 0);
         }
 
         public Stats(
@@ -486,7 +524,41 @@ public record HardwareDefinition(
                     gpuBatchFactor, gpuGcuPerSec, gpuMaxNodes, driveKind, driveCapacity,
                     portsProvided, bandwidthPerTick, coolingCapacityHu, energyCapacityFe, energyIoPerTick,
                     chunkRadius, extractorMbPerSec, fePerTick, idleHeatHu, loadHeatHu,
-                    driveBandwidthPerTick, fanCoolingHu, false);
+                    driveBandwidthPerTick, fanCoolingHu, false,
+                    0, 0);
+        }
+
+        public Stats(
+                int heightU,
+                int cores,
+                int clockMhz,
+                boolean highClock,
+                long ramMb,
+                int gpuBatchFactor,
+                long gpuGcuPerSec,
+                long gpuMaxNodes,
+                Optional<String> driveKind,
+                long driveCapacity,
+                int portsProvided,
+                int bandwidthPerTick,
+                int coolingCapacityHu,
+                long energyCapacityFe,
+                long energyIoPerTick,
+                int chunkRadius,
+                int extractorMbPerSec,
+                int fePerTick,
+                int idleHeatHu,
+                int loadHeatHu,
+                int driveBandwidthPerTick,
+                int fanCoolingHu,
+                boolean creativePower
+        ) {
+            this(heightU, cores, clockMhz, highClock, ramMb,
+                    gpuBatchFactor, gpuGcuPerSec, gpuMaxNodes, driveKind, driveCapacity,
+                    portsProvided, bandwidthPerTick, coolingCapacityHu, energyCapacityFe, energyIoPerTick,
+                    chunkRadius, extractorMbPerSec, fePerTick, idleHeatHu, loadHeatHu,
+                    driveBandwidthPerTick, fanCoolingHu, creativePower,
+                    0, 0);
         }
 
         private record PartA(
@@ -528,7 +600,9 @@ public record HardwareDefinition(
                 int loadHeatHu,
                 int driveBandwidthPerTick,
                 int fanCoolingHu,
-                boolean creativePower
+                boolean creativePower,
+                int nicPorts,
+                int nicPortMbps
         ) {
             static final MapCodec<PartB> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                     Codec.INT.optionalFieldOf("ports_provided", 0).forGetter(PartB::portsProvided),
@@ -543,7 +617,9 @@ public record HardwareDefinition(
                     Codec.INT.optionalFieldOf("load_heat_hu", 0).forGetter(PartB::loadHeatHu),
                     Codec.INT.optionalFieldOf("drive_bandwidth_per_tick", 0).forGetter(PartB::driveBandwidthPerTick),
                     Codec.INT.optionalFieldOf("fan_cooling_hu", 0).forGetter(PartB::fanCoolingHu),
-                    Codec.BOOL.optionalFieldOf("creative_power", false).forGetter(PartB::creativePower)
+                    Codec.BOOL.optionalFieldOf("creative_power", false).forGetter(PartB::creativePower),
+                    Codec.INT.optionalFieldOf("nic_ports", 0).forGetter(PartB::nicPorts),
+                    Codec.INT.optionalFieldOf("nic_port_mbps", 0).forGetter(PartB::nicPortMbps)
             ).apply(instance, PartB::new));
         }
 
@@ -555,14 +631,16 @@ public record HardwareDefinition(
                 PartB.MAP_CODEC.forGetter(s -> new PartB(
                         s.portsProvided, s.bandwidthPerTick, s.coolingCapacityHu, s.energyCapacityFe,
                         s.energyIoPerTick, s.chunkRadius, s.extractorMbPerSec, s.fePerTick, s.idleHeatHu, s.loadHeatHu,
-                        s.driveBandwidthPerTick, s.fanCoolingHu, s.creativePower
+                        s.driveBandwidthPerTick, s.fanCoolingHu, s.creativePower,
+                        s.nicPorts, s.nicPortMbps
                 ))
         ).apply(instance, (a, b) -> new Stats(
                 a.heightU, a.cores, a.clockMhz, a.highClock, a.ramMb,
                 a.gpuBatchFactor, a.gpuGcuPerSec, a.gpuMaxNodes, a.driveKind, a.driveCapacity,
                 b.portsProvided, b.bandwidthPerTick, b.coolingCapacityHu, b.energyCapacityFe,
                 b.energyIoPerTick, b.chunkRadius, b.extractorMbPerSec, b.fePerTick, b.idleHeatHu, b.loadHeatHu,
-                b.driveBandwidthPerTick, b.fanCoolingHu, b.creativePower
+                b.driveBandwidthPerTick, b.fanCoolingHu, b.creativePower,
+                b.nicPorts, b.nicPortMbps
         )));
 
         public Stats {
@@ -572,6 +650,12 @@ public record HardwareDefinition(
             }
             if (fanCoolingHu < 0) {
                 fanCoolingHu = 0;
+            }
+            if (nicPorts < 0) {
+                nicPorts = 0;
+            }
+            if (nicPortMbps < 0) {
+                nicPortMbps = 0;
             }
         }
     }

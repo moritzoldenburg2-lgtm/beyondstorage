@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:ceramic_substrate",
+    "beyondstorage:copper_trace",
+    "beyondstorage:copper_trace",
+    "beyondstorage:transceiver_sfp_1g",
+    "minecraft:iron_ingot"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_1g_single_lp"
+  }
+}

@@ -153,7 +153,7 @@ class HardwareTooltipFormatterTest {
                 id("gpu_vidia_t4"), defsByItem.get(id("gpu_vidia_t4")), StackTooltipData.EMPTY,
                 socketIndex, lookup, ScalingSnapshot.DEFAULT,
                 HardwareTooltipFormatterTest::translate, HardwareTooltipFormatterTest::itemName));
-        assertTrue(t4.contains("PCIe LP"), t4);
+        assertTrue(t4.contains("LP Single-Slot"), t4);
         assertTrue(t4.contains("8 Lanes"), t4);
         assertTrue(t4.contains("Single-Slot"), t4);
 

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:raid_trimode_32i_16g_fh",
+    "beyondstorage:optic_bus",
+    "beyondstorage:ceramic_substrate"
+  ],
+  "result": {
+    "id": "beyondstorage:hba_nvme_u2_4i_lp"
+  }
+}

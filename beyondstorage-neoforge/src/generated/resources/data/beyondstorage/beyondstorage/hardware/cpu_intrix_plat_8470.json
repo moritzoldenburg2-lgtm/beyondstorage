@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g5"
+  },
+  "item": "beyondstorage:cpu_intrix_plat_8470",
+  "slots": {
+    "pcie_lanes": 80
+  },
+  "stats": {
+    "clock_mhz": 2000,
+    "cores": 52,
+    "fe_per_tick": 1380,
+    "idle_heat_hu": 84,
+    "load_heat_hu": 198
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:switch_acc_24p_1g",
+  "stats": {
+    "bandwidth_per_tick": 64,
+    "fe_per_tick": 32,
+    "height_u": 1,
+    "idle_heat_hu": 20,
+    "load_heat_hu": 28,
+    "ports_provided": 24
+  }
+}

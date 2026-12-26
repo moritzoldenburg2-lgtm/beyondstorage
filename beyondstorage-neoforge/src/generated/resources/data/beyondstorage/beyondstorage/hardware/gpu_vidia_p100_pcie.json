@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_vidia_p100_pcie",
+  "stats": {
+    "fe_per_tick": 520,
+    "gpu_batch_factor": 6,
+    "gpu_gcu_per_sec": 420,
+    "gpu_max_nodes": 2560,
+    "idle_heat_hu": 26,
+    "load_heat_hu": 92
+  }
+}

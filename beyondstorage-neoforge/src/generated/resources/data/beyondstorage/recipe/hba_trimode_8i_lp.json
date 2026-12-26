@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:hba_sas4_32i_fh",
+    "beyondstorage:optic_die",
+    "beyondstorage:ceramic_substrate"
+  ],
+  "result": {
+    "id": "beyondstorage:hba_trimode_8i_lp"
+  }
+}

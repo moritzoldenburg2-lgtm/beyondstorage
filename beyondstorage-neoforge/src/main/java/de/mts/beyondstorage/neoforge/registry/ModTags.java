@@ -34,6 +34,40 @@ public final class ModTags {
         public static final TagKey<Item> COMMON_QUARTZ_GEMS = tag("c", "gems/quartz");
         public static final TagKey<Item> RACK_MODULES = tag(BeyondStorageMod.MOD_ID, "rack_modules");
         public static final TagKey<Item> SERVER_BEZELS = tag(BeyondStorageMod.MOD_ID, "server_bezels");
+        public static final TagKey<Item> CPU_TIER_1 = tag(BeyondStorageMod.MOD_ID, "cpus/tier_1");
+        public static final TagKey<Item> CPU_TIER_2 = tag(BeyondStorageMod.MOD_ID, "cpus/tier_2");
+        public static final TagKey<Item> CPU_TIER_3 = tag(BeyondStorageMod.MOD_ID, "cpus/tier_3");
+        public static final TagKey<Item> CPU_TIER_4 = tag(BeyondStorageMod.MOD_ID, "cpus/tier_4");
+        public static final TagKey<Item> CPU_TIER_5 = tag(BeyondStorageMod.MOD_ID, "cpus/tier_5");
+        public static final TagKey<Item> CPU_TIER_6 = tag(BeyondStorageMod.MOD_ID, "cpus/tier_6");
+        public static final TagKey<Item> RAM_DDR1 = tag(BeyondStorageMod.MOD_ID, "ram/ddr1");
+        public static final TagKey<Item> RAM_DDR2 = tag(BeyondStorageMod.MOD_ID, "ram/ddr2");
+        public static final TagKey<Item> RAM_DDR3 = tag(BeyondStorageMod.MOD_ID, "ram/ddr3");
+        public static final TagKey<Item> RAM_DDR4 = tag(BeyondStorageMod.MOD_ID, "ram/ddr4");
+        public static final TagKey<Item> RAM_DDR5 = tag(BeyondStorageMod.MOD_ID, "ram/ddr5");
+
+        public static TagKey<Item> cpuTier(int tier) {
+            return switch (tier) {
+                case 1 -> CPU_TIER_1;
+                case 2 -> CPU_TIER_2;
+                case 3 -> CPU_TIER_3;
+                case 4 -> CPU_TIER_4;
+                case 5 -> CPU_TIER_5;
+                case 6 -> CPU_TIER_6;
+                default -> throw new IllegalArgumentException("Invalid CPU tier: " + tier);
+            };
+        }
+
+        public static TagKey<Item> ramDdr(String ddr) {
+            return switch (ddr) {
+                case "ddr1" -> RAM_DDR1;
+                case "ddr2" -> RAM_DDR2;
+                case "ddr3" -> RAM_DDR3;
+                case "ddr4" -> RAM_DDR4;
+                case "ddr5" -> RAM_DDR5;
+                default -> throw new IllegalArgumentException("Invalid RAM DDR generation: " + ddr);
+            };
+        }
 
         private Items() {
         }

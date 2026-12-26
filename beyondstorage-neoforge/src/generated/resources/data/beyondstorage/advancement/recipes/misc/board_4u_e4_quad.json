@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_board_4u_e3_quad": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:board_4u_e3_quad"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:board_4u_e4_quad"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_board_4u_e3_quad"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:board_4u_e4_quad"
+    ]
+  }
+}

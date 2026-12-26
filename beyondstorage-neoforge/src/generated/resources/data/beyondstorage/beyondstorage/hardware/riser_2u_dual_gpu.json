@@ -1,0 +1,17 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "min_chassis_u": 2,
+    "riser_profile": "riser_2u_dual_gpu",
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:riser_2u_dual_gpu",
+  "slots": {
+    "expansion_slots": 4
+  },
+  "stats": {
+    "fe_per_tick": 14,
+    "idle_heat_hu": 10,
+    "load_heat_hu": 10
+  }
+}

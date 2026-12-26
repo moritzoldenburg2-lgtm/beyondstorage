@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g1"
+  },
+  "item": "beyondstorage:cpu_intrix_5110",
+  "slots": {
+    "pcie_lanes": 16
+  },
+  "stats": {
+    "clock_mhz": 1800,
+    "cores": 2,
+    "fe_per_tick": 42,
+    "idle_heat_hu": 10,
+    "load_heat_hu": 24
+  }
+}

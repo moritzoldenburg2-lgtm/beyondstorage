@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_nvme_carrier_octa_e3s_fh": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:nvme_carrier_octa_e3s_fh"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:nvme_carrier_16x_e1s_fh"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_nvme_carrier_octa_e3s_fh"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:nvme_carrier_16x_e1s_fh"
+    ]
+  }
+}

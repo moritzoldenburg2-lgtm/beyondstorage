@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_vidia_b200_pcie_x16",
+  "stats": {
+    "fe_per_tick": 5400,
+    "gpu_batch_factor": 52,
+    "gpu_gcu_per_sec": 14400,
+    "gpu_max_nodes": 147456,
+    "idle_heat_hu": 70,
+    "load_heat_hu": 296
+  }
+}

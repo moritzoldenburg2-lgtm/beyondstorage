@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g2"
+  },
+  "item": "beyondstorage:cpu_intrix_e5645",
+  "slots": {
+    "pcie_lanes": 32
+  },
+  "stats": {
+    "clock_mhz": 2400,
+    "cores": 6,
+    "fe_per_tick": 124,
+    "idle_heat_hu": 24,
+    "load_heat_hu": 58
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 4,
+    "required_chassis_tag": "sxm",
+    "slot_type": "sxm5"
+  },
+  "item": "beyondstorage:gpu_vidia_b200_sxm6_192g",
+  "stats": {
+    "fe_per_tick": 7900,
+    "gpu_batch_factor": 68,
+    "gpu_gcu_per_sec": 54400,
+    "gpu_max_nodes": 278528,
+    "idle_heat_hu": 76,
+    "load_heat_hu": 348
+  }
+}

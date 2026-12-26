@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_cpu_intrix_gold_6252": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:cpu_intrix_gold_6252"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:cpu_intrix_gold_6258r"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_cpu_intrix_gold_6252"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:cpu_intrix_gold_6258r"
+    ]
+  }
+}

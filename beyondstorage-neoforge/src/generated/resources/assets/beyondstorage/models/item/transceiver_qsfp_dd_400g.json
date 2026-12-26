@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "beyondstorage:item/transceiver_qsfp_dd_400g"
+  }
+}

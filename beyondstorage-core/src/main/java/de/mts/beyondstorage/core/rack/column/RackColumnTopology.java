@@ -453,6 +453,179 @@ public final class RackColumnTopology {
     }
 
     /**
+     * Builds NIC-aware virtual patch entries binding each server endpoint's ports to active ToR
+     * switches ({@link SwitchMountRole#TOR_PRIMARY} first, then
+     * {@link SwitchMountRole#TOR_MLAG_PEER}; {@link SwitchMountRole#CONFLICT_STANDBY} and
+     * non-ToR roles are strictly excluded).
+     *
+     * <p>When two or more active ToR switches are present, ports for multi-port NICs (and
+     * repeated single-port endpoints on the same slot) alternate across active ToR switches so
+     * dual-port NICs automatically achieve active-active MLAG dual-homing. Each assigned leg's
+     * bandwidth is negotiated as {@code min(endpoint.perPortMbps(), switch.linkClassMbps())}.
+     */
+    public static List<VirtualPatchEntry> buildNicAwareVirtualPatches(
+            List<RackColumnSwitchInfo> switches,
+            List<ServerNicEndpoint> endpoints
+    ) {
+        Objects.requireNonNull(switches, "switches");
+        Objects.requireNonNull(endpoints, "endpoints");
+
+        if (switches.isEmpty() || endpoints.isEmpty()) {
+            return List.of();
+        }
+
+        List<RackColumnSwitchInfo> activeTors = new ArrayList<>(switches.size());
+        for (RackColumnSwitchInfo sw : switches) {
+            Objects.requireNonNull(sw, "switch");
+            if (sw.role().isActiveTor()) {
+                activeTors.add(sw);
+            }
+        }
+        if (activeTors.isEmpty()) {
+            return List.of();
+        }
+
+        activeTors.sort(Comparator
+                .comparingInt((RackColumnSwitchInfo sw) -> sw.role() == SwitchMountRole.TOR_PRIMARY ? 0 : 1)
+                .thenComparingInt(RackColumnSwitchInfo::switchInstanceIndex));
+
+        int torCount = activeTors.size();
+        int[] nextPort = new int[torCount];
+        int[] remainingPorts = new int[torCount];
+        int totalRemainingPorts = 0;
+        for (int i = 0; i < torCount; i++) {
+            int ports = activeTors.get(i).downlinkPorts();
+            remainingPorts[i] = ports;
+            totalRemainingPorts += ports;
+        }
+        if (totalRemainingPorts <= 0) {
+            return List.of();
+        }
+
+        List<VirtualPatchEntry> result = new ArrayList<>();
+        Map<RackSlotAddress, Integer> slotCursorMap = new HashMap<>(endpoints.size() * 2);
+        int globalCursor = 0;
+
+        for (ServerNicEndpoint endpoint : endpoints) {
+            Objects.requireNonNull(endpoint, "endpoint");
+            if (totalRemainingPorts <= 0) {
+                break;
+            }
+            if (endpoint.portCount() <= 0 || endpoint.perPortMbps() <= 0L) {
+                continue;
+            }
+
+            RackSlotAddress slot = endpoint.slot();
+            Integer existingCursor = slotCursorMap.get(slot);
+            boolean firstForSlot = existingCursor == null;
+            int cursor = firstForSlot ? globalCursor : existingCursor;
+
+            for (int p = 0; p < endpoint.portCount() && totalRemainingPorts > 0; p++) {
+                int assignedIdx = -1;
+                for (int attempt = 0; attempt < torCount; attempt++) {
+                    int candidateIdx = (cursor + attempt) % torCount;
+                    if (remainingPorts[candidateIdx] > 0) {
+                        assignedIdx = candidateIdx;
+                        break;
+                    }
+                }
+                if (assignedIdx < 0) {
+                    break;
+                }
+
+                RackColumnSwitchInfo sw = activeTors.get(assignedIdx);
+                int portIdx = nextPort[assignedIdx]++;
+                remainingPorts[assignedIdx]--;
+                totalRemainingPorts--;
+
+                long negotiatedMbps = Math.min(endpoint.perPortMbps(), (long) sw.linkClassMbps());
+                result.add(new VirtualPatchEntry(
+                        slot,
+                        sw.switchInstanceIndex(),
+                        portIdx,
+                        negotiatedMbps,
+                        endpoint.vlanId()
+                ));
+
+                cursor = (assignedIdx + 1) % torCount;
+                if (firstForSlot && p == 0) {
+                    globalCursor = cursor;
+                }
+            }
+
+            slotCursorMap.put(slot, cursor);
+        }
+
+        return List.copyOf(result);
+    }
+
+    /**
+     * Returns the aggregate negotiated bandwidth (in Mbps) across all virtual patch entries
+     * bound to {@code serverSlot}.
+     */
+    public static long computeAggregateServerNicMbps(
+            List<VirtualPatchEntry> patches,
+            RackSlotAddress serverSlot
+    ) {
+        Objects.requireNonNull(patches, "patches");
+        Objects.requireNonNull(serverSlot, "serverSlot");
+
+        long total = 0L;
+        for (int i = 0; i < patches.size(); i++) {
+            VirtualPatchEntry entry = patches.get(i);
+            if (entry == null || !serverSlot.equals(entry.sourceSlot())) {
+                continue;
+            }
+            long next = total + entry.negotiatedMbps();
+            total = next < total ? Long.MAX_VALUE : next;
+        }
+        return total;
+    }
+
+    /**
+     * Returns {@code true} iff {@code patches} binds {@code serverSlot} to at least two distinct
+     * {@code switchInstanceIndex} values.
+     */
+    public static boolean isServerMlagDualHomed(
+            List<VirtualPatchEntry> patches,
+            RackSlotAddress serverSlot
+    ) {
+        Objects.requireNonNull(patches, "patches");
+        Objects.requireNonNull(serverSlot, "serverSlot");
+
+        int firstSwitch = -1;
+        for (int i = 0; i < patches.size(); i++) {
+            VirtualPatchEntry entry = patches.get(i);
+            if (entry == null || !serverSlot.equals(entry.sourceSlot())) {
+                continue;
+            }
+            int swIdx = entry.switchInstanceIndex();
+            if (firstSwitch < 0) {
+                firstSwitch = swIdx;
+            } else if (swIdx != firstSwitch) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns the aggregate negotiated bandwidth (in Mbps) bound to {@code serverSlot} in this
+     * column's virtual patch table.
+     */
+    public long computeAggregateServerNicMbps(RackSlotAddress serverSlot) {
+        return computeAggregateServerNicMbps(this.patches, serverSlot);
+    }
+
+    /**
+     * Returns {@code true} iff {@code serverSlot} is bound to at least two distinct switches in
+     * this column's virtual patch table.
+     */
+    public boolean isServerMlagDualHomed(RackSlotAddress serverSlot) {
+        return isServerMlagDualHomed(this.patches, serverSlot);
+    }
+
+    /**
      * Classifies traffic between a source slot in this column and a destination slot/column.
      *
      * <p>Traffic within the same column and same VLAN stays on the East-West backplane with

@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr1"
+  },
+  "item": "beyondstorage:ram_ddr1_4g_reg",
+  "stats": {
+    "fe_per_tick": 7,
+    "idle_heat_hu": 3,
+    "load_heat_hu": 3,
+    "ram_mb": 4096
+  }
+}

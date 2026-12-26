@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:chassis_1u",
+    "#beyondstorage:cpus/tier_3",
+    "#beyondstorage:ram/ddr4",
+    "beyondstorage:switch_asic_t3",
+    "beyondstorage:transceiver_sfp28_25g",
+    "beyondstorage:transceiver_sfp28_25g",
+    "beyondstorage:transceiver_sfp28_25g",
+    "beyondstorage:transceiver_sfp28_25g"
+  ],
+  "result": {
+    "id": "beyondstorage:switch_leaf_48p_25g"
+  }
+}

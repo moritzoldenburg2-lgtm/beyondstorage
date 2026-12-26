@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_gpu_vidia_a100_40g_sxm4": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:gpu_vidia_a100_40g_sxm4"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:gpu_vidia_a100_80g_sxm4"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_gpu_vidia_a100_40g_sxm4"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:gpu_vidia_a100_80g_sxm4"
+    ]
+  }
+}

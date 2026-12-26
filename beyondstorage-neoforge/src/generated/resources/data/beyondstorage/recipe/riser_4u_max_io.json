@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:riser_4u_octa_gpu",
+    "beyondstorage:gold_trace",
+    "beyondstorage:gold_trace",
+    "beyondstorage:optic_bus",
+    "beyondstorage:ceramic_substrate"
+  ],
+  "result": {
+    "id": "beyondstorage:riser_4u_max_io"
+  }
+}

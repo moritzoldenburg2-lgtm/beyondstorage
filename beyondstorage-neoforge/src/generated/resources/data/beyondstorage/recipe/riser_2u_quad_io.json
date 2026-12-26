@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:riser_2u_dual_gpu",
+    "beyondstorage:copper_trace",
+    "beyondstorage:copper_trace",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:riser_2u_quad_io"
+  }
+}

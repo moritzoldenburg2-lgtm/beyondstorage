@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g5"
+  },
+  "item": "beyondstorage:cpu_intrix_gold_6448y",
+  "slots": {
+    "pcie_lanes": 80
+  },
+  "stats": {
+    "clock_mhz": 2400,
+    "cores": 32,
+    "fe_per_tick": 1040,
+    "idle_heat_hu": 70,
+    "load_heat_hu": 168
+  }
+}

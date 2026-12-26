@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:gpu_vidia_a100_40g_sxm4",
+    "beyondstorage:optic_bus",
+    "minecraft:amethyst_shard"
+  ],
+  "result": {
+    "id": "beyondstorage:gpu_vidia_a100_80g_sxm4"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_40g_dual_qsfp_fh",
+    "beyondstorage:optic_die",
+    "beyondstorage:piezo_oscillator"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_50g_dual_sfp56_lp"
+  }
+}

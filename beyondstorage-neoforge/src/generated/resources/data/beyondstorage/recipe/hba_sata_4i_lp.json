@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:card_hba_sata_8",
+    "beyondstorage:copper_trace",
+    "minecraft:copper_ingot"
+  ],
+  "result": {
+    "id": "beyondstorage:hba_sata_4i_lp"
+  }
+}

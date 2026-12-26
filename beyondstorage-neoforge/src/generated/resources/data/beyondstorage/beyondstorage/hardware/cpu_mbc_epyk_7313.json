@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "mbc_g4"
+  },
+  "item": "beyondstorage:cpu_mbc_epyk_7313",
+  "slots": {
+    "pcie_lanes": 128
+  },
+  "stats": {
+    "clock_mhz": 3000,
+    "cores": 16,
+    "fe_per_tick": 560,
+    "idle_heat_hu": 54,
+    "load_heat_hu": 132
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:nic_400g_single_qsfp_dd_fh",
+  "modifiers": {
+    "add_bandwidth_per_tick": 5632
+  },
+  "stats": {
+    "fe_per_tick": 285,
+    "idle_heat_hu": 48,
+    "load_heat_hu": 86,
+    "nic_port_mbps": 400000,
+    "nic_ports": 1
+  }
+}

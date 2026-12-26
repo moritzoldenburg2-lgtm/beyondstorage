@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:hba_sas3_24i_fh",
+    "beyondstorage:memory_die",
+    "beyondstorage:compute_die"
+  ],
+  "result": {
+    "id": "beyondstorage:raid_sas3_8i_2g_lp"
+  }
+}

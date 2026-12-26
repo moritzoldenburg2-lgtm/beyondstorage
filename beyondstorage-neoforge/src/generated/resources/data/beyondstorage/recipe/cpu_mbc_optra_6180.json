@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:cpu_mbc_optra_6176",
+    "beyondstorage:compute_die",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:cpu_mbc_optra_6180"
+  }
+}

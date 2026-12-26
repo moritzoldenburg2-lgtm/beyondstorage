@@ -1,0 +1,24 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 1,
+    "memory_type": "ddr2",
+    "slot_type": "pcie_lp",
+    "socket_ids": [
+      "mbc_g2"
+    ]
+  },
+  "item": "beyondstorage:board_1u_m2_single",
+  "slots": {
+    "cpu_sockets": 1,
+    "expansion_slots": 2,
+    "onboard_drive_ports": 6,
+    "pcie_lanes": 32,
+    "ram_slots": 6
+  },
+  "stats": {
+    "fe_per_tick": 34,
+    "idle_heat_hu": 22,
+    "load_heat_hu": 22
+  }
+}

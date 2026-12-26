@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:hba_nvme_u2_4i_lp",
+    "beyondstorage:optic_die",
+    "beyondstorage:graphite_heatspreader"
+  ],
+  "result": {
+    "id": "beyondstorage:hba_nvme_u2_8i_fh"
+  }
+}

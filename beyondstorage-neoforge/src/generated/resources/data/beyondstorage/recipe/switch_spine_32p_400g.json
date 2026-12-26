@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:chassis_2u",
+    "#beyondstorage:cpus/tier_5",
+    "#beyondstorage:ram/ddr5",
+    "beyondstorage:switch_asic_t5",
+    "beyondstorage:switch_asic_t5",
+    "beyondstorage:transceiver_qsfp_dd_400g",
+    "beyondstorage:transceiver_qsfp_dd_400g",
+    "beyondstorage:transceiver_qsfp_dd_400g"
+  ],
+  "result": {
+    "id": "beyondstorage:switch_spine_32p_400g"
+  }
+}

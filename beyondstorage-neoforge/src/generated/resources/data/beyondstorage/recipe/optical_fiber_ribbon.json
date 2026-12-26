@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:optical_fiber_strand",
+    "beyondstorage:optical_fiber_strand",
+    "beyondstorage:optical_fiber_strand",
+    "beyondstorage:optical_fiber_strand",
+    "beyondstorage:ceramic_substrate"
+  ],
+  "result": {
+    "id": "beyondstorage:optical_fiber_ribbon"
+  }
+}

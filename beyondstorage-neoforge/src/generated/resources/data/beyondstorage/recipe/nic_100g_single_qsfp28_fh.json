@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_100g_single_qsfp28_lp",
+    "beyondstorage:graphite_heatspreader",
+    "beyondstorage:copper_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_100g_single_qsfp28_fh"
+  }
+}

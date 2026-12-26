@@ -1,0 +1,24 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 2,
+    "memory_type": "ddr4",
+    "slot_type": "pcie_lp",
+    "socket_ids": [
+      "mbc_g4"
+    ]
+  },
+  "item": "beyondstorage:board_1u_m4_dual",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 3,
+    "onboard_drive_ports": 10,
+    "pcie_lanes": 160,
+    "ram_slots": 16
+  },
+  "stats": {
+    "fe_per_tick": 104,
+    "idle_heat_hu": 56,
+    "load_heat_hu": 56
+  }
+}

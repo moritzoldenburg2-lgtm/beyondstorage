@@ -1,0 +1,17 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:gpu_mbc_ai_e1_fh",
+  "stats": {
+    "fe_per_tick": 1850,
+    "gpu_batch_factor": 16,
+    "gpu_gcu_per_sec": 5600,
+    "gpu_max_nodes": 32768,
+    "idle_heat_hu": 46,
+    "load_heat_hu": 175
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 2,
+    "memory_type": "ddr4",
+    "slot_type": "pcie_lp",
+    "socket_ids": [
+      "exon_g4"
+    ]
+  },
+  "item": "beyondstorage:board_1u_e4_dual",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 3,
+    "onboard_drive_ports": 10,
+    "pcie_lanes": 128,
+    "ram_slots": 16
+  },
+  "stats": {
+    "fe_per_tick": 96,
+    "idle_heat_hu": 52,
+    "load_heat_hu": 52
+  }
+}

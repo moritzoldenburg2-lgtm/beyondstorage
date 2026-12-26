@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g4"
+  },
+  "item": "beyondstorage:cpu_intrix_plat_8276",
+  "slots": {
+    "pcie_lanes": 48
+  },
+  "stats": {
+    "clock_mhz": 2200,
+    "cores": 28,
+    "fe_per_tick": 685,
+    "idle_heat_hu": 58,
+    "load_heat_hu": 142
+  }
+}

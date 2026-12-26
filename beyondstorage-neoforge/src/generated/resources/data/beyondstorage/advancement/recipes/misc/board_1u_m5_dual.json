@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_board_1u_e5_dual": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:board_1u_e5_dual"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:board_1u_m5_dual"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_board_1u_e5_dual"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:board_1u_m5_dual"
+    ]
+  }
+}

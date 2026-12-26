@@ -1,0 +1,16 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 4,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:hba_sata_4i_lp",
+  "modifiers": {
+    "add_sata_ports": 4
+  },
+  "stats": {
+    "fe_per_tick": 14,
+    "idle_heat_hu": 7,
+    "load_heat_hu": 9
+  }
+}

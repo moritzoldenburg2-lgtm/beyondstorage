@@ -1,0 +1,17 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "requires_storage_controller": true,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:sas_expander_48p_lp",
+  "modifiers": {
+    "add_drive_bays": 48,
+    "add_sas_ports": 48
+  },
+  "stats": {
+    "fe_per_tick": 72,
+    "idle_heat_hu": 26,
+    "load_heat_hu": 40
+  }
+}

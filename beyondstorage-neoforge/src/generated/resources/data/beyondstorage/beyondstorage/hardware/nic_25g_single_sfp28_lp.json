@@ -1,0 +1,18 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 8,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:nic_25g_single_sfp28_lp",
+  "modifiers": {
+    "add_bandwidth_per_tick": 768
+  },
+  "stats": {
+    "fe_per_tick": 36,
+    "idle_heat_hu": 12,
+    "load_heat_hu": 20,
+    "nic_port_mbps": 25000,
+    "nic_ports": 1
+  }
+}

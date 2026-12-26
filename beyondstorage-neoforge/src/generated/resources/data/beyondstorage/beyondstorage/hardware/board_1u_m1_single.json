@@ -1,0 +1,24 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 1,
+    "memory_type": "ddr1",
+    "slot_type": "pcie_lp",
+    "socket_ids": [
+      "mbc_g1"
+    ]
+  },
+  "item": "beyondstorage:board_1u_m1_single",
+  "slots": {
+    "cpu_sockets": 1,
+    "expansion_slots": 2,
+    "onboard_drive_ports": 4,
+    "pcie_lanes": 20,
+    "ram_slots": 4
+  },
+  "stats": {
+    "fe_per_tick": 24,
+    "idle_heat_hu": 17,
+    "load_heat_hu": 17
+  }
+}

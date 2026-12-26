@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_200g_dual_qsfp56_fh",
+    "beyondstorage:compute_die",
+    "beyondstorage:compute_die",
+    "beyondstorage:memory_die"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_dpu_bf3_200g_dual_fh"
+  }
+}

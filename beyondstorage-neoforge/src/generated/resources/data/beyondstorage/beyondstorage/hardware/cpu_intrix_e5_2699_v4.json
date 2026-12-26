@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g3"
+  },
+  "item": "beyondstorage:cpu_intrix_e5_2699_v4",
+  "slots": {
+    "pcie_lanes": 40
+  },
+  "stats": {
+    "clock_mhz": 2200,
+    "cores": 22,
+    "fe_per_tick": 435,
+    "idle_heat_hu": 47,
+    "load_heat_hu": 118
+  }
+}

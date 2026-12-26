@@ -1,0 +1,17 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "min_chassis_u": 2,
+    "riser_profile": "riser_2u_storage_nvme",
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:riser_2u_storage_nvme",
+  "slots": {
+    "expansion_slots": 5
+  },
+  "stats": {
+    "fe_per_tick": 18,
+    "idle_heat_hu": 13,
+    "load_heat_hu": 13
+  }
+}

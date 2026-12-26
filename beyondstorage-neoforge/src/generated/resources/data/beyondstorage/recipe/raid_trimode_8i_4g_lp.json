@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:hba_trimode_32i_fh",
+    "beyondstorage:memory_die",
+    "beyondstorage:logic_die"
+  ],
+  "result": {
+    "id": "beyondstorage:raid_trimode_8i_4g_lp"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_riser_1u_butterfly_3lp": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:riser_1u_butterfly_3lp"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:riser_2u_dual_gpu"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_riser_1u_butterfly_3lp"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:riser_2u_dual_gpu"
+    ]
+  }
+}

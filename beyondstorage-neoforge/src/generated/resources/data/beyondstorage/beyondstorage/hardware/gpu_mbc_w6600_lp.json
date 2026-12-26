@@ -1,0 +1,16 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 8,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:gpu_mbc_w6600_lp",
+  "stats": {
+    "fe_per_tick": 115,
+    "gpu_batch_factor": 2,
+    "gpu_gcu_per_sec": 210,
+    "gpu_max_nodes": 1024,
+    "idle_heat_hu": 10,
+    "load_heat_hu": 38
+  }
+}

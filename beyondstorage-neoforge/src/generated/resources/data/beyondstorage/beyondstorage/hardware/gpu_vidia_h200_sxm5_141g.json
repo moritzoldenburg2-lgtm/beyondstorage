@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 4,
+    "required_chassis_tag": "sxm",
+    "slot_type": "sxm5"
+  },
+  "item": "beyondstorage:gpu_vidia_h200_sxm5_141g",
+  "stats": {
+    "fe_per_tick": 4200,
+    "gpu_batch_factor": 56,
+    "gpu_gcu_per_sec": 22400,
+    "gpu_max_nodes": 163840,
+    "idle_heat_hu": 64,
+    "load_heat_hu": 272
+  }
+}

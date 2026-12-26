@@ -1,0 +1,17 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:gpu_vidia_a30_1s",
+  "stats": {
+    "fe_per_tick": 880,
+    "gpu_batch_factor": 12,
+    "gpu_gcu_per_sec": 1450,
+    "gpu_max_nodes": 10240,
+    "idle_heat_hu": 32,
+    "load_heat_hu": 124
+  }
+}

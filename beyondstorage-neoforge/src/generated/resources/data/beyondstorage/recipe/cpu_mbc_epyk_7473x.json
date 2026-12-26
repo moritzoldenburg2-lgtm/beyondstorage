@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:processor_t5",
+    "beyondstorage:ceramic_substrate",
+    "beyondstorage:gold_trace",
+    "minecraft:redstone",
+    "beyondstorage:graphite_heatspreader"
+  ],
+  "result": {
+    "id": "beyondstorage:cpu_mbc_epyk_7473x"
+  }
+}

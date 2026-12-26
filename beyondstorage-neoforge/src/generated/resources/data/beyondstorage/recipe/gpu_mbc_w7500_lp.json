@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:gpu_mbc_w6600_lp",
+    "beyondstorage:copper_trace",
+    "minecraft:redstone"
+  ],
+  "result": {
+    "id": "beyondstorage:gpu_mbc_w7500_lp"
+  }
+}

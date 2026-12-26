@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "mbc_g5"
+  },
+  "item": "beyondstorage:cpu_mbc_epyk_8534p",
+  "slots": {
+    "pcie_lanes": 128
+  },
+  "stats": {
+    "clock_mhz": 2300,
+    "cores": 64,
+    "fe_per_tick": 1380,
+    "idle_heat_hu": 79,
+    "load_heat_hu": 188
+  }
+}

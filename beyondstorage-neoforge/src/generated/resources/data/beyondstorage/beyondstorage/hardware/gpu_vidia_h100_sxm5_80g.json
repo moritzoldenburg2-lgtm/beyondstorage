@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 4,
+    "required_chassis_tag": "sxm",
+    "slot_type": "sxm5"
+  },
+  "item": "beyondstorage:gpu_vidia_h100_sxm5_80g",
+  "stats": {
+    "fe_per_tick": 3650,
+    "gpu_batch_factor": 48,
+    "gpu_gcu_per_sec": 16800,
+    "gpu_max_nodes": 131072,
+    "idle_heat_hu": 60,
+    "load_heat_hu": 252
+  }
+}

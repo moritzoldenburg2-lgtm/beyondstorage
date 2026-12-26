@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:gpu_mbc_mi100_32g",
+    "beyondstorage:thermal_compound",
+    "minecraft:gold_nugget"
+  ],
+  "result": {
+    "id": "beyondstorage:gpu_mbc_mi210_64g"
+  }
+}

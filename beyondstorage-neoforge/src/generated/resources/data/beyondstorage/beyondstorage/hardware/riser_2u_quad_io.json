@@ -1,0 +1,17 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "min_chassis_u": 2,
+    "riser_profile": "riser_2u_quad_io",
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:riser_2u_quad_io",
+  "slots": {
+    "expansion_slots": 6
+  },
+  "stats": {
+    "fe_per_tick": 16,
+    "idle_heat_hu": 12,
+    "load_heat_hu": 12
+  }
+}

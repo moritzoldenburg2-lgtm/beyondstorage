@@ -1,18 +1,14 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "minecraft:crafting_shapeless",
   "category": "redstone",
-  "key": {
-    "M": "beyondstorage:fiber_os2_100g",
-    "O": "beyondstorage:optic_die",
-    "P": "minecraft:pink_dye"
-  },
-  "pattern": [
-    "M M",
-    "OPO",
-    "M M"
+  "ingredients": [
+    "beyondstorage:optical_fiber_ribbon",
+    "beyondstorage:optical_fiber_ribbon",
+    "beyondstorage:transceiver_osfp_800g",
+    "minecraft:pink_dye"
   ],
   "result": {
-    "count": 2,
+    "count": 8,
     "id": "beyondstorage:osfp_800g"
   }
 }

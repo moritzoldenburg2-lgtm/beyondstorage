@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_ram_ddr2_4g_fbd": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:ram_ddr2_4g_fbd"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:ram_ddr2_8g_fbd"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_ram_ddr2_4g_fbd"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:ram_ddr2_8g_fbd"
+    ]
+  }
+}

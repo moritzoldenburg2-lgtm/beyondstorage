@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "beyondstorage:item/nic_200g_dual_qsfp56_fh"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 4,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:nic_10g_single_rj45_lp",
+  "modifiers": {
+    "add_bandwidth_per_tick": 320
+  },
+  "stats": {
+    "fe_per_tick": 22,
+    "idle_heat_hu": 8,
+    "load_heat_hu": 14,
+    "nic_port_mbps": 10000,
+    "nic_ports": 1
+  }
+}

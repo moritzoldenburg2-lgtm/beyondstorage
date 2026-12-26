@@ -9,6 +9,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import java.util.Objects;
+
 /**
  * Pure-Java (FML-free) catalog mapping Beyond Storage switch and router module IDs to
  * link-class Mbps, downlink/uplink port splits, backplane throughput, and L3 routing specs.
@@ -71,8 +73,9 @@ public final class SwitchLinkCatalog {
         }
     }
 
-    private static final Map<String, SwitchLinkSpec> SPECS_BY_PATH;
-    private static final Collection<SwitchLinkSpec> ALL_SPECS;
+    private static final Map<String, SwitchLinkSpec> BUILTIN_SPECS;
+    private static volatile Map<String, SwitchLinkSpec> SPECS_BY_PATH;
+    private static volatile Collection<SwitchLinkSpec> ALL_SPECS;
 
     static {
         Map<String, SwitchLinkSpec> map = new LinkedHashMap<>();
@@ -125,18 +128,118 @@ public final class SwitchLinkCatalog {
                 DEFAULT_ROUTER_THROUGHPUT_MBPS
         ));
 
-        SPECS_BY_PATH = Collections.unmodifiableMap(map);
-        ALL_SPECS = Collections.unmodifiableCollection(map.values());
+        BUILTIN_SPECS = Collections.unmodifiableMap(new LinkedHashMap<>(map));
+        SPECS_BY_PATH = BUILTIN_SPECS;
+        ALL_SPECS = Collections.unmodifiableCollection(BUILTIN_SPECS.values());
     }
 
     private SwitchLinkCatalog() {
     }
 
     /**
+     * Registers an additional switch or router specification idempotently.
+     * Existing built-in specifications (the 13 core modules) are always preserved unchanged.
+     */
+    public static synchronized void registerSpec(SwitchLinkSpec spec) {
+        Objects.requireNonNull(spec, "spec");
+        String path = stripNamespace(spec.itemPath());
+        if (path == null || path.isEmpty()) {
+            throw new IllegalArgumentException("SwitchLinkSpec itemPath must not be blank");
+        }
+        if (BUILTIN_SPECS.containsKey(path)) {
+            return;
+        }
+        SwitchLinkSpec normalized = path.equals(spec.itemPath())
+                ? spec
+                : new SwitchLinkSpec(
+                        path,
+                        spec.tier(),
+                        spec.classB(),
+                        spec.isL3Router(),
+                        spec.linkClassMbps(),
+                        spec.downlinkPorts(),
+                        spec.uplinkPorts(),
+                        spec.backplaneMbps(),
+                        spec.l3ThroughputMbps()
+                );
+        Map<String, SwitchLinkSpec> current = SPECS_BY_PATH;
+        if (normalized.equals(current.get(path))) {
+            return;
+        }
+        Map<String, SwitchLinkSpec> next = new LinkedHashMap<>(current);
+        next.put(path, normalized);
+        Map<String, SwitchLinkSpec> unmod = Collections.unmodifiableMap(next);
+        SPECS_BY_PATH = unmod;
+        ALL_SPECS = Collections.unmodifiableCollection(unmod.values());
+    }
+
+    /**
+     * Registers a batch of additional switch or router specifications idempotently.
+     * Existing built-in specifications (the 13 core modules) are always preserved unchanged.
+     */
+    public static synchronized void registerSpecs(Collection<SwitchLinkSpec> specs) {
+        Objects.requireNonNull(specs, "specs");
+        if (specs.isEmpty()) {
+            return;
+        }
+        Map<String, SwitchLinkSpec> current = SPECS_BY_PATH;
+        Map<String, SwitchLinkSpec> next = null;
+        for (SwitchLinkSpec spec : specs) {
+            if (spec == null) {
+                continue;
+            }
+            String path = stripNamespace(spec.itemPath());
+            if (path == null || path.isEmpty() || BUILTIN_SPECS.containsKey(path)) {
+                continue;
+            }
+            SwitchLinkSpec normalized = path.equals(spec.itemPath())
+                    ? spec
+                    : new SwitchLinkSpec(
+                            path,
+                            spec.tier(),
+                            spec.classB(),
+                            spec.isL3Router(),
+                            spec.linkClassMbps(),
+                            spec.downlinkPorts(),
+                            spec.uplinkPorts(),
+                            spec.backplaneMbps(),
+                            spec.l3ThroughputMbps()
+                    );
+            Map<String, SwitchLinkSpec> checkMap = (next != null) ? next : current;
+            if (normalized.equals(checkMap.get(path))) {
+                continue;
+            }
+            if (next == null) {
+                next = new LinkedHashMap<>(current);
+            }
+            next.put(path, normalized);
+        }
+        if (next != null) {
+            Map<String, SwitchLinkSpec> unmod = Collections.unmodifiableMap(next);
+            SPECS_BY_PATH = unmod;
+            ALL_SPECS = Collections.unmodifiableCollection(unmod.values());
+        }
+    }
+
+    /**
      * Looks up a spec by either item path ({@code "switch_a_t4"}) or namespaced ID
      * ({@code "beyondstorage:switch_a_t4"}). Returns {@code null} if not a switch/router module.
+     * Also recognizes unregistered {@code router_core_*}, {@code switch_acc_*}, {@code switch_leaf_*},
+     * and {@code switch_spine_*} prefixes as valid catalog families.
      */
     public static @Nullable SwitchLinkSpec lookup(@Nullable String itemIdOrPath) {
+        String path = stripNamespace(itemIdOrPath);
+        if (path == null || path.isEmpty()) {
+            return null;
+        }
+        SwitchLinkSpec registered = SPECS_BY_PATH.get(path);
+        if (registered != null) {
+            return registered;
+        }
+        return inferSpecFromPath(path);
+    }
+
+    private static @Nullable String stripNamespace(@Nullable String itemIdOrPath) {
         if (itemIdOrPath == null || itemIdOrPath.isEmpty()) {
             return null;
         }
@@ -146,9 +249,72 @@ public final class SwitchLinkCatalog {
             if (!"beyondstorage".equals(namespace)) {
                 return null;
             }
-            return SPECS_BY_PATH.get(itemIdOrPath.substring(colon + 1));
+            return itemIdOrPath.substring(colon + 1);
         }
-        return SPECS_BY_PATH.get(itemIdOrPath);
+        return itemIdOrPath;
+    }
+
+    private static @Nullable SwitchLinkSpec inferSpecFromPath(String path) {
+        if (path.startsWith("router_core_")) {
+            int tier = inferTier(path, 4);
+            int mbps = linkClassMbpsForTier(tier);
+            return new SwitchLinkSpec(path, tier, false, true, mbps, 0, 0, mbps, mbps);
+        }
+        if (path.startsWith("switch_acc_")) {
+            int tier = inferTier(path, 1);
+            int mbps = linkClassMbpsForTier(tier);
+            int total = SWITCH_A_TOTAL_PORTS[tier - 1];
+            int up = SWITCH_A_UPLINK_PORTS[tier - 1];
+            return new SwitchLinkSpec(path, tier, false, false, mbps, total - up, up, (long) total * mbps, 0L);
+        }
+        if (path.startsWith("switch_leaf_")) {
+            int tier = inferTier(path, 4);
+            int mbps = linkClassMbpsForTier(tier);
+            int total = SWITCH_A_TOTAL_PORTS[tier - 1];
+            int up = SWITCH_A_UPLINK_PORTS[tier - 1];
+            return new SwitchLinkSpec(path, tier, false, false, mbps, total - up, up, (long) total * mbps, 0L);
+        }
+        if (path.startsWith("switch_spine_")) {
+            int tier = inferTier(path, 5);
+            int mbps = linkClassMbpsForTier(tier);
+            int total = SWITCH_B_TOTAL_PORTS[tier - 1];
+            int up = SWITCH_B_UPLINK_PORTS[tier - 1];
+            return new SwitchLinkSpec(path, tier, true, false, mbps, total - up, up,
+                    (long) total * mbps * SWITCH_B_BACKPLANE_FACTOR, 0L);
+        }
+        return null;
+    }
+
+    private static int inferTier(String path, int defaultTier) {
+        for (int t = 1; t <= 6; t++) {
+            String marker = "_t" + t;
+            int idx = path.indexOf(marker);
+            if (idx >= 0) {
+                int end = idx + marker.length();
+                if (end == path.length() || path.charAt(end) == '_') {
+                    return t;
+                }
+            }
+        }
+        if (path.contains("800g")) {
+            return 6;
+        }
+        if (path.contains("400g")) {
+            return 5;
+        }
+        if (path.contains("100g")) {
+            return 4;
+        }
+        if (path.contains("25g")) {
+            return 3;
+        }
+        if (path.contains("10g")) {
+            return 2;
+        }
+        if (path.contains("1g")) {
+            return 1;
+        }
+        return defaultTier;
     }
 
     public static boolean isSwitch(@Nullable String itemIdOrPath) {

@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_vidia_m60",
+  "stats": {
+    "fe_per_tick": 360,
+    "gpu_batch_factor": 5,
+    "gpu_gcu_per_sec": 220,
+    "gpu_max_nodes": 1536,
+    "idle_heat_hu": 22,
+    "load_heat_hu": 76
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g2"
+  },
+  "item": "beyondstorage:cpu_intrix_x5482",
+  "slots": {
+    "pcie_lanes": 28
+  },
+  "stats": {
+    "clock_mhz": 3200,
+    "cores": 4,
+    "fe_per_tick": 128,
+    "idle_heat_hu": 26,
+    "load_heat_hu": 63
+  }
+}

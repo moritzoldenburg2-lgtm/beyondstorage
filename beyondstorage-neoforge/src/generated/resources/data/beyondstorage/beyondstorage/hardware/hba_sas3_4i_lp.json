@@ -1,0 +1,16 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 4,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:hba_sas3_4i_lp",
+  "modifiers": {
+    "add_sas_ports": 4
+  },
+  "stats": {
+    "fe_per_tick": 28,
+    "idle_heat_hu": 11,
+    "load_heat_hu": 14
+  }
+}

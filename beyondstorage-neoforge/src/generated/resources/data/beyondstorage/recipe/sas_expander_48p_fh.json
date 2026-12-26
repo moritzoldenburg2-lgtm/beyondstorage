@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:sas_expander_48p_lp",
+    "beyondstorage:graphite_heatspreader",
+    "minecraft:iron_bars"
+  ],
+  "result": {
+    "id": "beyondstorage:sas_expander_48p_fh"
+  }
+}

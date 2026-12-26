@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:gpu_vidia_l4",
+    "beyondstorage:ceramic_substrate",
+    "minecraft:iron_nugget"
+  ],
+  "result": {
+    "id": "beyondstorage:gpu_vidia_l4_lp_72w"
+  }
+}

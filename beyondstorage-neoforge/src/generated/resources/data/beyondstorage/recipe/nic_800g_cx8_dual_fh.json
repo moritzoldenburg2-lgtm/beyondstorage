@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_800g_single_osfp_fh",
+    "beyondstorage:transceiver_osfp_800g",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:optic_bus"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_800g_cx8_dual_fh"
+  }
+}

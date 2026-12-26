@@ -1,0 +1,16 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 8,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:hba_sata_16i_fh",
+  "modifiers": {
+    "add_sata_ports": 16
+  },
+  "stats": {
+    "fe_per_tick": 42,
+    "idle_heat_hu": 16,
+    "load_heat_hu": 20
+  }
+}

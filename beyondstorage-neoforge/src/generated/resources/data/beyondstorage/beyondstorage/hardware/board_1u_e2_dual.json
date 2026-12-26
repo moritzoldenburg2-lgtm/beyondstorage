@@ -1,0 +1,24 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 2,
+    "memory_type": "ddr2",
+    "slot_type": "pcie_lp",
+    "socket_ids": [
+      "exon_g2"
+    ]
+  },
+  "item": "beyondstorage:board_1u_e2_dual",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 3,
+    "onboard_drive_ports": 6,
+    "pcie_lanes": 48,
+    "ram_slots": 8
+  },
+  "stats": {
+    "fe_per_tick": 48,
+    "idle_heat_hu": 30,
+    "load_heat_hu": 30
+  }
+}

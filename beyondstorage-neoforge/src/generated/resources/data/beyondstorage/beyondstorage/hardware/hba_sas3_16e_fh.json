@@ -1,0 +1,16 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 8,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:hba_sas3_16e_fh",
+  "modifiers": {
+    "add_sas_ports": 16
+  },
+  "stats": {
+    "fe_per_tick": 80,
+    "idle_heat_hu": 27,
+    "load_heat_hu": 33
+  }
+}

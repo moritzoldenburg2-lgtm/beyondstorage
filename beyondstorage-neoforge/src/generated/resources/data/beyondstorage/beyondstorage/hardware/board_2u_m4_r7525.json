@@ -1,0 +1,25 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 3,
+    "memory_type": "ddr4",
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "socket_ids": [
+      "mbc_g4"
+    ]
+  },
+  "item": "beyondstorage:board_2u_m4_r7525",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 6,
+    "onboard_drive_ports": 16,
+    "pcie_lanes": 160,
+    "ram_slots": 16
+  },
+  "stats": {
+    "fe_per_tick": 112,
+    "idle_heat_hu": 60,
+    "load_heat_hu": 60
+  }
+}

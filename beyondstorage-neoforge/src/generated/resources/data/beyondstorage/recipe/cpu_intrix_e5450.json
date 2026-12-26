@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:cpu_intrix_e5405",
+    "beyondstorage:logic_die"
+  ],
+  "result": {
+    "id": "beyondstorage:cpu_intrix_e5450"
+  }
+}

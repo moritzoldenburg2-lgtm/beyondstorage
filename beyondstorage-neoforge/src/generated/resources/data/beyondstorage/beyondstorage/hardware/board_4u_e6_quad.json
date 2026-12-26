@@ -1,0 +1,25 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 4,
+    "memory_type": "ddr5",
+    "min_chassis_u": 4,
+    "slot_type": "pcie_fh",
+    "socket_ids": [
+      "exon_g6"
+    ]
+  },
+  "item": "beyondstorage:board_4u_e6_quad",
+  "slots": {
+    "cpu_sockets": 4,
+    "expansion_slots": 8,
+    "onboard_drive_ports": 24,
+    "pcie_lanes": 512,
+    "ram_slots": 64
+  },
+  "stats": {
+    "fe_per_tick": 290,
+    "idle_heat_hu": 150,
+    "load_heat_hu": 150
+  }
+}

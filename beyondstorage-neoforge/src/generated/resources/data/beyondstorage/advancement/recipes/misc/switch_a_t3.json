@@ -1,11 +1,11 @@
 {
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_processor_t2": {
+    "has_chassis_1u": {
       "conditions": {
         "items": [
           {
-            "items": "beyondstorage:processor_t2"
+            "items": "beyondstorage:chassis_1u"
           }
         ]
       },
@@ -21,7 +21,7 @@
   "requirements": [
     [
       "has_the_recipe",
-      "has_processor_t2"
+      "has_chassis_1u"
     ]
   ],
   "rewards": {

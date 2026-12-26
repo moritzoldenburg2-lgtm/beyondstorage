@@ -1,0 +1,18 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:nic_200g_cx7_dual_lp",
+  "modifiers": {
+    "add_bandwidth_per_tick": 4096
+  },
+  "stats": {
+    "fe_per_tick": 220,
+    "idle_heat_hu": 42,
+    "load_heat_hu": 76,
+    "nic_port_mbps": 200000,
+    "nic_ports": 2
+  }
+}

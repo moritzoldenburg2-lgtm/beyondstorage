@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:riser_4u_quad_gpu",
+    "beyondstorage:optic_bus",
+    "beyondstorage:optic_bus",
+    "beyondstorage:interposer_3d"
+  ],
+  "result": {
+    "id": "beyondstorage:riser_4u_octa_gpu"
+  }
+}

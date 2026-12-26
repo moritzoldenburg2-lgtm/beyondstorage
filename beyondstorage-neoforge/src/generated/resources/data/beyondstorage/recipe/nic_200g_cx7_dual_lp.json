@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_200g_single_qsfp56_lp",
+    "beyondstorage:transceiver_qsfp28_100g",
+    "beyondstorage:transceiver_qsfp28_100g",
+    "beyondstorage:piezo_oscillator"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_200g_cx7_dual_lp"
+  }
+}

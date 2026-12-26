@@ -1,0 +1,16 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:gpu_vidia_k2",
+  "stats": {
+    "fe_per_tick": 130,
+    "gpu_batch_factor": 2,
+    "gpu_gcu_per_sec": 70,
+    "gpu_max_nodes": 448,
+    "idle_heat_hu": 12,
+    "load_heat_hu": 44
+  }
+}

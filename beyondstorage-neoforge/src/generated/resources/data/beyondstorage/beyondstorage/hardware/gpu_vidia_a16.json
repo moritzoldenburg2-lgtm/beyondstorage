@@ -1,0 +1,17 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:gpu_vidia_a16",
+  "stats": {
+    "fe_per_tick": 760,
+    "gpu_batch_factor": 10,
+    "gpu_gcu_per_sec": 1100,
+    "gpu_max_nodes": 8192,
+    "idle_heat_hu": 30,
+    "load_heat_hu": 118
+  }
+}

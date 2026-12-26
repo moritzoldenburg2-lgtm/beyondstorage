@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:glass",
+    "beyondstorage:silicon_wafer",
+    "beyondstorage:optic_die"
+  ],
+  "result": {
+    "id": "beyondstorage:optical_fiber_strand"
+  }
+}

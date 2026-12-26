@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_nic_10g_dual_sfp_lp": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:nic_10g_dual_sfp_lp"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:nic_ocp3_10g_dual_lp"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_nic_10g_dual_sfp_lp"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:nic_ocp3_10g_dual_lp"
+    ]
+  }
+}

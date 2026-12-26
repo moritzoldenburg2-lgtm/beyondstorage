@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:raid_sas3_24i_8g_fh",
+    "beyondstorage:piezo_oscillator",
+    "beyondstorage:optic_bus"
+  ],
+  "result": {
+    "id": "beyondstorage:hba_sas4_8i_lp"
+  }
+}

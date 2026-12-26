@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:board_2u_e4_io_max",
+    "beyondstorage:ceramic_substrate",
+    "beyondstorage:ceramic_substrate"
+  ],
+  "result": {
+    "id": "beyondstorage:board_2u_m4_io_max"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:logic_die",
+    "beyondstorage:copper_trace",
+    "minecraft:iron_ingot"
+  ],
+  "result": {
+    "id": "beyondstorage:transceiver_sfp_plus_10g"
+  }
+}

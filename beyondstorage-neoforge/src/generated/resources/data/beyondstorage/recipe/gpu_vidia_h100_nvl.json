@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:gpu_vidia_a100_80g_pcie",
+    "minecraft:quartz",
+    "minecraft:gold_nugget"
+  ],
+  "result": {
+    "id": "beyondstorage:gpu_vidia_h100_nvl"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_riser_2u_quad_io": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:riser_2u_quad_io"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:riser_2u_balanced"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_riser_2u_quad_io"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:riser_2u_balanced"
+    ]
+  }
+}

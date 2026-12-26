@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:raid_trimode_24i_8g_fh",
+    "beyondstorage:memory_die",
+    "beyondstorage:memory_die",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:compute_die"
+  ],
+  "result": {
+    "id": "beyondstorage:raid_trimode_32i_16g_fh"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 8,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:hba_trimode_8i_lp",
+  "modifiers": {
+    "add_nvme_lanes": 4,
+    "add_sas_ports": 8
+  },
+  "stats": {
+    "fe_per_tick": 86,
+    "idle_heat_hu": 28,
+    "load_heat_hu": 36
+  }
+}

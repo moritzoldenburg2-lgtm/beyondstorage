@@ -1,0 +1,16 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:hba_nvme_u2_8i_fh",
+  "modifiers": {
+    "add_nvme_lanes": 8
+  },
+  "stats": {
+    "fe_per_tick": 138,
+    "idle_heat_hu": 36,
+    "load_heat_hu": 48
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_cpu_intrix_e5_2620": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:cpu_intrix_e5_2620"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:cpu_intrix_e5_2650"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_cpu_intrix_e5_2620"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:cpu_intrix_e5_2650"
+    ]
+  }
+}

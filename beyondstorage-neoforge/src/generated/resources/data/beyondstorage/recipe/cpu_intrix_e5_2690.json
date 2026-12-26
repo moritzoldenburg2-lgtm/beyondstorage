@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:cpu_intrix_e5_2670",
+    "beyondstorage:graphite_heatspreader",
+    "beyondstorage:thermal_compound"
+  ],
+  "result": {
+    "id": "beyondstorage:cpu_intrix_e5_2690"
+  }
+}

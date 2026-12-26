@@ -1,0 +1,18 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:nic_200g_single_qsfp56_lp",
+  "modifiers": {
+    "add_bandwidth_per_tick": 3200
+  },
+  "stats": {
+    "fe_per_tick": 165,
+    "idle_heat_hu": 34,
+    "load_heat_hu": 62,
+    "nic_port_mbps": 200000,
+    "nic_ports": 1
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "category": "router",
+  "item": "beyondstorage:router_core_4p_10g",
+  "stats": {
+    "fe_per_tick": 85,
+    "height_u": 1,
+    "idle_heat_hu": 35,
+    "load_heat_hu": 55,
+    "ports_provided": 4
+  }
+}

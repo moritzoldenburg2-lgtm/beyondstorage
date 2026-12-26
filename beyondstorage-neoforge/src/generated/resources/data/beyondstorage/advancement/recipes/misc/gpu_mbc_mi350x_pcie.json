@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_gpu_mbc_mi325x_pcie": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:gpu_mbc_mi325x_pcie"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:gpu_mbc_mi350x_pcie"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_gpu_mbc_mi325x_pcie"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:gpu_mbc_mi350x_pcie"
+    ]
+  }
+}

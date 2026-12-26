@@ -1516,6 +1516,18 @@ public final class ModTextureProvider implements DataProvider {
     private static BufferedImage drawItem(String name) {
         BufferedImage img;
 
+        // 0. Expanded hardware catalog SKUs (518 items via 24 archetypes)
+        de.mts.beyondstorage.neoforge.catalog.CatalogSkuSpec catalogSku =
+                de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog.findById(name);
+        if (catalogSku != null) {
+            if ((img = de.mts.beyondstorage.neoforge.datagen.texture.CatalogComputeIconDrawer.draw(catalogSku.iconStyle())) != null) {
+                return img;
+            }
+            if ((img = de.mts.beyondstorage.neoforge.datagen.texture.CatalogPcieAndNetIconDrawer.draw(catalogSku.iconStyle())) != null) {
+                return img;
+            }
+        }
+
         // 1. World & lithography icons (3 buckets + 4 die masks)
         if ((img = OreAndWorldIconDrawer.drawBucket(name)) != null) {
             return img;

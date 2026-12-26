@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:board_e5_hyper",
+    "minecraft:gold_ingot"
+  ],
+  "result": {
+    "id": "beyondstorage:board_4u_e3_quad"
+  }
+}

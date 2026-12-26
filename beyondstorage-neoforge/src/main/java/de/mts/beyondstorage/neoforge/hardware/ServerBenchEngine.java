@@ -1,6 +1,7 @@
 package de.mts.beyondstorage.neoforge.hardware;
 
 import de.mts.beyondstorage.core.CoreConstants;
+import de.mts.beyondstorage.core.hardware.RiserCageSpec;
 import de.mts.beyondstorage.core.resource.ResourceKind;
 import de.mts.beyondstorage.neoforge.component.BladeHardwareComponent;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
@@ -587,6 +588,10 @@ public final class ServerBenchEngine {
                 EXP_SLOT_COUNT,
                 Math.min(chassisDef.slots().maxExpansionSlots(), boardDef.slots().expansionSlots())
         ));
+        RiserCageSpec activeRiser = findInstalledRiser(snapshot.expansionSlots, lookup);
+        if (activeRiser != null) {
+            activeExp = Math.min(EXP_SLOT_COUNT, 1 + activeRiser.slots().size());
+        }
 
         boolean[] blocked = new boolean[EXP_SLOT_COUNT];
         int lockedMask = 0;
@@ -610,7 +615,7 @@ public final class ServerBenchEngine {
                 continue;
             }
             HardwareCategory cat = expDef.parsedCategory().orElse(null);
-            if (cat == HardwareCategory.GPU && expDef.compatibility().slotWidth() >= 2 && k + 1 < EXP_SLOT_COUNT) {
+            if (activeRiser == null && cat == HardwareCategory.GPU && expDef.compatibility().slotWidth() >= 2 && k + 1 < EXP_SLOT_COUNT) {
                 blocked[k + 1] = true;
                 lockedMask |= (1 << (k + 1));
             }
@@ -736,7 +741,9 @@ public final class ServerBenchEngine {
             }
             if (cat == HardwareCategory.GPU) {
                 HardwareDefinition gpuDef = lookup.findByItem(itemId).orElse(null);
-                if (gpuDef != null && gpuDef.compatibility().slotWidth() >= 2) {
+                if (gpuDef != null
+                        && gpuDef.compatibility().slotWidth() >= 2
+                        && findInstalledRiser(currentSnapshot.expansionSlots, lookup) == null) {
                     if (idx + 1 >= layout.activeExpansionSlots()) {
                         return false;
                     }
@@ -1325,6 +1332,26 @@ public final class ServerBenchEngine {
         return driveDef.stats().driveKind()
                 .map(s -> s.trim().equalsIgnoreCase("fluid"))
                 .orElse(false);
+    }
+
+    private static @Nullable RiserCageSpec findInstalledRiser(@Nullable Identifier[] expansionSlots, HardwareLookup lookup) {
+        if (expansionSlots == null) {
+            return null;
+        }
+        for (Identifier expId : expansionSlots) {
+            if (expId == null) {
+                continue;
+            }
+            HardwareDefinition expDef = lookup.findByItem(expId).orElse(null);
+            if (expDef == null || expDef.parsedCategory().orElse(null) != HardwareCategory.EXPANSION_CARD) {
+                continue;
+            }
+            RiserCageSpec riser = HardwareProfileValidator.resolveRiserCage(expDef);
+            if (riser != null) {
+                return riser;
+            }
+        }
+        return null;
     }
 
     private static @Nullable HardwareCategory categoryOf(Identifier itemId, HardwareLookup lookup) {

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:silicon_wafer",
+    "beyondstorage:copper_trace",
+    "minecraft:iron_nugget"
+  ],
+  "result": {
+    "id": "beyondstorage:transceiver_sfp_1g"
+  }
+}

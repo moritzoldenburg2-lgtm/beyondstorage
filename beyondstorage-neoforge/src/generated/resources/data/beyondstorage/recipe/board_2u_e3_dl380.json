@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:board_e3_dual",
+    "minecraft:copper_ingot"
+  ],
+  "result": {
+    "id": "beyondstorage:board_2u_e3_dl380"
+  }
+}

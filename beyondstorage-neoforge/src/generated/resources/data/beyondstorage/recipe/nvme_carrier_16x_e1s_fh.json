@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nvme_carrier_octa_e3s_fh",
+    "beyondstorage:switch_fabric_t5",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:optic_bus",
+    "beyondstorage:optic_bus"
+  ],
+  "result": {
+    "id": "beyondstorage:nvme_carrier_16x_e1s_fh"
+  }
+}

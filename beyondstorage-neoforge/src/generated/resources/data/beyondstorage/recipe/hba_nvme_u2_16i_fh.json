@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:hba_nvme_u2_8i_fh",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:optic_bus"
+  ],
+  "result": {
+    "id": "beyondstorage:hba_nvme_u2_16i_fh"
+  }
+}

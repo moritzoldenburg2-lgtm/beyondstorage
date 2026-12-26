@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:chassis_1u_dense",
+    "beyondstorage:chassis_2u",
+    "minecraft:iron_ingot",
+    "minecraft:iron_ingot",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:chassis_2u_dl380"
+  }
+}

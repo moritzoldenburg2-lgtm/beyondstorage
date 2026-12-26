@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 4,
+    "required_chassis_tag": "sxm",
+    "slot_type": "sxm5"
+  },
+  "item": "beyondstorage:gpu_vidia_gb200_superchip",
+  "stats": {
+    "fe_per_tick": 11200,
+    "gpu_batch_factor": 96,
+    "gpu_gcu_per_sec": 86400,
+    "gpu_max_nodes": 524288,
+    "idle_heat_hu": 92,
+    "load_heat_hu": 420
+  }
+}

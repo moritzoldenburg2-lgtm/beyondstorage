@@ -1,0 +1,25 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 4,
+    "memory_type": "ddr5",
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "socket_ids": [
+      "mbc_g6"
+    ]
+  },
+  "item": "beyondstorage:board_2u_m6_r7725",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 6,
+    "onboard_drive_ports": 24,
+    "pcie_lanes": 256,
+    "ram_slots": 32
+  },
+  "stats": {
+    "fe_per_tick": 224,
+    "idle_heat_hu": 110,
+    "load_heat_hu": 110
+  }
+}

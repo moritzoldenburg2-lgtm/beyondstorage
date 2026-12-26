@@ -325,6 +325,18 @@ public final class ModDatapackEntries {
         regHw(ctx, extractorCore("extractor_core_t4", 800, 160));
         regHw(ctx, extractorCore("extractor_core_t5", 3_200, 640));
         regHw(ctx, extractorCore("extractor_core_t6", 12_800, 2_560));
+
+        // ---------------------------------------------------------------------
+        // Expanded Hardware Catalog Definitions (all SKUs with hardwareDef)
+        // ---------------------------------------------------------------------
+        for (de.mts.beyondstorage.neoforge.catalog.CatalogSkuSpec sku
+                : de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog.allSkus()) {
+            HardwareDefinition effective =
+                    de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog.buildEffectiveHardwareDef(sku);
+            if (effective != null) {
+                regHw(ctx, effective);
+            }
+        }
     }
 
     private static void bootstrapResearchProfiles(BootstrapContext<ResearchProfileDefinition> ctx) {

@@ -1,17 +1,13 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "minecraft:crafting_shapeless",
   "category": "misc",
-  "key": {
-    "C": "beyondstorage:network_cable",
-    "F": "beyondstorage:switch_fabric_t4",
-    "G": "beyondstorage:copper_trace",
-    "I": "minecraft:iron_ingot",
-    "S": "beyondstorage:ceramic_substrate"
-  },
-  "pattern": [
-    "IGI",
-    "CFC",
-    "ISI"
+  "ingredients": [
+    "beyondstorage:chassis_1u",
+    "#beyondstorage:cpus/tier_4",
+    "#beyondstorage:ram/ddr5",
+    "beyondstorage:switch_asic_t4",
+    "beyondstorage:transceiver_qsfp28_100g",
+    "beyondstorage:copper_trace"
   ],
   "result": {
     "id": "beyondstorage:switch_a_t4"

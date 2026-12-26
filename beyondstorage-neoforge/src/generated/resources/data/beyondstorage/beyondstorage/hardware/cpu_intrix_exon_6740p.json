@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g6"
+  },
+  "item": "beyondstorage:cpu_intrix_exon_6740p",
+  "slots": {
+    "pcie_lanes": 96
+  },
+  "stats": {
+    "clock_mhz": 2400,
+    "cores": 48,
+    "fe_per_tick": 1720,
+    "idle_heat_hu": 94,
+    "load_heat_hu": 225
+  }
+}

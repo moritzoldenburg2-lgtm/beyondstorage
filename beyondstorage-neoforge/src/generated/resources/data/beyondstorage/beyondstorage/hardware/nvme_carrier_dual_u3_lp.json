@@ -1,0 +1,16 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 8,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:nvme_carrier_dual_u3_lp",
+  "modifiers": {
+    "add_internal_nvme_bays": 2
+  },
+  "stats": {
+    "fe_per_tick": 50,
+    "idle_heat_hu": 16,
+    "load_heat_hu": 22
+  }
+}

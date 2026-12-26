@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_dpu_bf2_25g_dual_lp",
+    "beyondstorage:transceiver_sfp28_25g",
+    "beyondstorage:transceiver_sfp28_25g",
+    "beyondstorage:optic_bus"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_40g_dual_qsfp_fh"
+  }
+}

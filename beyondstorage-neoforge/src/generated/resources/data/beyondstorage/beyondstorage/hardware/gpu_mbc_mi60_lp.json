@@ -1,0 +1,16 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:gpu_mbc_mi60_lp",
+  "stats": {
+    "fe_per_tick": 175,
+    "gpu_batch_factor": 3,
+    "gpu_gcu_per_sec": 340,
+    "gpu_max_nodes": 1792,
+    "idle_heat_hu": 14,
+    "load_heat_hu": 56
+  }
+}

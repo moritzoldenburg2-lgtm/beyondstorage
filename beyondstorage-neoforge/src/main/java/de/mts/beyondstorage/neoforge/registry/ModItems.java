@@ -1,6 +1,8 @@
 package de.mts.beyondstorage.neoforge.registry;
 
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.catalog.CatalogSkuSpec;
+import de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog;
 import de.mts.beyondstorage.neoforge.hardware.DriveStackingLogic;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BucketItem;
@@ -8,10 +10,14 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 /**
@@ -321,6 +327,23 @@ public final class ModItems {
     public static final DeferredItem<Item> POWER_CABLE_230V = cableStrand("power_cable_230v");
     public static final DeferredItem<Item> POWER_CABLE_48V_DC = cableStrand("power_cable_48v_dc");
 
+    // -------------------------------------------------------------------------
+    // Expanded Hardware Catalog SKUs (518 items registered dynamically)
+    // -------------------------------------------------------------------------
+    public static final Map<String, DeferredItem<Item>> CATALOG_ITEMS = registerCatalogItems();
+
+    private static Map<String, DeferredItem<Item>> registerCatalogItems() {
+        Map<String, DeferredItem<Item>> map = new LinkedHashMap<>();
+        for (CatalogSkuSpec sku : MasterHardwareCatalog.allSkus()) {
+            int maxStack = sku.maxStackSize();
+            DeferredItem<Item> registered = (maxStack == 64)
+                    ? ITEMS.registerSimpleItem(sku.id())
+                    : ITEMS.registerSimpleItem(sku.id(), p -> p.stacksTo(maxStack));
+            map.put(sku.id(), registered);
+        }
+        return Collections.unmodifiableMap(map);
+    }
+
     // Ordered display lists for CreativeModeTabs matching Design-Freeze v1.0
     // (excluding silicon_stalactite and empty server_1u..4u).
     public static final List<DeferredItem<? extends Item>> HARDWARE_TAB_ITEMS = List.of(
@@ -438,6 +461,28 @@ public final class ModItems {
                 props -> new BucketItem(fluid.get(), props),
                 p -> p.craftRemainder(Items.BUCKET).stacksTo(1)
         );
+    }
+
+    private static Map<String, DeferredItem<? extends Item>> allItemsById;
+
+    @SuppressWarnings("unchecked")
+    public static DeferredItem<? extends Item> findRegisteredItem(String id) {
+        if (id == null || id.isBlank()) {
+            return null;
+        }
+        String path = id.startsWith("beyondstorage:") ? id.substring("beyondstorage:".length()) : id;
+        Map<String, DeferredItem<? extends Item>> cache = allItemsById;
+        if (cache == null) {
+            Map<String, DeferredItem<? extends Item>> map = new LinkedHashMap<>();
+            for (DeferredHolder<Item, ? extends Item> holder : ITEMS.getEntries()) {
+                if (holder instanceof DeferredItem<?> di) {
+                    map.put(holder.getId().getPath(), (DeferredItem<? extends Item>) di);
+                }
+            }
+            cache = Collections.unmodifiableMap(map);
+            allItemsById = cache;
+        }
+        return cache.get(path);
     }
 
     public static void register(IEventBus modEventBus) {

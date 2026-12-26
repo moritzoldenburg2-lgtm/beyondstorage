@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:board_m1_entry",
+    "minecraft:iron_nugget"
+  ],
+  "result": {
+    "id": "beyondstorage:board_1u_e1_dual"
+  }
+}

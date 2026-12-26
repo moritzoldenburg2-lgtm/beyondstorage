@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr5"
+  },
+  "item": "beyondstorage:ram_ddr5_32g_5600",
+  "stats": {
+    "fe_per_tick": 46,
+    "idle_heat_hu": 7,
+    "load_heat_hu": 7,
+    "ram_mb": 32768
+  }
+}

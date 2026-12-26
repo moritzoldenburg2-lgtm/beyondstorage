@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nvme_carrier_16x_m2_plx_fh",
+    "beyondstorage:ceramic_substrate",
+    "beyondstorage:copper_trace",
+    "beyondstorage:copper_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:nvme_carrier_quad_edsff_lp"
+  }
+}

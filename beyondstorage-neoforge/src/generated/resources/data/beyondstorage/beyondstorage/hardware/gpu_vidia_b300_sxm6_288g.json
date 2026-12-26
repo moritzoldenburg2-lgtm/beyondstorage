@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 4,
+    "required_chassis_tag": "sxm",
+    "slot_type": "sxm5"
+  },
+  "item": "beyondstorage:gpu_vidia_b300_sxm6_288g",
+  "stats": {
+    "fe_per_tick": 9400,
+    "gpu_batch_factor": 84,
+    "gpu_gcu_per_sec": 72000,
+    "gpu_max_nodes": 393216,
+    "idle_heat_hu": 84,
+    "load_heat_hu": 388
+  }
+}

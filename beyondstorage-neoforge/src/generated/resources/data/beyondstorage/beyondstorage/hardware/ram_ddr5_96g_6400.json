@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr5"
+  },
+  "item": "beyondstorage:ram_ddr5_96g_6400",
+  "stats": {
+    "fe_per_tick": 72,
+    "idle_heat_hu": 10,
+    "load_heat_hu": 10,
+    "ram_mb": 98304
+  }
+}

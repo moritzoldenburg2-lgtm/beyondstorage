@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr4"
+  },
+  "item": "beyondstorage:ram_ddr4_64g_2666",
+  "stats": {
+    "fe_per_tick": 38,
+    "idle_heat_hu": 7,
+    "load_heat_hu": 7,
+    "ram_mb": 65536
+  }
+}

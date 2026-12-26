@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_10g_dual_rj45_fh",
+    "beyondstorage:optic_die",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_10g_dual_sfp_lp"
+  }
+}

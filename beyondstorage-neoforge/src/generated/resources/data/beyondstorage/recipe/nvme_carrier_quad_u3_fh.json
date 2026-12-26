@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nvme_carrier_dual_u3_lp",
+    "beyondstorage:gold_trace",
+    "beyondstorage:switch_fabric_t3"
+  ],
+  "result": {
+    "id": "beyondstorage:nvme_carrier_quad_u3_fh"
+  }
+}

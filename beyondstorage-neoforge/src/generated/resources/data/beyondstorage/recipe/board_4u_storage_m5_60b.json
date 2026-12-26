@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:board_4u_storage_e5_60b",
+    "beyondstorage:copper_trace",
+    "beyondstorage:copper_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:board_4u_storage_m5_60b"
+  }
+}

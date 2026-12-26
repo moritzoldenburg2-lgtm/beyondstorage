@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr2"
+  },
+  "item": "beyondstorage:ram_ddr2_16g_reg",
+  "stats": {
+    "fe_per_tick": 14,
+    "idle_heat_hu": 5,
+    "load_heat_hu": 5,
+    "ram_mb": 16384
+  }
+}

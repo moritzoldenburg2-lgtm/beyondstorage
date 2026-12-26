@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:optic_die",
+    "beyondstorage:optic_die",
+    "beyondstorage:interposer_3d",
+    "minecraft:iron_ingot"
+  ],
+  "result": {
+    "id": "beyondstorage:transceiver_osfp_800g"
+  }
+}

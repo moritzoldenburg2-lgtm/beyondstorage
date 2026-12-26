@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_vidia_rtx_6000_blackwell",
+  "stats": {
+    "fe_per_tick": 3200,
+    "gpu_batch_factor": 38,
+    "gpu_gcu_per_sec": 7600,
+    "gpu_max_nodes": 49152,
+    "idle_heat_hu": 58,
+    "load_heat_hu": 228
+  }
+}

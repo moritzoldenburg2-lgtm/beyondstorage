@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:gpu_vidia_b300_sxm6_288g",
+    "beyondstorage:gold_trace",
+    "minecraft:amethyst_shard"
+  ],
+  "result": {
+    "id": "beyondstorage:gpu_vidia_gh200_superchip"
+  }
+}

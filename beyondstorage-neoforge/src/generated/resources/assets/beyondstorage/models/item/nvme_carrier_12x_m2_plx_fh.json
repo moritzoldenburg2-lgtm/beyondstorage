@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "beyondstorage:item/nvme_carrier_12x_m2_plx_fh"
+  }
+}

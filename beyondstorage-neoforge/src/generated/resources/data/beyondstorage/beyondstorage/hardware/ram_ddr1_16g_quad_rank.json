@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr1"
+  },
+  "item": "beyondstorage:ram_ddr1_16g_quad_rank",
+  "stats": {
+    "fe_per_tick": 12,
+    "idle_heat_hu": 5,
+    "load_heat_hu": 5,
+    "ram_mb": 16384
+  }
+}

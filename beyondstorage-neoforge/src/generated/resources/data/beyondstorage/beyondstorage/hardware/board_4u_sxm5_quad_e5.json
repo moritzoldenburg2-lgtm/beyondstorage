@@ -1,0 +1,32 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 4,
+    "memory_type": "ddr5",
+    "min_chassis_u": 4,
+    "required_chassis_tag": "sxm",
+    "slot_type": "sxm5",
+    "socket_ids": [
+      "exon_g5"
+    ]
+  },
+  "item": "beyondstorage:board_4u_sxm5_quad_e5",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 8,
+    "onboard_drive_ports": 8,
+    "pcie_lanes": 384,
+    "ram_slots": 16
+  },
+  "stats": {
+    "fe_per_tick": 260,
+    "idle_heat_hu": 135,
+    "load_heat_hu": 135
+  },
+  "synergy": {
+    "batch_bonus_multiplier": 1.25,
+    "gcu_bonus_multiplier": 1.35,
+    "heat_penalty_multiplier": 1.25,
+    "min_identical_gpus": 2
+  }
+}

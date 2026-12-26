@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "beyondstorage:item/ram_ddr5_256g_3ds_5600"
+  }
+}

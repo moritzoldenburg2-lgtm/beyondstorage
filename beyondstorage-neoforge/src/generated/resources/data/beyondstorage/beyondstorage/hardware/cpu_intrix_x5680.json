@@ -1,0 +1,18 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g2"
+  },
+  "item": "beyondstorage:cpu_intrix_x5680",
+  "slots": {
+    "pcie_lanes": 32
+  },
+  "stats": {
+    "clock_mhz": 3333,
+    "cores": 6,
+    "fe_per_tick": 158,
+    "high_clock": true,
+    "idle_heat_hu": 30,
+    "load_heat_hu": 72
+  }
+}

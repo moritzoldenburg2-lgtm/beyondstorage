@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:chassis_2u_dl380",
+    "beyondstorage:ceramic_substrate",
+    "beyondstorage:optic_bus",
+    "minecraft:iron_bars"
+  ],
+  "result": {
+    "id": "beyondstorage:chassis_2u_r760"
+  }
+}

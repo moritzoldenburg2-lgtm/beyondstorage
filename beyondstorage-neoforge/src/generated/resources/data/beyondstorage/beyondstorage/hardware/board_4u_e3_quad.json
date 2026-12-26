@@ -1,0 +1,25 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 4,
+    "memory_type": "ddr3",
+    "min_chassis_u": 4,
+    "slot_type": "pcie_fh",
+    "socket_ids": [
+      "exon_g3"
+    ]
+  },
+  "item": "beyondstorage:board_4u_e3_quad",
+  "slots": {
+    "cpu_sockets": 4,
+    "expansion_slots": 8,
+    "onboard_drive_ports": 16,
+    "pcie_lanes": 160,
+    "ram_slots": 32
+  },
+  "stats": {
+    "fe_per_tick": 150,
+    "idle_heat_hu": 82,
+    "load_heat_hu": 82
+  }
+}

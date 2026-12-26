@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_ram_ddr2_16g_reg": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:ram_ddr2_16g_reg"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:ram_ddr2_16g_low_volt"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_ram_ddr2_16g_reg"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:ram_ddr2_16g_low_volt"
+    ]
+  }
+}

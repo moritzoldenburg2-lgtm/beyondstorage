@@ -1,0 +1,18 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g1"
+  },
+  "item": "beyondstorage:cpu_intrix_x5260",
+  "slots": {
+    "pcie_lanes": 20
+  },
+  "stats": {
+    "clock_mhz": 3330,
+    "cores": 2,
+    "fe_per_tick": 68,
+    "high_clock": true,
+    "idle_heat_hu": 16,
+    "load_heat_hu": 38
+  }
+}

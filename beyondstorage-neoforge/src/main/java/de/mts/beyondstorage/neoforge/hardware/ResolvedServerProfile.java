@@ -48,7 +48,11 @@ public record ResolvedServerProfile(
         int u2NvmeLanesTotal,
         int u2NvmeUsed,
         int m2CarrierBaysTotal,
-        int m2CarrierUsed
+        int m2CarrierUsed,
+        int totalNicPorts,
+        int maxNicPortMbps,
+        long aggregateNicMbps,
+        int thermalDensitySurchargeHu
 ) {
     private static final long[] EMPTY_LONG_ARRAY = new long[0];
 
@@ -64,6 +68,70 @@ public record ResolvedServerProfile(
         internalFanCoolingHu = Math.max(0, internalFanCoolingHu);
         storagePriority = Math.clamp(storagePriority, -100, 100);
         maxStorageBwUnitsPerTick = Math.max(0L, maxStorageBwUnitsPerTick);
+        totalNicPorts = Math.max(0, totalNicPorts);
+        maxNicPortMbps = Math.max(0, maxNicPortMbps);
+        aggregateNicMbps = Math.max(0L, aggregateNicMbps);
+        thermalDensitySurchargeHu = Math.max(0, thermalDensitySurchargeHu);
+    }
+
+    public boolean mlagCapable() {
+        return this.totalNicPorts >= 2;
+    }
+
+    public ResolvedServerProfile(
+            int heightU,
+            byte frontVariant,
+            int effectiveExpansionSlots,
+            int usedExpansionSlots,
+            int effectiveDriveBays,
+            int usedDriveBays,
+            int maxChassisDriveBays,
+            int totalPcieLanes,
+            int usedPcieLanes,
+            boolean noLocalRamWarning,
+            boolean sxmSynergyActive,
+            int highClockCores,
+            int bestHighClockStepTicks,
+            int manyCoreCores,
+            int bestManyCoreStepTicks,
+            long totalRamMb,
+            int gpuBatchFactor,
+            long gpuGcuPerSec,
+            long gpuMaxGraphNodes,
+            int gpuLoadHeatHu,
+            int researchSpeedBonusBps,
+            int bonusBandwidthPerTick,
+            int fePerTick,
+            int idleHeatHu,
+            int maxHeatHu,
+            long[] partitionIds,
+            ComputeProfile computeProfile,
+            int chassisBaseHeatHu,
+            int internalFanCoolingHu,
+            int storagePriority,
+            long maxStorageBwUnitsPerTick,
+            boolean pulloutCapable,
+            int sataSasBaysTotal,
+            int sataSasPortsTotal,
+            int sataSasUsed,
+            int u2NvmeBaysTotal,
+            int u2NvmeLanesTotal,
+            int u2NvmeUsed,
+            int m2CarrierBaysTotal,
+            int m2CarrierUsed
+    ) {
+        this(
+                heightU, frontVariant, effectiveExpansionSlots, usedExpansionSlots,
+                effectiveDriveBays, usedDriveBays, maxChassisDriveBays, totalPcieLanes, usedPcieLanes,
+                noLocalRamWarning, sxmSynergyActive, highClockCores, bestHighClockStepTicks,
+                manyCoreCores, bestManyCoreStepTicks, totalRamMb, gpuBatchFactor, gpuGcuPerSec,
+                gpuMaxGraphNodes, gpuLoadHeatHu, researchSpeedBonusBps, bonusBandwidthPerTick,
+                fePerTick, idleHeatHu, maxHeatHu, partitionIds, computeProfile,
+                chassisBaseHeatHu, internalFanCoolingHu, storagePriority, maxStorageBwUnitsPerTick,
+                pulloutCapable, sataSasBaysTotal, sataSasPortsTotal, sataSasUsed,
+                u2NvmeBaysTotal, u2NvmeLanesTotal, u2NvmeUsed, m2CarrierBaysTotal, m2CarrierUsed,
+                0, 0, 0L, 0
+        );
     }
 
     public ResolvedServerProfile(
@@ -104,7 +172,8 @@ public record ResolvedServerProfile(
                 fePerTick, idleHeatHu, maxHeatHu, partitionIds, computeProfile,
                 0, 0, 0, 0L, false,
                 maxChassisDriveBays, effectiveDriveBays, usedDriveBays,
-                0, 0, 0, 0, 0
+                0, 0, 0, 0, 0,
+                0, 0, 0L, 0
         );
     }
 
@@ -142,7 +211,8 @@ public record ResolvedServerProfile(
                 fePerTick, idleHeatHu, maxHeatHu, partitionIds, computeProfile,
                 0, 0, 0, 0L, false,
                 effectiveDriveBays, effectiveDriveBays, usedDriveBays,
-                0, 0, 0, 0, 0
+                0, 0, 0, 0, 0,
+                0, 0, 0L, 0
         );
     }
 

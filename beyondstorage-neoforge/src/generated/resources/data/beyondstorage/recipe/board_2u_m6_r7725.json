@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:board_2u_e6_r770",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:interposer_3d"
+  ],
+  "result": {
+    "id": "beyondstorage:board_2u_m6_r7725"
+  }
+}

@@ -1,6 +1,9 @@
 package de.mts.beyondstorage.neoforge.hardware;
 
 import de.mts.beyondstorage.core.CoreConstants;
+import de.mts.beyondstorage.core.hardware.PcieSlotSpec;
+import de.mts.beyondstorage.core.hardware.PcieSlotWidth;
+import de.mts.beyondstorage.core.hardware.RiserCageSpec;
 import de.mts.beyondstorage.core.rack.ServerFrontVariant;
 import de.mts.beyondstorage.neoforge.client.ui.UiNumberFormatter;
 import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
@@ -478,12 +481,22 @@ public final class HardwareTooltipFormatter {
                 : (path.contains("_mbc_") ? "beyondstorage.tooltip.gpu.role_mbc" : "beyondstorage.tooltip.gpu.role_vidia");
         lines.add(TooltipLine.single(tr.translate(roleKey), isSxm ? UiTokens.STATUS_EMERALD : UiTokens.TEXT_PRIMARY));
 
-        String widthLabel = tr.translate(c.slotWidth() >= 2
-                ? "beyondstorage.tooltip.slot_dual"
-                : "beyondstorage.tooltip.slot_single");
+        boolean isLp = slotRaw.equalsIgnoreCase("pcie_lp") || slotRaw.equalsIgnoreCase("lp");
+        String formKey;
+        if (isSxm) {
+            formKey = "beyondstorage.tooltip.gpu.form_sxm";
+        } else if (isLp) {
+            formKey = c.slotWidth() >= 2
+                    ? "beyondstorage.tooltip.gpu.form_lp_dual"
+                    : "beyondstorage.tooltip.gpu.form_lp_single";
+        } else {
+            formKey = c.slotWidth() >= 2
+                    ? "beyondstorage.tooltip.gpu.form_fh_dual"
+                    : "beyondstorage.tooltip.gpu.form_fh_single";
+        }
         lines.add(new TooltipLine(List.of(
                 new StyledSpan(tr.translate("beyondstorage.tooltip.label.slot") + ": ", UiTokens.TEXT_SECONDARY),
-                new StyledSpan(formatSlotType(slotRaw) + " (" + widthLabel + ")", UiTokens.TEXT_PRIMARY),
+                new StyledSpan(tr.translate(formKey), UiTokens.TEXT_PRIMARY),
                 new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
                 new StyledSpan(tr.translate("beyondstorage.tooltip.lanes_short", c.lanesRequired()), UiTokens.ACCENT_CYAN),
                 new StyledSpan(" · Min " + c.minChassisU() + "U", UiTokens.TEXT_SECONDARY)
@@ -613,19 +626,54 @@ public final class HardwareTooltipFormatter {
     private static void formatCard(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
         HardwareDefinition.Compatibility c = def.compatibility();
         HardwareDefinition.Modifiers m = def.modifiers();
+        HardwareDefinition.Stats s = def.stats();
+
+        RiserCageSpec riser = HardwareProfileValidator.resolveRiserCage(def);
+        if (riser != null) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.riser.summary", riser.requiredChassisU(), riser.slots().size()),
+                    UiTokens.ACCENT_CYAN
+            ));
+            lines.add(TooltipLine.labeled(
+                    tr.translate("beyondstorage.tooltip.label.slots"),
+                    formatRiserSlotsSummary(riser),
+                    UiTokens.TEXT_PRIMARY
+            ));
+            addPowerHeatLine(s.fePerTick(), s.idleHeatHu(), s.loadHeatHu(), tr, lines);
+            return;
+        }
+
         String widthLabel = tr.translate(c.slotWidth() >= 2
                 ? "beyondstorage.tooltip.slot_dual"
                 : "beyondstorage.tooltip.slot_single");
+        boolean isZeroLaneExpander = c.requiresStorageController() && c.lanesRequired() == 0;
 
         List<StyledSpan> slotSpans = new ArrayList<>();
         slotSpans.add(new StyledSpan(tr.translate("beyondstorage.tooltip.label.slot") + ": ", UiTokens.TEXT_SECONDARY));
         slotSpans.add(new StyledSpan(formatSlotType(c.slotType().orElse("pcie_lp")) + " (" + widthLabel + ")", UiTokens.TEXT_PRIMARY));
         slotSpans.add(new StyledSpan(" · ", UiTokens.TEXT_SECONDARY));
-        slotSpans.add(new StyledSpan(tr.translate("beyondstorage.tooltip.lanes_short", c.lanesRequired()), UiTokens.ACCENT_CYAN));
+        if (isZeroLaneExpander) {
+            slotSpans.add(new StyledSpan(tr.translate("beyondstorage.tooltip.card.zero_pcie_lanes"), UiTokens.STATUS_EMERALD));
+        } else {
+            slotSpans.add(new StyledSpan(tr.translate("beyondstorage.tooltip.lanes_short", c.lanesRequired()), UiTokens.ACCENT_CYAN));
+        }
         if (c.maxPerServer() > 0) {
             slotSpans.add(new StyledSpan(" · " + tr.translate("beyondstorage.tooltip.card.max_per_server", c.maxPerServer()), UiTokens.STATUS_AMBER));
         }
         lines.add(new TooltipLine(slotSpans));
+
+        if (s.nicPorts() > 0 && s.nicPortMbps() > 0) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.nic.ports", s.nicPorts(), formatNicSpeed(s.nicPortMbps())),
+                    UiTokens.ACCENT_CYAN
+            ));
+            if (s.nicPorts() >= 2) {
+                lines.add(TooltipLine.single(
+                        tr.translate("beyondstorage.tooltip.nic.mlag_ready"),
+                        UiTokens.STATUS_EMERALD
+                ));
+            }
+        }
 
         if (m.addSataPorts() > 0) {
             lines.add(TooltipLine.single(
@@ -663,6 +711,11 @@ public final class HardwareTooltipFormatter {
                         UiTokens.STATUS_EMERALD
                 ));
             }
+        } else if (c.requiresStorageController()) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.card.sas_expander_requires_hba"),
+                    UiTokens.STATUS_AMBER
+            ));
         }
         if (m.addBandwidthPerTick() > 0) {
             lines.add(TooltipLine.single(
@@ -693,7 +746,39 @@ public final class HardwareTooltipFormatter {
             ));
         }
 
-        addPowerHeatLine(def.stats().fePerTick(), def.stats().idleHeatHu(), def.stats().loadHeatHu(), tr, lines);
+        addPowerHeatLine(s.fePerTick(), s.idleHeatHu(), s.loadHeatHu(), tr, lines);
+    }
+
+    private static String formatRiserSlotsSummary(RiserCageSpec riser) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (PcieSlotSpec slot : riser.slots()) {
+            String heightLabel = switch (slot.maxHeight()) {
+                case LOW_PROFILE -> "LP";
+                case FULL_HEIGHT -> "FH";
+                case SXM_MEZZANINE -> "SXM";
+            };
+            String widthLabel = (slot.maxWidth() == PcieSlotWidth.DOUBLE_SLOT) ? "Dual" : "Single";
+            String label = heightLabel + " " + widthLabel;
+            counts.merge(label, 1, Integer::sum);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+            if (!sb.isEmpty()) {
+                sb.append(", ");
+            }
+            sb.append(entry.getValue()).append("x ").append(entry.getKey());
+        }
+        return sb.toString();
+    }
+
+    private static String formatNicSpeed(int mbps) {
+        if (mbps >= 1_000 && mbps % 1_000 == 0) {
+            return (mbps / 1_000) + "G";
+        }
+        if (mbps >= 1_000 && mbps % 100 == 0) {
+            return String.format(Locale.ROOT, "%.1fG", mbps / 1000.0);
+        }
+        return mbps + "M";
     }
 
     private static void formatDrive(

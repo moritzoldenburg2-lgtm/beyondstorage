@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g3"
+  },
+  "item": "beyondstorage:cpu_intrix_e7_8880_v4",
+  "slots": {
+    "pcie_lanes": 40
+  },
+  "stats": {
+    "clock_mhz": 2400,
+    "cores": 22,
+    "fe_per_tick": 465,
+    "idle_heat_hu": 50,
+    "load_heat_hu": 124
+  }
+}

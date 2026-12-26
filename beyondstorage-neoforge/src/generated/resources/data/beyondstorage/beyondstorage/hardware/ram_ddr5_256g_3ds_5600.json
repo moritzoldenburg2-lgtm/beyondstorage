@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr5"
+  },
+  "item": "beyondstorage:ram_ddr5_256g_3ds_5600",
+  "stats": {
+    "fe_per_tick": 98,
+    "idle_heat_hu": 12,
+    "load_heat_hu": 12,
+    "ram_mb": 262144
+  }
+}

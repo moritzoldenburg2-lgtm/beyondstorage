@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "mbc_g4"
+  },
+  "item": "beyondstorage:cpu_mbc_epyk_7373x",
+  "slots": {
+    "pcie_lanes": 128
+  },
+  "stats": {
+    "clock_mhz": 3050,
+    "cores": 16,
+    "fe_per_tick": 780,
+    "idle_heat_hu": 66,
+    "load_heat_hu": 162
+  }
+}

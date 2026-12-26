@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:blade_node_e4",
+    "beyondstorage:gold_trace",
+    "minecraft:copper_ingot"
+  ],
+  "result": {
+    "id": "beyondstorage:blade_node_m4"
+  }
+}

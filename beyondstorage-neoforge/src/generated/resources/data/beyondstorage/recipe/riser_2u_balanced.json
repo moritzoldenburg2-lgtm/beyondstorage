@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:riser_2u_quad_io",
+    "beyondstorage:copper_trace",
+    "minecraft:redstone",
+    "minecraft:redstone"
+  ],
+  "result": {
+    "id": "beyondstorage:riser_2u_balanced"
+  }
+}

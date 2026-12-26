@@ -1,11 +1,11 @@
 {
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_optic_die": {
+    "has_optical_fiber_strand": {
       "conditions": {
         "items": [
           {
-            "items": "beyondstorage:optic_die"
+            "items": "beyondstorage:optical_fiber_strand"
           }
         ]
       },
@@ -21,7 +21,7 @@
   "requirements": [
     [
       "has_the_recipe",
-      "has_optic_die"
+      "has_optical_fiber_strand"
     ]
   ],
   "rewards": {

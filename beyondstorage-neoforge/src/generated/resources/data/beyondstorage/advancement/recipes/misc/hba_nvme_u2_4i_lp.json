@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_raid_trimode_32i_16g_fh": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:raid_trimode_32i_16g_fh"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:hba_nvme_u2_4i_lp"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_raid_trimode_32i_16g_fh"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:hba_nvme_u2_4i_lp"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_10g_dual_sfp_lp",
+    "beyondstorage:ceramic_substrate",
+    "beyondstorage:logic_die"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_ocp3_10g_dual_lp"
+  }
+}

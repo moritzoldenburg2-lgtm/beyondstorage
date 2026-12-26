@@ -26,6 +26,10 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
     protected void addTranslations() {
         add("itemGroup.beyondstorage.hardware", "Beyond Storage: Hardware");
         add("itemGroup.beyondstorage.materials", "Beyond Storage: Materials");
+        for (de.mts.beyondstorage.neoforge.catalog.CreativeTabId tab
+                : de.mts.beyondstorage.neoforge.catalog.CreativeTabId.values()) {
+            add(tab.translationKey(), tab.enTitle());
+        }
 
         // Fluids
         add("fluid.beyondstorage.liquid_monosilicon", "Liquid Monosilicon");
@@ -48,6 +52,12 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
                 continue;
             }
             String path = entry.getId().getPath();
+            de.mts.beyondstorage.neoforge.catalog.CatalogSkuSpec sku =
+                    de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog.findById(path);
+            if (sku != null) {
+                add(item, sku.enName());
+                continue;
+            }
             String label = switch (path) {
                 case "rack_terminal" -> "1U Rack KVM Terminal";
                 case "power_module_16u" -> "Power Module 16U";
@@ -702,6 +712,23 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.research.stage2_search_hint", "Search");
         add("beyondstorage.ui.research.filter_all", "ALL");
         add("beyondstorage.ui.benchmark.any_item", "ANY ITEM");
+
+        // Wave 3 hardware expansion: validation & tooltip keys (zero emojis)
+        add("beyondstorage.validation.riser_chassis_mismatch", "%s requires a %sU chassis (installed: %sU)");
+        add("beyondstorage.validation.height_or_width_exceeded", "%s (%s, %s) does not fit in %s");
+        add("beyondstorage.validation.riser_slot_capacity_exceeded", "No free riser slot for %s (%s, %s, %s lanes)");
+        add("beyondstorage.validation.mismatched_multi_socket_cpus", "Multi-socket board requires identical CPUs (%s vs %s)");
+        add("beyondstorage.tooltip.riser.summary", "%sU Riser Cage · %s PCIe Slots");
+        add("beyondstorage.tooltip.label.slots", "Slots");
+        add("beyondstorage.tooltip.nic.ports", "%sx %s");
+        add("beyondstorage.tooltip.nic.mlag_ready", "MLAG Dual-Homing Ready");
+        add("beyondstorage.tooltip.card.zero_pcie_lanes", "0 PCIe Lanes");
+        add("beyondstorage.tooltip.card.sas_expander_requires_hba", "Requires HBA / Controller");
+        add("beyondstorage.tooltip.gpu.form_lp_single", "LP Single-Slot");
+        add("beyondstorage.tooltip.gpu.form_lp_dual", "LP Dual-Slot");
+        add("beyondstorage.tooltip.gpu.form_fh_single", "FH Single-Slot");
+        add("beyondstorage.tooltip.gpu.form_fh_dual", "FH Dual-Slot");
+        add("beyondstorage.tooltip.gpu.form_sxm", "SXM Mezzanine");
     }
 
     static String humanize(String path) {

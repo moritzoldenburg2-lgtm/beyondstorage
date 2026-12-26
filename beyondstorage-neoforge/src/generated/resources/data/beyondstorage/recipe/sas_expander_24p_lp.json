@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:sas_expander_16p_lp",
+    "beyondstorage:logic_die",
+    "minecraft:copper_ingot"
+  ],
+  "result": {
+    "id": "beyondstorage:sas_expander_24p_lp"
+  }
+}

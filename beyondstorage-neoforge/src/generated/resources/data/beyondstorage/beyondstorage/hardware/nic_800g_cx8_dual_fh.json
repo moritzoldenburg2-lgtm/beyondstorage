@@ -1,0 +1,18 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:nic_800g_cx8_dual_fh",
+  "modifiers": {
+    "add_bandwidth_per_tick": 16384
+  },
+  "stats": {
+    "fe_per_tick": 820,
+    "idle_heat_hu": 88,
+    "load_heat_hu": 156,
+    "nic_port_mbps": 800000,
+    "nic_ports": 2
+  }
+}

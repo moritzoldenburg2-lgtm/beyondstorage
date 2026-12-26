@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_hba_trimode_16i_fh": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:hba_trimode_16i_fh"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:hba_trimode_24i_fh"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_hba_trimode_16i_fh"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:hba_trimode_24i_fh"
+    ]
+  }
+}

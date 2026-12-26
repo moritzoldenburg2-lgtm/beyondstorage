@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_vidia_h100_nvl",
+  "stats": {
+    "fe_per_tick": 3100,
+    "gpu_batch_factor": 36,
+    "gpu_gcu_per_sec": 6200,
+    "gpu_max_nodes": 40960,
+    "idle_heat_hu": 56,
+    "load_heat_hu": 224
+  }
+}

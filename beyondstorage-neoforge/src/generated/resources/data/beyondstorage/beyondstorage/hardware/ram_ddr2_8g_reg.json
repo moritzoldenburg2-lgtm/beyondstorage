@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr2"
+  },
+  "item": "beyondstorage:ram_ddr2_8g_reg",
+  "stats": {
+    "fe_per_tick": 10,
+    "idle_heat_hu": 4,
+    "load_heat_hu": 4,
+    "ram_mb": 8192
+  }
+}

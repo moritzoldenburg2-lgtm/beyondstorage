@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:card_hba_sas_16",
+    "beyondstorage:gold_trace",
+    "minecraft:iron_bars"
+  ],
+  "result": {
+    "id": "beyondstorage:sas_expander_12p_lp"
+  }
+}

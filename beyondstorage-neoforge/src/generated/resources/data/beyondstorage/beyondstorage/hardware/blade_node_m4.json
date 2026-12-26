@@ -1,0 +1,21 @@
+{
+  "category": "blade",
+  "compatibility": {
+    "lanes_required": 32,
+    "memory_type": "ddr4",
+    "min_chassis_u": 4,
+    "required_chassis_tag": "blade",
+    "slot_type": "blade_bay",
+    "socket_id": "mbc_g4"
+  },
+  "item": "beyondstorage:blade_node_m4",
+  "slots": {
+    "cpu_sockets": 2,
+    "ram_slots": 8
+  },
+  "stats": {
+    "fe_per_tick": 18,
+    "idle_heat_hu": 12,
+    "load_heat_hu": 12
+  }
+}

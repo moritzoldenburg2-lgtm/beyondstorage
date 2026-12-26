@@ -1,0 +1,13 @@
+{
+  "values": [
+    "beyondstorage:ram_ddr2",
+    "beyondstorage:ram_ddr2_2g_fbd",
+    "beyondstorage:ram_ddr2_4g_fbd",
+    "beyondstorage:ram_ddr2_8g_fbd",
+    "beyondstorage:ram_ddr2_8g_reg",
+    "beyondstorage:ram_ddr2_16g_reg",
+    "beyondstorage:ram_ddr2_16g_low_volt",
+    "beyondstorage:ram_ddr2_32g_quad_rank",
+    "beyondstorage:ram_ddr2_32g_ecc_hi"
+  ]
+}

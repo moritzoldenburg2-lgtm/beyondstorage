@@ -1,0 +1,11 @@
+{
+  "values": [
+    "beyondstorage:ram_ddr1",
+    "beyondstorage:ram_ddr1_1g_ecc",
+    "beyondstorage:ram_ddr1_2g_ecc",
+    "beyondstorage:ram_ddr1_4g_ecc",
+    "beyondstorage:ram_ddr1_4g_reg",
+    "beyondstorage:ram_ddr1_8g_reg",
+    "beyondstorage:ram_ddr1_16g_quad_rank"
+  ]
+}

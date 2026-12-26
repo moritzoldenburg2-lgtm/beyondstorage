@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:optic_die",
+    "beyondstorage:gold_trace",
+    "minecraft:iron_ingot"
+  ],
+  "result": {
+    "id": "beyondstorage:transceiver_qsfp28_100g"
+  }
+}

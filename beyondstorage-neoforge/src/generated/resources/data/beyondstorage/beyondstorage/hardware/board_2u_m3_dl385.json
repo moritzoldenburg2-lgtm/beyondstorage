@@ -1,0 +1,25 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 3,
+    "memory_type": "ddr3",
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "socket_ids": [
+      "mbc_g3"
+    ]
+  },
+  "item": "beyondstorage:board_2u_m3_dl385",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 6,
+    "onboard_drive_ports": 12,
+    "pcie_lanes": 96,
+    "ram_slots": 12
+  },
+  "stats": {
+    "fe_per_tick": 78,
+    "idle_heat_hu": 45,
+    "load_heat_hu": 45
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:hba_sas3_8e_lp",
+    "beyondstorage:logic_die",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:hba_sas3_16i_lp"
+  }
+}

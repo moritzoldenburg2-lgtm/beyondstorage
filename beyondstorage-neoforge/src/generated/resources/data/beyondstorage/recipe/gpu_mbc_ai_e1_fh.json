@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:gpu_mbc_pro_v710_fh",
+    "beyondstorage:piezo_oscillator",
+    "minecraft:gold_nugget"
+  ],
+  "result": {
+    "id": "beyondstorage:gpu_mbc_ai_e1_fh"
+  }
+}

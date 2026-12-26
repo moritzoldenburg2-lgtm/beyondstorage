@@ -1,0 +1,24 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 2,
+    "memory_type": "ddr5",
+    "slot_type": "pcie_lp",
+    "socket_ids": [
+      "mbc_g5"
+    ]
+  },
+  "item": "beyondstorage:board_1u_m5_single",
+  "slots": {
+    "cpu_sockets": 1,
+    "expansion_slots": 3,
+    "onboard_drive_ports": 10,
+    "pcie_lanes": 128,
+    "ram_slots": 12
+  },
+  "stats": {
+    "fe_per_tick": 98,
+    "idle_heat_hu": 52,
+    "load_heat_hu": 52
+  }
+}

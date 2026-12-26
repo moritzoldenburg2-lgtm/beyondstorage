@@ -115,7 +115,11 @@ class DataGenAuditTest {
             "beyondstorage.validation.missing_nvme_bay",
             "beyondstorage.validation.missing_nvme_lanes",
             "beyondstorage.validation.missing_sas_port",
-            "beyondstorage.validation.missing_sata_sas_port"
+            "beyondstorage.validation.missing_sata_sas_port",
+            "beyondstorage.validation.riser_chassis_mismatch",
+            "beyondstorage.validation.height_or_width_exceeded",
+            "beyondstorage.validation.riser_slot_capacity_exceeded",
+            "beyondstorage.validation.mismatched_multi_socket_cpus"
     );
 
     private static final List<String> EXOTIC_KEYS = List.of(
@@ -595,7 +599,18 @@ class DataGenAuditTest {
             "beyondstorage.ui.terminal.no_gate_named",
             "beyondstorage.ui.research.stage2_search_hint",
             "beyondstorage.ui.research.filter_all",
-            "beyondstorage.ui.benchmark.any_item"
+            "beyondstorage.ui.benchmark.any_item",
+            "beyondstorage.tooltip.riser.summary",
+            "beyondstorage.tooltip.label.slots",
+            "beyondstorage.tooltip.nic.ports",
+            "beyondstorage.tooltip.nic.mlag_ready",
+            "beyondstorage.tooltip.card.zero_pcie_lanes",
+            "beyondstorage.tooltip.card.sas_expander_requires_hba",
+            "beyondstorage.tooltip.gpu.form_lp_single",
+            "beyondstorage.tooltip.gpu.form_lp_dual",
+            "beyondstorage.tooltip.gpu.form_fh_single",
+            "beyondstorage.tooltip.gpu.form_fh_dual",
+            "beyondstorage.tooltip.gpu.form_sxm"
     );
 
     private static Identifier id(String path) {
@@ -619,10 +634,10 @@ class DataGenAuditTest {
     }
 
     @Test
-    void hardwareDatapackContains138ValidDefinitionsAndValidatesRealBuilds() throws IOException {
+    void hardwareDatapackContains641ValidDefinitionsAndValidatesRealBuilds() throws IOException {
         Path hwDir = GENERATED_ROOT.resolve("data/beyondstorage/beyondstorage/hardware");
         List<Path> files = listJsonFiles(hwDir);
-        assertEquals(138, files.size(), "Expected exactly 138 hardware datapack JSON files");
+        assertEquals(641, files.size(), "Expected exactly 641 hardware datapack JSON files");
 
         List<HardwareDefinition> definitions = new ArrayList<>(files.size());
         Map<String, Integer> categoryCounts = new TreeMap<>();
@@ -639,20 +654,20 @@ class DataGenAuditTest {
                 boardWithLanes++;
             }
         }
-        assertEquals(14, boardWithLanes, "Expected all 14 boards to declare pcie_lanes > 0");
+        assertEquals(74, boardWithLanes, "Expected all 74 boards to declare pcie_lanes > 0");
 
         Map<String, Integer> expectedCategories = new TreeMap<>();
-        expectedCategories.put("chassis", 9);
-        expectedCategories.put("board", 14);
+        expectedCategories.put("chassis", 13);
+        expectedCategories.put("board", 74);
         expectedCategories.put("front_module", 5);
-        expectedCategories.put("blade", 2);
-        expectedCategories.put("cpu", 20);
-        expectedCategories.put("ram", 5);
-        expectedCategories.put("gpu", 15);
-        expectedCategories.put("expansion_card", 11);
+        expectedCategories.put("blade", 6);
+        expectedCategories.put("cpu", 190);
+        expectedCategories.put("ram", 61);
+        expectedCategories.put("gpu", 90);
+        expectedCategories.put("expansion_card", 122);
         expectedCategories.put("drive", 30);
-        expectedCategories.put("switch", 12);
-        expectedCategories.put("router", 1);
+        expectedCategories.put("switch", 29);
+        expectedCategories.put("router", 7);
         expectedCategories.put("rack_terminal", 1);
         expectedCategories.put("cooling", 1);
         expectedCategories.put("power", 5);
@@ -963,7 +978,7 @@ class DataGenAuditTest {
         }
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/neoforge/biome_modifier/add_silicate_ores.json")));
 
-        // 3. Blockstates (20 gameplay + 3 fluid blocks = 23) and client item defs (220)
+        // 3. Blockstates (20 gameplay + 3 fluid blocks = 23) and client item defs (738)
         Path blockstatesDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
         List<Path> blockstates = listJsonFiles(blockstatesDir);
         assertEquals(23, blockstates.size(), "Expected 23 blockstates (20 gameplay + 3 fluid blocks)");
@@ -981,7 +996,7 @@ class DataGenAuditTest {
 
         Path itemsDir = GENERATED_ROOT.resolve("assets/beyondstorage/items");
         List<Path> itemDefs = listJsonFiles(itemsDir);
-        assertEquals(220, itemDefs.size(), "Expected 220 client item definitions");
+        assertEquals(738, itemDefs.size(), "Expected 738 client item definitions (220 legacy + 518 catalog SKUs)");
         assertFalse(Files.exists(itemsDir.resolve("toploader_drawer.json")),
                 "Technical proxy block toploader_drawer must NOT have a client item definition");
         assertFalse(Files.exists(GENERATED_ROOT.resolve("data/beyondstorage/recipe/toploader_drawer.json")),
@@ -1087,6 +1102,12 @@ class DataGenAuditTest {
         List<String> requiredKeys = new ArrayList<>();
         requiredKeys.add("itemGroup.beyondstorage.hardware");
         requiredKeys.add("itemGroup.beyondstorage.materials");
+        requiredKeys.add("itemGroup.beyondstorage.infrastructure");
+        requiredKeys.add("itemGroup.beyondstorage.cpus");
+        requiredKeys.add("itemGroup.beyondstorage.mainboards");
+        requiredKeys.add("itemGroup.beyondstorage.memory_storage");
+        requiredKeys.add("itemGroup.beyondstorage.pcie_expansion");
+        requiredKeys.add("itemGroup.beyondstorage.networking");
         for (String block : GAMEPLAY_BLOCKS) {
             requiredKeys.add("block.beyondstorage." + block);
         }

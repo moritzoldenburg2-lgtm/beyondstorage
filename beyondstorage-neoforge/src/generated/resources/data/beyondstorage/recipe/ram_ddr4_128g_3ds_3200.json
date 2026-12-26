@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:ram_ddr4_128g_lrdimm_2933",
+    "beyondstorage:memory_die",
+    "beyondstorage:memory_die",
+    "beyondstorage:memory_die",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:ram_ddr4_128g_3ds_3200"
+  }
+}

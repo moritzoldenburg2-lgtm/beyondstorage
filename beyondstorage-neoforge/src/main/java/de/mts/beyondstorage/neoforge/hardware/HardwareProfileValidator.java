@@ -2,14 +2,21 @@ package de.mts.beyondstorage.neoforge.hardware;
 
 import de.mts.beyondstorage.core.CoreConstants;
 import de.mts.beyondstorage.core.compute.ComputeProfile;
+import de.mts.beyondstorage.core.hardware.PcieCardHeight;
+import de.mts.beyondstorage.core.hardware.PcieSlotSpec;
+import de.mts.beyondstorage.core.hardware.PcieSlotWidth;
+import de.mts.beyondstorage.core.hardware.RiserCageSpec;
+import de.mts.beyondstorage.core.hardware.ServerBuildValidator;
 import de.mts.beyondstorage.core.rack.ServerFrontVariant;
 import de.mts.beyondstorage.neoforge.component.BladeHardwareComponent;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareCategory;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
 import net.minecraft.resources.Identifier;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -161,6 +168,21 @@ public final class HardwareProfileValidator {
                 }
             }
 
+            if (resolvedCpus.size() >= 2) {
+                Identifier firstCpuId = resolvedCpus.getFirst().item();
+                for (int i = 1; i < resolvedCpus.size(); i++) {
+                    Identifier otherCpuId = resolvedCpus.get(i).item();
+                    if (!firstCpuId.equals(otherCpuId)) {
+                        issues.add(ValidationIssue.of(
+                                "beyondstorage.validation.mismatched_multi_socket_cpus",
+                                firstCpuId.toString(),
+                                otherCpuId.toString()
+                        ));
+                        break;
+                    }
+                }
+            }
+
             int maxRam = board.slots().ramSlots();
             Set<String> boardMemTypes = board.compatibility().effectiveMemoryTypes();
             if (server.ramIds().size() > maxRam) {
@@ -171,8 +193,41 @@ public final class HardwareProfileValidator {
             }
         }
 
+        // 3b. Detect installed riser cage(s) inside cardIds before matching GPUs & expansion cards
+        RiserCageSpec activeRiser = null;
+        int riserCount = 0;
+        for (Identifier cardId : server.cardIds()) {
+            HardwareDefinition card = lookup.findByItem(cardId).orElse(null);
+            if (card == null || card.parsedCategory().orElse(null) != HardwareCategory.EXPANSION_CARD) {
+                continue;
+            }
+            RiserCageSpec riser = resolveRiserCage(card);
+            if (riser != null) {
+                riserCount++;
+                if (activeRiser == null) {
+                    activeRiser = riser;
+                    if (riser.requiredChassisU() != chassisHeightU) {
+                        issues.add(ValidationIssue.of(
+                                "beyondstorage.validation.riser_chassis_mismatch",
+                                card.item().toString(),
+                                riser.requiredChassisU(),
+                                chassisHeightU
+                        ));
+                    }
+                } else {
+                    issues.add(ValidationIssue.of(
+                            "beyondstorage.validation.max_per_server_exceeded",
+                            card.item().toString(),
+                            riserCount,
+                            1
+                    ));
+                }
+            }
+        }
+
         // 4. GPUs
         List<HardwareDefinition> resolvedGpus = new ArrayList<>();
+        List<PcieCardCandidate> riserCandidates = new ArrayList<>();
         int usedExpansionSlots = 0;
         Map<Identifier, Integer> gpuItemCounts = new HashMap<>();
 
@@ -196,11 +251,31 @@ public final class HardwareProfileValidator {
             checkChassisRequirements(gpu, chassisHeightU, chassisTag, issues, "gpu");
 
             String gpuSlot = gpu.compatibility().slotType().map(HardwareProfileValidator::norm).orElse("");
-            if (!isSlotCompatible(boardSlotType, gpuSlot, true)) {
-                issues.add(ValidationIssue.of("beyondstorage.validation.incompatible_gpu_slot", gpu.item().toString(), gpuSlot, boardSlotType));
+            PcieCardHeight gpuHeight = toCardHeight(gpuSlot);
+            PcieSlotWidth gpuWidth = toSlotWidth(gpu.compatibility().slotWidth());
+            boolean isSxmGpu = gpuHeight == PcieCardHeight.SXM_MEZZANINE;
+            int gpuLanes = Math.max(0, gpu.compatibility().lanesRequired());
+
+            if (activeRiser != null && !isSxmGpu) {
+                riserCandidates.add(new PcieCardCandidate(gpu, gpuHeight, gpuWidth, gpuLanes));
+            } else {
+                if (!isSlotCompatible(boardSlotType, gpuSlot, true)) {
+                    issues.add(ValidationIssue.of("beyondstorage.validation.incompatible_gpu_slot", gpu.item().toString(), gpuSlot, boardSlotType));
+                }
+                if (chassisHeightU == 1
+                        && gpuHeight == PcieCardHeight.FULL_HEIGHT
+                        && gpuWidth == PcieSlotWidth.DOUBLE_SLOT) {
+                    issues.add(ValidationIssue.of(
+                            "beyondstorage.validation.height_or_width_exceeded",
+                            gpu.item().toString(),
+                            PcieCardHeight.FULL_HEIGHT.id(),
+                            PcieSlotWidth.DOUBLE_SLOT.id(),
+                            "chassis_1u"
+                    ));
+                }
+                usedExpansionSlots += Math.max(1, gpu.compatibility().slotWidth());
             }
-            usedExpansionSlots += Math.max(1, gpu.compatibility().slotWidth());
-            usedPcieLanes += Math.max(0, gpu.compatibility().lanesRequired());
+            usedPcieLanes += gpuLanes;
             resolvedGpus.add(gpu);
         }
 
@@ -233,17 +308,33 @@ public final class HardwareProfileValidator {
                 continue;
             }
             incrementCount(itemCounts, card.item());
+
+            // Riser cages provide the chassis expansion slots rather than consuming one.
+            if (resolveRiserCage(card) != null) {
+                resolvedCards.add(card);
+                continue;
+            }
+
             checkChassisRequirements(card, chassisHeightU, chassisTag, issues, "card");
 
             String cardSlot = card.compatibility().slotType().map(HardwareProfileValidator::norm).orElse("");
-            String effectiveCardBoardSlot = isSxmBoard
-                    ? (chassisHeightU >= 2 ? "pcie_fh" : "pcie_lp")
-                    : boardSlotType;
-            if (!isSlotCompatible(effectiveCardBoardSlot, cardSlot, false)) {
-                issues.add(ValidationIssue.of("beyondstorage.validation.incompatible_card_slot", card.item().toString(), cardSlot, effectiveCardBoardSlot));
+            PcieCardHeight cardHeight = toCardHeight(cardSlot);
+            PcieSlotWidth cardWidth = toSlotWidth(card.compatibility().slotWidth());
+            int cardLanes = Math.max(0, card.compatibility().lanesRequired());
+
+            if (activeRiser != null) {
+                int effectiveLanes = card.compatibility().requiresStorageController() ? 0 : cardLanes;
+                riserCandidates.add(new PcieCardCandidate(card, cardHeight, cardWidth, effectiveLanes));
+            } else {
+                String effectiveCardBoardSlot = isSxmBoard
+                        ? (chassisHeightU >= 2 ? "pcie_fh" : "pcie_lp")
+                        : boardSlotType;
+                if (!isSlotCompatible(effectiveCardBoardSlot, cardSlot, false)) {
+                    issues.add(ValidationIssue.of("beyondstorage.validation.incompatible_card_slot", card.item().toString(), cardSlot, effectiveCardBoardSlot));
+                }
+                usedExpansionSlots += Math.max(1, card.compatibility().slotWidth());
             }
-            usedExpansionSlots += Math.max(1, card.compatibility().slotWidth());
-            usedPcieLanes += Math.max(0, card.compatibility().lanesRequired());
+            usedPcieLanes += cardLanes;
             resolvedCards.add(card);
 
             HardwareDefinition.Modifiers mod = card.modifiers();
@@ -288,9 +379,16 @@ public final class HardwareProfileValidator {
             issues.add(ValidationIssue.of("beyondstorage.validation.lanes_exceeded", usedPcieLanes, totalPcieLanes));
         }
 
-        int effectiveExpansionSlots = Math.min(chassis.slots().maxExpansionSlots(), board.slots().expansionSlots());
-        if (usedExpansionSlots > effectiveExpansionSlots) {
-            issues.add(ValidationIssue.of("beyondstorage.validation.expansion_slots_exceeded", usedExpansionSlots, effectiveExpansionSlots));
+        int effectiveExpansionSlots;
+        if (activeRiser != null) {
+            effectiveExpansionSlots = activeRiser.slots().size();
+            usedExpansionSlots = riserCandidates.size();
+            matchCardsToRiser(activeRiser, riserCandidates, issues);
+        } else {
+            effectiveExpansionSlots = Math.min(chassis.slots().maxExpansionSlots(), board.slots().expansionSlots());
+            if (usedExpansionSlots > effectiveExpansionSlots) {
+                issues.add(ValidationIssue.of("beyondstorage.validation.expansion_slots_exceeded", usedExpansionSlots, effectiveExpansionSlots));
+            }
         }
 
         // 5b. Front Modules
@@ -471,6 +569,7 @@ public final class HardwareProfileValidator {
         double cpuFeSum = 0.0;
         double cpuIdleHeatSum = 0.0;
         double cpuLoadHeatSum = 0.0;
+        double cpuTotalLoadTdpSum = 0.0;
 
         for (HardwareDefinition cpu : resolvedCpus) {
             int effClockMhz = Math.max(1, (int) Math.round((double) cpu.stats().clockMhz() * effClockMult));
@@ -489,7 +588,23 @@ public final class HardwareProfileValidator {
             cpuFeSum += (double) cpu.stats().fePerTick() * effCpuFeMult;
             cpuIdleHeatSum += (double) cpu.stats().idleHeatHu() * effCpuHeatMult;
             cpuLoadHeatSum += (double) Math.max(0, cpu.stats().loadHeatHu() - cpu.stats().idleHeatHu()) * effCpuHeatMult;
+            cpuTotalLoadTdpSum += (double) Math.max(0, cpu.stats().loadHeatHu()) * effCpuHeatMult;
         }
+
+        // 1U Dual-Socket thermal density surcharge matching ServerBuildValidator
+        int rawThermalSurchargeHu = 0;
+        if (chassisHeightU == 1 && !isBladeBoard && resolvedCpus.size() >= 2) {
+            int totalCpuTdpHu = (int) Math.round(cpuTotalLoadTdpSum);
+            rawThermalSurchargeHu = Math.clamp(
+                    (totalCpuTdpHu - ServerBuildValidator.ONE_U_DUAL_CPU_TDP_THRESHOLD_HU)
+                            / ServerBuildValidator.ONE_U_DUAL_CPU_SURCHARGE_DIVISOR,
+                    0,
+                    ServerBuildValidator.MAX_ONE_U_THERMAL_SURCHARGE_HU
+            );
+        }
+        int scaledThermalSurchargeHu = Math.max(0, (int) Math.round(
+                (double) rawThermalSurchargeHu * effectiveScaling.heatGenerationMultiplier()
+        ));
 
         // SXM Synergy check
         HardwareDefinition.Synergy syn = board.synergy();
@@ -535,10 +650,20 @@ public final class HardwareProfileValidator {
         int otherLoadDeltaSum = Math.max(0, chassis.stats().loadHeatHu() - chassis.stats().idleHeatHu())
                 + Math.max(0, board.stats().loadHeatHu() - board.stats().idleHeatHu())
                 + frontLoadDeltaSum;
+        int totalNicPorts = 0;
+        int maxNicPortMbps = 0;
+        long aggregateNicMbps = 0L;
         for (HardwareDefinition card : resolvedCards) {
             otherFeSum += card.stats().fePerTick();
             otherIdleHeatSum += card.stats().idleHeatHu();
             otherLoadDeltaSum += Math.max(0, card.stats().loadHeatHu() - card.stats().idleHeatHu());
+            int cardNicPorts = Math.max(0, card.stats().nicPorts());
+            int cardNicMbps = Math.max(0, card.stats().nicPortMbps());
+            if (cardNicPorts > 0) {
+                totalNicPorts += cardNicPorts;
+                maxNicPortMbps = Math.max(maxNicPortMbps, cardNicMbps);
+                aggregateNicMbps += (long) cardNicPorts * (long) cardNicMbps;
+            }
         }
         long rawDriveBwPerTick = 0L;
         for (HardwareDefinition drive : resolvedDrives) {
@@ -560,7 +685,7 @@ public final class HardwareProfileValidator {
         int scaledGpuIdleHeat = (int) Math.round((double) gpuIdleHeatSum * effIdleHeatMult * effectiveScaling.heatGenerationMultiplier());
         int loadHeatAdd = Math.max(0, (int) Math.round(
                 ((double) otherLoadDeltaSum + cpuLoadHeatSum) * effectiveScaling.heatGenerationMultiplier()
-        )) + Math.max(0, finalGpuLoadHeatHu - scaledGpuIdleHeat);
+        )) + Math.max(0, finalGpuLoadHeatHu - scaledGpuIdleHeat) + scaledThermalSurchargeHu;
         int finalMaxHeatHu = Math.max(finalIdleHeatHu, finalIdleHeatHu + loadHeatAdd);
 
         int finalBonusBw = Math.max(0, (int) Math.round((double) bonusBandwidthPerTick * effectiveScaling.bandwidthMultiplier()));
@@ -631,7 +756,11 @@ public final class HardwareProfileValidator {
                 u2NvmeLanes,
                 u2NvmeUsed,
                 carrierNvmeBays,
-                m2CarrierUsed
+                m2CarrierUsed,
+                totalNicPorts,
+                maxNicPortMbps,
+                aggregateNicMbps,
+                scaledThermalSurchargeHu
         );
         return HardwareValidationResult.ok(profile);
     }
@@ -812,6 +941,148 @@ public final class HardwareProfileValidator {
             return ServerFrontVariant.STORAGE;
         }
         return ServerFrontVariant.COMPUTE;
+    }
+
+    /**
+     * Resolves the canonical {@link RiserCageSpec} for a hardware definition, checking
+     * {@code compatibility.riser_profile} first and falling back to the item path.
+     */
+    public static @Nullable RiserCageSpec resolveRiserCage(@Nullable HardwareDefinition def) {
+        if (def == null) {
+            return null;
+        }
+        Optional<String> explicit = def.compatibility().riserProfile();
+        if (explicit.isPresent() && !explicit.get().isBlank()) {
+            RiserCageSpec found = RiserCageSpec.findCanonical(explicit.get().trim());
+            if (found != null) {
+                return found;
+            }
+        }
+        return RiserCageSpec.findCanonical(def.item().getPath());
+    }
+
+    private record PcieCardCandidate(
+            HardwareDefinition def,
+            PcieCardHeight height,
+            PcieSlotWidth width,
+            int effectiveLanes
+    ) {
+    }
+
+    private static final Comparator<PcieCardCandidate> CANDIDATE_PLACEMENT_ORDER = Comparator
+            .comparingInt(HardwareProfileValidator::placementPriority)
+            .thenComparing(Comparator.comparingInt(PcieCardCandidate::effectiveLanes).reversed())
+            .thenComparing(c -> c.def().item().toString());
+
+    private static PcieCardHeight toCardHeight(String normalizedSlotType) {
+        if (normalizedSlotType == null || normalizedSlotType.isEmpty()) {
+            return PcieCardHeight.LOW_PROFILE;
+        }
+        return switch (normalizedSlotType) {
+            case "pcie_fh", "fh", "full_height" -> PcieCardHeight.FULL_HEIGHT;
+            case "sxm2", "sxm5", "sxm", "sxm_mezzanine" -> PcieCardHeight.SXM_MEZZANINE;
+            default -> PcieCardHeight.LOW_PROFILE;
+        };
+    }
+
+    private static PcieSlotWidth toSlotWidth(int slotWidth) {
+        return slotWidth >= 2 ? PcieSlotWidth.DOUBLE_SLOT : PcieSlotWidth.SINGLE_SLOT;
+    }
+
+    private static void matchCardsToRiser(
+            RiserCageSpec riser,
+            List<PcieCardCandidate> candidates,
+            List<ValidationIssue> issues
+    ) {
+        if (candidates.isEmpty()) {
+            return;
+        }
+        List<PcieCardCandidate> sorted = new ArrayList<>(candidates);
+        sorted.sort(CANDIDATE_PLACEMENT_ORDER);
+
+        List<PcieSlotSpec> slots = riser.slots();
+        boolean[] occupied = new boolean[slots.size()];
+        for (PcieCardCandidate candidate : sorted) {
+            boolean anyPhysicallyFits = false;
+            for (PcieSlotSpec slot : slots) {
+                if (slot.physicallyFits(candidate.height(), candidate.width())) {
+                    anyPhysicallyFits = true;
+                    break;
+                }
+            }
+            if (!anyPhysicallyFits) {
+                issues.add(ValidationIssue.of(
+                        "beyondstorage.validation.height_or_width_exceeded",
+                        candidate.def().item().toString(),
+                        candidate.height().id(),
+                        candidate.width().id(),
+                        riser.id()
+                ));
+                continue;
+            }
+            int bestIdx = findTightestFreeSlot(slots, occupied, candidate);
+            if (bestIdx >= 0) {
+                occupied[bestIdx] = true;
+            } else {
+                issues.add(ValidationIssue.of(
+                        "beyondstorage.validation.riser_slot_capacity_exceeded",
+                        candidate.def().item().toString(),
+                        candidate.height().id(),
+                        candidate.width().id(),
+                        candidate.effectiveLanes()
+                ));
+            }
+        }
+    }
+
+    private static int placementPriority(PcieCardCandidate card) {
+        if (card.height() == PcieCardHeight.SXM_MEZZANINE) {
+            return 0;
+        }
+        if (card.height() == PcieCardHeight.FULL_HEIGHT) {
+            return card.width() == PcieSlotWidth.DOUBLE_SLOT ? 1 : 2;
+        }
+        return card.width() == PcieSlotWidth.DOUBLE_SLOT ? 3 : 4;
+    }
+
+    private static int findTightestFreeSlot(
+            List<PcieSlotSpec> slots,
+            boolean[] occupied,
+            PcieCardCandidate candidate
+    ) {
+        int bestIdx = -1;
+        int bestHeightRank = Integer.MAX_VALUE;
+        int bestWidthRank = Integer.MAX_VALUE;
+        int bestMaxLanes = Integer.MAX_VALUE;
+        for (int i = 0; i < slots.size(); i++) {
+            if (occupied[i]) {
+                continue;
+            }
+            PcieSlotSpec slot = slots.get(i);
+            if (!slot.canFit(candidate.height(), candidate.width(), candidate.effectiveLanes())) {
+                continue;
+            }
+            int heightRank = slotHeightRank(slot.maxHeight());
+            int widthRank = slot.maxWidth().slotsConsumed();
+            int maxLanes = slot.maxLanes();
+            if (heightRank < bestHeightRank
+                    || (heightRank == bestHeightRank && widthRank < bestWidthRank)
+                    || (heightRank == bestHeightRank && widthRank == bestWidthRank && maxLanes < bestMaxLanes)) {
+                bestIdx = i;
+                bestHeightRank = heightRank;
+                bestWidthRank = widthRank;
+                bestMaxLanes = maxLanes;
+            }
+        }
+        return bestIdx;
+    }
+
+    private static int slotHeightRank(PcieCardHeight height) {
+        return switch (height) {
+            case LOW_PROFILE -> 1;
+            case FULL_HEIGHT -> 2;
+            case SXM_MEZZANINE -> 3;
+        };
     }
 
     private static void incrementCount(Map<Identifier, Integer> counts, Identifier id) {

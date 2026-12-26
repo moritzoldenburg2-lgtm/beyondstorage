@@ -1,18 +1,13 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "minecraft:crafting_shapeless",
   "category": "redstone",
-  "key": {
-    "G": "minecraft:glass_pane",
-    "O": "beyondstorage:optic_bus",
-    "Y": "minecraft:yellow_dye"
-  },
-  "pattern": [
-    " O ",
-    "GYG",
-    " O "
+  "ingredients": [
+    "beyondstorage:optical_fiber_strand",
+    "beyondstorage:transceiver_qsfp28_100g",
+    "minecraft:yellow_dye"
   ],
   "result": {
-    "count": 4,
+    "count": 12,
     "id": "beyondstorage:fiber_os2_100g"
   }
 }

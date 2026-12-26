@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:board_1u_m5_dual_24d",
+    "beyondstorage:processor_t6"
+  ],
+  "result": {
+    "id": "beyondstorage:board_1u_e6_dual"
+  }
+}

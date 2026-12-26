@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:gpu_vidia_h200_nvl",
+    "beyondstorage:memory_die",
+    "minecraft:gold_nugget"
+  ],
+  "result": {
+    "id": "beyondstorage:gpu_vidia_rtx_6000_ada"
+  }
+}

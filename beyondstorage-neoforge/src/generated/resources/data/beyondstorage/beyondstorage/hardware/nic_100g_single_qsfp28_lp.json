@@ -1,0 +1,18 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:nic_100g_single_qsfp28_lp",
+  "modifiers": {
+    "add_bandwidth_per_tick": 2048
+  },
+  "stats": {
+    "fe_per_tick": 96,
+    "idle_heat_hu": 26,
+    "load_heat_hu": 46,
+    "nic_port_mbps": 100000,
+    "nic_ports": 1
+  }
+}

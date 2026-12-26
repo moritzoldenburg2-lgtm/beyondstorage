@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g4"
+  },
+  "item": "beyondstorage:cpu_intrix_gold_5218r",
+  "slots": {
+    "pcie_lanes": 48
+  },
+  "stats": {
+    "clock_mhz": 2100,
+    "cores": 20,
+    "fe_per_tick": 540,
+    "idle_heat_hu": 52,
+    "load_heat_hu": 128
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "minecraft:copper_ingot",
+    "beyondstorage:copper_trace",
+    "minecraft:iron_nugget"
+  ],
+  "result": {
+    "id": "beyondstorage:shielded_copper_pair"
+  }
+}

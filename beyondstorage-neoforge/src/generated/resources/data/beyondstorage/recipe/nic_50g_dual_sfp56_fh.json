@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_50g_dual_sfp56_lp",
+    "beyondstorage:graphite_heatspreader",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_50g_dual_sfp56_fh"
+  }
+}

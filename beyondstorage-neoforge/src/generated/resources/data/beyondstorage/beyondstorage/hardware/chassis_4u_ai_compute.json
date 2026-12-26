@@ -1,0 +1,24 @@
+{
+  "category": "chassis",
+  "compatibility": {
+    "allowed_front_modules": [
+      "beyondstorage:front_blank",
+      "beyondstorage:front_fan"
+    ],
+    "chassis_tag": "sxm",
+    "max_gpus": 8,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:chassis_4u_ai_compute",
+  "slots": {
+    "front_slots": 4,
+    "max_drive_bays": 60,
+    "max_expansion_slots": 8
+  },
+  "stats": {
+    "fe_per_tick": 95,
+    "height_u": 4,
+    "idle_heat_hu": 65,
+    "load_heat_hu": 65
+  }
+}

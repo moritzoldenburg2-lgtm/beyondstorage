@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "mbc_g2"
+  },
+  "item": "beyondstorage:cpu_mbc_optra_6282",
+  "slots": {
+    "pcie_lanes": 32
+  },
+  "stats": {
+    "clock_mhz": 2600,
+    "cores": 16,
+    "fe_per_tick": 304,
+    "idle_heat_hu": 46,
+    "load_heat_hu": 112
+  }
+}

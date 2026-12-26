@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:hba_trimode_8i_lp",
+    "beyondstorage:optic_bus",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:hba_trimode_16i_fh"
+  }
+}

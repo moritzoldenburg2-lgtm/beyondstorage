@@ -1,20 +1,26 @@
 package de.mts.beyondstorage.neoforge.datagen;
 
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.catalog.CatalogRecipeSpec;
+import de.mts.beyondstorage.neoforge.catalog.CatalogSkuSpec;
+import de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog;
 import de.mts.beyondstorage.neoforge.recipe.WaferPressingRecipe;
 import de.mts.beyondstorage.neoforge.registry.ModFluids;
 import de.mts.beyondstorage.neoforge.registry.ModItems;
 import de.mts.beyondstorage.neoforge.registry.ModTags;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.recipes.RecipeCategory;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.data.recipes.RecipeProvider;
+import net.minecraft.data.recipes.ShapelessRecipeBuilder;
 import net.minecraft.data.recipes.SimpleCookingRecipeBuilder;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
@@ -25,6 +31,7 @@ import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.common.crafting.SizedIngredient;
 import net.neoforged.neoforge.fluids.FluidStackTemplate;
+import net.neoforged.neoforge.registries.DeferredItem;
 
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -309,95 +316,9 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .unlockedBy("has_iron", has(Items.IRON_INGOT))
                 .save(this.output, key("cable_tray"));
 
-        shaped(RecipeCategory.REDSTONE, ModItems.CAT_6A_10G.get(), 4)
-                .pattern(" C ")
-                .pattern("RBR")
-                .pattern(" C ")
-                .define('C', ModItems.COPPER_TRACE.get())
-                .define('R', Items.REDSTONE)
-                .define('B', Items.BLUE_DYE)
-                .unlockedBy(M_WAFER, has(ModItems.SILICON_WAFER.get()))
-                .save(this.output, key("cat_6a_10g"));
-
-        shaped(RecipeCategory.REDSTONE, ModItems.CAT_7_25G.get(), 4)
-                .pattern(" C ")
-                .pattern("ROR")
-                .pattern(" C ")
-                .define('C', ModItems.COPPER_TRACE.get())
-                .define('R', Items.REDSTONE)
-                .define('O', Items.ORANGE_DYE)
-                .unlockedBy(M_WAFER, has(ModItems.SILICON_WAFER.get()))
-                .save(this.output, key("cat_7_25g"));
-
-        shaped(RecipeCategory.REDSTONE, ModItems.DAC_100G.get(), 2)
-                .pattern("N N")
-                .pattern("CKC")
-                .pattern("N N")
-                .define('N', Items.IRON_NUGGET)
-                .define('C', ModItems.COPPER_TRACE.get())
-                .define('K', Items.BLACK_DYE)
-                .unlockedBy(M_WAFER, has(ModItems.SILICON_WAFER.get()))
-                .save(this.output, key("dac_100g"));
-
-        shaped(RecipeCategory.REDSTONE, ModItems.FIBER_OM4_100G.get(), 4)
-                .pattern(" O ")
-                .pattern("GPG")
-                .pattern(" O ")
-                .define('O', ModItems.OPTIC_BUS.get())
-                .define('G', Items.GLASS_PANE)
-                .define('P', Items.CYAN_DYE)
-                .unlockedBy(M_OPTIC, has(ModItems.OPTIC_DIE.get()))
-                .save(this.output, key("fiber_om4_100g"));
-
-        shaped(RecipeCategory.REDSTONE, ModItems.FIBER_OS2_100G.get(), 4)
-                .pattern(" O ")
-                .pattern("GYG")
-                .pattern(" O ")
-                .define('O', ModItems.OPTIC_BUS.get())
-                .define('G', Items.GLASS_PANE)
-                .define('Y', Items.YELLOW_DYE)
-                .unlockedBy(M_OPTIC, has(ModItems.OPTIC_DIE.get()))
-                .save(this.output, key("fiber_os2_100g"));
-
-        shaped(RecipeCategory.REDSTONE, ModItems.MPO_400G.get(), 2)
-                .pattern("M M")
-                .pattern("OPO")
-                .pattern("M M")
-                .define('M', ModItems.FIBER_OM4_100G.get())
-                .define('O', ModItems.OPTIC_BUS.get())
-                .define('P', Items.MAGENTA_DYE)
-                .unlockedBy(M_OPTIC, has(ModItems.OPTIC_DIE.get()))
-                .save(this.output, key("mpo_400g"));
-
-        shaped(RecipeCategory.REDSTONE, ModItems.OSFP_800G.get(), 2)
-                .pattern("M M")
-                .pattern("OPO")
-                .pattern("M M")
-                .define('M', ModItems.FIBER_OS2_100G.get())
-                .define('O', ModItems.OPTIC_DIE.get())
-                .define('P', Items.PINK_DYE)
-                .unlockedBy(M_OPTIC, has(ModItems.OPTIC_DIE.get()))
-                .save(this.output, key("osfp_800g"));
-
-        shaped(RecipeCategory.REDSTONE, ModItems.POWER_CABLE_230V.get(), 4)
-                .pattern(" R ")
-                .pattern("CDC")
-                .pattern(" R ")
-                .define('R', Items.REDSTONE)
-                .define('C', Items.COPPER_INGOT)
-                .define('D', Items.RED_DYE)
-                .unlockedBy("has_copper", has(Items.COPPER_INGOT))
-                .save(this.output, key("power_cable_230v"));
-
-        shaped(RecipeCategory.REDSTONE, ModItems.POWER_CABLE_48V_DC.get(), 4)
-                .pattern(" G ")
-                .pattern("CDC")
-                .pattern(" G ")
-                .define('G', Items.GOLD_NUGGET)
-                .define('C', Items.COPPER_INGOT)
-                .define('D', Items.ORANGE_DYE)
-                .unlockedBy("has_copper", has(Items.COPPER_INGOT))
-                .save(this.output, key("power_cable_48v_dc"));
+        for (CatalogRecipeSpec cableRecipe : MasterHardwareCatalog.cableRecipes()) {
+            emitCatalogRecipe(cableRecipe, RecipeCategory.REDSTONE);
+        }
 
         shaped(RecipeCategory.REDSTONE, ModItems.MACHINE_GATE.get())
                 .pattern("IHI")
@@ -882,59 +803,14 @@ public final class ModRecipeProvider extends RecipeProvider {
         // ---------------------------------------------------------------------
         // 13. All 17 Rack Infrastructure Modules
         // ---------------------------------------------------------------------
-        Item[] fabrics = {
-                ModItems.SWITCH_FABRIC_T1.get(), ModItems.SWITCH_FABRIC_T2.get(), ModItems.SWITCH_FABRIC_T3.get(),
-                ModItems.SWITCH_FABRIC_T4.get(), ModItems.SWITCH_FABRIC_T5.get(), ModItems.SWITCH_FABRIC_T6.get()
-        };
-        Item[] switchesA = {
-                ModItems.SWITCH_A_T1.get(), ModItems.SWITCH_A_T2.get(), ModItems.SWITCH_A_T3.get(),
-                ModItems.SWITCH_A_T4.get(), ModItems.SWITCH_A_T5.get(), ModItems.SWITCH_A_T6.get()
-        };
-        Item[] switchesB = {
-                ModItems.SWITCH_B_T1.get(), ModItems.SWITCH_B_T2.get(), ModItems.SWITCH_B_T3.get(),
-                ModItems.SWITCH_B_T4.get(), ModItems.SWITCH_B_T5.get(), ModItems.SWITCH_B_T6.get()
-        };
-        for (int i = 0; i < 6; i++) {
-            int tier = i + 1;
-            String unlockKey = (tier <= 2) ? M_WAFER : (tier <= 4 ? M_PROC2 : M_OPTIC);
-            ItemLike unlock = (tier <= 2) ? ModItems.SILICON_WAFER.get() : (tier <= 4 ? ModItems.PROCESSOR_T2.get() : ModItems.OPTIC_DIE.get());
-            shaped(RecipeCategory.MISC, switchesA[i])
-                    .pattern("IGI")
-                    .pattern("CFC")
-                    .pattern("ISI")
-                    .define('I', Items.IRON_INGOT)
-                    .define('G', ModItems.COPPER_TRACE.get())
-                    .define('C', ModItems.NETWORK_CABLE.get())
-                    .define('F', fabrics[i])
-                    .define('S', ModItems.CERAMIC_SUBSTRATE.get())
-                    .unlockedBy(unlockKey, has(unlock))
-                    .save(this.output, key("switch_a_t" + tier));
-
-            shaped(RecipeCategory.MISC, switchesB[i])
-                    .pattern("OGO")
-                    .pattern("CFC")
-                    .pattern("ISI")
-                    .define('O', Items.GOLD_INGOT)
-                    .define('G', ModItems.GOLD_TRACE.get())
-                    .define('C', ModItems.NETWORK_CABLE.get())
-                    .define('F', fabrics[i])
-                    .define('I', Items.IRON_INGOT)
-                    .define('S', ModItems.GRAPHITE_HEATSPREADER.get())
-                    .unlockedBy(unlockKey, has(unlock))
-                    .save(this.output, key("switch_b_t" + tier));
+        for (CatalogRecipeSpec swRecipe : MasterHardwareCatalog.overriddenSwitchAndRouterRecipes()) {
+            emitCatalogRecipe(swRecipe, RecipeCategory.MISC);
         }
 
-        shaped(RecipeCategory.MISC, ModItems.ROUTER_MODULE.get())
-                .pattern("IFI")
-                .pattern("RPR")
-                .pattern("ICI")
-                .define('I', Items.IRON_INGOT)
-                .define('F', ModItems.SWITCH_FABRIC_T2.get())
-                .define('R', Items.COMPARATOR)
-                .define('P', ModItems.PROCESSOR_T2.get())
-                .define('C', ModItems.GOLD_TRACE.get())
-                .unlockedBy(M_PROC2, has(ModItems.PROCESSOR_T2.get()))
-                .save(this.output, key("router_module"));
+        // Expanded Hardware Catalog (518 SKU recipes)
+        for (CatalogSkuSpec sku : MasterHardwareCatalog.allSkus()) {
+            emitCatalogRecipe(sku.recipe(), RecipeCategory.MISC);
+        }
 
         shaped(RecipeCategory.MISC, ModItems.RACK_TERMINAL.get())
                 .pattern(" T ")
@@ -1414,6 +1290,53 @@ public final class ModRecipeProvider extends RecipeProvider {
             case 3 -> ModItems.NVME_FLUID_T3.get();
             default -> throw new IllegalArgumentException("tier: " + tier);
         };
+    }
+
+    private void emitCatalogRecipe(CatalogRecipeSpec spec, RecipeCategory category) {
+        Item outputItem = resolveCatalogItem(spec.outputItemId());
+        ShapelessRecipeBuilder builder = shapeless(category, outputItem, spec.outputCount());
+        Item unlockItem = null;
+        for (CatalogRecipeSpec.IngredientEntry ing : spec.ingredients()) {
+            if (ing.isTag()) {
+                TagKey<Item> tagKey = TagKey.create(Registries.ITEM, Identifier.parse(ing.id()));
+                for (int i = 0; i < ing.count(); i++) {
+                    builder.requires(tagKey);
+                }
+            } else {
+                Item item = resolveCatalogItem(ing.id());
+                if (unlockItem == null) {
+                    unlockItem = item;
+                }
+                builder.requires(item, ing.count());
+            }
+        }
+        if (unlockItem != null) {
+            Identifier uid = BuiltInRegistries.ITEM.getKey(unlockItem);
+            builder.unlockedBy("has_" + uid.getPath(), has(unlockItem));
+        } else {
+            builder.unlockedBy(M_WAFER, has(ModItems.SILICON_WAFER.get()));
+        }
+        String recipePath = spec.outputItemId().startsWith("beyondstorage:")
+                ? spec.outputItemId().substring("beyondstorage:".length())
+                : spec.outputItemId();
+        builder.save(this.output, key(recipePath));
+    }
+
+    private static Item resolveCatalogItem(String id) {
+        if (id.startsWith("beyondstorage:")) {
+            DeferredItem<? extends Item> registered = ModItems.findRegisteredItem(id);
+            if (registered != null) {
+                return registered.get();
+            }
+        }
+        Identifier parsed = id.indexOf(':') >= 0
+                ? Identifier.parse(id)
+                : Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, id);
+        Item item = BuiltInRegistries.ITEM.getValue(parsed);
+        if (item == Items.AIR) {
+            throw new IllegalStateException("Unknown catalog recipe item: " + id);
+        }
+        return item;
     }
 
     private static Item itemByName(String path) {

@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 4,
+    "required_chassis_tag": "sxm",
+    "slot_type": "sxm5"
+  },
+  "item": "beyondstorage:gpu_mbc_mi250x_oam",
+  "stats": {
+    "fe_per_tick": 2450,
+    "gpu_batch_factor": 20,
+    "gpu_gcu_per_sec": 11200,
+    "gpu_max_nodes": 49152,
+    "idle_heat_hu": 52,
+    "load_heat_hu": 204
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:board_4u_e6_dual_8gpu",
+    "beyondstorage:optic_die"
+  ],
+  "result": {
+    "id": "beyondstorage:board_4u_sxm5_quad_e5"
+  }
+}

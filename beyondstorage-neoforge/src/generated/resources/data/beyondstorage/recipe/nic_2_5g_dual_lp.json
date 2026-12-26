@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_1g_quad_lp",
+    "beyondstorage:piezo_oscillator",
+    "beyondstorage:copper_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_2_5g_dual_lp"
+  }
+}

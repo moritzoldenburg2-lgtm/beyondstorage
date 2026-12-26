@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:switch_leaf_24p_10g",
+  "stats": {
+    "bandwidth_per_tick": 160,
+    "fe_per_tick": 65,
+    "height_u": 1,
+    "idle_heat_hu": 32,
+    "load_heat_hu": 48,
+    "ports_provided": 24
+  }
+}

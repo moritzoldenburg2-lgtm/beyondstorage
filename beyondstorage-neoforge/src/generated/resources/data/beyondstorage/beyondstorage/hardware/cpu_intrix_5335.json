@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g1"
+  },
+  "item": "beyondstorage:cpu_intrix_5335",
+  "slots": {
+    "pcie_lanes": 20
+  },
+  "stats": {
+    "clock_mhz": 2000,
+    "cores": 4,
+    "fe_per_tick": 70,
+    "idle_heat_hu": 17,
+    "load_heat_hu": 40
+  }
+}

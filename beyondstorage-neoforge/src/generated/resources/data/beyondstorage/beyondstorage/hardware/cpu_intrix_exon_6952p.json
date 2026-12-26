@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g6"
+  },
+  "item": "beyondstorage:cpu_intrix_exon_6952p",
+  "slots": {
+    "pcie_lanes": 128
+  },
+  "stats": {
+    "clock_mhz": 2100,
+    "cores": 96,
+    "fe_per_tick": 2620,
+    "idle_heat_hu": 120,
+    "load_heat_hu": 290
+  }
+}

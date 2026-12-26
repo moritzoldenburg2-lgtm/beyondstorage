@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:ram_ddr3_8g_1600",
+    "beyondstorage:memory_die",
+    "beyondstorage:memory_die",
+    "beyondstorage:ceramic_substrate"
+  ],
+  "result": {
+    "id": "beyondstorage:ram_ddr3_16g_1333"
+  }
+}

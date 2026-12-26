@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_switch_fabric_t6": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:switch_fabric_t6"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:switch_asic_t6"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_switch_fabric_t6"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:switch_asic_t6"
+    ]
+  }
+}

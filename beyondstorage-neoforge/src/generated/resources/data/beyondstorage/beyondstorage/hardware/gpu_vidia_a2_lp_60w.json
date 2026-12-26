@@ -1,0 +1,16 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 8,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:gpu_vidia_a2_lp_60w",
+  "stats": {
+    "fe_per_tick": 110,
+    "gpu_batch_factor": 4,
+    "gpu_gcu_per_sec": 290,
+    "gpu_max_nodes": 1792,
+    "idle_heat_hu": 10,
+    "load_heat_hu": 38
+  }
+}

@@ -1,18 +1,13 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "minecraft:crafting_shapeless",
   "category": "redstone",
-  "key": {
-    "B": "minecraft:blue_dye",
-    "C": "beyondstorage:copper_trace",
-    "R": "minecraft:redstone"
-  },
-  "pattern": [
-    " C ",
-    "RBR",
-    " C "
+  "ingredients": [
+    "beyondstorage:shielded_copper_pair",
+    "beyondstorage:transceiver_sfp_plus_10g",
+    "minecraft:blue_dye"
   ],
   "result": {
-    "count": 4,
+    "count": 16,
     "id": "beyondstorage:cat_6a_10g"
   }
 }

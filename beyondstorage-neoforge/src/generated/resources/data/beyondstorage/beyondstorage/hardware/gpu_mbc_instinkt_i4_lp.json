@@ -1,0 +1,16 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:gpu_mbc_instinkt_i4_lp",
+  "stats": {
+    "fe_per_tick": 215,
+    "gpu_batch_factor": 6,
+    "gpu_gcu_per_sec": 1240,
+    "gpu_max_nodes": 6144,
+    "idle_heat_hu": 17,
+    "load_heat_hu": 65
+  }
+}

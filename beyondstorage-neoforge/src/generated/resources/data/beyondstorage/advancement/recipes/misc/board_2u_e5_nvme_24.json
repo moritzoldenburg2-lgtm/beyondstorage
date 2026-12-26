@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_board_2u_m5_r7625": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:board_2u_m5_r7625"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:board_2u_e5_nvme_24"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_board_2u_m5_r7625"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:board_2u_e5_nvme_24"
+    ]
+  }
+}

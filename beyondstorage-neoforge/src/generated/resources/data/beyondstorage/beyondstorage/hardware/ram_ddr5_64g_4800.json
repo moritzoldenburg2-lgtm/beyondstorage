@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr5"
+  },
+  "item": "beyondstorage:ram_ddr5_64g_4800",
+  "stats": {
+    "fe_per_tick": 52,
+    "idle_heat_hu": 8,
+    "load_heat_hu": 8,
+    "ram_mb": 65536
+  }
+}

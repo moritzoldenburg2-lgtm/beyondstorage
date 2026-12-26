@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_cpu_intrix_exon_6990e": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:cpu_intrix_exon_6990e"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:cpu_intrix_exon_6992p_288c"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_cpu_intrix_exon_6990e"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:cpu_intrix_exon_6992p_288c"
+    ]
+  }
+}

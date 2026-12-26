@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:board_1u_m5_dual",
+    "beyondstorage:memory_die",
+    "beyondstorage:memory_die"
+  ],
+  "result": {
+    "id": "beyondstorage:board_1u_e5_dual_24d"
+  }
+}

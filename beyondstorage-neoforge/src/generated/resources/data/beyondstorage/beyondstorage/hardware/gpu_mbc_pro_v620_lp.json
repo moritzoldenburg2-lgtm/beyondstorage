@@ -1,0 +1,16 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:gpu_mbc_pro_v620_lp",
+  "stats": {
+    "fe_per_tick": 200,
+    "gpu_batch_factor": 5,
+    "gpu_gcu_per_sec": 920,
+    "gpu_max_nodes": 4608,
+    "idle_heat_hu": 16,
+    "load_heat_hu": 62
+  }
+}

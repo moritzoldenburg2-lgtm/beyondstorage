@@ -1,0 +1,17 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:raid_trimode_24i_8g_fh",
+  "modifiers": {
+    "add_nvme_lanes": 12,
+    "add_sas_ports": 24
+  },
+  "stats": {
+    "fe_per_tick": 240,
+    "idle_heat_hu": 60,
+    "load_heat_hu": 82
+  }
+}

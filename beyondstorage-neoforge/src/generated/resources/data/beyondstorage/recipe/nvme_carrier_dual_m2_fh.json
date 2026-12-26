@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nvme_carrier_dual_m2_lp",
+    "minecraft:iron_ingot",
+    "minecraft:iron_ingot",
+    "beyondstorage:copper_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:nvme_carrier_dual_m2_fh"
+  }
+}

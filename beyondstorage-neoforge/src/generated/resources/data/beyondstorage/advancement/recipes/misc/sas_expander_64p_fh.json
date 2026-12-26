@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_sas_expander_60p_fh": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:sas_expander_60p_fh"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:sas_expander_64p_fh"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_sas_expander_60p_fh"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:sas_expander_64p_fh"
+    ]
+  }
+}

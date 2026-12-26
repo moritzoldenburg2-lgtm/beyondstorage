@@ -1,0 +1,11 @@
+{
+  "category": "router",
+  "item": "beyondstorage:router_core_8p_25g",
+  "stats": {
+    "fe_per_tick": 220,
+    "height_u": 2,
+    "idle_heat_hu": 65,
+    "load_heat_hu": 105,
+    "ports_provided": 8
+  }
+}

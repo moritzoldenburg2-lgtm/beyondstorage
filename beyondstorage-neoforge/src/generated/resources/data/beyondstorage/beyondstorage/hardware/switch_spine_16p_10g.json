@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:switch_spine_16p_10g",
+  "stats": {
+    "bandwidth_per_tick": 640,
+    "fe_per_tick": 120,
+    "height_u": 2,
+    "idle_heat_hu": 50,
+    "load_heat_hu": 80,
+    "ports_provided": 16
+  }
+}

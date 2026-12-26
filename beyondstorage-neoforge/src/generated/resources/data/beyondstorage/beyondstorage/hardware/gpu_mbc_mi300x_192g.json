@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_mbc_mi300x_192g",
+  "stats": {
+    "fe_per_tick": 3400,
+    "gpu_batch_factor": 18,
+    "gpu_gcu_per_sec": 16000,
+    "gpu_max_nodes": 73728,
+    "idle_heat_hu": 60,
+    "load_heat_hu": 242
+  }
+}

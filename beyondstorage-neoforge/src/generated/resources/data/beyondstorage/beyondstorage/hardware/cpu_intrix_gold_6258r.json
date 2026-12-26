@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g4"
+  },
+  "item": "beyondstorage:cpu_intrix_gold_6258r",
+  "slots": {
+    "pcie_lanes": 48
+  },
+  "stats": {
+    "clock_mhz": 2700,
+    "cores": 28,
+    "fe_per_tick": 760,
+    "idle_heat_hu": 62,
+    "load_heat_hu": 152
+  }
+}

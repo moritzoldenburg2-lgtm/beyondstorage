@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_cpu_mbc_epyk_7473x": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:cpu_mbc_epyk_7473x"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:cpu_mbc_epyk_7573x"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_cpu_mbc_epyk_7473x"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:cpu_mbc_epyk_7573x"
+    ]
+  }
+}

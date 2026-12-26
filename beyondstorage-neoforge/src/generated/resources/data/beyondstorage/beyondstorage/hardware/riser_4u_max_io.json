@@ -1,0 +1,17 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "min_chassis_u": 4,
+    "riser_profile": "riser_4u_max_io",
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:riser_4u_max_io",
+  "slots": {
+    "expansion_slots": 7
+  },
+  "stats": {
+    "fe_per_tick": 28,
+    "idle_heat_hu": 20,
+    "load_heat_hu": 20
+  }
+}

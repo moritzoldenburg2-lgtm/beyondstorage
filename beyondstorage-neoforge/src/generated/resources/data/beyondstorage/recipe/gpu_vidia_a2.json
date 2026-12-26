@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:gpu_vidia_l4_lp_72w",
+    "beyondstorage:graphite_heatspreader",
+    "minecraft:iron_nugget"
+  ],
+  "result": {
+    "id": "beyondstorage:gpu_vidia_a2"
+  }
+}

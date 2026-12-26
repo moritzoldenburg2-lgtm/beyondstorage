@@ -1,0 +1,17 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "min_chassis_u": 4,
+    "riser_profile": "riser_4u_octa_gpu",
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:riser_4u_octa_gpu",
+  "slots": {
+    "expansion_slots": 8
+  },
+  "stats": {
+    "fe_per_tick": 36,
+    "idle_heat_hu": 26,
+    "load_heat_hu": 26
+  }
+}

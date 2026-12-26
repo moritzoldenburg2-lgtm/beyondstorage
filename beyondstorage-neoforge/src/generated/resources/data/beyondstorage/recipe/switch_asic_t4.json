@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:switch_fabric_t4",
+    "beyondstorage:compute_die",
+    "beyondstorage:compute_die",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:switch_asic_t4"
+  }
+}

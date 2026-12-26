@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:chassis_2u_r760",
+    "beyondstorage:chassis_4u_sxm",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:graphite_heatspreader",
+    "beyondstorage:graphite_heatspreader"
+  ],
+  "result": {
+    "id": "beyondstorage:chassis_4u_ai_compute"
+  }
+}

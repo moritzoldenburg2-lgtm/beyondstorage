@@ -1,0 +1,17 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:gpu_vidia_l40",
+  "stats": {
+    "fe_per_tick": 1350,
+    "gpu_batch_factor": 18,
+    "gpu_gcu_per_sec": 2400,
+    "gpu_max_nodes": 16384,
+    "idle_heat_hu": 38,
+    "load_heat_hu": 145
+  }
+}

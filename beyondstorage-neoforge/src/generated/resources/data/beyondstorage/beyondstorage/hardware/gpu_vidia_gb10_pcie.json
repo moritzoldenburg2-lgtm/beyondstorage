@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_vidia_gb10_pcie",
+  "stats": {
+    "fe_per_tick": 5900,
+    "gpu_batch_factor": 56,
+    "gpu_gcu_per_sec": 16800,
+    "gpu_max_nodes": 163840,
+    "idle_heat_hu": 72,
+    "load_heat_hu": 308
+  }
+}

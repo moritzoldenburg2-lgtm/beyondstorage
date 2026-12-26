@@ -41,6 +41,9 @@ public class BeyondStorageMod {
         ModBlockEntities.register(modEventBus);
         ModMenus.register(modEventBus);
         ModItems.register(modEventBus);
+        de.mts.beyondstorage.neoforge.fabric.SwitchLinkCatalog.registerSpecs(
+                de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog.allSwitchLinkSpecs()
+        );
         de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity.setTypeSupplier(ModBlockEntities.CABLE_TRAY);
         de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity.setCableItemResolver(id -> {
             String path = de.mts.beyondstorage.neoforge.cabling.CableTypeRegistry.getItemPath(id);

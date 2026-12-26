@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:processor_t6",
+    "beyondstorage:ceramic_substrate",
+    "beyondstorage:copper_trace",
+    "minecraft:lapis_lazuli",
+    "beyondstorage:interposer_3d"
+  ],
+  "result": {
+    "id": "beyondstorage:cpu_intrix_exon_6730p"
+  }
+}

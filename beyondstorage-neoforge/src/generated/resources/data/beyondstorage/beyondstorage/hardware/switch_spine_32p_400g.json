@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:switch_spine_32p_400g",
+  "stats": {
+    "bandwidth_per_tick": 40960,
+    "fe_per_tick": 2800,
+    "height_u": 2,
+    "idle_heat_hu": 240,
+    "load_heat_hu": 365,
+    "ports_provided": 32
+  }
+}

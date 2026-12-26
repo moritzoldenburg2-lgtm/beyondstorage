@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "mbc_g6"
+  },
+  "item": "beyondstorage:cpu_mbc_epyk_9455",
+  "slots": {
+    "pcie_lanes": 128
+  },
+  "stats": {
+    "clock_mhz": 3150,
+    "cores": 48,
+    "fe_per_tick": 2020,
+    "idle_heat_hu": 102,
+    "load_heat_hu": 242
+  }
+}

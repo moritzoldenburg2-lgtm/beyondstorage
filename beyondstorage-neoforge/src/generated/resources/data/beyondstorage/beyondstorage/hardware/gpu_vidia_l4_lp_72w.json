@@ -1,0 +1,16 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:gpu_vidia_l4_lp_72w",
+  "stats": {
+    "fe_per_tick": 145,
+    "gpu_batch_factor": 6,
+    "gpu_gcu_per_sec": 660,
+    "gpu_max_nodes": 4096,
+    "idle_heat_hu": 12,
+    "load_heat_hu": 48
+  }
+}

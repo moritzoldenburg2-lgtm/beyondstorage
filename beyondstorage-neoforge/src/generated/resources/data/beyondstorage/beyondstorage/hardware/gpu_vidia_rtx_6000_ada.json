@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 2,
+    "slot_type": "pcie_fh",
+    "slot_width": 2
+  },
+  "item": "beyondstorage:gpu_vidia_rtx_6000_ada",
+  "stats": {
+    "fe_per_tick": 1450,
+    "gpu_batch_factor": 20,
+    "gpu_gcu_per_sec": 2600,
+    "gpu_max_nodes": 16384,
+    "idle_heat_hu": 40,
+    "load_heat_hu": 152
+  }
+}

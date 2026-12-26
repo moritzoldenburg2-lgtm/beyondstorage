@@ -1,0 +1,18 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 8,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:nic_10g_dual_rj45_fh",
+  "modifiers": {
+    "add_bandwidth_per_tick": 480
+  },
+  "stats": {
+    "fe_per_tick": 30,
+    "idle_heat_hu": 11,
+    "load_heat_hu": 18,
+    "nic_port_mbps": 10000,
+    "nic_ports": 2
+  }
+}

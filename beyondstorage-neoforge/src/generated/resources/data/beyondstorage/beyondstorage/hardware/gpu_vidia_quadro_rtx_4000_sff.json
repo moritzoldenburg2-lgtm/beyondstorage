@@ -1,0 +1,16 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:gpu_vidia_quadro_rtx_4000_sff",
+  "stats": {
+    "fe_per_tick": 135,
+    "gpu_batch_factor": 4,
+    "gpu_gcu_per_sec": 340,
+    "gpu_max_nodes": 2048,
+    "idle_heat_hu": 11,
+    "load_heat_hu": 44
+  }
+}

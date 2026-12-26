@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:riser_2u_storage_nvme",
+    "minecraft:iron_bars",
+    "minecraft:iron_bars",
+    "beyondstorage:copper_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:riser_2u_octa_lp"
+  }
+}

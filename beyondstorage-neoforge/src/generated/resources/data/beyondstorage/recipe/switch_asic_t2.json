@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:switch_fabric_t2",
+    "beyondstorage:logic_die",
+    "beyondstorage:logic_die",
+    "beyondstorage:copper_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:switch_asic_t2"
+  }
+}

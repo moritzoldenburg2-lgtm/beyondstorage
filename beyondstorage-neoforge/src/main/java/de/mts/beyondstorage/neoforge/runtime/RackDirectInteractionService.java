@@ -13,6 +13,7 @@ import de.mts.beyondstorage.neoforge.blockentity.RackRenderState;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareCategory;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import de.mts.beyondstorage.neoforge.fabric.SwitchLinkCatalog;
 import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
 import de.mts.beyondstorage.neoforge.hardware.HardwareProfileValidator;
 import de.mts.beyondstorage.neoforge.hardware.HardwareValidationResult;
@@ -496,11 +497,24 @@ public final class RackDirectInteractionService {
         byte switchTier = 0;
         int tierAccent = TIER_ACCENT_ARGB[0];
 
-        if (kind == RackModuleKind.SWITCH && itemId != null) {
+        if ((kind == RackModuleKind.SWITCH || kind == RackModuleKind.ROUTER) && itemId != null) {
             String path = itemId.getPath();
-            switchVariant = path.startsWith("switch_b") ? RackRenderState.SWITCH_B : RackRenderState.SWITCH_A;
-            switchTier = resolveSwitchTier(path);
-            tierAccent = resolveTierAccentArgb(path);
+            SwitchLinkCatalog.SwitchLinkSpec linkSpec = SwitchLinkCatalog.lookup(path);
+            if (linkSpec != null) {
+                if (linkSpec.isL3Router()) {
+                    switchVariant = RackRenderState.SWITCH_NONE;
+                } else {
+                    switchVariant = linkSpec.classB() ? RackRenderState.SWITCH_B : RackRenderState.SWITCH_A;
+                }
+                switchTier = (byte) Math.clamp(linkSpec.tier(), 0, 6);
+                tierAccent = resolveTierAccentArgb(path);
+            } else if (kind == RackModuleKind.SWITCH) {
+                switchVariant = (path.startsWith("switch_b") || path.startsWith("switch_spine_"))
+                        ? RackRenderState.SWITCH_B
+                        : RackRenderState.SWITCH_A;
+                switchTier = resolveSwitchTier(path);
+                tierAccent = resolveTierAccentArgb(path);
+            }
         }
 
         float fillRatio = 0.0f;
@@ -565,6 +579,10 @@ public final class RackDirectInteractionService {
     }
 
     private static byte resolveSwitchTier(String itemPath) {
+        SwitchLinkCatalog.SwitchLinkSpec spec = SwitchLinkCatalog.lookup(itemPath);
+        if (spec != null && spec.tier() >= 1 && spec.tier() <= 6) {
+            return (byte) spec.tier();
+        }
         for (int t = 1; t <= 6; t++) {
             if (itemPath.endsWith("_t" + t)) {
                 return (byte) t;
@@ -574,6 +592,10 @@ public final class RackDirectInteractionService {
     }
 
     public static int resolveTierAccentArgb(String itemPath) {
+        SwitchLinkCatalog.SwitchLinkSpec spec = SwitchLinkCatalog.lookup(itemPath);
+        if (spec != null && spec.tier() >= 1 && spec.tier() <= 6) {
+            return TIER_ACCENT_ARGB[spec.tier() - 1];
+        }
         for (int t = 1; t <= 6; t++) {
             if (itemPath.endsWith("_t" + t)) {
                 return TIER_ACCENT_ARGB[t - 1];

@@ -1,18 +1,14 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "minecraft:crafting_shapeless",
   "category": "redstone",
-  "key": {
-    "C": "minecraft:copper_ingot",
-    "D": "minecraft:red_dye",
-    "R": "minecraft:redstone"
-  },
-  "pattern": [
-    " R ",
-    "CDC",
-    " R "
+  "ingredients": [
+    "minecraft:copper_ingot",
+    "minecraft:copper_ingot",
+    "minecraft:red_dye",
+    "minecraft:black_wool"
   ],
   "result": {
-    "count": 4,
+    "count": 16,
     "id": "beyondstorage:power_cable_230v"
   }
 }

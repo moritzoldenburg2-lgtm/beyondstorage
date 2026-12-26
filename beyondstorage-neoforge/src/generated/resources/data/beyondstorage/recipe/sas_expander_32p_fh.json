@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:sas_expander_28p_lp",
+    "beyondstorage:copper_trace",
+    "beyondstorage:copper_trace",
+    "minecraft:iron_bars"
+  ],
+  "result": {
+    "id": "beyondstorage:sas_expander_32p_fh"
+  }
+}

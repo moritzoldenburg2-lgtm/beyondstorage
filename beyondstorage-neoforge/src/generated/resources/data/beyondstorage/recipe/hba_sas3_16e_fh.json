@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:hba_sas3_16i_lp",
+    "beyondstorage:graphite_heatspreader",
+    "minecraft:copper_ingot"
+  ],
+  "result": {
+    "id": "beyondstorage:hba_sas3_16e_fh"
+  }
+}

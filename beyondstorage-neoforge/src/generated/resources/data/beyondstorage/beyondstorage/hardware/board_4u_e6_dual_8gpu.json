@@ -1,0 +1,25 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 8,
+    "memory_type": "ddr5",
+    "min_chassis_u": 4,
+    "slot_type": "pcie_fh",
+    "socket_ids": [
+      "exon_g6"
+    ]
+  },
+  "item": "beyondstorage:board_4u_e6_dual_8gpu",
+  "slots": {
+    "cpu_sockets": 2,
+    "expansion_slots": 8,
+    "onboard_drive_ports": 16,
+    "pcie_lanes": 512,
+    "ram_slots": 32
+  },
+  "stats": {
+    "fe_per_tick": 295,
+    "idle_heat_hu": 152,
+    "load_heat_hu": 152
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g2"
+  },
+  "item": "beyondstorage:cpu_intrix_e5540",
+  "slots": {
+    "pcie_lanes": 28
+  },
+  "stats": {
+    "clock_mhz": 2533,
+    "cores": 4,
+    "fe_per_tick": 104,
+    "idle_heat_hu": 21,
+    "load_heat_hu": 52
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:chassis_1u",
+    "minecraft:iron_bars",
+    "minecraft:iron_bars",
+    "beyondstorage:copper_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:chassis_1u_dense"
+  }
+}

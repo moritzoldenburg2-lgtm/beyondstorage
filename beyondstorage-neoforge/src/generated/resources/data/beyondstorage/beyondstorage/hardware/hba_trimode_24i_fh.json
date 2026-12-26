@@ -1,0 +1,17 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:hba_trimode_24i_fh",
+  "modifiers": {
+    "add_nvme_lanes": 12,
+    "add_sas_ports": 24
+  },
+  "stats": {
+    "fe_per_tick": 205,
+    "idle_heat_hu": 52,
+    "load_heat_hu": 68
+  }
+}

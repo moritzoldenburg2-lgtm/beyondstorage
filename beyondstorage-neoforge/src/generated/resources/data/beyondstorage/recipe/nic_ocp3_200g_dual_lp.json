@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_200g_cx7_dual_lp",
+    "beyondstorage:ceramic_substrate",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_ocp3_200g_dual_lp"
+  }
+}

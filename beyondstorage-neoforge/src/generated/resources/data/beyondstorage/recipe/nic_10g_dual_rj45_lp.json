@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_10g_single_rj45_lp",
+    "beyondstorage:transceiver_sfp_plus_10g",
+    "beyondstorage:copper_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_10g_dual_rj45_lp"
+  }
+}

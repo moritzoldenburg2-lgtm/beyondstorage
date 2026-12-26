@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_nic_100g_dual_qsfp28_lp": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:nic_100g_dual_qsfp28_lp"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:nic_100g_dual_qsfp28_fh"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_nic_100g_dual_qsfp28_lp"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:nic_100g_dual_qsfp28_fh"
+    ]
+  }
+}

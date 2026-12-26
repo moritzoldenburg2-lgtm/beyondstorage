@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "mbc_g5"
+  },
+  "item": "beyondstorage:cpu_mbc_epyk_8124p",
+  "slots": {
+    "pcie_lanes": 128
+  },
+  "stats": {
+    "clock_mhz": 2450,
+    "cores": 16,
+    "fe_per_tick": 560,
+    "idle_heat_hu": 52,
+    "load_heat_hu": 124
+  }
+}

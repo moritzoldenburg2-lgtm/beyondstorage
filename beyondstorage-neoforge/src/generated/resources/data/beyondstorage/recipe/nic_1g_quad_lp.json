@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_1g_dual_lp",
+    "beyondstorage:transceiver_sfp_1g",
+    "beyondstorage:transceiver_sfp_1g",
+    "beyondstorage:logic_die"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_1g_quad_lp"
+  }
+}

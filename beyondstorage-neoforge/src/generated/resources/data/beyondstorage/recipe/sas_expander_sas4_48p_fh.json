@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:sas_expander_sas4_36p_fh",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:optic_bus",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:sas_expander_sas4_48p_fh"
+  }
+}

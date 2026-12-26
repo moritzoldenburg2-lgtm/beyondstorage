@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nvme_carrier_quad_m2_fh",
+    "beyondstorage:optic_bus",
+    "beyondstorage:interposer_3d",
+    "beyondstorage:graphite_heatspreader"
+  ],
+  "result": {
+    "id": "beyondstorage:nvme_carrier_quad_m2_gen5_fh"
+  }
+}

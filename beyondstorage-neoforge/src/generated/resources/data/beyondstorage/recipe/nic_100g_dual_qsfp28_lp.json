@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_100g_single_qsfp28_fh",
+    "beyondstorage:transceiver_qsfp28_100g",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_100g_dual_qsfp28_lp"
+  }
+}

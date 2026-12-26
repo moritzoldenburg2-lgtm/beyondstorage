@@ -24,6 +24,10 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
     protected void addTranslations() {
         add("itemGroup.beyondstorage.hardware", "Beyond Storage: Hardware");
         add("itemGroup.beyondstorage.materials", "Beyond Storage: Materialien");
+        for (de.mts.beyondstorage.neoforge.catalog.CreativeTabId tab
+                : de.mts.beyondstorage.neoforge.catalog.CreativeTabId.values()) {
+            add(tab.translationKey(), tab.deTitle());
+        }
 
         // Fluids
         add("fluid.beyondstorage.liquid_monosilicon", "Flüssiges Monosilizium");
@@ -64,6 +68,12 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
                 continue;
             }
             String path = entry.getId().getPath();
+            de.mts.beyondstorage.neoforge.catalog.CatalogSkuSpec sku =
+                    de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog.findById(path);
+            if (sku != null) {
+                add(item, sku.deName());
+                continue;
+            }
             add(item, translateItem(path));
         }
 
@@ -679,6 +689,23 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.research.stage2_search_hint", "Suche");
         add("beyondstorage.ui.research.filter_all", "ALLE");
         add("beyondstorage.ui.benchmark.any_item", "JEDES ITEM");
+
+        // Wave 3 hardware expansion: validation & tooltip keys (zero emojis)
+        add("beyondstorage.validation.riser_chassis_mismatch", "%s benötigt ein %sU-Chassis (verbaut: %sU)");
+        add("beyondstorage.validation.height_or_width_exceeded", "%s (%s, %s) passt nicht in %s");
+        add("beyondstorage.validation.riser_slot_capacity_exceeded", "Kein freier Riser-Slot für %s (%s, %s, %s Lanes)");
+        add("beyondstorage.validation.mismatched_multi_socket_cpus", "Multi-Sockel-Platine benötigt identische CPUs (%s vs %s)");
+        add("beyondstorage.tooltip.riser.summary", "%sU Riser-Käfig · %s PCIe-Slots");
+        add("beyondstorage.tooltip.label.slots", "Slots");
+        add("beyondstorage.tooltip.nic.ports", "%sx %s");
+        add("beyondstorage.tooltip.nic.mlag_ready", "MLAG-Dual-Homing-fähig");
+        add("beyondstorage.tooltip.card.zero_pcie_lanes", "0 PCIe-Lanes");
+        add("beyondstorage.tooltip.card.sas_expander_requires_hba", "Benötigt HBA / Controller");
+        add("beyondstorage.tooltip.gpu.form_lp_single", "LP Single-Slot");
+        add("beyondstorage.tooltip.gpu.form_lp_dual", "LP Dual-Slot");
+        add("beyondstorage.tooltip.gpu.form_fh_single", "FH Single-Slot");
+        add("beyondstorage.tooltip.gpu.form_fh_dual", "FH Dual-Slot");
+        add("beyondstorage.tooltip.gpu.form_sxm", "SXM Mezzanine");
     }
 
     private static String translateItem(String path) {

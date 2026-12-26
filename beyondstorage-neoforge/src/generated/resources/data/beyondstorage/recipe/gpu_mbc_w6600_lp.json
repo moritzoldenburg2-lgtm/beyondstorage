@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:gpu_mbc_mi100_lp",
+    "beyondstorage:thermal_compound",
+    "minecraft:redstone"
+  ],
+  "result": {
+    "id": "beyondstorage:gpu_mbc_w6600_lp"
+  }
+}

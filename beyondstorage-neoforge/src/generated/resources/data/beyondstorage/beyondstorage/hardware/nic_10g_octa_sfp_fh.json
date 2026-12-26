@@ -1,0 +1,18 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:nic_10g_octa_sfp_fh",
+  "modifiers": {
+    "add_bandwidth_per_tick": 896
+  },
+  "stats": {
+    "fe_per_tick": 56,
+    "idle_heat_hu": 18,
+    "load_heat_hu": 32,
+    "nic_port_mbps": 10000,
+    "nic_ports": 8
+  }
+}

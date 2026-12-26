@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:cpu_mbc_epyk_7351",
+    "beyondstorage:piezo_oscillator",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:cpu_mbc_epyk_7371"
+  }
+}

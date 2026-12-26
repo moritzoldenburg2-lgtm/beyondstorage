@@ -1,0 +1,18 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 4,
+    "slot_type": "pcie_lp"
+  },
+  "item": "beyondstorage:nic_1g_dual_lp",
+  "modifiers": {
+    "add_bandwidth_per_tick": 128
+  },
+  "stats": {
+    "fe_per_tick": 12,
+    "idle_heat_hu": 4,
+    "load_heat_hu": 7,
+    "nic_port_mbps": 1000,
+    "nic_ports": 2
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "mbc_g2"
+  },
+  "item": "beyondstorage:cpu_mbc_optra_2439",
+  "slots": {
+    "pcie_lanes": 24
+  },
+  "stats": {
+    "clock_mhz": 2800,
+    "cores": 6,
+    "fe_per_tick": 148,
+    "idle_heat_hu": 31,
+    "load_heat_hu": 72
+  }
+}

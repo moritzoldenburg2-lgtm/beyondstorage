@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g2"
+  },
+  "item": "beyondstorage:cpu_intrix_e5405",
+  "slots": {
+    "pcie_lanes": 24
+  },
+  "stats": {
+    "clock_mhz": 2000,
+    "cores": 4,
+    "fe_per_tick": 88,
+    "idle_heat_hu": 18,
+    "load_heat_hu": 44
+  }
+}

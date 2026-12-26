@@ -1,18 +1,14 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "minecraft:crafting_shapeless",
   "category": "redstone",
-  "key": {
-    "C": "minecraft:copper_ingot",
-    "D": "minecraft:orange_dye",
-    "G": "minecraft:gold_nugget"
-  },
-  "pattern": [
-    " G ",
-    "CDC",
-    " G "
+  "ingredients": [
+    "minecraft:copper_ingot",
+    "minecraft:copper_ingot",
+    "minecraft:orange_dye",
+    "minecraft:gray_wool"
   ],
   "result": {
-    "count": 4,
+    "count": 16,
     "id": "beyondstorage:power_cable_48v_dc"
   }
 }

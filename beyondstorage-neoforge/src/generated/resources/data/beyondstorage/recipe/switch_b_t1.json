@@ -1,18 +1,13 @@
 {
-  "type": "minecraft:crafting_shaped",
+  "type": "minecraft:crafting_shapeless",
   "category": "misc",
-  "key": {
-    "C": "beyondstorage:network_cable",
-    "F": "beyondstorage:switch_fabric_t1",
-    "G": "beyondstorage:gold_trace",
-    "I": "minecraft:iron_ingot",
-    "O": "minecraft:gold_ingot",
-    "S": "beyondstorage:graphite_heatspreader"
-  },
-  "pattern": [
-    "OGO",
-    "CFC",
-    "ISI"
+  "ingredients": [
+    "beyondstorage:chassis_1u",
+    "#beyondstorage:cpus/tier_1",
+    "#beyondstorage:ram/ddr3",
+    "beyondstorage:switch_asic_t1",
+    "beyondstorage:transceiver_sfp_1g",
+    "beyondstorage:gold_trace"
   ],
   "result": {
     "id": "beyondstorage:switch_b_t1"

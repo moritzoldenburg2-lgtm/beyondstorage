@@ -1,0 +1,17 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "mbc_g3"
+  },
+  "item": "beyondstorage:cpu_mbc_epyk_7401",
+  "slots": {
+    "pcie_lanes": 128
+  },
+  "stats": {
+    "clock_mhz": 2000,
+    "cores": 24,
+    "fe_per_tick": 440,
+    "idle_heat_hu": 50,
+    "load_heat_hu": 124
+  }
+}

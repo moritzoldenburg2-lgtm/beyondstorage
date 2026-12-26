@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:nic_25g_dual_sfp28_lp",
+    "beyondstorage:graphite_heatspreader",
+    "beyondstorage:optic_die"
+  ],
+  "result": {
+    "id": "beyondstorage:nic_25g_dual_sfp28_fh"
+  }
+}

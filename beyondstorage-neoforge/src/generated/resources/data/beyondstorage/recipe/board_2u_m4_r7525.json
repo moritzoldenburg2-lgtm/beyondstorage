@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:board_2u_e4_r750",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:board_2u_m4_r7525"
+  }
+}

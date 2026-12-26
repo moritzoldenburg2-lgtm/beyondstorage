@@ -1,0 +1,11 @@
+{
+  "category": "router",
+  "item": "beyondstorage:router_core_16p_800g",
+  "stats": {
+    "fe_per_tick": 9200,
+    "height_u": 4,
+    "idle_heat_hu": 420,
+    "load_heat_hu": 640,
+    "ports_provided": 16
+  }
+}

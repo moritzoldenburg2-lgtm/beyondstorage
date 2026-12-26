@@ -1,0 +1,18 @@
+{
+  "category": "gpu",
+  "compatibility": {
+    "lanes_required": 16,
+    "min_chassis_u": 4,
+    "required_chassis_tag": "sxm",
+    "slot_type": "sxm5"
+  },
+  "item": "beyondstorage:gpu_mbc_mi350x_oam",
+  "stats": {
+    "fe_per_tick": 7200,
+    "gpu_batch_factor": 56,
+    "gpu_gcu_per_sec": 64000,
+    "gpu_max_nodes": 327680,
+    "idle_heat_hu": 78,
+    "load_heat_hu": 346
+  }
+}

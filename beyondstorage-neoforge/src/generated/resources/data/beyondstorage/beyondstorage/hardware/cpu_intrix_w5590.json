@@ -1,0 +1,18 @@
+{
+  "category": "cpu",
+  "compatibility": {
+    "socket_id": "exon_g2"
+  },
+  "item": "beyondstorage:cpu_intrix_w5590",
+  "slots": {
+    "pcie_lanes": 32
+  },
+  "stats": {
+    "clock_mhz": 3333,
+    "cores": 4,
+    "fe_per_tick": 132,
+    "high_clock": true,
+    "idle_heat_hu": 26,
+    "load_heat_hu": 64
+  }
+}

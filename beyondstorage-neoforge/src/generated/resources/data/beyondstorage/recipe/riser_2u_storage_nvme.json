@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:riser_2u_balanced",
+    "beyondstorage:optic_bus",
+    "beyondstorage:gold_trace"
+  ],
+  "result": {
+    "id": "beyondstorage:riser_2u_storage_nvme"
+  }
+}

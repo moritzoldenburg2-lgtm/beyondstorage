@@ -1,0 +1,24 @@
+{
+  "category": "board",
+  "compatibility": {
+    "max_gpus": 1,
+    "memory_type": "ddr3",
+    "slot_type": "pcie_lp",
+    "socket_ids": [
+      "mbc_g3"
+    ]
+  },
+  "item": "beyondstorage:board_1u_m3_single",
+  "slots": {
+    "cpu_sockets": 1,
+    "expansion_slots": 2,
+    "onboard_drive_ports": 8,
+    "pcie_lanes": 48,
+    "ram_slots": 8
+  },
+  "stats": {
+    "fe_per_tick": 48,
+    "idle_heat_hu": 30,
+    "load_heat_hu": 30
+  }
+}

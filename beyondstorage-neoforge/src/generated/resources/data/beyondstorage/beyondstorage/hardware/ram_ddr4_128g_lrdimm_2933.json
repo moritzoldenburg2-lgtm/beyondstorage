@@ -1,0 +1,13 @@
+{
+  "category": "ram",
+  "compatibility": {
+    "memory_type": "ddr4"
+  },
+  "item": "beyondstorage:ram_ddr4_128g_lrdimm_2933",
+  "stats": {
+    "fe_per_tick": 56,
+    "idle_heat_hu": 9,
+    "load_heat_hu": 9,
+    "ram_mb": 131072
+  }
+}
