@@ -523,6 +523,24 @@ public final class TerminalMenu extends AbstractContainerMenu {
         }
     }
 
+    public void handleBulkHsmAssign(
+            ServerPlayer serverPlayer,
+            de.mts.beyondstorage.neoforge.network.terminal.BulkAssignStorageTierPayload payload
+    ) {
+        if (!(serverPlayer.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        long netId = resolveNetworkId(serverLevel);
+        if (runtime == null || netId <= 0L) {
+            return;
+        }
+        if (runtime.handleTerminalBulkHsmAssign(netId, payload) > 0) {
+            this.lastSentStorageTree = null;
+            forcePushTelemetry();
+        }
+    }
+
     private void handleInsertCarried(
             BeyondStorageRuntimeManager runtime,
             ServerLevel serverLevel,

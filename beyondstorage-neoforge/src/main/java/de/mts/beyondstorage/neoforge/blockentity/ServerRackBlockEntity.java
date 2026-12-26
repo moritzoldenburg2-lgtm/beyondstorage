@@ -673,6 +673,9 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     private static ItemStack applyModuleData(ItemStack baseCopy, RackDirectInteractionService.ModuleData data) {
         if (data.serverHardware() != null) {
             baseCopy.set(ModDataComponents.SERVER_HARDWARE.get(), data.serverHardware());
+            if (!data.serverHardware().customName().isEmpty()) {
+                baseCopy.set(DataComponents.CUSTOM_NAME, Component.literal(data.serverHardware().customName()));
+            }
         }
         if ("power_module_creative_8u".equals(data.itemId().getPath())) {
             baseCopy.remove(ModDataComponents.ENERGY_STORED.get());

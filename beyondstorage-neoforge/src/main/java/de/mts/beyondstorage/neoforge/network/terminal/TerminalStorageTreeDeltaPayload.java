@@ -41,11 +41,52 @@ public record TerminalStorageTreeDeltaPayload(
             long used,
             long capacity,
             int driveCount,
-            String label
+            String label,
+            String customName,
+            String shortId,
+            byte mediaCode,
+            String mediaSummary,
+            String mediaDetail,
+            long storageBwPerTick,
+            int currentHeatHu,
+            int maxHeatHu
     ) {
+        public ServerNodeView(
+                long serverModuleId,
+                long rackId,
+                BlockPos rackPos,
+                byte rackFacing3D,
+                int baseU,
+                int heightU,
+                int volumeId,
+                byte roleCode,
+                boolean manualOverride,
+                long used,
+                long capacity,
+                int driveCount,
+                String label
+        ) {
+            this(
+                    serverModuleId, rackId, rackPos, rackFacing3D, baseU, heightU, volumeId,
+                    roleCode, manualOverride, used, capacity, driveCount, label,
+                    "",
+                    de.mts.beyondstorage.core.rack.ServerIdentity.formatShortServerId(rackId, baseU, serverModuleId),
+                    de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_NONE,
+                    driveCount + "x DRV",
+                    driveCount + "x DRV",
+                    0L, 0, 0
+            );
+        }
+
         public ServerNodeView {
             rackPos = (rackPos == null) ? BlockPos.ZERO : rackPos.immutable();
             label = (label == null) ? "" : label;
+            customName = de.mts.beyondstorage.core.rack.ServerIdentity.sanitizeCustomName(customName);
+            shortId = (shortId == null || shortId.isBlank())
+                    ? de.mts.beyondstorage.core.rack.ServerIdentity.formatShortServerId(rackId, baseU, serverModuleId)
+                    : shortId;
+            mediaSummary = (mediaSummary == null) ? "" : mediaSummary;
+            mediaDetail = (mediaDetail == null) ? "" : mediaDetail;
         }
     }
 
@@ -144,6 +185,14 @@ public record TerminalStorageTreeDeltaPayload(
                 ByteBufCodecs.VAR_LONG.encode(buf, s.capacity);
                 ByteBufCodecs.VAR_INT.encode(buf, s.driveCount);
                 ByteBufCodecs.STRING_UTF8.encode(buf, s.label);
+                ByteBufCodecs.STRING_UTF8.encode(buf, s.customName);
+                ByteBufCodecs.STRING_UTF8.encode(buf, s.shortId);
+                buf.writeByte(s.mediaCode);
+                ByteBufCodecs.STRING_UTF8.encode(buf, s.mediaSummary);
+                ByteBufCodecs.STRING_UTF8.encode(buf, s.mediaDetail);
+                ByteBufCodecs.VAR_LONG.encode(buf, s.storageBwPerTick);
+                ByteBufCodecs.VAR_INT.encode(buf, s.currentHeatHu);
+                ByteBufCodecs.VAR_INT.encode(buf, s.maxHeatHu);
             }
         }
         ByteBufCodecs.VAR_INT.encode(buf, payload.policies.size());
@@ -199,7 +248,15 @@ public record TerminalStorageTreeDeltaPayload(
                         ByteBufCodecs.VAR_LONG.decode(buf),
                         ByteBufCodecs.VAR_LONG.decode(buf),
                         ByteBufCodecs.VAR_INT.decode(buf),
-                        ByteBufCodecs.STRING_UTF8.decode(buf)
+                        ByteBufCodecs.STRING_UTF8.decode(buf),
+                        ByteBufCodecs.STRING_UTF8.decode(buf),
+                        ByteBufCodecs.STRING_UTF8.decode(buf),
+                        buf.readByte(),
+                        ByteBufCodecs.STRING_UTF8.decode(buf),
+                        ByteBufCodecs.STRING_UTF8.decode(buf),
+                        ByteBufCodecs.VAR_LONG.decode(buf),
+                        ByteBufCodecs.VAR_INT.decode(buf),
+                        ByteBufCodecs.VAR_INT.decode(buf)
                 ));
             }
             volumes.add(new VolumeView(

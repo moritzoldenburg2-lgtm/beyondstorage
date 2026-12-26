@@ -24,7 +24,7 @@ public final class ServerProfileBuilder {
             ScalingSnapshot scaling
     ) {
         HardwareValidationResult result = HardwareProfileValidator.validate(server, lookup, scaling);
-        return result.profile().map(p -> p.toRackModuleSpec(moduleId));
+        return result.profile().map(p -> p.toRackModuleSpec(moduleId).withCustomName(server.customName()));
     }
 
     /**

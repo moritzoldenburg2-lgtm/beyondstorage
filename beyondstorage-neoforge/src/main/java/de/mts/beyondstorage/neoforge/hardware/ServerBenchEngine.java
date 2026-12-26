@@ -106,7 +106,8 @@ public final class ServerBenchEngine {
             DriveSlotInput[] driveSlots,
             Optional<Identifier> bezelId,
             Identifier[] frontSlots,
-            int storagePriority
+            int storagePriority,
+            String customName
     ) {
         public BenchSnapshot(
                 @Nullable Identifier baseId,
@@ -117,7 +118,7 @@ public final class ServerBenchEngine {
                 DriveSlotInput[] driveSlots
         ) {
             this(baseId, boardId, cpuOrBladeSlots, ramSlots, expansionSlots, driveSlots,
-                    Optional.empty(), new Identifier[FRONT_SLOT_COUNT], 0);
+                    Optional.empty(), new Identifier[FRONT_SLOT_COUNT], 0, "");
         }
 
         public BenchSnapshot(
@@ -130,7 +131,22 @@ public final class ServerBenchEngine {
                 Optional<Identifier> bezelId
         ) {
             this(baseId, boardId, cpuOrBladeSlots, ramSlots, expansionSlots, driveSlots,
-                    bezelId, new Identifier[FRONT_SLOT_COUNT], 0);
+                    bezelId, new Identifier[FRONT_SLOT_COUNT], 0, "");
+        }
+
+        public BenchSnapshot(
+                @Nullable Identifier baseId,
+                @Nullable Identifier boardId,
+                BladeSlotInput[] cpuOrBladeSlots,
+                Identifier[] ramSlots,
+                Identifier[] expansionSlots,
+                DriveSlotInput[] driveSlots,
+                Optional<Identifier> bezelId,
+                Identifier[] frontSlots,
+                int storagePriority
+        ) {
+            this(baseId, boardId, cpuOrBladeSlots, ramSlots, expansionSlots, driveSlots,
+                    bezelId, frontSlots, storagePriority, "");
         }
 
         public BenchSnapshot {
@@ -145,6 +161,7 @@ public final class ServerBenchEngine {
                     ServerHardwareComponent.MIN_STORAGE_PRIORITY,
                     ServerHardwareComponent.MAX_STORAGE_PRIORITY
             );
+            customName = de.mts.beyondstorage.core.rack.ServerIdentity.sanitizeCustomName(customName);
         }
 
         public static BenchSnapshot empty() {
@@ -157,7 +174,8 @@ public final class ServerBenchEngine {
                     new DriveSlotInput[DRIVE_SLOT_COUNT],
                     Optional.empty(),
                     new Identifier[FRONT_SLOT_COUNT],
-                    0
+                    0,
+                    ""
             );
         }
 
@@ -382,7 +400,8 @@ public final class ServerBenchEngine {
             Identifier[] expansionSlots,
             DriveSlotInput[] driveSlots,
             Identifier[] frontSlots,
-            int storagePriority
+            int storagePriority,
+            String customName
     ) {
         public UnpackedServerPlan(
                 Identifier chassisId,
@@ -393,7 +412,21 @@ public final class ServerBenchEngine {
                 DriveSlotInput[] driveSlots
         ) {
             this(chassisId, boardId, cpuOrBladeSlots, ramSlots, expansionSlots, driveSlots,
-                    new Identifier[FRONT_SLOT_COUNT], 0);
+                    new Identifier[FRONT_SLOT_COUNT], 0, "");
+        }
+
+        public UnpackedServerPlan(
+                Identifier chassisId,
+                @Nullable Identifier boardId,
+                BladeSlotInput[] cpuOrBladeSlots,
+                Identifier[] ramSlots,
+                Identifier[] expansionSlots,
+                DriveSlotInput[] driveSlots,
+                Identifier[] frontSlots,
+                int storagePriority
+        ) {
+            this(chassisId, boardId, cpuOrBladeSlots, ramSlots, expansionSlots, driveSlots,
+                    frontSlots, storagePriority, "");
         }
 
         public UnpackedServerPlan {
@@ -408,6 +441,7 @@ public final class ServerBenchEngine {
                     ServerHardwareComponent.MIN_STORAGE_PRIORITY,
                     ServerHardwareComponent.MAX_STORAGE_PRIORITY
             );
+            customName = de.mts.beyondstorage.core.rack.ServerIdentity.sanitizeCustomName(customName);
         }
 
         @Override
@@ -851,7 +885,8 @@ public final class ServerBenchEngine {
                 expansionSlots,
                 driveSlots,
                 frontSlots,
-                hw.storagePriority()
+                hw.storagePriority(),
+                hw.customName()
         );
     }
 
@@ -1036,7 +1071,8 @@ public final class ServerBenchEngine {
                 dryRunDriveRefs,
                 normalizedBezel,
                 frontModuleList,
-                snapshot.storagePriority()
+                snapshot.storagePriority(),
+                snapshot.customName()
         );
 
         HardwareValidationResult dryResult = HardwareProfileValidator.validate(dryRunComponent, lookup, effectiveScaling);
@@ -1117,7 +1153,8 @@ public final class ServerBenchEngine {
                 finalDriveRefs,
                 normalizedBezel,
                 frontModuleList,
-                snapshot.storagePriority()
+                snapshot.storagePriority(),
+                snapshot.customName()
         );
         HardwareValidationResult finalResult = newDrives.isEmpty()
                 ? dryResult
@@ -1397,6 +1434,57 @@ public final class ServerBenchEngine {
             return 5_000;
         }
         return Math.max(100, 10_000 / stepTicks);
+    }
+
+    /**
+     * Generates an automatic placeholder server name (for example {@code 1U-NVMe-Server} or
+     * {@code 4U-HDD-Server}) based on chassis height and installed drives/role.
+     */
+    public static String suggestServerPlaceholderName(BenchSnapshot snapshot, HardwareLookup lookup) {
+        if (snapshot == null || snapshot.baseId() == null) {
+            return "1U-Server";
+        }
+        int heightU = lookup.findByItem(snapshot.baseId())
+                .map(def -> Math.max(1, def.stats().heightU()))
+                .orElse(1);
+
+        int nvme = 0;
+        int sas = 0;
+        int sata = 0;
+        int hdd = 0;
+        for (DriveSlotInput d : snapshot.driveSlots()) {
+            if (d == null) {
+                continue;
+            }
+            HardwareDefinition def = lookup.findByItem(d.itemId()).orElse(null);
+            String ff = def != null ? def.compatibility().formFactor().orElse("") : "";
+            String iface = def != null ? def.compatibility().storageInterface().orElse("") : "";
+            byte media = de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.classifyDriveKey(
+                    d.itemId().getPath(), ff, iface);
+            switch (media) {
+                case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_NVME -> nvme++;
+                case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SAS -> sas++;
+                case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SATA -> sata++;
+                default -> hdd++;
+            }
+        }
+        if (nvme + sas + sata + hdd > 0) {
+            String role = (nvme >= Math.max(sas, Math.max(sata, hdd))) ? "NVMe"
+                    : (sas >= Math.max(sata, hdd) ? "SAS" : (sata >= hdd ? "SATA" : "HDD"));
+            return de.mts.beyondstorage.core.rack.ServerIdentity.suggestPlaceholderName(heightU, role);
+        }
+        if (snapshot.boardId() != null) {
+            HardwareDefinition boardDef = lookup.findByItem(snapshot.boardId()).orElse(null);
+            if (boardDef != null && isBladeBackplane(boardDef)) {
+                return de.mts.beyondstorage.core.rack.ServerIdentity.suggestPlaceholderName(heightU, "Blade");
+            }
+        }
+        for (Identifier expId : snapshot.expansionSlots()) {
+            if (expId != null && categoryOf(expId, lookup) == HardwareCategory.GPU) {
+                return de.mts.beyondstorage.core.rack.ServerIdentity.suggestPlaceholderName(heightU, "GPU");
+            }
+        }
+        return de.mts.beyondstorage.core.rack.ServerIdentity.suggestPlaceholderName(heightU, "Compute");
     }
 
     /**

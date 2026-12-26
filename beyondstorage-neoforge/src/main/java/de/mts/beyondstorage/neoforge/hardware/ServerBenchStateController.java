@@ -88,6 +88,7 @@ public final class ServerBenchStateController<S> {
     private boolean editingExistingServer;
     private boolean suppressNextUnpack;
     private int storagePriority;
+    private String customServerName = "";
     private S guardedOutputSnapshot;
 
     public ServerBenchStateController(SlotStore<S> store, StackAdapter<S> adapter) {
@@ -130,6 +131,14 @@ public final class ServerBenchStateController<S> {
                 ServerHardwareComponent.MIN_STORAGE_PRIORITY,
                 ServerHardwareComponent.MAX_STORAGE_PRIORITY
         );
+    }
+
+    public String getCustomServerName() {
+        return this.customServerName;
+    }
+
+    public void setCustomServerName(String customServerName) {
+        this.customServerName = de.mts.beyondstorage.core.rack.ServerIdentity.sanitizeCustomName(customServerName);
     }
 
     public void adjustStoragePriority(int delta) {
@@ -400,6 +409,7 @@ public final class ServerBenchStateController<S> {
                     }
                 }
                 this.storagePriority = plan.storagePriority();
+                this.customServerName = plan.customName();
                 this.editingExistingServer = true;
                 this.suppressNextUnpack = false;
                 this.guardedOutputSnapshot = this.adapter.empty();
@@ -522,7 +532,7 @@ public final class ServerBenchStateController<S> {
             }
         }
 
-        return new BenchSnapshot(baseId, boardId, cpusOrBlades, rams, exps, drives, bezelId, fronts, this.storagePriority);
+        return new BenchSnapshot(baseId, boardId, cpusOrBlades, rams, exps, drives, bezelId, fronts, this.storagePriority, this.customServerName);
     }
 
     /**
@@ -586,6 +596,7 @@ public final class ServerBenchStateController<S> {
                     this.store.setItemRaw(i, this.adapter.empty());
                 }
                 this.storagePriority = 0;
+                this.customServerName = "";
             });
             return true;
         }
@@ -682,5 +693,6 @@ public final class ServerBenchStateController<S> {
         this.guardedOutputSnapshot = this.adapter.empty();
         this.editingExistingServer = false;
         this.storagePriority = 0;
+        this.customServerName = "";
     }
 }

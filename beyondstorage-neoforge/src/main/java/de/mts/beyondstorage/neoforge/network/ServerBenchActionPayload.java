@@ -30,8 +30,12 @@ public record ServerBenchActionPayload(
     public static final byte ACTION_CRAFT_MISSING = 8;
     public static final byte ACTION_TOGGLE_AUTO_REFILL = 9;
     public static final byte ACTION_SET_BATCH_MULTIPLIER = 10;
+    public static final byte ACTION_SET_SERVER_NAME = 11;
+    public static final byte ACTION_DRAWER_PICKUP = 12;
+    public static final byte ACTION_DRAWER_QUICK_INSERT_BENCH = 13;
+    public static final byte ACTION_DRAWER_RETURN_CARRIED = 14;
 
-    public static final int MAX_TEXT_LENGTH = 64;
+    public static final int MAX_TEXT_LENGTH = 96;
 
     public static final CustomPacketPayload.Type<ServerBenchActionPayload> TYPE =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "server_bench_action"));

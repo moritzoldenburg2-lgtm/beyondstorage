@@ -73,5 +73,10 @@ public final class ModNetworking {
                 de.mts.beyondstorage.neoforge.network.terminal.TerminalHsmActionPayload.STREAM_CODEC,
                 de.mts.beyondstorage.neoforge.network.terminal.TerminalHsmActionPayload::handleOnServer
         );
+        registrar.playToServer(
+                de.mts.beyondstorage.neoforge.network.terminal.BulkAssignStorageTierPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.terminal.BulkAssignStorageTierPayload.STREAM_CODEC,
+                de.mts.beyondstorage.neoforge.network.terminal.BulkAssignStorageTierPayload::handleOnServer
+        );
     }
 }

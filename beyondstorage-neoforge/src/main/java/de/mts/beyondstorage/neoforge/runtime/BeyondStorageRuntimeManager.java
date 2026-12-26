@@ -2042,6 +2042,60 @@ public final class BeyondStorageRuntimeManager {
     }
 
     /**
+     * Collects all visible plain blank server-hardware items from the network connected to
+     * {@code benchPos} for the Server Bench left component drawer.
+     */
+    public List<de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload.NetworkComponentEntry> queryBenchHardwareStock(
+            NodePos benchPos,
+            java.util.function.Predicate<Identifier> hardwarePredicate
+    ) {
+        if (hardwarePredicate == null) {
+            return List.of();
+        }
+        List<de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload.NetworkComponentEntry> res =
+                withExclusiveBarrier(topo -> {
+                    ManagedNetwork net = topo.getNetworkAt(benchPos);
+                    if (net == null) {
+                        return List.of();
+                    }
+                    NetworkState state = net.getState();
+                    if (!state.getPowerGrid().isPowered() || state.hasPortDeficit()) {
+                        return List.of();
+                    }
+                    Map<Identifier, Long> aggregated = new LinkedHashMap<>();
+                    StoragePool pool = state.getStoragePool();
+                    pool.forEachEntry(ResourceKind.ITEM, (key, amount) -> {
+                        if (amount <= 0L) {
+                            return;
+                        }
+                        String canonical = this.interner.getCanonicalId(key);
+                        if (canonical == null || canonical.isEmpty() || canonical.indexOf('|') >= 0) {
+                            return;
+                        }
+                        Identifier itemId = Identifier.tryParse(canonical);
+                        if (itemId == null || !hardwarePredicate.test(itemId)) {
+                            return;
+                        }
+                        aggregated.merge(itemId, amount, Long::sum);
+                    });
+                    if (aggregated.isEmpty()) {
+                        return List.of();
+                    }
+                    List<de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload.NetworkComponentEntry> out =
+                            new ArrayList<>(aggregated.size());
+                    for (Map.Entry<Identifier, Long> e : aggregated.entrySet()) {
+                        out.add(new de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload.NetworkComponentEntry(
+                                e.getKey(), e.getValue()
+                        ));
+                    }
+                    out.sort(Comparator.comparing(e -> e.itemId().toString()));
+                    int cap = de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload.MAX_DRAWER_ENTRIES;
+                    return (out.size() > cap) ? out.subList(0, cap) : out;
+                });
+        return (res == null) ? List.of() : res;
+    }
+
+    /**
      * Checks how many plain items of {@code itemId} can currently be inserted into {@code networkId}'s
      * storage pool (simulated against both {@code StoragePool} free space and {@code BandwidthPool}).
      */
@@ -3847,7 +3901,11 @@ public final class BeyondStorageRuntimeManager {
                     }
                     RackState rack = state.getRack(sn.rackId());
                     RackModuleSpec mod = (rack != null) ? rack.getModuleAtBaseU(sn.baseU()) : null;
-                    int heightU = (mod != null) ? mod.getHeightU() : 1;
+                    int heightU = (mod != null) ? mod.getHeightU() : sn.heightU();
+                    String customName = (mod != null) ? mod.getCustomName() : sn.customName();
+                    byte mediaCode = sn.mediaCode();
+                    String mediaSummary = sn.mediaSummary();
+                    String mediaDetail = sn.mediaDetail();
                     String label = null;
                     if (rPos != null && this.server.isSameThread()) {
                         ServerLevel rLevel = this.server.getLevel(rPos.toDimensionKey());
@@ -3855,14 +3913,43 @@ public final class BeyondStorageRuntimeManager {
                                 && rLevel.getBlockEntity(bp) instanceof ServerRackBlockEntity rbe) {
                             ItemStack modStack = rbe.peekModuleAt(sn.baseU());
                             if (!modStack.isEmpty()) {
-                                label = trimText(modStack.getHoverName().getString(), 24);
+                                ServerHardwareComponent hw = modStack.get(ModDataComponents.SERVER_HARDWARE.get());
+                                if (hw != null) {
+                                    if (!hw.customName().isEmpty()) {
+                                        customName = hw.customName();
+                                    }
+                                    HardwareLookup hwLookup = HardwareLookup.fromRegistry(rLevel.registryAccess());
+                                    int nvme = 0, sas = 0, sata = 0, hdd = 0;
+                                    for (ServerHardwareComponent.DriveRef ref : hw.drives()) {
+                                        var dDef = hwLookup.findByItem(ref.driveItemId()).orElse(null);
+                                        String ff = dDef != null ? dDef.compatibility().formFactor().orElse("") : "";
+                                        String iface = dDef != null ? dDef.compatibility().storageInterface().orElse("") : "";
+                                        byte m = de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.classifyDriveKey(
+                                                ref.driveItemId().getPath(), ff, iface);
+                                        switch (m) {
+                                            case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_NVME -> nvme++;
+                                            case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SAS -> sas++;
+                                            case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SATA -> sata++;
+                                            default -> hdd++;
+                                        }
+                                    }
+                                    var summary = de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.summarize(nvme, sas, sata, hdd);
+                                    mediaCode = summary.mediaCode();
+                                    mediaSummary = summary.badgeText();
+                                    mediaDetail = summary.detailText();
+                                }
+                                label = trimText(!customName.isEmpty() ? customName : modStack.getHoverName().getString(), 28);
                             }
                         }
                     }
                     if (label == null || label.isEmpty()) {
-                        label = (mod != null)
-                                ? formatServerUtilizationLabel(mod.getFrontVariant(), heightU, mod.isPulloutCapable())
-                                : ("SRV #" + sn.serverModuleId());
+                        if (!customName.isEmpty()) {
+                            label = trimText(customName, 28);
+                        } else {
+                            label = (mod != null)
+                                    ? formatServerUtilizationLabel(mod.getFrontVariant(), heightU, mod.isPulloutCapable())
+                                    : ("SRV #" + sn.serverModuleId());
+                        }
                     }
                     srvs.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.ServerNodeView(
                             sn.serverModuleId(),
@@ -3877,7 +3964,15 @@ public final class BeyondStorageRuntimeManager {
                             sn.used(),
                             sn.capacity(),
                             sn.partitionCount(),
-                            label
+                            label,
+                            customName,
+                            sn.shortId(),
+                            mediaCode,
+                            mediaSummary,
+                            mediaDetail,
+                            sn.storageBwPerTick(),
+                            sn.currentHeatHu(),
+                            sn.maxHeatHu()
                     ));
                 }
                 vols.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.VolumeView(
@@ -3952,6 +4047,37 @@ public final class BeyondStorageRuntimeManager {
             return didChange;
         });
         return Boolean.TRUE.equals(changed);
+    }
+
+    public int handleTerminalBulkHsmAssign(
+            long networkId,
+            de.mts.beyondstorage.neoforge.network.terminal.BulkAssignStorageTierPayload payload
+    ) {
+        if (networkId <= 0L || payload == null) {
+            return 0;
+        }
+        Integer changed = withExclusiveBarrier(topo -> {
+            ManagedNetwork managed = topo.getNetwork(networkId);
+            if (managed == null) {
+                return 0;
+            }
+            syncNetworkHsmColumnIndices(managed);
+            int count = managed.getHsmController().bulkAssignServers(
+                    payload.serverModuleIds(),
+                    payload.appliesRole(),
+                    payload.roleCode(),
+                    payload.appliesVolume(),
+                    payload.targetVolumeId(),
+                    managed.getState(),
+                    this.interner,
+                    ITEM_TAG_RESOLVER
+            );
+            if (count > 0) {
+                this.savedData.setDirty();
+            }
+            return count;
+        });
+        return (changed != null) ? changed : 0;
     }
 
     public de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload buildTerminalRecipesDelta(
@@ -4143,10 +4269,13 @@ public final class BeyondStorageRuntimeManager {
             int height = localModules.getHeightAtBaseU(baseU);
             if (!stack.isEmpty() && height > 0) {
                 mask |= RackState.spanMask(baseU, height);
-                String name = stack.getHoverName().getString();
+                ServerHardwareComponent hw = stack.get(ModDataComponents.SERVER_HARDWARE.get());
+                String name = (hw != null && !hw.customName().isEmpty())
+                        ? hw.customName()
+                        : stack.getHoverName().getString();
                 modules.add(new RackModuleUiEntry(
                         baseU, height, RackModuleKind.SERVER, ServerFrontVariant.NONE,
-                        UiTokens.STATUS_CODE_OFF, "MOD", trimText(name, 22), height + "U",
+                        UiTokens.STATUS_CODE_OFF, "MOD", trimText(name, 28), height + "U",
                         0, 0, 0, 0, 0, 0, 0, 0, 0, 0L, 0, 0L, 0, 0, 0, 0L, 0L, 0L, 0L, 0L
                 ));
             }
@@ -4174,9 +4303,19 @@ public final class BeyondStorageRuntimeManager {
     ) {
         byte kind = spec.getKind();
         byte frontVariant = spec.getFrontVariant();
-        String displayName = !stack.isEmpty()
-                ? trimText(stack.getHoverName().getString(), 24)
-                : defaultNameForKind(kind, spec.getHeightU());
+        ServerHardwareComponent hwForName = !stack.isEmpty()
+                ? stack.get(ModDataComponents.SERVER_HARDWARE.get())
+                : null;
+        String displayName;
+        if (hwForName != null && !hwForName.customName().isEmpty()) {
+            displayName = trimText(hwForName.customName(), 28);
+        } else if (!spec.getCustomName().isEmpty()) {
+            displayName = trimText(spec.getCustomName(), 28);
+        } else if (!stack.isEmpty()) {
+            displayName = trimText(stack.getHoverName().getString(), 28);
+        } else {
+            displayName = defaultNameForKind(kind, spec.getHeightU());
+        }
 
         int currentHeat = spec.getIdleHeatHu();
         int maxHeat = spec.getMaxHeatHu();

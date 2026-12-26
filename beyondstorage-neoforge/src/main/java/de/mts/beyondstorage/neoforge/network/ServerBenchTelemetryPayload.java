@@ -27,10 +27,13 @@ public record ServerBenchTelemetryPayload(
         int batchMultiplier,
         String lastStatusCode,
         List<BlueprintSummaryEntry> blueprints,
-        List<BomEntry> selectedBom
+        List<BomEntry> selectedBom,
+        String customServerName,
+        List<NetworkComponentEntry> networkComponents
 ) implements CustomPacketPayload {
     public static final int MAX_BLUEPRINT_ENTRIES = 64;
     public static final int MAX_BOM_ENTRIES = 128;
+    public static final int MAX_DRAWER_ENTRIES = 768;
 
     public static final Type<ServerBenchTelemetryPayload> TYPE =
             new Type<>(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "server_bench_telemetry"));
@@ -65,11 +68,42 @@ public record ServerBenchTelemetryPayload(
         }
     }
 
+    public record NetworkComponentEntry(
+            Identifier itemId,
+            long count
+    ) {
+        public NetworkComponentEntry {
+            count = Math.max(0L, count);
+        }
+    }
+
+    public ServerBenchTelemetryPayload(
+            BlockPos pos,
+            long networkId,
+            boolean online,
+            boolean powered,
+            boolean hasPortDeficit,
+            boolean autoRefillEnabled,
+            String selectedBlueprintId,
+            int batchMultiplier,
+            String lastStatusCode,
+            List<BlueprintSummaryEntry> blueprints,
+            List<BomEntry> selectedBom
+    ) {
+        this(
+                pos, networkId, online, powered, hasPortDeficit, autoRefillEnabled,
+                selectedBlueprintId, batchMultiplier, lastStatusCode, blueprints, selectedBom,
+                "", List.of()
+        );
+    }
+
     public ServerBenchTelemetryPayload {
         selectedBlueprintId = (selectedBlueprintId == null) ? "" : selectedBlueprintId;
         lastStatusCode = (lastStatusCode == null) ? "" : lastStatusCode;
         blueprints = (blueprints == null) ? List.of() : List.copyOf(blueprints);
         selectedBom = (selectedBom == null) ? List.of() : List.copyOf(selectedBom);
+        customServerName = de.mts.beyondstorage.core.rack.ServerIdentity.sanitizeCustomName(customServerName);
+        networkComponents = (networkComponents == null) ? List.of() : List.copyOf(networkComponents);
     }
 
     public static final StreamCodec<RegistryFriendlyByteBuf, ServerBenchTelemetryPayload> STREAM_CODEC =
@@ -109,10 +143,20 @@ public record ServerBenchTelemetryPayload(
                         selectedBom.add(new BomEntry(itemId, requiredPerUnit, inNetwork, inInventory, missing, craftable));
                     }
 
+                    String customServerName = ByteBufCodecs.STRING_UTF8.decode(buf);
+                    int drawerCount = Math.min(MAX_DRAWER_ENTRIES, Math.max(0, ByteBufCodecs.VAR_INT.decode(buf)));
+                    List<NetworkComponentEntry> networkComponents = new ArrayList<>(drawerCount);
+                    for (int i = 0; i < drawerCount; i++) {
+                        Identifier itemId = Identifier.STREAM_CODEC.decode(buf);
+                        long count = ByteBufCodecs.VAR_LONG.decode(buf);
+                        networkComponents.add(new NetworkComponentEntry(itemId, count));
+                    }
+
                     return new ServerBenchTelemetryPayload(
                             pos, networkId, online, powered, hasPortDeficit,
                             autoRefillEnabled, selectedBlueprintId, batchMultiplier,
-                            lastStatusCode, blueprints, selectedBom
+                            lastStatusCode, blueprints, selectedBom,
+                            customServerName, networkComponents
                     );
                 }
 
@@ -149,6 +193,15 @@ public record ServerBenchTelemetryPayload(
                         ByteBufCodecs.VAR_INT.encode(buf, e.inInventory);
                         ByteBufCodecs.VAR_LONG.encode(buf, e.missing);
                         buf.writeBoolean(e.craftable);
+                    }
+
+                    ByteBufCodecs.STRING_UTF8.encode(buf, value.customServerName);
+                    int drawerCount = Math.min(MAX_DRAWER_ENTRIES, value.networkComponents.size());
+                    ByteBufCodecs.VAR_INT.encode(buf, drawerCount);
+                    for (int i = 0; i < drawerCount; i++) {
+                        NetworkComponentEntry e = value.networkComponents.get(i);
+                        Identifier.STREAM_CODEC.encode(buf, e.itemId);
+                        ByteBufCodecs.VAR_LONG.encode(buf, e.count);
                     }
                 }
             };

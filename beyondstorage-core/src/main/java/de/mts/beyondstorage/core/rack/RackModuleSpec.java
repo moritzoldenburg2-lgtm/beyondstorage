@@ -31,6 +31,7 @@ public final class RackModuleSpec {
     private final long maxStorageBwUnitsPerTick;
     private final boolean pulloutCapable;
     private final boolean creativePower;
+    private final String customName;
 
     public RackModuleSpec(
             long moduleId,
@@ -185,6 +186,39 @@ public final class RackModuleSpec {
             boolean pulloutCapable,
             boolean creativePower
     ) {
+        this(
+                moduleId, kind, frontVariant, heightU, portsProvided, portsConsumed,
+                bandwidthPerTick, idleHeatHu, maxHeatHu, coolingCapacityHu, fePerTick,
+                energyCapacityFe, energyIoPerTick, partitionIds, computeProfile,
+                chassisBaseHeatHu, internalFanCoolingHu, storagePriority,
+                maxStorageBwUnitsPerTick, pulloutCapable, creativePower, ""
+        );
+    }
+
+    public RackModuleSpec(
+            long moduleId,
+            byte kind,
+            byte frontVariant,
+            int heightU,
+            int portsProvided,
+            int portsConsumed,
+            int bandwidthPerTick,
+            int idleHeatHu,
+            int maxHeatHu,
+            int coolingCapacityHu,
+            int fePerTick,
+            long energyCapacityFe,
+            long energyIoPerTick,
+            long[] partitionIds,
+            ComputeProfile computeProfile,
+            int chassisBaseHeatHu,
+            int internalFanCoolingHu,
+            int storagePriority,
+            long maxStorageBwUnitsPerTick,
+            boolean pulloutCapable,
+            boolean creativePower,
+            String customName
+    ) {
         if (!RackModuleKind.isValid(kind)) {
             throw new IllegalArgumentException("Invalid RackModuleKind: " + kind);
         }
@@ -248,6 +282,7 @@ public final class RackModuleSpec {
         this.maxStorageBwUnitsPerTick = maxStorageBwUnitsPerTick;
         this.pulloutCapable = pulloutCapable;
         this.creativePower = creativePower;
+        this.customName = ServerIdentity.sanitizeCustomName(customName);
     }
 
     public static RackModuleSpec server(
@@ -576,6 +611,41 @@ public final class RackModuleSpec {
 
     public boolean isCreativePower() {
         return this.creativePower;
+    }
+
+    public String getCustomName() {
+        return this.customName;
+    }
+
+    public RackModuleSpec withCustomName(String newCustomName) {
+        String sanitized = ServerIdentity.sanitizeCustomName(newCustomName);
+        if (this.customName.equals(sanitized)) {
+            return this;
+        }
+        return new RackModuleSpec(
+                this.moduleId,
+                this.kind,
+                this.frontVariant,
+                this.heightU,
+                this.portsProvided,
+                this.portsConsumed,
+                this.bandwidthPerTick,
+                this.idleHeatHu,
+                this.maxHeatHu,
+                this.coolingCapacityHu,
+                this.fePerTick,
+                this.energyCapacityFe,
+                this.energyIoPerTick,
+                this.partitionIds,
+                this.computeProfile,
+                this.chassisBaseHeatHu,
+                this.internalFanCoolingHu,
+                this.storagePriority,
+                this.maxStorageBwUnitsPerTick,
+                this.pulloutCapable,
+                this.creativePower,
+                sanitized
+        );
     }
 
     long[] rawPartitionIds() {

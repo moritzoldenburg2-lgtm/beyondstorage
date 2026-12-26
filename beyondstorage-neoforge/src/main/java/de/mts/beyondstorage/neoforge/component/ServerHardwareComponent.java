@@ -2,6 +2,7 @@ package de.mts.beyondstorage.neoforge.component;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import de.mts.beyondstorage.core.rack.ServerIdentity;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -27,10 +28,12 @@ public record ServerHardwareComponent(
         List<DriveRef> drives,
         Optional<Identifier> bezelId,
         List<Identifier> frontModules,
-        int storagePriority
+        int storagePriority,
+        String customName
 ) {
     public static final int MIN_STORAGE_PRIORITY = -100;
     public static final int MAX_STORAGE_PRIORITY = 100;
+    public static final int MAX_CUSTOM_NAME_LENGTH = ServerIdentity.MAX_CUSTOM_NAME_LENGTH;
 
     public static final Codec<ServerHardwareComponent> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Identifier.CODEC.fieldOf("chassis_id").forGetter(ServerHardwareComponent::chassisId),
@@ -42,22 +45,52 @@ public record ServerHardwareComponent(
             DriveRef.CODEC.listOf().optionalFieldOf("drives", List.of()).forGetter(ServerHardwareComponent::drives),
             Identifier.CODEC.optionalFieldOf("bezel_id").forGetter(ServerHardwareComponent::bezelId),
             Identifier.CODEC.listOf().optionalFieldOf("front_modules", List.of()).forGetter(ServerHardwareComponent::frontModules),
-            Codec.INT.optionalFieldOf("storage_priority", 0).forGetter(ServerHardwareComponent::storagePriority)
+            Codec.INT.optionalFieldOf("storage_priority", 0).forGetter(ServerHardwareComponent::storagePriority),
+            Codec.STRING.optionalFieldOf("custom_name", "").forGetter(ServerHardwareComponent::customName)
     ).apply(instance, ServerHardwareComponent::new));
 
-    public static final StreamCodec<ByteBuf, ServerHardwareComponent> STREAM_CODEC = StreamCodec.composite(
-            Identifier.STREAM_CODEC, ServerHardwareComponent::chassisId,
-            Identifier.STREAM_CODEC, ServerHardwareComponent::boardId,
-            InstalledBlade.STREAM_CODEC.apply(ByteBufCodecs.list()), ServerHardwareComponent::cpuOrBladeIds,
-            Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()), ServerHardwareComponent::ramIds,
-            Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()), ServerHardwareComponent::gpuIds,
-            Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()), ServerHardwareComponent::cardIds,
-            DriveRef.STREAM_CODEC.apply(ByteBufCodecs.list()), ServerHardwareComponent::drives,
-            ByteBufCodecs.optional(Identifier.STREAM_CODEC), ServerHardwareComponent::bezelId,
-            Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()), ServerHardwareComponent::frontModules,
-            ByteBufCodecs.VAR_INT, ServerHardwareComponent::storagePriority,
-            ServerHardwareComponent::new
-    );
+    private static final StreamCodec<ByteBuf, List<InstalledBlade>> BLADE_LIST_CODEC =
+            InstalledBlade.STREAM_CODEC.apply(ByteBufCodecs.list());
+    private static final StreamCodec<ByteBuf, List<Identifier>> ID_LIST_CODEC =
+            Identifier.STREAM_CODEC.apply(ByteBufCodecs.list());
+    private static final StreamCodec<ByteBuf, List<DriveRef>> DRIVE_LIST_CODEC =
+            DriveRef.STREAM_CODEC.apply(ByteBufCodecs.list());
+    private static final StreamCodec<ByteBuf, Optional<Identifier>> OPT_ID_CODEC =
+            ByteBufCodecs.optional(Identifier.STREAM_CODEC);
+
+    public static final StreamCodec<ByteBuf, ServerHardwareComponent> STREAM_CODEC = new StreamCodec<>() {
+        @Override
+        public ServerHardwareComponent decode(ByteBuf buf) {
+            return new ServerHardwareComponent(
+                    Identifier.STREAM_CODEC.decode(buf),
+                    Identifier.STREAM_CODEC.decode(buf),
+                    BLADE_LIST_CODEC.decode(buf),
+                    ID_LIST_CODEC.decode(buf),
+                    ID_LIST_CODEC.decode(buf),
+                    ID_LIST_CODEC.decode(buf),
+                    DRIVE_LIST_CODEC.decode(buf),
+                    OPT_ID_CODEC.decode(buf),
+                    ID_LIST_CODEC.decode(buf),
+                    ByteBufCodecs.VAR_INT.decode(buf),
+                    ByteBufCodecs.STRING_UTF8.decode(buf)
+            );
+        }
+
+        @Override
+        public void encode(ByteBuf buf, ServerHardwareComponent value) {
+            Identifier.STREAM_CODEC.encode(buf, value.chassisId);
+            Identifier.STREAM_CODEC.encode(buf, value.boardId);
+            BLADE_LIST_CODEC.encode(buf, value.cpuOrBladeIds);
+            ID_LIST_CODEC.encode(buf, value.ramIds);
+            ID_LIST_CODEC.encode(buf, value.gpuIds);
+            ID_LIST_CODEC.encode(buf, value.cardIds);
+            DRIVE_LIST_CODEC.encode(buf, value.drives);
+            OPT_ID_CODEC.encode(buf, value.bezelId);
+            ID_LIST_CODEC.encode(buf, value.frontModules);
+            ByteBufCodecs.VAR_INT.encode(buf, value.storagePriority);
+            ByteBufCodecs.STRING_UTF8.encode(buf, value.customName);
+        }
+    };
 
     public ServerHardwareComponent(
             Identifier chassisId,
@@ -68,7 +101,7 @@ public record ServerHardwareComponent(
             List<Identifier> cardIds,
             List<DriveRef> drives
     ) {
-        this(chassisId, boardId, cpuOrBladeIds, ramIds, gpuIds, cardIds, drives, Optional.empty(), List.of(), 0);
+        this(chassisId, boardId, cpuOrBladeIds, ramIds, gpuIds, cardIds, drives, Optional.empty(), List.of(), 0, "");
     }
 
     public ServerHardwareComponent(
@@ -81,7 +114,22 @@ public record ServerHardwareComponent(
             List<DriveRef> drives,
             Optional<Identifier> bezelId
     ) {
-        this(chassisId, boardId, cpuOrBladeIds, ramIds, gpuIds, cardIds, drives, bezelId, List.of(), 0);
+        this(chassisId, boardId, cpuOrBladeIds, ramIds, gpuIds, cardIds, drives, bezelId, List.of(), 0, "");
+    }
+
+    public ServerHardwareComponent(
+            Identifier chassisId,
+            Identifier boardId,
+            List<InstalledBlade> cpuOrBladeIds,
+            List<Identifier> ramIds,
+            List<Identifier> gpuIds,
+            List<Identifier> cardIds,
+            List<DriveRef> drives,
+            Optional<Identifier> bezelId,
+            List<Identifier> frontModules,
+            int storagePriority
+    ) {
+        this(chassisId, boardId, cpuOrBladeIds, ramIds, gpuIds, cardIds, drives, bezelId, frontModules, storagePriority, "");
     }
 
     public ServerHardwareComponent {
@@ -95,6 +143,7 @@ public record ServerHardwareComponent(
         Objects.requireNonNull(bezelId, "bezelId");
         frontModules = (frontModules == null) ? List.of() : List.copyOf(frontModules);
         storagePriority = Math.clamp(storagePriority, MIN_STORAGE_PRIORITY, MAX_STORAGE_PRIORITY);
+        customName = ServerIdentity.sanitizeCustomName(customName);
     }
 
     public ServerHardwareComponent withBezel(Optional<Identifier> bezel) {
@@ -112,7 +161,8 @@ public record ServerHardwareComponent(
                 this.drives,
                 normalized,
                 this.frontModules,
-                this.storagePriority
+                this.storagePriority,
+                this.customName
         );
     }
 
@@ -128,7 +178,8 @@ public record ServerHardwareComponent(
                 newDrives,
                 this.bezelId,
                 this.frontModules,
-                this.storagePriority
+                this.storagePriority,
+                this.customName
         );
     }
 
@@ -144,7 +195,8 @@ public record ServerHardwareComponent(
                 this.drives,
                 this.bezelId,
                 newFrontModules,
-                this.storagePriority
+                this.storagePriority,
+                this.customName
         );
     }
 
@@ -163,7 +215,28 @@ public record ServerHardwareComponent(
                 this.drives,
                 this.bezelId,
                 this.frontModules,
-                clamped
+                clamped,
+                this.customName
+        );
+    }
+
+    public ServerHardwareComponent withCustomName(String newCustomName) {
+        String sanitized = ServerIdentity.sanitizeCustomName(newCustomName);
+        if (this.customName.equals(sanitized)) {
+            return this;
+        }
+        return new ServerHardwareComponent(
+                this.chassisId,
+                this.boardId,
+                this.cpuOrBladeIds,
+                this.ramIds,
+                this.gpuIds,
+                this.cardIds,
+                this.drives,
+                this.bezelId,
+                this.frontModules,
+                this.storagePriority,
+                sanitized
         );
     }
 

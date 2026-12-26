@@ -755,6 +755,15 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.tooltip.gpu.form_fh_single", "FH Single-Slot");
         add("beyondstorage.tooltip.gpu.form_fh_dual", "FH Dual-Slot");
         add("beyondstorage.tooltip.gpu.form_sxm", "SXM Mezzanine");
+
+        // HOTFIX-02: server naming, in-place blueprints, smart bench drawer & TrueNAS 5 TREE (zero emojis)
+        add("beyondstorage.tooltip.label.server_name", "Name");
+        add("beyondstorage.ui.bench.server_name", "SERVER NAME");
+        add("beyondstorage.ui.bench.tab_telemetry", "TELEM");
+        add("beyondstorage.ui.bench.drawer_title", "NET PARTS");
+        add("beyondstorage.ui.bench.smart_on", "SMART");
+        add("beyondstorage.ui.bench.smart_off", "ALL");
+        add("beyondstorage.ui.bench.no_network_link", "NO NETWORK LINK");
     }
 
     static String humanize(String path) {

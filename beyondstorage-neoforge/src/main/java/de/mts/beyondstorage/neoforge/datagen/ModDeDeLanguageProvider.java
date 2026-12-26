@@ -733,6 +733,15 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.tooltip.gpu.form_fh_single", "FH Single-Slot");
         add("beyondstorage.tooltip.gpu.form_fh_dual", "FH Dual-Slot");
         add("beyondstorage.tooltip.gpu.form_sxm", "SXM Mezzanine");
+
+        // HOTFIX-02: server naming, in-place blueprints, smart bench drawer & TrueNAS 5 TREE (zero emojis)
+        add("beyondstorage.tooltip.label.server_name", "Name");
+        add("beyondstorage.ui.bench.server_name", "SERVERNAME");
+        add("beyondstorage.ui.bench.tab_telemetry", "TELEM");
+        add("beyondstorage.ui.bench.drawer_title", "NETZ-TEILE");
+        add("beyondstorage.ui.bench.smart_on", "SMART");
+        add("beyondstorage.ui.bench.smart_off", "ALLE");
+        add("beyondstorage.ui.bench.no_network_link", "KEIN NETZWERKLINK");
     }
 
     private static String translateItem(String path) {

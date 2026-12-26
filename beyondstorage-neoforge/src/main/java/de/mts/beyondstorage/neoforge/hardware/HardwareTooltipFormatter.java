@@ -986,6 +986,13 @@ public final class HardwareTooltipFormatter {
             ItemNameResolver names,
             List<TooltipLine> lines
     ) {
+        if (!hw.customName().isEmpty()) {
+            lines.add(TooltipLine.labeled(
+                    tr.translate("beyondstorage.tooltip.label.server_name"),
+                    hw.customName(),
+                    UiTokens.ACCENT_CYAN
+            ));
+        }
         lines.add(TooltipLine.labeled(
                 tr.translate("beyondstorage.tooltip.label.board"),
                 names.resolveName(hw.boardId()),

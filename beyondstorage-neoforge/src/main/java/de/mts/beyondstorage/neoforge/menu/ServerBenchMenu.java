@@ -51,32 +51,33 @@ import java.util.function.Consumer;
  * backing, atomic non-destructive unpack/save, and server-authoritative partition registration).
  */
 public final class ServerBenchMenu extends AbstractContainerMenu {
-    public static final int IMAGE_WIDTH = 408;
-    public static final int IMAGE_HEIGHT = 276;
+    public static final int IMAGE_WIDTH = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.MAIN_W;
+    public static final int IMAGE_HEIGHT = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.MAIN_H;
 
-    public static final int BASE_SLOT_X = 24;
-    public static final int BASE_SLOT_Y = 36;
-    public static final int BOARD_SLOT_X = 24;
-    public static final int BOARD_SLOT_Y = 66;
-    public static final int BEZEL_SLOT_X = 24;
-    public static final int BEZEL_SLOT_Y = 96;
-    public static final int FRONT_START_X = 15;
-    public static final int FRONT_START_Y = 129;
+    public static final int BASE_SLOT_X = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.BASE_SLOT_X;
+    public static final int BASE_SLOT_Y = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.BASE_SLOT_Y;
+    public static final int BOARD_SLOT_X = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.BOARD_SLOT_X;
+    public static final int BOARD_SLOT_Y = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.BOARD_SLOT_Y;
+    public static final int BEZEL_SLOT_X = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.BEZEL_SLOT_X;
+    public static final int BEZEL_SLOT_Y = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.BEZEL_SLOT_Y;
+    public static final int FRONT_START_X = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.FRONT_START_X;
+    public static final int FRONT_START_Y = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.FRONT_START_Y;
 
-    public static final int CPU_START_X = 64;
-    public static final int CPU_START_Y = 37;
-    public static final int EXP_START_X = 139;
-    public static final int EXP_START_Y = 37;
+    public static final int CPU_START_X = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.CPU_START_X;
+    public static final int CPU_START_Y = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.CPU_START_Y;
+    public static final int EXP_START_X = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.EXP_START_X;
+    public static final int EXP_START_Y = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.EXP_START_Y;
+    public static final int EXP_COLS = 4;
 
-    public static final int RAM_START_X = 65;
-    public static final int RAM_START_Y = 69;
-    public static final int RAM_COLS = 12;
+    public static final int RAM_START_X = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.RAM_START_X;
+    public static final int RAM_START_Y = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.RAM_START_Y;
+    public static final int RAM_COLS = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.RAM_COLS;
 
-    public static final int DRIVE_START_X = 65;
-    public static final int DRIVE_START_Y = 120;
+    public static final int DRIVE_START_X = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.DRIVE_START_X;
+    public static final int DRIVE_START_Y = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.DRIVE_START_Y;
 
-    public static final int INV_LEFT_X = 10;
-    public static final int INV_TOP_Y = 186;
+    public static final int INV_LEFT_X = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.INV_LEFT_X;
+    public static final int INV_TOP_Y = de.mts.beyondstorage.neoforge.client.screen.ServerBenchLayoutCalculator.INV_TOP_Y;
 
     public static final int BENCH_SLOT_COUNT = ServerBenchEngine.TOTAL_BENCH_SLOTS;
     public static final int PERSISTED_SLOT_COUNT = ServerBenchEngine.TOTAL_PERSISTED_SLOTS;
@@ -105,6 +106,13 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
         int getStoragePriority();
 
         void setStoragePriority(int priority);
+
+        default String getCustomServerName() {
+            return "";
+        }
+
+        default void setCustomServerName(String customServerName) {
+        }
 
         default void addChangeListener(Consumer<Container> listener) {
         }
@@ -211,6 +219,16 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
         @Override
         public void setStoragePriority(int priority) {
             this.controller.setStoragePriority(priority);
+        }
+
+        @Override
+        public String getCustomServerName() {
+            return this.controller.getCustomServerName();
+        }
+
+        @Override
+        public void setCustomServerName(String customServerName) {
+            this.controller.setCustomServerName(customServerName);
         }
 
         @Override
@@ -439,10 +457,12 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             addSlot(new BenchSlot(this.benchContainer, slotIndex, RAM_START_X + col * 18, RAM_START_Y + row * 18));
         }
 
-        // Slots 30..37: Expansion / GPU (8 slots)
+        // Slots 30..37: Expansion / GPU (8 slots in 4x2 grid)
         for (int i = 0; i < ServerBenchEngine.EXP_SLOT_COUNT; i++) {
             int slotIndex = ServerBenchEngine.SLOT_EXP_START + i;
-            addSlot(new BenchSlot(this.benchContainer, slotIndex, EXP_START_X + i * 18, EXP_START_Y));
+            int col = i % EXP_COLS;
+            int row = i / EXP_COLS;
+            addSlot(new BenchSlot(this.benchContainer, slotIndex, EXP_START_X + col * 18, EXP_START_Y + row * 18));
         }
 
         // Slots 38..97: Drives (60 slots across 3 pages of 10x2)
@@ -542,6 +562,14 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
         );
         this.stateHost.setStoragePriority(clamped);
         this.recomputeValidation();
+    }
+
+    public String getCustomServerName() {
+        return this.stateHost.getCustomServerName();
+    }
+
+    public void setCustomServerNameClient(String name) {
+        this.stateHost.setCustomServerName(de.mts.beyondstorage.core.rack.ServerIdentity.sanitizeCustomName(name));
     }
 
     public boolean isEditingExistingServer() {
@@ -668,6 +696,15 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             pushTelemetryIfChanged(serverPlayer, true);
             return;
         }
+        if (action == ServerBenchActionPayload.ACTION_SET_SERVER_NAME) {
+            String sanitized = de.mts.beyondstorage.core.rack.ServerIdentity.sanitizeCustomName(text);
+            this.stateHost.setCustomServerName(sanitized);
+            this.stateHost.notifyBenchChanged();
+            recomputeValidation();
+            broadcastChanges();
+            pushTelemetryIfChanged(serverPlayer, true);
+            return;
+        }
 
         if (!(serverPlayer.level() instanceof ServerLevel serverLevel)) {
             return;
@@ -761,8 +798,153 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
                 }
                 pushTelemetryIfChanged(serverPlayer, true);
             }
+            case ServerBenchActionPayload.ACTION_DRAWER_PICKUP -> {
+                handleDrawerPickup(serverPlayer, serverLevel, runtime, text, value);
+                broadcastChanges();
+                pushTelemetryIfChanged(serverPlayer, true);
+            }
+            case ServerBenchActionPayload.ACTION_DRAWER_QUICK_INSERT_BENCH -> {
+                handleDrawerQuickInsert(serverPlayer, serverLevel, runtime, text);
+                recomputeValidation();
+                broadcastChanges();
+                pushTelemetryIfChanged(serverPlayer, true);
+            }
+            case ServerBenchActionPayload.ACTION_DRAWER_RETURN_CARRIED -> {
+                handleDrawerReturnCarried(serverPlayer, serverLevel, runtime);
+                broadcastChanges();
+                pushTelemetryIfChanged(serverPlayer, true);
+            }
             default -> {
             }
+        }
+    }
+
+    private void handleDrawerPickup(
+            ServerPlayer serverPlayer,
+            ServerLevel serverLevel,
+            BeyondStorageRuntimeManager runtime,
+            String rawItemId,
+            int requestedAmount
+    ) {
+        net.minecraft.core.BlockPos pos = getBenchPos();
+        Identifier itemId = Identifier.tryParse(rawItemId);
+        if (pos == null || itemId == null) {
+            return;
+        }
+        HardwareLookup lookup = buildStrictRegistryLookup(serverLevel);
+        if (!de.mts.beyondstorage.neoforge.hardware.ServerBenchSmartFilterBridge
+                .hardwareItemPredicate(lookup).test(itemId)) {
+            return;
+        }
+        net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.getValue(itemId);
+        if (item == net.minecraft.world.item.Items.AIR) {
+            return;
+        }
+        ItemStack carried = getCarried();
+        int maxStack = Math.max(1, item.getDefaultInstance().getMaxStackSize());
+        int room;
+        if (carried.isEmpty()) {
+            room = maxStack;
+        } else if (carried.is(item) && carried.isComponentsPatchEmpty()) {
+            room = Math.max(0, carried.getMaxStackSize() - carried.getCount());
+        } else {
+            return;
+        }
+        int want = Math.min(room, Math.max(1, requestedAmount <= 1 ? 1 : maxStack));
+        if (want <= 0) {
+            return;
+        }
+        de.mts.beyondstorage.neoforge.runtime.NodePos benchPos =
+                de.mts.beyondstorage.neoforge.runtime.NodePos.of(serverLevel.dimension(), pos);
+        BeyondStorageRuntimeManager.BenchNetworkQueryResult netQuery = runtime.queryBenchNetwork(benchPos, java.util.Set.of());
+        if (!netQuery.online() || !netQuery.powered() || netQuery.hasPortDeficit() || netQuery.networkId() <= 0L) {
+            return;
+        }
+        int extracted = runtime.extractPlainItemForBench(netQuery.networkId(), itemId, want);
+        if (extracted <= 0) {
+            return;
+        }
+        if (carried.isEmpty()) {
+            setCarried(new ItemStack(item, extracted));
+        } else {
+            carried.grow(extracted);
+            setCarried(carried);
+        }
+    }
+
+    private void handleDrawerQuickInsert(
+            ServerPlayer serverPlayer,
+            ServerLevel serverLevel,
+            BeyondStorageRuntimeManager runtime,
+            String rawItemId
+    ) {
+        net.minecraft.core.BlockPos pos = getBenchPos();
+        Identifier itemId = Identifier.tryParse(rawItemId);
+        if (pos == null || itemId == null) {
+            return;
+        }
+        HardwareLookup lookup = buildStrictRegistryLookup(serverLevel);
+        if (!de.mts.beyondstorage.neoforge.hardware.ServerBenchSmartFilterBridge
+                .hardwareItemPredicate(lookup).test(itemId)) {
+            return;
+        }
+        net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.getValue(itemId);
+        if (item == net.minecraft.world.item.Items.AIR) {
+            return;
+        }
+        ItemStack probe = new ItemStack(item, 1);
+        SlotRange range = this.stateHost.getController().quickMoveTargetRange(probe, this.currentLayout, lookup);
+        if (range == null) {
+            return;
+        }
+        Slot targetSlot = null;
+        for (int i = range.startInclusive(); i < range.endExclusive(); i++) {
+            Slot s = this.slots.get(i);
+            if (!s.hasItem() && s.mayPlace(probe)) {
+                targetSlot = s;
+                break;
+            }
+        }
+        if (targetSlot == null) {
+            return;
+        }
+        de.mts.beyondstorage.neoforge.runtime.NodePos benchPos =
+                de.mts.beyondstorage.neoforge.runtime.NodePos.of(serverLevel.dimension(), pos);
+        BeyondStorageRuntimeManager.BenchNetworkQueryResult netQuery = runtime.queryBenchNetwork(benchPos, java.util.Set.of());
+        if (!netQuery.online() || !netQuery.powered() || netQuery.hasPortDeficit() || netQuery.networkId() <= 0L) {
+            return;
+        }
+        int extracted = runtime.extractPlainItemForBench(netQuery.networkId(), itemId, 1);
+        if (extracted > 0) {
+            targetSlot.setByPlayer(new ItemStack(item, 1));
+            this.stateHost.notifyBenchChanged();
+        }
+    }
+
+    private void handleDrawerReturnCarried(
+            ServerPlayer serverPlayer,
+            ServerLevel serverLevel,
+            BeyondStorageRuntimeManager runtime
+    ) {
+        ItemStack carried = getCarried();
+        net.minecraft.core.BlockPos pos = getBenchPos();
+        if (carried.isEmpty() || pos == null || !carried.isComponentsPatchEmpty()) {
+            return;
+        }
+        Identifier itemId = itemIdOf(carried);
+        if (itemId == null) {
+            return;
+        }
+        de.mts.beyondstorage.neoforge.runtime.NodePos benchPos =
+                de.mts.beyondstorage.neoforge.runtime.NodePos.of(serverLevel.dimension(), pos);
+        BeyondStorageRuntimeManager.BenchNetworkQueryResult netQuery = runtime.queryBenchNetwork(benchPos, java.util.Set.of());
+        if (!netQuery.online() || !netQuery.powered() || netQuery.hasPortDeficit() || netQuery.networkId() <= 0L) {
+            return;
+        }
+        int inserted = runtime.insertPlainItemForBench(netQuery.networkId(), itemId, carried.getCount());
+        if (inserted > 0) {
+            carried.shrink(inserted);
+            setCarried(carried.isEmpty() ? ItemStack.EMPTY : carried);
         }
     }
 
@@ -921,6 +1103,15 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             }
         }
 
+        HardwareLookup lookup = buildStrictRegistryLookup(serverLevel);
+        List<de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload.NetworkComponentEntry> drawerStock =
+                (runtime != null && netQuery.online() && netQuery.powered() && !netQuery.hasPortDeficit())
+                        ? runtime.queryBenchHardwareStock(
+                                benchPos,
+                                de.mts.beyondstorage.neoforge.hardware.ServerBenchSmartFilterBridge.hardwareItemPredicate(lookup)
+                        )
+                        : List.of();
+
         return new de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload(
                 pos,
                 netQuery.networkId(),
@@ -932,7 +1123,9 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
                 this.batchMultiplier,
                 this.lastStatusCode,
                 summaries,
-                bomEntries
+                bomEntries,
+                this.stateHost.getCustomServerName(),
+                drawerStock
         );
     }
 

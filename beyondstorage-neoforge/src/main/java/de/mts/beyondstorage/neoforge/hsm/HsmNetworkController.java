@@ -138,17 +138,60 @@ public final class HsmNetworkController {
         }
     }
 
+    public record ServerHardwareMeta(
+            String customName,
+            byte mediaCode,
+            String mediaSummary,
+            String mediaDetail
+    ) {
+        public ServerHardwareMeta {
+            customName = de.mts.beyondstorage.core.rack.ServerIdentity.sanitizeCustomName(customName);
+            mediaSummary = (mediaSummary == null) ? "" : mediaSummary;
+            mediaDetail = (mediaDetail == null) ? "" : mediaDetail;
+        }
+    }
+
     public record HsmServerNode(
             long serverModuleId,
             long rackId,
             int baseU,
+            int heightU,
             int volumeId,
             byte roleCode,
             boolean manualOverride,
             long used,
             long capacity,
-            int partitionCount
+            int partitionCount,
+            String customName,
+            String shortId,
+            byte mediaCode,
+            String mediaSummary,
+            String mediaDetail,
+            long storageBwPerTick,
+            int currentHeatHu,
+            int maxHeatHu
     ) {
+        public HsmServerNode(
+                long serverModuleId,
+                long rackId,
+                int baseU,
+                int volumeId,
+                byte roleCode,
+                boolean manualOverride,
+                long used,
+                long capacity,
+                int partitionCount
+        ) {
+            this(
+                    serverModuleId, rackId, baseU, 1, volumeId, roleCode, manualOverride, used, capacity,
+                    partitionCount, "",
+                    de.mts.beyondstorage.core.rack.ServerIdentity.formatShortServerId(rackId, baseU, serverModuleId),
+                    de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_NONE,
+                    partitionCount + "x DRV",
+                    partitionCount + "x DRV",
+                    0L, 0, 0
+            );
+        }
     }
 
     public record HsmVolumeSnapshot(
@@ -475,6 +518,81 @@ public final class HsmNetworkController {
         return true;
     }
 
+    /**
+     * Atomically updates tier roles and/or volumes for a batch of server module IDs and executes
+     * exactly one {@link #syncToNetwork} pass at the end (zero tick-loop allocation spike).
+     *
+     * @return number of distinct servers whose assignment changed.
+     */
+    public synchronized int bulkAssignServers(
+            long[] serverModuleIds,
+            boolean applyRole,
+            byte roleCode,
+            boolean applyVolume,
+            int targetVolumeId,
+            @Nullable NetworkState network,
+            @Nullable ResourceKeyInterner interner,
+            @Nullable TagMembershipResolver tagResolver
+    ) {
+        if (serverModuleIds == null || serverModuleIds.length == 0 || (!applyRole && !applyVolume)) {
+            return 0;
+        }
+        if (applyVolume && !this.volumes.containsKey(targetVolumeId)) {
+            return 0;
+        }
+        byte normalizedRole = (StorageLayerRole.fromCode(roleCode) != null)
+                ? roleCode
+                : StorageLayerRole.UNASSIGNED_CODE;
+        int changedCount = 0;
+        for (long serverModuleId : serverModuleIds) {
+            if (serverModuleId == 0L) {
+                continue;
+            }
+            ServerAssignmentRecord existing = this.serverAssignments.get(serverModuleId);
+            int nextVol = applyVolume
+                    ? targetVolumeId
+                    : (existing != null ? existing.volumeId() : StorageVolumeConfig.DEFAULT_VOLUME_ID);
+            byte nextRole = applyRole
+                    ? normalizedRole
+                    : (existing != null ? existing.manualRoleCode() : StorageLayerRole.UNASSIGNED_CODE);
+            ServerAssignmentRecord updated = new ServerAssignmentRecord(serverModuleId, nextVol, nextRole);
+            if (!updated.equals(existing)) {
+                this.serverAssignments.put(serverModuleId, updated);
+                changedCount++;
+            }
+        }
+        if (changedCount > 0 && network != null) {
+            // Clear conflicting manual partition overrides for the bulk-reassigned servers.
+            for (int r = 0; r < network.getRackCount(); r++) {
+                RackState rack = network.getRackAt(r);
+                for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
+                    RackModuleSpec mod = rack.getModuleAtBaseU(u);
+                    if (mod == null || mod.getKind() != RackModuleKind.SERVER) {
+                        continue;
+                    }
+                    long srvId = mod.getModuleId();
+                    if (!containsLong(serverModuleIds, srvId)) {
+                        continue;
+                    }
+                    for (long pid : mod.getPartitionIds()) {
+                        this.partitionAssignments.remove(pid);
+                    }
+                }
+            }
+            syncToNetwork(network, interner, tagResolver);
+        }
+        return changedCount;
+    }
+
+    private static boolean containsLong(long[] arr, long target) {
+        for (long v : arr) {
+            if (v == target) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public synchronized int createVolume(String rawName) {
         if (this.volumes.size() >= MAX_VOLUMES) {
             return -1;
@@ -646,6 +764,8 @@ public final class HsmNetworkController {
                 }
                 long used = 0L;
                 long cap = 0L;
+                int curHeat = mod.getIdleHeatHu();
+                int maxHeat = mod.getMaxHeatHu();
                 int volId = StorageVolumeConfig.DEFAULT_VOLUME_ID;
                 byte roleCode = StorageLayerRole.COLD_BULK.code();
                 boolean manual = false;
@@ -665,12 +785,33 @@ public final class HsmNetworkController {
                     }
                     used += p.getUsedAmount();
                     cap += p.getCapacity();
+                    curHeat += p.getCurrentHeatHu();
+                    maxHeat += p.getMaxHeatHu();
                 }
                 if (!foundAny) {
                     continue;
                 }
+                long bwPerTick = mod.getMaxStorageBwUnitsPerTick() / (long) CoreConstants.SUB_UNITS_PER_BW;
+                long avgBw = partIds.length > 0 ? bwPerTick / partIds.length : 0L;
+                byte inferredMedia = (avgBw >= 1_000L) ? de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_NVME
+                        : (avgBw >= 300L ? de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SAS
+                        : (avgBw >= 80L ? de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SATA
+                        : de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_HDD));
+                String mediaTxt = partIds.length + "x " + switch (inferredMedia) {
+                    case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_NVME -> "NVMe";
+                    case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SAS -> "SAS";
+                    case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SATA -> "SATA";
+                    default -> "HDD";
+                };
+                String shortId = de.mts.beyondstorage.core.rack.ServerIdentity.formatShortServerId(
+                        rack.getRackId(), u, mod.getModuleId());
                 serversByVol.computeIfAbsent(volId, k -> new ArrayList<>())
-                        .add(new HsmServerNode(mod.getModuleId(), rack.getRackId(), u, volId, roleCode, manual, used, cap, partIds.length));
+                        .add(new HsmServerNode(
+                                mod.getModuleId(), rack.getRackId(), u, mod.getHeightU(),
+                                volId, roleCode, manual, used, cap, partIds.length,
+                                mod.getCustomName(), shortId, inferredMedia, mediaTxt, mediaTxt,
+                                bwPerTick, curHeat, maxHeat
+                        ));
             }
         }
 

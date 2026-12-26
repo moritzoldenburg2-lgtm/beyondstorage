@@ -2,6 +2,7 @@ package de.mts.beyondstorage.neoforge.hardware.blueprint;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import de.mts.beyondstorage.core.rack.ServerIdentity;
 import de.mts.beyondstorage.neoforge.component.BladeHardwareComponent;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
 import io.netty.buffer.ByteBuf;
@@ -39,7 +40,8 @@ public record ServerBlueprint(
         List<Identifier> frontModules,
         List<BlueprintDriveEntry> drives,
         Optional<Identifier> bezelId,
-        int storagePriority
+        int storagePriority,
+        String customServerName
 ) {
     public static final int MAX_BLUEPRINTS = 64;
     public static final int MIN_NAME_LENGTH = 1;
@@ -61,7 +63,8 @@ public record ServerBlueprint(
             Identifier.CODEC.listOf().optionalFieldOf("front_modules", List.of()).forGetter(ServerBlueprint::frontModules),
             BlueprintDriveEntry.CODEC.listOf().optionalFieldOf("drives", List.of()).forGetter(ServerBlueprint::drives),
             Identifier.CODEC.optionalFieldOf("bezel_id").forGetter(ServerBlueprint::bezelId),
-            Codec.INT.optionalFieldOf("storage_priority", 0).forGetter(ServerBlueprint::storagePriority)
+            Codec.INT.optionalFieldOf("storage_priority", 0).forGetter(ServerBlueprint::storagePriority),
+            Codec.STRING.optionalFieldOf("custom_server_name", "").forGetter(ServerBlueprint::customServerName)
     ).apply(instance, ServerBlueprint::new));
 
     private static final StreamCodec<ByteBuf, List<Identifier>> ID_LIST_CODEC =
@@ -91,9 +94,10 @@ public record ServerBlueprint(
             }
             Optional<Identifier> bezelId = ByteBufCodecs.optional(Identifier.STREAM_CODEC).decode(buf);
             int storagePriority = ByteBufCodecs.VAR_INT.decode(buf);
+            String customServerName = ByteBufCodecs.STRING_UTF8.decode(buf);
             return new ServerBlueprint(
                     blueprintId, name, chassisId, boardId, cpuIds, blades,
-                    ramIds, gpuIds, cardIds, frontModules, drives, bezelId, storagePriority
+                    ramIds, gpuIds, cardIds, frontModules, drives, bezelId, storagePriority, customServerName
             );
         }
 
@@ -118,8 +122,28 @@ public record ServerBlueprint(
             }
             ByteBufCodecs.optional(Identifier.STREAM_CODEC).encode(buf, value.bezelId);
             ByteBufCodecs.VAR_INT.encode(buf, value.storagePriority);
+            ByteBufCodecs.STRING_UTF8.encode(buf, value.customServerName);
         }
     };
+
+    public ServerBlueprint(
+            UUID blueprintId,
+            String name,
+            Identifier chassisId,
+            Identifier boardId,
+            List<Identifier> cpuIds,
+            List<BlueprintBlade> blades,
+            List<Identifier> ramIds,
+            List<Identifier> gpuIds,
+            List<Identifier> cardIds,
+            List<Identifier> frontModules,
+            List<BlueprintDriveEntry> drives,
+            Optional<Identifier> bezelId,
+            int storagePriority
+    ) {
+        this(blueprintId, name, chassisId, boardId, cpuIds, blades, ramIds, gpuIds, cardIds,
+                frontModules, drives, bezelId, storagePriority, "");
+    }
 
     public ServerBlueprint {
         Objects.requireNonNull(blueprintId, "blueprintId");
@@ -139,6 +163,7 @@ public record ServerBlueprint(
                 ServerHardwareComponent.MIN_STORAGE_PRIORITY,
                 ServerHardwareComponent.MAX_STORAGE_PRIORITY
         );
+        customServerName = ServerIdentity.sanitizeCustomName(customServerName);
     }
 
     public static String sanitizeName(@Nullable String raw) {
@@ -154,7 +179,7 @@ public record ServerBlueprint(
 
     /**
      * Converts an assembled {@link ServerHardwareComponent} into a reusable blueprint, strictly
-     * stripping all drive {@code partitionId} references.
+     * stripping all drive {@code partitionId} references while preserving {@code customName}.
      */
     public static ServerBlueprint fromHardwareComponent(
             UUID blueprintId,
@@ -203,7 +228,8 @@ public record ServerBlueprint(
                 hw.frontModules(),
                 driveEntries,
                 hw.bezelId(),
-                hw.storagePriority()
+                hw.storagePriority(),
+                hw.customName()
         );
     }
 

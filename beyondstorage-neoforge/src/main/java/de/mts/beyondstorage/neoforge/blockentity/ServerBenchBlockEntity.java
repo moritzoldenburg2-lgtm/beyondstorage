@@ -57,6 +57,7 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
     private static final String KEY_EDITING_EXISTING_SERVER = "editing_existing_server";
     private static final String KEY_SUPPRESS_NEXT_UNPACK = "suppress_next_unpack";
     private static final String KEY_STORAGE_PRIORITY = "storage_priority";
+    private static final String KEY_CUSTOM_SERVER_NAME = "custom_server_name";
     private static final String KEY_AUTO_REFILL_ENABLED = "auto_refill_enabled";
     private static final String KEY_SELECTED_BLUEPRINT_ID = "selected_blueprint_id";
 
@@ -114,6 +115,11 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
                 public ItemStack withServerHardware(ItemStack stack, ServerHardwareComponent component) {
                     ItemStack out = stack.copy();
                     out.set(ModDataComponents.SERVER_HARDWARE.get(), component);
+                    if (!component.customName().isEmpty()) {
+                        out.set(DataComponents.CUSTOM_NAME, Component.literal(component.customName()));
+                    } else {
+                        out.remove(DataComponents.CUSTOM_NAME);
+                    }
                     return out;
                 }
 
@@ -358,6 +364,20 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     @Override
+    public String getCustomServerName() {
+        return this.controller.getCustomServerName();
+    }
+
+    @Override
+    public void setCustomServerName(String customName) {
+        String sanitized = de.mts.beyondstorage.core.rack.ServerIdentity.sanitizeCustomName(customName);
+        if (!this.controller.getCustomServerName().equals(sanitized)) {
+            this.controller.setCustomServerName(sanitized);
+            setChanged();
+        }
+    }
+
+    @Override
     public BlockPos getBenchPos() {
         return this.worldPosition;
     }
@@ -426,6 +446,7 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
         output.putBoolean(KEY_EDITING_EXISTING_SERVER, this.controller.isEditingExistingServer());
         output.putBoolean(KEY_SUPPRESS_NEXT_UNPACK, this.controller.isSuppressNextUnpack());
         output.putInt(KEY_STORAGE_PRIORITY, this.controller.getStoragePriority());
+        output.putString(KEY_CUSTOM_SERVER_NAME, this.controller.getCustomServerName());
         output.putBoolean(KEY_AUTO_REFILL_ENABLED, this.autoRefillEnabled);
         output.putString(KEY_SELECTED_BLUEPRINT_ID, this.selectedBlueprintId != null ? this.selectedBlueprintId.toString() : "");
     }
@@ -446,6 +467,7 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
         boolean loadedEditing = input.getBooleanOr(KEY_EDITING_EXISTING_SERVER, false);
         boolean loadedSuppress = input.getBooleanOr(KEY_SUPPRESS_NEXT_UNPACK, false);
         int loadedPriority = input.getIntOr(KEY_STORAGE_PRIORITY, 0);
+        String loadedName = input.getStringOr(KEY_CUSTOM_SERVER_NAME, "");
         this.autoRefillEnabled = input.getBooleanOr(KEY_AUTO_REFILL_ENABLED, false);
         String rawBp = input.getStringOr(KEY_SELECTED_BLUEPRINT_ID, "");
         if (rawBp.isEmpty()) {
@@ -458,6 +480,7 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
             }
         }
         this.controller.setStoragePriority(loadedPriority);
+        this.controller.setCustomServerName(loadedName);
         this.controller.onLoadSanitize(loadedEditing, loadedSuppress, resolveServerLookupOrNull());
     }
 

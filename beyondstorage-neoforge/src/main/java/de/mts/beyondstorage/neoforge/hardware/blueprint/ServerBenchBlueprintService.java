@@ -476,6 +476,7 @@ public final class ServerBenchBlueprintService {
             pulledFromNet = pullCounts[0];
             pulledFromInv = pullCounts[1];
             controller.setStoragePriority(blueprint.storagePriority());
+            controller.setCustomServerName(blueprint.customServerName());
             controller.setEditingExistingServer(false);
             controller.setSuppressNextUnpack(false);
         } finally {

@@ -397,25 +397,35 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private @Nullable EditBox modalAmountBox;
     private @Nullable FlatButton modalPinPlanBtn;
 
-    // Tab 4 (HSM STORAGE-TREE) geometry (x = 6..378, y = 39..234, 372×195)
+    // Tab 5 (TrueNAS STORAGE POOL & BULK MANAGER) geometry (x = 6..378, y = 39..234, 372x195)
     private static final int HSM_TOP_Y = 39;
-    private static final int HSM_TOP_H = 28;
-    private static final int HSM_BODY_Y = 70;
-    private static final int HSM_BODY_H = 164;
+    private static final int HSM_TOP_H = 24;
+    private static final int HSM_BODY_Y = 65;
+    private static final int HSM_BODY_H = 169;
     private static final int HSM_TREE_X = 6;
-    private static final int HSM_TREE_W = 204;
-    private static final int HSM_INSP_X = 214;
-    private static final int HSM_INSP_W = 164;
-    private static final int HSM_ROW_H = 12;
-    private static final int HSM_TREE_VISIBLE = 12;
+    private static final int HSM_TREE_W = 224;
+    private static final int HSM_INSP_X = 233;
+    private static final int HSM_INSP_W = 145;
+    private static final int HSM_LIST_Y_OFF = 32;
+    private static final int HSM_ROW_H = 13;
+    private static final int HSM_TREE_VISIBLE = 10;
     private static final int HSM_POL_VISIBLE = 7;
 
     private static final int HSM_INSP_NODE = 0;
-    private static final int HSM_INSP_POLICIES = 1;
+    private static final int HSM_INSP_WATERMARKS = 1;
+    private static final int HSM_INSP_POLICIES = 2;
 
     private @Nullable TerminalStorageTreeDeltaPayload hsmDelta;
     private int hsmSelectedVolumeId;
+    private int hsmTargetMoveVolumeId;
     private long hsmSelectedServerId;
+    private long hsmSelectionAnchorId;
+    private final java.util.Set<Long> hsmSelectedServerIds = new java.util.LinkedHashSet<>();
+    private final boolean[] hsmTierCollapsed = new boolean[3];
+    private String hsmSearchText = "";
+    private de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.SortMode hsmSortMode =
+            de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.SortMode.NAME;
+    private boolean hsmSortAsc = true;
     private int hsmInspectorMode = HSM_INSP_NODE;
     private int hsmTreeScroll;
     private int hsmPolicyScroll;
@@ -423,14 +433,18 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private byte hsmPolicySelectedCode = TieringPolicy.PIN_TO_HOT.code();
 
     private final List<CachedHsmTreeRow> hsmTreeRows = new ArrayList<>();
+    private final List<TerminalStorageTreeDeltaPayload.ServerNodeView> hsmOrderedVisibleServers = new ArrayList<>();
     private final List<CachedHsmPolicyRow> hsmPolicyRows = new ArrayList<>();
     private String hsmHeaderVolLabel = "Main-Fabric";
     private String hsmHeaderBadgeText = "IDLE";
     private int hsmHeaderBadgeColor = UiTokens.STATUS_EMERALD;
     private String hsmHeaderMetricsLine = "HIT 0%  T0:0% T1:0% T2:0%";
     private String hsmHeaderRatesLine = "DST 0/s  PRM 0/s  BYP 0/s";
-    private String hsmSelectedServerLine = "Select a server node";
-    private String hsmSelectedServerVolBtn = "VOL: Main-Fabric";
+    private String hsmSelectedServerLine = "Select server node(s)";
+    private String hsmSelectedDetailLine1 = "";
+    private String hsmSelectedDetailLine2 = "";
+    private String hsmSelectedDetailLine3 = "";
+    private String hsmSelectedServerVolBtn = "V0: Main-Fabric";
     private String hsmT0HighText = "80%";
     private String hsmT0LowText = "60%";
     private String hsmT1HighText = "85%";
@@ -438,14 +452,15 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private String hsmPromoHeatText = "1024";
     private byte hsmSelectedServerRole = StorageLayerRole.UNASSIGNED_CODE;
     private boolean hsmSelectedServerManual;
-    private String hsmLblEmptyTree = "No HSM storage volumes";
+    private String hsmLblEmptyTree = "No matching server nodes";
     private String hsmLblEmptyPol = "No tiering policies";
-    private String hsmLblNodeBtn = "NODE / VOL";
-    private String hsmLblPolBtn = "POLICIES";
+    private String hsmLblNodeBtn = "NODES";
+    private String hsmLblWmBtn = "WMARK";
+    private String hsmLblPolBtn = "POLICY";
     private String hsmLblPin = "PIN HOT";
     private String hsmLblCold = "COLD";
     private String hsmLblAdd = "+ADD";
-    private String hsmLblRoleHdr = "TIER ROLE";
+    private String hsmLblRoleHdr = "SET ROLE";
     private String hsmLblWmHdr = "WATERMARKS";
     private String hsmLblT0H = "T0 HI";
     private String hsmLblT0L = "T0 LO";
@@ -456,7 +471,11 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private @Nullable FlatButton hsmAddVolBtn;
     private @Nullable FlatButton hsmDelVolBtn;
     private @Nullable FlatButton hsmInspNodeBtn;
+    private @Nullable FlatButton hsmInspWmBtn;
     private @Nullable FlatButton hsmInspPolBtn;
+    private @Nullable EditBox hsmSearchBox;
+    private @Nullable FlatButton hsmSortModeBtn;
+    private @Nullable FlatButton hsmSortDirBtn;
     private @Nullable EditBox hsmPolicyInputBox;
     private @Nullable FlatButton hsmPolicyModeBtn;
     private @Nullable FlatButton hsmPolicyAddBtn;
@@ -661,9 +680,9 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.modalPinPlanBtn.visible = this.modalOpen;
         this.modalPinPlanBtn.active = false;
 
-        // Tab 4 (HSM STORAGE-TREE) controls
+        // Tab 5 (TrueNAS STORAGE POOL & BULK MANAGER) controls
         this.hsmAddVolBtn = addRenderableWidget(new FlatButton(
-                x + INNER_X + INNER_W - 60, y + HSM_TOP_Y + 3, 28, 11,
+                x + INNER_X + INNER_W - 60, y + HSM_TOP_Y + 2, 28, 10,
                 Component.literal("+VOL"),
                 () -> {
                     int nextNum = (this.hsmDelta != null ? this.hsmDelta.volumes().size() : 1);
@@ -672,7 +691,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         ));
         this.hsmAddVolBtn.setAccentColor(UiTokens.ACCENT_CYAN);
         this.hsmDelVolBtn = addRenderableWidget(new FlatButton(
-                x + INNER_X + INNER_W - 30, y + HSM_TOP_Y + 3, 26, 11,
+                x + INNER_X + INNER_W - 30, y + HSM_TOP_Y + 2, 26, 10,
                 Component.literal("-VOL"),
                 () -> {
                     if (this.hsmSelectedVolumeId > 0) {
@@ -682,24 +701,70 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                     }
                 }
         ));
+        this.hsmSearchBox = addRenderableWidget(new EditBox(
+                this.font, x + HSM_TREE_X + 3, y + HSM_BODY_Y + 3, 132, 12,
+                Component.literal("Search servers")
+        ));
+        this.hsmSearchBox.setMaxLength(48);
+        this.hsmSearchBox.setBordered(true);
+        this.hsmSearchBox.setTextColor(UiTokens.TEXT_PRIMARY);
+        this.hsmSearchBox.setHint(Component.literal("name, id, media...").withColor(UiTokens.TEXT_SECONDARY));
+        this.hsmSearchBox.setValue(this.hsmSearchText);
+        this.hsmSearchBox.setResponder(text -> {
+            this.hsmSearchText = text;
+            this.hsmTreeScroll = 0;
+            rebuildHsmCache();
+        });
+        this.hsmSortModeBtn = addRenderableWidget(new FlatButton(
+                x + HSM_TREE_X + 137, y + HSM_BODY_Y + 3, 68, 12,
+                Component.literal("SORT:" + this.hsmSortMode.label()),
+                () -> {
+                    this.hsmSortMode = this.hsmSortMode.next();
+                    if (this.hsmSortModeBtn != null) {
+                        this.hsmSortModeBtn.setMessage(Component.literal("SORT:" + this.hsmSortMode.label()));
+                    }
+                    this.hsmTreeScroll = 0;
+                    rebuildHsmCache();
+                }
+        ));
+        this.hsmSortDirBtn = addRenderableWidget(new FlatButton(
+                x + HSM_TREE_X + 207, y + HSM_BODY_Y + 3, 14, 12,
+                Component.literal(this.hsmSortAsc ? "^" : "v"),
+                () -> {
+                    this.hsmSortAsc = !this.hsmSortAsc;
+                    if (this.hsmSortDirBtn != null) {
+                        this.hsmSortDirBtn.setMessage(Component.literal(this.hsmSortAsc ? "^" : "v"));
+                    }
+                    this.hsmTreeScroll = 0;
+                    rebuildHsmCache();
+                }
+        ));
         this.hsmInspNodeBtn = addRenderableWidget(new FlatButton(
-                x + HSM_INSP_X + 3, y + HSM_BODY_Y + 3, 78, 12,
-                Component.literal(this.hsmLblNodeBtn),
+                x + HSM_INSP_X + 3, y + HSM_BODY_Y + 3, 45, 12,
+                Component.literal(clipToWidth(this.hsmLblNodeBtn, 41)),
                 () -> {
                     this.hsmInspectorMode = HSM_INSP_NODE;
                     refreshWidgetVisibility();
                 }
         ));
+        this.hsmInspWmBtn = addRenderableWidget(new FlatButton(
+                x + HSM_INSP_X + 50, y + HSM_BODY_Y + 3, 45, 12,
+                Component.literal(clipToWidth(this.hsmLblWmBtn, 41)),
+                () -> {
+                    this.hsmInspectorMode = HSM_INSP_WATERMARKS;
+                    refreshWidgetVisibility();
+                }
+        ));
         this.hsmInspPolBtn = addRenderableWidget(new FlatButton(
-                x + HSM_INSP_X + 83, y + HSM_BODY_Y + 3, 78, 12,
-                Component.literal(this.hsmLblPolBtn),
+                x + HSM_INSP_X + 97, y + HSM_BODY_Y + 3, 45, 12,
+                Component.literal(clipToWidth(this.hsmLblPolBtn, 41)),
                 () -> {
                     this.hsmInspectorMode = HSM_INSP_POLICIES;
                     refreshWidgetVisibility();
                 }
         ));
         this.hsmPolicyInputBox = addRenderableWidget(new EditBox(
-                this.font, x + HSM_INSP_X + 4, y + HSM_BODY_Y + 20, 156, 12,
+                this.font, x + HSM_INSP_X + 4, y + HSM_BODY_Y + 20, 137, 12,
                 Component.literal("Policy Target")
         ));
         this.hsmPolicyInputBox.setMaxLength(96);
@@ -710,7 +775,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.hsmPolicyInputBox.setResponder(text -> this.hsmPolicyInputText = text);
 
         this.hsmPolicyModeBtn = addRenderableWidget(new FlatButton(
-                x + HSM_INSP_X + 4, y + HSM_BODY_Y + 35, 96, 12,
+                x + HSM_INSP_X + 4, y + HSM_BODY_Y + 35, 85, 12,
                 Component.literal(hsmPolicyModeLabel()),
                 () -> {
                     this.hsmPolicySelectedCode = (this.hsmPolicySelectedCode == TieringPolicy.PIN_TO_HOT.code())
@@ -722,7 +787,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 }
         ));
         this.hsmPolicyAddBtn = addRenderableWidget(new FlatButton(
-                x + HSM_INSP_X + 104, y + HSM_BODY_Y + 35, 56, 12,
+                x + HSM_INSP_X + 91, y + HSM_BODY_Y + 35, 50, 12,
                 Component.literal(this.hsmLblAdd),
                 this::onHsmPolicyAddClicked
         ));
@@ -1078,10 +1143,33 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             this.hsmDelVolBtn.visible = isHsm;
             this.hsmDelVolBtn.active = isHsm && !this.modalOpen && this.hsmSelectedVolumeId > 0;
         }
+        if (this.hsmSearchBox != null) {
+            boolean allowHsmSearch = isHsm && !this.modalOpen;
+            this.hsmSearchBox.visible = isHsm;
+            this.hsmSearchBox.setVisible(isHsm);
+            this.hsmSearchBox.active = allowHsmSearch;
+            this.hsmSearchBox.setEditable(allowHsmSearch);
+            if (!allowHsmSearch) {
+                this.hsmSearchBox.setFocused(false);
+            }
+        }
+        if (this.hsmSortModeBtn != null) {
+            this.hsmSortModeBtn.visible = isHsm;
+            this.hsmSortModeBtn.active = isHsm && !this.modalOpen;
+        }
+        if (this.hsmSortDirBtn != null) {
+            this.hsmSortDirBtn.visible = isHsm;
+            this.hsmSortDirBtn.active = isHsm && !this.modalOpen;
+        }
         if (this.hsmInspNodeBtn != null) {
             this.hsmInspNodeBtn.visible = isHsm;
             this.hsmInspNodeBtn.active = isHsm && !this.modalOpen;
             this.hsmInspNodeBtn.setToggled(this.hsmInspectorMode == HSM_INSP_NODE);
+        }
+        if (this.hsmInspWmBtn != null) {
+            this.hsmInspWmBtn.visible = isHsm;
+            this.hsmInspWmBtn.active = isHsm && !this.modalOpen;
+            this.hsmInspWmBtn.setToggled(this.hsmInspectorMode == HSM_INSP_WATERMARKS);
         }
         if (this.hsmInspPolBtn != null) {
             this.hsmInspPolBtn.visible = isHsm;
@@ -2622,6 +2710,15 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                     return;
                 }
             }
+        } else if (tab == TerminalMenu.TAB_STORAGE_TREE) {
+            int rowIdx = hoveredHsmRow(mouseX, mouseY);
+            if (rowIdx >= 0 && rowIdx < this.hsmTreeRows.size()) {
+                CachedHsmTreeRow row = this.hsmTreeRows.get(rowIdx);
+                if (!row.tooltip.isEmpty()) {
+                    g.setComponentTooltipForNextFrame(this.font, row.tooltip, mouseX, mouseY);
+                    return;
+                }
+            }
         }
         super.extractTooltip(g, mouseX, mouseY);
     }
@@ -2761,7 +2858,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 return true;
             }
         } else if (tab == TerminalMenu.TAB_STORAGE_TREE) {
-            if (handleStorageTreeClick(event.x(), event.y())) {
+            if (handleStorageTreeClick(event.x(), event.y(), event.button(), event.hasShiftDown())) {
                 return true;
             }
         }
@@ -2918,6 +3015,8 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             activeSearch = this.storageSearchBox;
         } else if (tab == TerminalMenu.TAB_RECIPES_KERNELS && this.recipeSearchBox != null && this.recipeSearchBox.isFocused()) {
             activeSearch = this.recipeSearchBox;
+        } else if (tab == TerminalMenu.TAB_STORAGE_TREE && this.hsmSearchBox != null && this.hsmSearchBox.isFocused()) {
+            activeSearch = this.hsmSearchBox;
         } else if (tab == TerminalMenu.TAB_STORAGE_TREE && this.hsmPolicyInputBox != null && this.hsmPolicyInputBox.isFocused()) {
             if (event.isConfirmation()) {
                 onHsmPolicyAddClicked();
@@ -2957,9 +3056,13 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             }
             return true;
         }
-        if (this.menu.getActiveTab() == TerminalMenu.TAB_STORAGE_TREE
-                && this.hsmPolicyInputBox != null && this.hsmPolicyInputBox.isFocused()) {
-            return this.hsmPolicyInputBox.charTyped(event);
+        if (this.menu.getActiveTab() == TerminalMenu.TAB_STORAGE_TREE) {
+            if (this.hsmSearchBox != null && this.hsmSearchBox.isFocused()) {
+                return this.hsmSearchBox.charTyped(event);
+            }
+            if (this.hsmPolicyInputBox != null && this.hsmPolicyInputBox.isFocused()) {
+                return this.hsmPolicyInputBox.charTyped(event);
+            }
         }
         return super.charTyped(event);
     }
@@ -3254,7 +3357,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     }
 
     // -------------------------------------------------------------------------
-    // Tab 4: 3-Layer HSM Storage-Tree (zero per-frame string formatting!)
+    // Tab 5: TrueNAS-Style Storage Pool & Bulk Manager (zero per-frame format!)
     // -------------------------------------------------------------------------
 
     private static final int HSM_ROW_VOLUME = 0;
@@ -3265,13 +3368,19 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             int kind,
             int volumeId,
             byte roleCode,
+            int tierIdx,
+            boolean lastInTier,
             long serverModuleId,
             TerminalStorageTreeDeltaPayload.@Nullable ServerNodeView server,
             String label,
-            String rightLabel,
-            int color,
-            double barRatio,
-            boolean hasBar
+            String subTag,
+            String mediaBadge,
+            int mediaColor,
+            String capText,
+            String roleBadge,
+            int roleColor,
+            double fillRatio,
+            List<Component> tooltip
     ) {
     }
 
@@ -3315,90 +3424,181 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
 
     private void rebuildHsmCache() {
         this.hsmTreeRows.clear();
+        this.hsmOrderedVisibleServers.clear();
         this.hsmPolicyRows.clear();
         TerminalStorageTreeDeltaPayload delta = this.hsmDelta;
         if (delta == null || delta.volumes().isEmpty()) {
+            this.hsmSelectedServerIds.clear();
+            this.hsmSelectedServerId = 0L;
             this.hsmHeaderVolLabel = "OFFLINE";
             this.hsmHeaderBadgeText = "IDLE";
             this.hsmHeaderBadgeColor = UiTokens.TEXT_SECONDARY;
             this.hsmHeaderMetricsLine = "";
             this.hsmHeaderRatesLine = "";
-            this.hsmSelectedServerLine = "";
+            this.hsmSelectedServerLine = "OFFLINE";
+            this.hsmSelectedDetailLine1 = "";
+            this.hsmSelectedDetailLine2 = "";
+            this.hsmSelectedDetailLine3 = "";
             this.hsmSelectedServerRole = StorageLayerRole.UNASSIGNED_CODE;
             this.hsmSelectedServerManual = false;
             return;
         }
 
-        // Ensure selected volume still exists
+        // Collect all valid server IDs for pruning stale selections
+        java.util.Map<Long, TerminalStorageTreeDeltaPayload.ServerNodeView> allServersById = new java.util.HashMap<>();
+        java.util.Map<Long, Integer> serverVolById = new java.util.HashMap<>();
+        for (TerminalStorageTreeDeltaPayload.VolumeView v : delta.volumes()) {
+            for (TerminalStorageTreeDeltaPayload.ServerNodeView s : v.servers()) {
+                allServersById.put(s.serverModuleId(), s);
+                serverVolById.put(s.serverModuleId(), v.volumeId());
+            }
+        }
+        this.hsmSelectedServerIds.removeIf(id -> !allServersById.containsKey(id));
+        if (this.hsmSelectedServerId > 0L && !allServersById.containsKey(this.hsmSelectedServerId)) {
+            this.hsmSelectedServerId = this.hsmSelectedServerIds.isEmpty()
+                    ? 0L : this.hsmSelectedServerIds.iterator().next();
+        }
+
+        // Ensure selected & target move volumes still exist
         TerminalStorageTreeDeltaPayload.VolumeView selVol = null;
+        TerminalStorageTreeDeltaPayload.VolumeView moveVol = null;
         for (TerminalStorageTreeDeltaPayload.VolumeView v : delta.volumes()) {
             if (v.volumeId() == this.hsmSelectedVolumeId) {
                 selVol = v;
-                break;
+            }
+            if (v.volumeId() == this.hsmTargetMoveVolumeId) {
+                moveVol = v;
             }
         }
         if (selVol == null) {
             selVol = delta.volumes().get(0);
             this.hsmSelectedVolumeId = selVol.volumeId();
         }
+        if (moveVol == null) {
+            moveVol = selVol;
+            this.hsmTargetMoveVolumeId = moveVol.volumeId();
+        }
 
-        // Build hierarchical tree rows across all volumes
-        TerminalStorageTreeDeltaPayload.ServerNodeView selSrv = null;
+        byte[] tierCodes = {
+                StorageLayerRole.HOT_CACHE.code(),
+                StorageLayerRole.WARM_ACTIVE.code(),
+                StorageLayerRole.COLD_BULK.code()
+        };
+        String[] tierNames = {
+                "T0 HOT CACHE",
+                "T1 WARM ACTIVE",
+                "T2 COLD BULK"
+        };
+        int[] tierColors = {UiTokens.ACCENT_CYAN, UiTokens.STATUS_EMERALD, UiTokens.TEXT_SECONDARY};
+
+        boolean hasSearch = this.hsmSearchText != null && !this.hsmSearchText.isBlank();
+
         for (TerminalStorageTreeDeltaPayload.VolumeView v : delta.volumes()) {
             String volPrefix = "[V" + v.volumeId() + "] ";
             String volRight = v.tier0FillPct() + "%/" + v.tier1FillPct() + "%/" + v.tier2FillPct() + "%";
             this.hsmTreeRows.add(new CachedHsmTreeRow(
-                    HSM_ROW_VOLUME, v.volumeId(), StorageLayerRole.UNASSIGNED_CODE, 0L, null,
-                    clipToWidth(volPrefix + v.name(), 142), volRight, UiTokens.TEXT_PRIMARY, 0.0, false
+                    HSM_ROW_VOLUME, v.volumeId(), StorageLayerRole.UNASSIGNED_CODE, -1, false, 0L, null,
+                    clipToWidth(volPrefix + v.name(), 144), "", "", UiTokens.TEXT_SECONDARY,
+                    volRight, "", UiTokens.TEXT_PRIMARY, 0.0, List.of()
             ));
 
-            byte[] tierCodes = {
-                    StorageLayerRole.HOT_CACHE.code(),
-                    StorageLayerRole.WARM_ACTIVE.code(),
-                    StorageLayerRole.COLD_BULK.code()
-            };
-            String[] tierNames = {
-                    "├─ T0 HOT_CACHE",
-                    "├─ T1 WARM_ACTIVE",
-                    "└─ T2 COLD_BULK"
-            };
             long[] tierUsed = {v.tier0Used(), v.tier1Used(), v.tier2Used()};
             long[] tierCap = {v.tier0Cap(), v.tier1Cap(), v.tier2Cap()};
             int[] tierPct = {v.tier0FillPct(), v.tier1FillPct(), v.tier2FillPct()};
-            int[] tierColor = {UiTokens.ACCENT_CYAN, UiTokens.STATUS_EMERALD, UiTokens.TEXT_SECONDARY};
 
             for (int t = 0; t < 3; t++) {
+                List<TerminalStorageTreeDeltaPayload.ServerNodeView> tierRaw = new ArrayList<>();
+                for (TerminalStorageTreeDeltaPayload.ServerNodeView s : v.servers()) {
+                    if (s.roleCode() == tierCodes[t]) {
+                        tierRaw.add(s);
+                    }
+                }
+                List<TerminalStorageTreeDeltaPayload.ServerNodeView> tierFiltered =
+                        de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.filterAndSort(
+                                tierRaw, this.hsmSearchText, this.hsmSortMode, this.hsmSortAsc);
+
+                if (hasSearch && tierFiltered.isEmpty()) {
+                    continue;
+                }
+
+                boolean collapsed = this.hsmTierCollapsed[t];
+                String chevron = collapsed ? "[>] " : "[v] ";
+                String countSuffix = " (" + tierFiltered.size() + ")";
                 String tRight = (tierCap[t] > 0L)
                         ? (UiNumberFormatter.formatCompact(tierUsed[t]) + "/" + UiNumberFormatter.formatCompact(tierCap[t]))
                         : "EMPTY";
                 this.hsmTreeRows.add(new CachedHsmTreeRow(
-                        HSM_ROW_TIER, v.volumeId(), tierCodes[t], 0L, null,
-                        tierNames[t], tRight, tierColor[t], tierPct[t] / 100.0, tierCap[t] > 0L
+                        HSM_ROW_TIER, v.volumeId(), tierCodes[t], t, false, 0L, null,
+                        chevron + tierNames[t] + countSuffix, "", "", tierColors[t],
+                        tRight, "", tierColors[t], tierPct[t] / 100.0, List.of()
                 ));
 
-                String branchPrefix = (t < 2) ? "│  └─ " : "   └─ ";
-                for (TerminalStorageTreeDeltaPayload.ServerNodeView s : v.servers()) {
-                    if (s.roleCode() != tierCodes[t]) {
-                        continue;
-                    }
-                    if (s.serverModuleId() == this.hsmSelectedServerId) {
-                        selSrv = s;
-                    }
-                    String tag = s.manualOverride() ? "* " : "";
-                    String sLabel = clipToWidth(branchPrefix + tag + s.label() + " @U" + s.baseU(), 150);
-                    String sRight = UiNumberFormatter.formatCompact(s.used());
+                if (collapsed) {
+                    continue;
+                }
+
+                for (int si = 0; si < tierFiltered.size(); si++) {
+                    TerminalStorageTreeDeltaPayload.ServerNodeView s = tierFiltered.get(si);
+                    this.hsmOrderedVisibleServers.add(s);
+                    String dispName = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.displayNameOf(s);
+                    String shortLoc = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.shortIdOf(s);
+                    String mediaBadge = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.mediaBadgeOf(s);
+                    String roleBadge = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.roleBadgeOf(s);
+                    int fillPct = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.fillPercentOf(s);
+                    double fillRatio = s.capacity() > 0L
+                            ? Math.min(1.0, (double) s.used() / (double) s.capacity()) : 0.0;
+                    int mediaColor = switch (s.mediaCode()) {
+                        case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_NVME -> UiTokens.ACCENT_CYAN;
+                        case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SAS -> UiTokens.STATUS_EMERALD;
+                        case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SATA -> 0xFF60A5FA;
+                        case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_MIXED -> UiTokens.STATUS_AMBER;
+                        default -> UiTokens.TEXT_SECONDARY;
+                    };
+                    int roleColor = switch (roleBadge) {
+                        case "HOT" -> UiTokens.ACCENT_CYAN;
+                        case "WARM" -> UiTokens.STATUS_EMERALD;
+                        case "COLD" -> UiTokens.STATUS_AMBER;
+                        default -> UiTokens.TEXT_SECONDARY;
+                    };
+                    String capTxt = UiNumberFormatter.formatCompact(s.used()) + "/"
+                            + UiNumberFormatter.formatCompact(s.capacity());
+                    String tipDetail = s.mediaDetail().isBlank() ? mediaBadge : s.mediaDetail();
+                    List<Component> tooltip = List.of(
+                            Component.literal(dispName + " [" + s.heightU() + "U | " + shortLoc + "]")
+                                    .withColor(UiTokens.TEXT_PRIMARY),
+                            Component.literal("Rack #" + s.rackId() + " (" + s.rackPos().getX() + ","
+                                    + s.rackPos().getY() + "," + s.rackPos().getZ() + ") U" + s.baseU())
+                                    .withColor(UiTokens.TEXT_SECONDARY),
+                            Component.literal("Media: " + tipDetail).withColor(mediaColor),
+                            Component.literal("Fill: " + capTxt + " (" + fillPct + "%)").withColor(UiTokens.TEXT_PRIMARY),
+                            Component.literal("BW: " + UiNumberFormatter.formatCompact(s.storageBwPerTick())
+                                    + "/t  Heat: " + s.currentHeatHu() + "/" + s.maxHeatHu() + " HU")
+                                    .withColor(UiTokens.TEXT_SECONDARY),
+                            Component.literal("Volume V" + s.volumeId() + "  Role: " + roleBadge
+                                    + (s.manualOverride() ? " (PIN)" : ""))
+                                    .withColor(roleColor),
+                            Component.literal("Shift+Click: Range | RMB: Locator")
+                                    .withColor(UiTokens.TEXT_SECONDARY)
+                    );
                     this.hsmTreeRows.add(new CachedHsmTreeRow(
-                            HSM_ROW_SERVER, v.volumeId(), s.roleCode(), s.serverModuleId(), s,
-                            sLabel, sRight, UiTokens.TEXT_PRIMARY,
-                            s.capacity() > 0L ? Math.min(1.0, (double) s.used() / s.capacity()) : 0.0,
-                            false
+                            HSM_ROW_SERVER, v.volumeId(), s.roleCode(), t, si == tierFiltered.size() - 1,
+                            s.serverModuleId(), s,
+                            clipToWidth(dispName, 76),
+                            clipToWidth(shortLoc, 34),
+                            clipToWidth(mediaBadge, 36),
+                            mediaColor,
+                            capTxt,
+                            roleBadge,
+                            roleColor,
+                            fillRatio,
+                            tooltip
                     ));
                 }
             }
         }
 
-        // Header telemetry strip for selected volume
-        this.hsmHeaderVolLabel = clipToWidth("VOL " + selVol.volumeId() + ": " + selVol.name(), 120);
+        // Top telemetry strip for selected volume
+        this.hsmHeaderVolLabel = clipToWidth("VOL " + selVol.volumeId() + ": " + selVol.name(), 126);
         if (selVol.hysteresisStatus() == HsmTieringEngine.STATUS_BYPASS_SATURATED) {
             this.hsmHeaderBadgeText = "BYPASS";
             this.hsmHeaderBadgeColor = UiTokens.STATUS_AMBER;
@@ -3423,18 +3623,55 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.hsmT1LowText = selVol.tier1LowPct() + "%";
         this.hsmPromoHeatText = Integer.toString(selVol.promotionHeatThreshold());
 
-        if (selSrv != null) {
-            this.hsmSelectedServerLine = clipToWidth(selSrv.label() + " @U" + selSrv.baseU(), 154);
-            this.hsmSelectedServerRole = selSrv.roleCode();
-            this.hsmSelectedServerManual = selSrv.manualOverride();
-            this.hsmSelectedServerVolBtn = clipToWidth("VOL: " + selVol.volumeId() + " " + selVol.name() + " >", 150);
-        } else {
-            this.hsmSelectedServerId = 0L;
-            this.hsmSelectedServerLine = "Select a server node";
+        // Right panel selection summary
+        int selCount = this.hsmSelectedServerIds.size();
+        if (selCount > 1) {
+            long sumUsed = 0L;
+            long sumCap = 0L;
+            long sumBw = 0L;
+            int sumDrives = 0;
+            for (Long id : this.hsmSelectedServerIds) {
+                TerminalStorageTreeDeltaPayload.ServerNodeView s = allServersById.get(id);
+                if (s != null) {
+                    sumUsed += s.used();
+                    sumCap += s.capacity();
+                    sumBw += s.storageBwPerTick();
+                    sumDrives += s.driveCount();
+                }
+            }
+            this.hsmSelectedServerLine = clipToWidth("SELECTED: " + selCount + " SERVERS", 135);
+            this.hsmSelectedDetailLine1 = clipToWidth("DRIVES: " + sumDrives + " total", 135);
+            this.hsmSelectedDetailLine2 = clipToWidth("CAP: " + UiNumberFormatter.formatCompact(sumUsed)
+                    + "/" + UiNumberFormatter.formatCompact(sumCap), 135);
+            this.hsmSelectedDetailLine3 = clipToWidth("BW: " + UiNumberFormatter.formatCompact(sumBw) + "/t", 135);
             this.hsmSelectedServerRole = StorageLayerRole.UNASSIGNED_CODE;
             this.hsmSelectedServerManual = false;
-            this.hsmSelectedServerVolBtn = clipToWidth("VOL: " + selVol.volumeId() + " " + selVol.name(), 150);
+        } else {
+            long singleId = (selCount == 1) ? this.hsmSelectedServerIds.iterator().next() : this.hsmSelectedServerId;
+            TerminalStorageTreeDeltaPayload.ServerNodeView selSrv = allServersById.get(singleId);
+            if (selSrv != null) {
+                String disp = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.displayNameOf(selSrv);
+                String tag = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.locationTagOf(selSrv);
+                int pct = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.fillPercentOf(selSrv);
+                this.hsmSelectedServerLine = clipToWidth(disp, 135);
+                this.hsmSelectedDetailLine1 = clipToWidth(tag + " "
+                        + de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.mediaBadgeOf(selSrv), 135);
+                this.hsmSelectedDetailLine2 = clipToWidth(UiNumberFormatter.formatCompact(selSrv.used())
+                        + "/" + UiNumberFormatter.formatCompact(selSrv.capacity()) + " (" + pct + "%)", 135);
+                this.hsmSelectedDetailLine3 = clipToWidth("BW " + UiNumberFormatter.formatCompact(selSrv.storageBwPerTick())
+                        + "/t  " + selSrv.currentHeatHu() + " HU", 135);
+                this.hsmSelectedServerRole = selSrv.roleCode();
+                this.hsmSelectedServerManual = selSrv.manualOverride();
+            } else {
+                this.hsmSelectedServerLine = "Select server node(s)";
+                this.hsmSelectedDetailLine1 = "Click row or checkbox";
+                this.hsmSelectedDetailLine2 = "Shift+Click: range";
+                this.hsmSelectedDetailLine3 = "RMB: locate rack";
+                this.hsmSelectedServerRole = StorageLayerRole.UNASSIGNED_CODE;
+                this.hsmSelectedServerManual = false;
+            }
         }
+        this.hsmSelectedServerVolBtn = clipToWidth("V" + moveVol.volumeId() + ": " + moveVol.name(), 93);
 
         // Policy list for selected volume
         for (TerminalStorageTreeDeltaPayload.PolicyView p : delta.policies()) {
@@ -3446,7 +3683,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             int bColor = (p.policyCode() == TieringPolicy.PIN_TO_HOT.code())
                     ? UiTokens.ACCENT_CYAN : UiTokens.STATUS_AMBER;
             this.hsmPolicyRows.add(new CachedHsmPolicyRow(
-                    p, clipToWidth(prefix + p.targetId(), 106), badge, bColor
+                    p, clipToWidth(prefix + p.targetId(), 86), badge, bColor
             ));
         }
 
@@ -3455,63 +3692,147 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     }
 
     private void drawStorageTreeTab(GuiGraphicsExtractor g, int x, int y, int mouseX, int mouseY) {
-        // Top live telemetry strip (y = 39..67)
+        // Top live telemetry strip (y = 39..63)
         SharpPanel.drawPanel(g, x + INNER_X, y + HSM_TOP_Y, INNER_W, HSM_TOP_H);
-        g.text(this.font, this.hsmHeaderVolLabel, x + INNER_X + 5, y + HSM_TOP_Y + 4, UiTokens.TEXT_PRIMARY, false);
-        int badgeX = x + INNER_X + 132;
-        StatusBadge.draw(g, this.font, badgeX, y + HSM_TOP_Y + 3, this.hsmHeaderBadgeText, this.hsmHeaderBadgeColor);
-        g.text(this.font, this.hsmHeaderMetricsLine, x + INNER_X + 5, y + HSM_TOP_Y + 16, UiTokens.ACCENT_CYAN, false);
+        g.text(this.font, this.hsmHeaderVolLabel, x + INNER_X + 5, y + HSM_TOP_Y + 3, UiTokens.TEXT_PRIMARY, false);
+        int badgeX = x + INNER_X + 136;
+        StatusBadge.draw(g, this.font, badgeX, y + HSM_TOP_Y + 2, this.hsmHeaderBadgeText, this.hsmHeaderBadgeColor);
+        g.text(this.font, this.hsmHeaderMetricsLine, x + INNER_X + 5, y + HSM_TOP_Y + 13, UiTokens.ACCENT_CYAN, false);
         int ratesW = this.font.width(this.hsmHeaderRatesLine);
-        g.text(this.font, this.hsmHeaderRatesLine, x + INNER_X + INNER_W - ratesW - 5, y + HSM_TOP_Y + 16,
+        g.text(this.font, this.hsmHeaderRatesLine, x + INNER_X + INNER_W - ratesW - 5, y + HSM_TOP_Y + 13,
                 UiTokens.TEXT_SECONDARY, false);
 
-        // Left hierarchical Storage-Tree panel
+        // Left TrueNAS pool/tree panel (x = 6..230, y = 65..234)
         SharpPanel.drawPanel(g, x + HSM_TREE_X, y + HSM_BODY_Y, HSM_TREE_W, HSM_BODY_H);
+
+        // Quick-select micro-button row at y = 82 (HSM_BODY_Y + 17)
+        int qbY = y + HSM_BODY_Y + 17;
+        drawHsmMicroBtn(g, x + HSM_TREE_X + 3, qbY, 26, 11, "ALL", false, mouseX, mouseY);
+        drawHsmMicroBtn(g, x + HSM_TREE_X + 31, qbY, 30, 11, "NONE", false, mouseX, mouseY);
+        drawHsmMicroBtn(g, x + HSM_TREE_X + 63, qbY, 34, 11, "NVMe", false, mouseX, mouseY);
+        drawHsmMicroBtn(g, x + HSM_TREE_X + 99, qbY, 26, 11, "SSD", false, mouseX, mouseY);
+        drawHsmMicroBtn(g, x + HSM_TREE_X + 127, qbY, 26, 11, "HDD", false, mouseX, mouseY);
+        String selCountTxt = "SEL:" + this.hsmSelectedServerIds.size();
+        int scW = this.font.width(selCountTxt);
+        g.text(this.font, selCountTxt, x + HSM_TREE_X + HSM_TREE_W - scW - 4, qbY + 2,
+                this.hsmSelectedServerIds.isEmpty() ? UiTokens.TEXT_SECONDARY : UiTokens.ACCENT_CYAN, false);
+
+        g.horizontalLine(x + HSM_TREE_X + 2, x + HSM_TREE_X + HSM_TREE_W - 3, y + HSM_BODY_Y + 30, UiTokens.BORDER_LINE);
+
+        int listTop = y + HSM_BODY_Y + HSM_LIST_Y_OFF;
         if (this.hsmTreeRows.isEmpty()) {
-            g.text(this.font, this.hsmLblEmptyTree, x + HSM_TREE_X + 8, y + HSM_BODY_Y + 14, UiTokens.TEXT_SECONDARY, false);
+            g.text(this.font, this.hsmLblEmptyTree, x + HSM_TREE_X + 8, listTop + 10, UiTokens.TEXT_SECONDARY, false);
         } else {
-            int rowY = y + HSM_BODY_Y + 6;
+            int rowY = listTop;
             int end = Math.min(this.hsmTreeRows.size(), this.hsmTreeScroll + HSM_TREE_VISIBLE);
+            int rx = x + HSM_TREE_X + 3;
+            int rw = HSM_TREE_W - 10;
             for (int i = this.hsmTreeScroll; i < end; i++) {
                 CachedHsmTreeRow row = this.hsmTreeRows.get(i);
-                int rx = x + HSM_TREE_X + 3;
-                int rw = HSM_TREE_W - 6;
-                boolean selected = (row.kind == HSM_ROW_VOLUME && row.volumeId == this.hsmSelectedVolumeId)
-                        || (row.kind == HSM_ROW_SERVER && row.serverModuleId == this.hsmSelectedServerId);
                 boolean hovered = inRect(mouseX, mouseY, rx, rowY, rw, HSM_ROW_H);
-                if (selected) {
-                    g.fill(rx, rowY, rx + rw, rowY + HSM_ROW_H - 1, 0xFF1D3342);
-                    g.outline(rx, rowY, rw, HSM_ROW_H - 1, UiTokens.ACCENT_CYAN);
-                } else if (hovered) {
-                    g.fill(rx, rowY, rx + rw, rowY + HSM_ROW_H - 1, UiTokens.SLOT_SURFACE);
-                }
-                g.text(this.font, row.label, rx + 3, rowY + 2, row.color, false);
 
-                if (row.kind == HSM_ROW_SERVER && row.server != null) {
-                    // Inline [LOC] beacon button on right side of server row
-                    int locX = rx + rw - 24;
-                    boolean locHover = inRect(mouseX, mouseY, locX, rowY + 1, 22, 9);
-                    g.fill(locX, rowY + 1, locX + 22, rowY + 10, locHover ? 0xFF1D3342 : UiTokens.BG_DEEP);
-                    g.outline(locX, rowY + 1, 22, 9, UiTokens.ACCENT_CYAN);
-                    g.text(this.font, "LOC", locX + 3, rowY + 2, UiTokens.ACCENT_CYAN, false);
+                if (row.kind == HSM_ROW_VOLUME) {
+                    boolean activeVol = row.volumeId == this.hsmSelectedVolumeId;
+                    g.fill(rx, rowY, rx + rw, rowY + HSM_ROW_H - 1, activeVol ? 0xFF1A2533 : 0xFF141820);
+                    if (activeVol) {
+                        g.outline(rx, rowY, rw, HSM_ROW_H - 1, UiTokens.BORDER_LINE);
+                    }
+                    g.text(this.font, row.label, rx + 3, rowY + 2, UiTokens.TEXT_PRIMARY, false);
+                    int cw = this.font.width(row.capText);
+                    g.text(this.font, row.capText, rx + rw - cw - 3, rowY + 2, UiTokens.TEXT_SECONDARY, false);
+                } else if (row.kind == HSM_ROW_TIER) {
+                    g.fill(rx, rowY, rx + rw, rowY + HSM_ROW_H - 1, hovered ? UiTokens.SLOT_SURFACE : 0xFF12161D);
+                    g.verticalLine(rx + 2, rowY, rowY + HSM_ROW_H - 1, UiTokens.BORDER_LINE);
+                    g.text(this.font, row.label, rx + 6, rowY + 2, row.mediaColor, false);
+                    // Mini tier fill bar
+                    int barX = rx + rw - 68;
+                    int barW = 24;
+                    g.fill(barX, rowY + 4, barX + barW, rowY + 8, UiTokens.BG_DEEP);
+                    int fillW = (int) Math.round(barW * Math.clamp(row.fillRatio, 0.0, 1.0));
+                    if (fillW > 0) {
+                        g.fill(barX, rowY + 4, barX + fillW, rowY + 8, row.mediaColor);
+                    }
+                    int cw = this.font.width(row.capText);
+                    g.text(this.font, row.capText, rx + rw - cw - 2, rowY + 2, UiTokens.TEXT_SECONDARY, false);
                 } else {
-                    int rightW = this.font.width(row.rightLabel);
-                    int rColor = (row.kind == HSM_ROW_TIER && row.hasBar) ? row.color : UiTokens.TEXT_SECONDARY;
-                    g.text(this.font, row.rightLabel, rx + rw - rightW - 3, rowY + 2, rColor, false);
+                    boolean selected = this.hsmSelectedServerIds.contains(row.serverModuleId);
+                    if (selected) {
+                        g.fill(rx, rowY, rx + rw, rowY + HSM_ROW_H - 1, 0xFF182C3A);
+                        g.outline(rx, rowY, rw, HSM_ROW_H - 1, UiTokens.ACCENT_CYAN);
+                    } else if (hovered) {
+                        g.fill(rx, rowY, rx + rw, rowY + HSM_ROW_H - 1, UiTokens.SLOT_SURFACE);
+                    }
+                    // Crisp 1px vertical & horizontal tree connector lines
+                    int guideX = rx + 3;
+                    g.verticalLine(guideX, rowY, row.lastInTier ? (rowY + 6) : (rowY + HSM_ROW_H - 1), UiTokens.BORDER_LINE);
+                    g.horizontalLine(guideX, guideX + 4, rowY + 6, UiTokens.BORDER_LINE);
+
+                    // Checkbox [ ] / [x]
+                    int cbX = rx + 8;
+                    int cbY = rowY + 2;
+                    g.fill(cbX, cbY, cbX + 8, cbY + 8, selected ? UiTokens.ACCENT_CYAN : UiTokens.BG_DEEP);
+                    g.outline(cbX, cbY, 8, 8, selected ? UiTokens.ACCENT_CYAN : UiTokens.BORDER_LINE);
+                    if (selected) {
+                        g.fill(cbX + 2, cbY + 2, cbX + 6, cbY + 6, UiTokens.BG_DEEP);
+                    }
+
+                    // Custom server name
+                    g.text(this.font, row.label, rx + 19, rowY + 2, UiTokens.TEXT_PRIMARY, false);
+
+                    // Media summary badge
+                    int mbX = rx + rw - 108;
+                    g.text(this.font, row.mediaBadge, mbX, rowY + 2, row.mediaColor, false);
+
+                    // Micro capacity bar
+                    int barX = rx + rw - 54;
+                    int barW = 22;
+                    g.fill(barX, rowY + 4, barX + barW, rowY + 8, UiTokens.BG_DEEP);
+                    int fillW = (int) Math.round(barW * Math.clamp(row.fillRatio, 0.0, 1.0));
+                    int barCol = row.fillRatio >= 0.90 ? UiTokens.STATUS_CRIMSON
+                            : (row.fillRatio >= 0.75 ? UiTokens.STATUS_AMBER : row.roleColor);
+                    if (fillW > 0) {
+                        g.fill(barX, rowY + 4, barX + fillW, rowY + 8, barCol);
+                    }
+
+                    // Compact role pill badge on right edge
+                    int rpW = 28;
+                    int rpX = rx + rw - rpW - 1;
+                    g.fill(rpX, rowY + 1, rpX + rpW, rowY + 11, UiTokens.BG_DEEP);
+                    g.outline(rpX, rowY + 1, rpW, 10, row.roleColor);
+                    int rtW = this.font.width(row.roleBadge);
+                    g.text(this.font, row.roleBadge, rpX + Math.max(1, (rpW - rtW) / 2), rowY + 2, row.roleColor, false);
                 }
                 rowY += HSM_ROW_H;
             }
+            // Scrollbar
+            if (this.hsmTreeRows.size() > HSM_TREE_VISIBLE) {
+                int trackX = x + HSM_TREE_X + HSM_TREE_W - 4;
+                int trackH = HSM_TREE_VISIBLE * HSM_ROW_H;
+                g.fill(trackX, listTop, trackX + 2, listTop + trackH, UiTokens.BG_DEEP);
+                int thumbH = Math.max(12, trackH * HSM_TREE_VISIBLE / this.hsmTreeRows.size());
+                int maxScroll = Math.max(1, this.hsmTreeRows.size() - HSM_TREE_VISIBLE);
+                int thumbY = listTop + (trackH - thumbH) * this.hsmTreeScroll / maxScroll;
+                g.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, UiTokens.ACCENT_CYAN);
+            }
         }
 
-        // Right Inspector panel
+        // Right 3-subtab Inspector / Bulk Control Panel (x = 233..378, w = 145)
         SharpPanel.drawPanel(g, x + HSM_INSP_X, y + HSM_BODY_Y, HSM_INSP_W, HSM_BODY_H);
         int ix = x + HSM_INSP_X + 4;
         int iy = y + HSM_BODY_Y;
-        if (this.hsmInspectorMode == HSM_INSP_NODE) {
-            g.text(this.font, this.hsmSelectedServerLine, ix, iy + 20, UiTokens.TEXT_PRIMARY, false);
-            g.text(this.font, this.hsmLblRoleHdr, ix, iy + 32, UiTokens.TEXT_SECONDARY, false);
+        g.horizontalLine(x + HSM_INSP_X + 2, x + HSM_INSP_X + HSM_INSP_W - 3, iy + 17, UiTokens.BORDER_LINE);
 
-            // 4 role buttons: [HOT] [WARM] [COLD] [AUTO]
+        if (this.hsmInspectorMode == HSM_INSP_NODE) {
+            boolean hasTarget = !this.hsmSelectedServerIds.isEmpty() || this.hsmSelectedServerId > 0L;
+            g.text(this.font, this.hsmSelectedServerLine, ix, iy + 21,
+                    hasTarget ? UiTokens.TEXT_PRIMARY : UiTokens.TEXT_SECONDARY, false);
+            g.text(this.font, this.hsmSelectedDetailLine1, ix, iy + 32, UiTokens.ACCENT_CYAN, false);
+            g.text(this.font, this.hsmSelectedDetailLine2, ix, iy + 42, UiTokens.TEXT_SECONDARY, false);
+            g.text(this.font, this.hsmSelectedDetailLine3, ix, iy + 52, UiTokens.TEXT_SECONDARY, false);
+
+            g.horizontalLine(ix, ix + 136, iy + 63, UiTokens.BORDER_LINE);
+            g.text(this.font, this.hsmLblRoleHdr, ix, iy + 66, UiTokens.TEXT_SECONDARY, false);
+
             String[] roleLabels = {"HOT", "WARM", "COLD", "AUTO"};
             byte[] roleCodes = {
                     StorageLayerRole.HOT_CACHE.code(),
@@ -3520,40 +3841,45 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                     StorageLayerRole.UNASSIGNED_CODE
             };
             int bx = ix;
+            boolean singleSelected = this.hsmSelectedServerIds.size() <= 1 && hasTarget;
             for (int r = 0; r < 4; r++) {
-                boolean active = (this.hsmSelectedServerId > 0L) && (
+                boolean active = singleSelected && (
                         (r == 3 && !this.hsmSelectedServerManual)
                                 || (r < 3 && this.hsmSelectedServerManual && this.hsmSelectedServerRole == roleCodes[r])
                 );
-                drawHsmMicroBtn(g, bx, iy + 42, 37, 13, roleLabels[r], active, mouseX, mouseY);
-                bx += 39;
+                drawHsmMicroBtn(g, bx, iy + 76, 33, 13, roleLabels[r], active, mouseX, mouseY);
+                bx += 34;
             }
 
-            // Volume reassignment button
-            drawHsmMicroBtn(g, ix, iy + 59, 156, 13, this.hsmSelectedServerVolBtn, false, mouseX, mouseY);
+            g.text(this.font, "MOVE TO VOL", ix, iy + 95, UiTokens.TEXT_SECONDARY, false);
+            drawHsmMicroBtn(g, ix, iy + 105, 18, 13, "<", false, mouseX, mouseY);
+            drawHsmMicroBtn(g, ix + 20, iy + 105, 97, 13, this.hsmSelectedServerVolBtn, false, mouseX, mouseY);
+            drawHsmMicroBtn(g, ix + 119, iy + 105, 18, 13, ">", false, mouseX, mouseY);
+            drawHsmMicroBtn(g, ix, iy + 122, 137, 13, "APPLY VOL", hasTarget, mouseX, mouseY);
 
-            g.horizontalLine(ix, ix + 155, iy + 77, UiTokens.BORDER_LINE);
-            g.text(this.font, this.hsmLblWmHdr, ix, iy + 82, UiTokens.TEXT_SECONDARY, false);
-
-            drawHsmStepperRow(g, ix, iy + 94, this.hsmLblT0H, this.hsmT0HighText, mouseX, mouseY);
-            drawHsmStepperRow(g, ix, iy + 109, this.hsmLblT0L, this.hsmT0LowText, mouseX, mouseY);
-            drawHsmStepperRow(g, ix, iy + 124, this.hsmLblT1H, this.hsmT1HighText, mouseX, mouseY);
-            drawHsmStepperRow(g, ix, iy + 139, this.hsmLblT1L, this.hsmT1LowText, mouseX, mouseY);
-            drawHsmStepperRow(g, ix, iy + 151, this.hsmLblPromo, this.hsmPromoHeatText, mouseX, mouseY);
+            g.horizontalLine(ix, ix + 136, iy + 141, UiTokens.BORDER_LINE);
+            g.text(this.font, "Shift+Click: Range select", ix, iy + 146, UiTokens.TEXT_SECONDARY, false);
+            g.text(this.font, "RMB row: Locator beacon", ix, iy + 156, UiTokens.TEXT_SECONDARY, false);
+        } else if (this.hsmInspectorMode == HSM_INSP_WATERMARKS) {
+            g.text(this.font, this.hsmLblWmHdr, ix, iy + 22, UiTokens.TEXT_SECONDARY, false);
+            drawHsmStepperRow(g, ix, iy + 36, this.hsmLblT0H, this.hsmT0HighText, mouseX, mouseY);
+            drawHsmStepperRow(g, ix, iy + 55, this.hsmLblT0L, this.hsmT0LowText, mouseX, mouseY);
+            drawHsmStepperRow(g, ix, iy + 74, this.hsmLblT1H, this.hsmT1HighText, mouseX, mouseY);
+            drawHsmStepperRow(g, ix, iy + 93, this.hsmLblT1L, this.hsmT1LowText, mouseX, mouseY);
+            drawHsmStepperRow(g, ix, iy + 112, this.hsmLblPromo, this.hsmPromoHeatText, mouseX, mouseY);
         } else {
-            // Policy list below EditBox + buttons
             int py = iy + 53;
-            g.horizontalLine(ix, ix + 155, py - 2, UiTokens.BORDER_LINE);
+            g.horizontalLine(ix, ix + 136, py - 2, UiTokens.BORDER_LINE);
             if (this.hsmPolicyRows.isEmpty()) {
                 g.text(this.font, this.hsmLblEmptyPol, ix + 2, py + 8, UiTokens.TEXT_SECONDARY, false);
             } else {
                 int end = Math.min(this.hsmPolicyRows.size(), this.hsmPolicyScroll + HSM_POL_VISIBLE);
                 for (int i = this.hsmPolicyScroll; i < end; i++) {
                     CachedHsmPolicyRow pr = this.hsmPolicyRows.get(i);
-                    g.fill(ix, py, ix + 156, py + 13, UiTokens.SLOT_SURFACE);
-                    g.text(this.font, pr.displayText, ix + 3, py + 3, UiTokens.TEXT_PRIMARY, false);
-                    StatusBadge.draw(g, this.font, ix + 111, py + 1, pr.badgeText, pr.badgeColor);
-                    int delX = ix + 143;
+                    g.fill(ix, py, ix + 137, py + 13, UiTokens.SLOT_SURFACE);
+                    g.text(this.font, pr.displayText, ix + 2, py + 3, UiTokens.TEXT_PRIMARY, false);
+                    StatusBadge.draw(g, this.font, ix + 91, py + 1, pr.badgeText, pr.badgeColor);
+                    int delX = ix + 125;
                     boolean delHover = inRect(mouseX, mouseY, delX, py + 1, 12, 11);
                     g.fill(delX, py + 1, delX + 12, py + 12, delHover ? UiTokens.STATUS_CRIMSON : UiTokens.BG_DEEP);
                     g.outline(delX, py + 1, 12, 11, UiTokens.BORDER_LINE);
@@ -3574,7 +3900,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         g.fill(bx, by, bx + bw, by + bh, bg);
         g.outline(bx, by, bw, bh, border);
         int tw = this.font.width(text);
-        g.text(this.font, text, bx + Math.max(2, (bw - tw) / 2), by + Math.max(1, (bh - 8) / 2),
+        g.text(this.font, text, bx + Math.max(1, (bw - tw) / 2), by + Math.max(1, (bh - 8) / 2),
                 active ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_PRIMARY, false);
     }
 
@@ -3582,82 +3908,179 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             GuiGraphicsExtractor g, int ix, int ry, String label, String valueText, int mouseX, int mouseY
     ) {
         g.text(this.font, label, ix, ry + 2, UiTokens.TEXT_SECONDARY, false);
-        drawHsmMicroBtn(g, ix + 68, ry, 18, 11, "-", false, mouseX, mouseY);
+        drawHsmMicroBtn(g, ix + 58, ry, 18, 12, "-", false, mouseX, mouseY);
         int vw = this.font.width(valueText);
-        g.text(this.font, valueText, ix + 112 - vw / 2, ry + 2, UiTokens.TEXT_PRIMARY, false);
-        drawHsmMicroBtn(g, ix + 138, ry, 18, 11, "+", false, mouseX, mouseY);
+        g.text(this.font, valueText, ix + 97 - vw / 2, ry + 2, UiTokens.TEXT_PRIMARY, false);
+        drawHsmMicroBtn(g, ix + 119, ry, 18, 12, "+", false, mouseX, mouseY);
     }
 
-    private boolean handleStorageTreeClick(double mouseX, double mouseY) {
+    private int hoveredHsmRow(double mouseX, double mouseY) {
+        int listX = this.leftPos + HSM_TREE_X + 3;
+        int listY = this.topPos + HSM_BODY_Y + HSM_LIST_Y_OFF;
+        int listW = HSM_TREE_W - 10;
+        if (!inRect(mouseX, mouseY, listX, listY, listW, HSM_TREE_VISIBLE * HSM_ROW_H)) {
+            return -1;
+        }
+        int idx = this.hsmTreeScroll + (int) ((mouseY - listY) / HSM_ROW_H);
+        return (idx >= 0 && idx < this.hsmTreeRows.size()) ? idx : -1;
+    }
+
+    private long[] collectHsmSelectedIdsArray() {
+        if (!this.hsmSelectedServerIds.isEmpty()) {
+            long[] ids = new long[this.hsmSelectedServerIds.size()];
+            int idx = 0;
+            for (Long id : this.hsmSelectedServerIds) {
+                ids[idx++] = id;
+            }
+            return ids;
+        }
+        return (this.hsmSelectedServerId > 0L) ? new long[]{this.hsmSelectedServerId} : new long[0];
+    }
+
+    private boolean handleStorageTreeClick(double mouseX, double mouseY, int button, boolean shiftDown) {
         int x = this.leftPos;
         int y = this.topPos;
 
-        // Left tree panel click
-        if (inRect(mouseX, mouseY, x + HSM_TREE_X + 3, y + HSM_BODY_Y + 6, HSM_TREE_W - 6, HSM_TREE_VISIBLE * HSM_ROW_H)) {
-            int rowIdx = this.hsmTreeScroll + (int) ((mouseY - (y + HSM_BODY_Y + 6)) / HSM_ROW_H);
-            if (rowIdx >= 0 && rowIdx < this.hsmTreeRows.size()) {
-                CachedHsmTreeRow row = this.hsmTreeRows.get(rowIdx);
-                if (row.kind == HSM_ROW_SERVER && row.server != null) {
-                    int rx = x + HSM_TREE_X + 3;
-                    int rw = HSM_TREE_W - 6;
-                    if (mouseX >= rx + rw - 24) {
-                        Identifier dim = currentClientDimensionId();
-                        if (dim != null) {
-                            Direction facing = Direction.from3DDataValue(row.server.rackFacing3D() & 7);
-                            ServerLocatorBeaconManager.getInstance().toggleServer(
-                                    row.server.rackPos(), facing, row.server.baseU(), row.server.heightU(),
-                                    dim, row.server.label());
-                        }
-                        return true;
-                    }
-                    this.hsmSelectedServerId = row.serverModuleId;
-                    this.hsmSelectedVolumeId = row.volumeId;
-                } else {
-                    this.hsmSelectedVolumeId = row.volumeId;
-                }
+        // Quick-select row inside left panel
+        int qbY = y + HSM_BODY_Y + 17;
+        if (button == 0 && inRect(mouseX, mouseY, x + HSM_TREE_X + 3, qbY, 150, 11)) {
+            de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.QuickSelect qs = null;
+            if (inRect(mouseX, mouseY, x + HSM_TREE_X + 3, qbY, 26, 11)) {
+                qs = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.QuickSelect.ALL;
+            } else if (inRect(mouseX, mouseY, x + HSM_TREE_X + 31, qbY, 30, 11)) {
+                qs = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.QuickSelect.NONE;
+            } else if (inRect(mouseX, mouseY, x + HSM_TREE_X + 63, qbY, 34, 11)) {
+                qs = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.QuickSelect.NVME;
+            } else if (inRect(mouseX, mouseY, x + HSM_TREE_X + 99, qbY, 26, 11)) {
+                qs = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.QuickSelect.SSD;
+            } else if (inRect(mouseX, mouseY, x + HSM_TREE_X + 127, qbY, 26, 11)) {
+                qs = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.QuickSelect.HDD;
+            }
+            if (qs != null) {
+                this.hsmSelectedServerIds.clear();
+                this.hsmSelectedServerIds.addAll(
+                        de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.applyQuickSelect(
+                                this.hsmOrderedVisibleServers, qs));
+                this.hsmSelectedServerId = this.hsmSelectedServerIds.isEmpty()
+                        ? 0L : this.hsmSelectedServerIds.iterator().next();
                 rebuildHsmCache();
                 refreshWidgetVisibility();
                 return true;
             }
         }
 
-        // Right inspector panel click
+        // Left tree rows
+        int rowIdx = hoveredHsmRow(mouseX, mouseY);
+        if (rowIdx >= 0) {
+            CachedHsmTreeRow row = this.hsmTreeRows.get(rowIdx);
+            if (row.kind == HSM_ROW_SERVER && row.server != null) {
+                // Right-click anywhere on a server row toggles HP iLO locator beacon
+                if (button == 1) {
+                    Identifier dim = currentClientDimensionId();
+                    if (dim != null) {
+                        Direction facing = Direction.from3DDataValue(row.server.rackFacing3D() & 7);
+                        String disp = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.displayNameOf(row.server);
+                        ServerLocatorBeaconManager.getInstance().toggleServer(
+                                row.server.rackPos(), facing, row.server.baseU(), row.server.heightU(),
+                                dim, disp);
+                    }
+                    return true;
+                }
+                int rx = x + HSM_TREE_X + 3;
+                boolean onCheckbox = inRect(mouseX, mouseY, rx + 7,
+                        y + HSM_BODY_Y + HSM_LIST_Y_OFF + (rowIdx - this.hsmTreeScroll) * HSM_ROW_H, 11, HSM_ROW_H);
+                if (shiftDown && this.hsmSelectionAnchorId > 0L) {
+                    java.util.Set<Long> range = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.applyRangeSelect(
+                            this.hsmOrderedVisibleServers, this.hsmSelectedServerIds,
+                            this.hsmSelectionAnchorId, row.serverModuleId);
+                    this.hsmSelectedServerIds.clear();
+                    this.hsmSelectedServerIds.addAll(range);
+                    this.hsmSelectedServerId = row.serverModuleId;
+                } else if (onCheckbox) {
+                    if (!this.hsmSelectedServerIds.remove(row.serverModuleId)) {
+                        this.hsmSelectedServerIds.add(row.serverModuleId);
+                    }
+                    this.hsmSelectedServerId = row.serverModuleId;
+                    this.hsmSelectionAnchorId = row.serverModuleId;
+                } else {
+                    this.hsmSelectedServerIds.clear();
+                    this.hsmSelectedServerIds.add(row.serverModuleId);
+                    this.hsmSelectedServerId = row.serverModuleId;
+                    this.hsmSelectionAnchorId = row.serverModuleId;
+                }
+                this.hsmSelectedVolumeId = row.volumeId;
+                rebuildHsmCache();
+                refreshWidgetVisibility();
+                return true;
+            } else if (row.kind == HSM_ROW_TIER && row.tierIdx >= 0 && row.tierIdx < 3) {
+                this.hsmTierCollapsed[row.tierIdx] = !this.hsmTierCollapsed[row.tierIdx];
+                this.hsmSelectedVolumeId = row.volumeId;
+                rebuildHsmCache();
+                refreshWidgetVisibility();
+                return true;
+            } else if (row.kind == HSM_ROW_VOLUME) {
+                this.hsmSelectedVolumeId = row.volumeId;
+                this.hsmTargetMoveVolumeId = row.volumeId;
+                rebuildHsmCache();
+                refreshWidgetVisibility();
+                return true;
+            }
+        }
+
+        // Right inspector panel click (x = 233..378, ix = x + 237, width = 137)
         int ix = x + HSM_INSP_X + 4;
         int iy = y + HSM_BODY_Y;
+        if (button != 0) {
+            return false;
+        }
         if (this.hsmInspectorMode == HSM_INSP_NODE) {
-            if (this.hsmSelectedServerId > 0L && inRect(mouseX, mouseY, ix, iy + 42, 156, 13)) {
+            long[] targetIds = collectHsmSelectedIdsArray();
+            if (targetIds.length > 0 && inRect(mouseX, mouseY, ix, iy + 76, 136, 13)) {
                 byte[] roleCodes = {
                         StorageLayerRole.HOT_CACHE.code(),
                         StorageLayerRole.WARM_ACTIVE.code(),
                         StorageLayerRole.COLD_BULK.code(),
                         StorageLayerRole.UNASSIGNED_CODE
                 };
-                int idx = (int) ((mouseX - ix) / 39);
+                int idx = (int) ((mouseX - ix) / 34);
                 if (idx >= 0 && idx < 4) {
                     ClientPacketDistributor.sendToServer(
-                            TerminalHsmActionPayload.setServerRole(this.hsmSelectedServerId, roleCodes[idx]));
+                            de.mts.beyondstorage.neoforge.network.terminal.BulkAssignStorageTierPayload.setRole(
+                                    targetIds, roleCodes[idx]));
                     return true;
                 }
             }
-            if (this.hsmSelectedServerId > 0L && this.hsmDelta != null && this.hsmDelta.volumes().size() > 1
-                    && inRect(mouseX, mouseY, ix, iy + 59, 156, 13)) {
+            if (this.hsmDelta != null && !this.hsmDelta.volumes().isEmpty()) {
                 List<TerminalStorageTreeDeltaPayload.VolumeView> vols = this.hsmDelta.volumes();
                 int curPos = 0;
                 for (int i = 0; i < vols.size(); i++) {
-                    if (vols.get(i).volumeId() == this.hsmSelectedVolumeId) {
+                    if (vols.get(i).volumeId() == this.hsmTargetMoveVolumeId) {
                         curPos = i;
                         break;
                     }
                 }
-                int nextVolId = vols.get((curPos + 1) % vols.size()).volumeId();
-                ClientPacketDistributor.sendToServer(
-                        TerminalHsmActionPayload.setServerVolume(this.hsmSelectedServerId, nextVolId));
-                this.hsmSelectedVolumeId = nextVolId;
-                return true;
+                if (inRect(mouseX, mouseY, ix, iy + 105, 18, 13)) {
+                    this.hsmTargetMoveVolumeId = vols.get((curPos + vols.size() - 1) % vols.size()).volumeId();
+                    rebuildHsmCache();
+                    return true;
+                }
+                if (inRect(mouseX, mouseY, ix + 119, iy + 105, 18, 13)) {
+                    this.hsmTargetMoveVolumeId = vols.get((curPos + 1) % vols.size()).volumeId();
+                    rebuildHsmCache();
+                    return true;
+                }
+                if (targetIds.length > 0 && inRect(mouseX, mouseY, ix, iy + 122, 137, 13)) {
+                    ClientPacketDistributor.sendToServer(
+                            de.mts.beyondstorage.neoforge.network.terminal.BulkAssignStorageTierPayload.setVolume(
+                                    targetIds, this.hsmTargetMoveVolumeId));
+                    this.hsmSelectedVolumeId = this.hsmTargetMoveVolumeId;
+                    return true;
+                }
             }
+        } else if (this.hsmInspectorMode == HSM_INSP_WATERMARKS) {
             TerminalStorageTreeDeltaPayload.VolumeView selVol = findSelectedHsmVolume();
             if (selVol != null) {
-                int[] rowYs = {iy + 94, iy + 109, iy + 124, iy + 139, iy + 151};
+                int[] rowYs = {iy + 36, iy + 55, iy + 74, iy + 93, iy + 112};
                 int[] vals = {
                         selVol.tier0HighPct(), selVol.tier0LowPct(),
                         selVol.tier1HighPct(), selVol.tier1LowPct(),
@@ -3665,12 +4088,12 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 };
                 int[] steps = {5, 5, 5, 5, 256};
                 for (int i = 0; i < 5; i++) {
-                    if (inRect(mouseX, mouseY, ix + 68, rowYs[i], 18, 11)) {
+                    if (inRect(mouseX, mouseY, ix + 58, rowYs[i], 18, 12)) {
                         ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.updateVolumeConfig(
                                 selVol.volumeId(), (byte) i, Math.max(1, vals[i] - steps[i])));
                         return true;
                     }
-                    if (inRect(mouseX, mouseY, ix + 138, rowYs[i], 18, 11)) {
+                    if (inRect(mouseX, mouseY, ix + 119, rowYs[i], 18, 12)) {
                         int max = (i == 4) ? 65_535 : 100;
                         ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.updateVolumeConfig(
                                 selVol.volumeId(), (byte) i, Math.min(max, vals[i] + steps[i])));
@@ -3679,11 +4102,10 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 }
             }
         } else {
-            // Policy delete [X] buttons
             int py = iy + 53;
             int end = Math.min(this.hsmPolicyRows.size(), this.hsmPolicyScroll + HSM_POL_VISIBLE);
             for (int i = this.hsmPolicyScroll; i < end; i++) {
-                if (inRect(mouseX, mouseY, ix + 143, py + 1, 12, 11)) {
+                if (inRect(mouseX, mouseY, ix + 125, py + 1, 12, 11)) {
                     TerminalStorageTreeDeltaPayload.PolicyView p = this.hsmPolicyRows.get(i).policy;
                     ClientPacketDistributor.sendToServer(
                             TerminalHsmActionPayload.removePolicy(p.volumeId(), p.isTag(), p.targetId()));
