@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:glass",
+    "C": "beyondstorage:storage_cell_t3",
+    "G": "beyondstorage:gold_trace",
+    "P": "beyondstorage:processor_t3",
+    "S": "beyondstorage:ceramic_substrate"
+  },
+  "pattern": [
+    "GPG",
+    "BCB",
+    "SGS"
+  ],
+  "result": {
+    "id": "beyondstorage:sas_ssd_fluid_t2"
+  }
+}

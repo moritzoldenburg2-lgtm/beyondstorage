@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:iron_bars",
+    "I": "minecraft:iron_ingot",
+    "S": "beyondstorage:ceramic_substrate"
+  },
+  "pattern": [
+    " I ",
+    "IBI",
+    " S "
+  ],
+  "result": {
+    "id": "beyondstorage:front_blank"
+  }
+}

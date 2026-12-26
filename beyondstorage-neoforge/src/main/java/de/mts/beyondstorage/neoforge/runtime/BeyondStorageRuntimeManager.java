@@ -856,7 +856,7 @@ public final class BeyondStorageRuntimeManager {
                     break;
                 }
                 long key = this.variantRegistry.internItemResource(res, registries);
-                long storageSpace = pool.insert(key, maxAttempt, true);
+                long storageSpace = pool.insertThrottled(key, maxAttempt, true);
                 int toPull = (int) Math.min(maxAttempt, storageSpace);
                 if (toPull <= 0) {
                     continue;
@@ -864,7 +864,7 @@ public final class BeyondStorageRuntimeManager {
                 try (Transaction tx = Transaction.openRoot()) {
                     int extracted = itemHandler.extract(i, res, toPull, tx);
                     if (extracted > 0) {
-                        long inserted = pool.insert(key, extracted, false);
+                        long inserted = pool.insertThrottled(key, extracted, false);
                         if (inserted == extracted && bw.tryConsumeExact(extracted * (long) CoreConstants.ITEM_BANDWIDTH_UNITS)) {
                             tx.commit();
                             remainingItems -= extracted;
@@ -894,7 +894,7 @@ public final class BeyondStorageRuntimeManager {
                     break;
                 }
                 long key = this.variantRegistry.internFluidResource(res, registries);
-                long storageSpace = pool.insert(key, maxAttempt, true);
+                long storageSpace = pool.insertThrottled(key, maxAttempt, true);
                 int toPull = (int) Math.min(maxAttempt, storageSpace);
                 if (toPull <= 0) {
                     continue;
@@ -902,7 +902,7 @@ public final class BeyondStorageRuntimeManager {
                 try (Transaction tx = Transaction.openRoot()) {
                     int extracted = fluidHandler.extract(i, res, toPull, tx);
                     if (extracted > 0) {
-                        long inserted = pool.insert(key, extracted, false);
+                        long inserted = pool.insertThrottled(key, extracted, false);
                         if (inserted == extracted && bw.tryConsumeExact(extracted)) {
                             tx.commit();
                             remainingMb -= extracted;
@@ -949,7 +949,7 @@ public final class BeyondStorageRuntimeManager {
                 if (bwAllowed <= 0L) {
                     break;
                 }
-                long avail = pool.extract(key, Math.min(remainingItems, bwAllowed), true);
+                long avail = pool.extractThrottled(key, Math.min(remainingItems, bwAllowed), true);
                 int toPush = (int) Math.min(remainingItems, avail);
                 if (toPush <= 0) {
                     continue;
@@ -957,7 +957,7 @@ public final class BeyondStorageRuntimeManager {
                 try (Transaction tx = Transaction.openRoot()) {
                     int accepted = itemHandler.insert(res, toPush, tx);
                     if (accepted > 0 && bw.tryConsumeExact(accepted * (long) CoreConstants.ITEM_BANDWIDTH_UNITS)) {
-                        pool.extract(key, accepted, false);
+                        pool.extractThrottled(key, accepted, false);
                         tx.commit();
                         remainingItems -= accepted;
                         movedAny = true;
@@ -982,7 +982,7 @@ public final class BeyondStorageRuntimeManager {
                 if (bwAllowed <= 0L) {
                     break;
                 }
-                long avail = pool.extract(key, Math.min(remainingMb, bwAllowed), true);
+                long avail = pool.extractThrottled(key, Math.min(remainingMb, bwAllowed), true);
                 int toPush = (int) Math.min(remainingMb, avail);
                 if (toPush <= 0) {
                     continue;
@@ -990,7 +990,7 @@ public final class BeyondStorageRuntimeManager {
                 try (Transaction tx = Transaction.openRoot()) {
                     int accepted = fluidHandler.insert(res, toPush, tx);
                     if (accepted > 0 && bw.tryConsumeExact(accepted)) {
-                        pool.extract(key, accepted, false);
+                        pool.extractThrottled(key, accepted, false);
                         tx.commit();
                         remainingMb -= accepted;
                         movedAny = true;
@@ -1872,7 +1872,7 @@ public final class BeyondStorageRuntimeManager {
             if (maxAttempt <= 0L) {
                 return 0L;
             }
-            long fit = state.getStoragePool().insert(key, maxAttempt, true);
+            long fit = state.getStoragePool().insertThrottled(key, maxAttempt, true);
             if (fit <= 0L) {
                 return 0L;
             }
@@ -1880,7 +1880,7 @@ public final class BeyondStorageRuntimeManager {
             if (!bw.tryConsumeExact(cost)) {
                 return 0L;
             }
-            return state.getStoragePool().insert(key, fit, false);
+            return state.getStoragePool().insertThrottled(key, fit, false);
         });
         return (inserted == null) ? 0L : inserted;
     }
@@ -1914,14 +1914,14 @@ public final class BeyondStorageRuntimeManager {
             if (maxAttempt < fluidStack.getAmount()) {
                 return 0L;
             }
-            long fit = state.getStoragePool().insert(key, fluidStack.getAmount(), true);
+            long fit = state.getStoragePool().insertThrottled(key, fluidStack.getAmount(), true);
             if (fit < fluidStack.getAmount()) {
                 return 0L;
             }
             if (!bw.tryConsumeExact(fit)) {
                 return 0L;
             }
-            return state.getStoragePool().insert(key, fit, false);
+            return state.getStoragePool().insertThrottled(key, fit, false);
         });
         return (inserted == null) ? 0L : inserted;
     }
@@ -1972,12 +1972,12 @@ public final class BeyondStorageRuntimeManager {
             if (want <= 0L) {
                 return 0L;
             }
-            long localTaken = pool.extract(resourceKey, want, true);
+            long localTaken = pool.extractThrottled(resourceKey, want, true);
             long totalTaken = 0L;
             if (localTaken > 0L) {
                 long cost = localTaken * (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
                 if (bw.tryConsumeExact(cost)) {
-                    totalTaken = pool.extract(resourceKey, localTaken, false);
+                    totalTaken = pool.extractThrottled(resourceKey, localTaken, false);
                 }
             }
             long shortfall = want - totalTaken;
@@ -2054,13 +2054,13 @@ public final class BeyondStorageRuntimeManager {
                     shortfall -= moved;
                 }
             }
-            if (pool.extract(resourceKey, 1_000L, true) < 1_000L) {
+            if (pool.extractThrottled(resourceKey, 1_000L, true) < 1_000L) {
                 return Boolean.FALSE;
             }
             if (!bw.tryConsumeExact(1_000L)) {
                 return Boolean.FALSE;
             }
-            return pool.extract(resourceKey, 1_000L, false) == 1_000L;
+            return pool.extractThrottled(resourceKey, 1_000L, false) == 1_000L;
         });
         return Boolean.TRUE.equals(ok) ? new ItemStack(bucketItem) : ItemStack.EMPTY;
     }

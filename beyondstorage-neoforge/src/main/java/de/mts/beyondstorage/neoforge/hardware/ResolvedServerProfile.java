@@ -35,7 +35,20 @@ public record ResolvedServerProfile(
         int idleHeatHu,
         int maxHeatHu,
         long[] partitionIds,
-        ComputeProfile computeProfile
+        ComputeProfile computeProfile,
+        int chassisBaseHeatHu,
+        int internalFanCoolingHu,
+        int storagePriority,
+        long maxStorageBwUnitsPerTick,
+        boolean pulloutCapable,
+        int sataSasBaysTotal,
+        int sataSasPortsTotal,
+        int sataSasUsed,
+        int u2NvmeBaysTotal,
+        int u2NvmeLanesTotal,
+        int u2NvmeUsed,
+        int m2CarrierBaysTotal,
+        int m2CarrierUsed
 ) {
     private static final long[] EMPTY_LONG_ARRAY = new long[0];
 
@@ -47,6 +60,52 @@ public record ResolvedServerProfile(
                 ? EMPTY_LONG_ARRAY
                 : partitionIds.clone();
         computeProfile = (computeProfile == null) ? ComputeProfile.NONE : computeProfile;
+        chassisBaseHeatHu = Math.max(0, chassisBaseHeatHu);
+        internalFanCoolingHu = Math.max(0, internalFanCoolingHu);
+        storagePriority = Math.clamp(storagePriority, -100, 100);
+        maxStorageBwUnitsPerTick = Math.max(0L, maxStorageBwUnitsPerTick);
+    }
+
+    public ResolvedServerProfile(
+            int heightU,
+            byte frontVariant,
+            int effectiveExpansionSlots,
+            int usedExpansionSlots,
+            int effectiveDriveBays,
+            int usedDriveBays,
+            int maxChassisDriveBays,
+            int totalPcieLanes,
+            int usedPcieLanes,
+            boolean noLocalRamWarning,
+            boolean sxmSynergyActive,
+            int highClockCores,
+            int bestHighClockStepTicks,
+            int manyCoreCores,
+            int bestManyCoreStepTicks,
+            long totalRamMb,
+            int gpuBatchFactor,
+            long gpuGcuPerSec,
+            long gpuMaxGraphNodes,
+            int gpuLoadHeatHu,
+            int researchSpeedBonusBps,
+            int bonusBandwidthPerTick,
+            int fePerTick,
+            int idleHeatHu,
+            int maxHeatHu,
+            long[] partitionIds,
+            ComputeProfile computeProfile
+    ) {
+        this(
+                heightU, frontVariant, effectiveExpansionSlots, usedExpansionSlots,
+                effectiveDriveBays, usedDriveBays, maxChassisDriveBays, totalPcieLanes, usedPcieLanes,
+                noLocalRamWarning, sxmSynergyActive, highClockCores, bestHighClockStepTicks,
+                manyCoreCores, bestManyCoreStepTicks, totalRamMb, gpuBatchFactor, gpuGcuPerSec,
+                gpuMaxGraphNodes, gpuLoadHeatHu, researchSpeedBonusBps, bonusBandwidthPerTick,
+                fePerTick, idleHeatHu, maxHeatHu, partitionIds, computeProfile,
+                0, 0, 0, 0L, false,
+                maxChassisDriveBays, effectiveDriveBays, usedDriveBays,
+                0, 0, 0, 0, 0
+        );
     }
 
     public ResolvedServerProfile(
@@ -80,7 +139,10 @@ public record ResolvedServerProfile(
                 sxmSynergyActive, highClockCores, bestHighClockStepTicks, manyCoreCores,
                 bestManyCoreStepTicks, totalRamMb, gpuBatchFactor, gpuGcuPerSec,
                 gpuMaxGraphNodes, gpuLoadHeatHu, researchSpeedBonusBps, bonusBandwidthPerTick,
-                fePerTick, idleHeatHu, maxHeatHu, partitionIds, computeProfile
+                fePerTick, idleHeatHu, maxHeatHu, partitionIds, computeProfile,
+                0, 0, 0, 0L, false,
+                effectiveDriveBays, effectiveDriveBays, usedDriveBays,
+                0, 0, 0, 0, 0
         );
     }
 
@@ -102,6 +164,11 @@ public record ResolvedServerProfile(
                 Math.max(this.idleHeatHu, this.maxHeatHu),
                 this.fePerTick,
                 this.computeProfile,
+                this.chassisBaseHeatHu,
+                this.internalFanCoolingHu,
+                this.storagePriority,
+                this.maxStorageBwUnitsPerTick,
+                this.pulloutCapable,
                 this.partitionIds
         );
     }

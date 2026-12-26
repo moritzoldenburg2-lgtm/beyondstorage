@@ -1,0 +1,16 @@
+{
+  "category": "drive",
+  "compatibility": {
+    "form_factor": "lff",
+    "storage_interface": "sata"
+  },
+  "item": "beyondstorage:hdd_item_t4",
+  "stats": {
+    "drive_bandwidth_per_tick": 24,
+    "drive_capacity": 4194304,
+    "drive_kind": "item",
+    "fe_per_tick": 18,
+    "idle_heat_hu": 2,
+    "load_heat_hu": 4
+  }
+}

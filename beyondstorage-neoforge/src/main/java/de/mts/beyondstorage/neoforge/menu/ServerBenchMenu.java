@@ -51,30 +51,32 @@ import java.util.function.Consumer;
  * backing, atomic non-destructive unpack/save, and server-authoritative partition registration).
  */
 public final class ServerBenchMenu extends AbstractContainerMenu {
-    public static final int IMAGE_WIDTH = 388;
-    public static final int IMAGE_HEIGHT = 252;
+    public static final int IMAGE_WIDTH = 408;
+    public static final int IMAGE_HEIGHT = 276;
 
-    public static final int BASE_SLOT_X = 17;
-    public static final int BASE_SLOT_Y = 37;
-    public static final int BOARD_SLOT_X = 17;
-    public static final int BOARD_SLOT_Y = 73;
-    public static final int BEZEL_SLOT_X = 17;
-    public static final int BEZEL_SLOT_Y = 117;
+    public static final int BASE_SLOT_X = 24;
+    public static final int BASE_SLOT_Y = 36;
+    public static final int BOARD_SLOT_X = 24;
+    public static final int BOARD_SLOT_Y = 66;
+    public static final int BEZEL_SLOT_X = 24;
+    public static final int BEZEL_SLOT_Y = 96;
+    public static final int FRONT_START_X = 15;
+    public static final int FRONT_START_Y = 129;
 
-    public static final int CPU_START_X = 51;
+    public static final int CPU_START_X = 64;
     public static final int CPU_START_Y = 37;
-    public static final int EXP_START_X = 126;
+    public static final int EXP_START_X = 139;
     public static final int EXP_START_Y = 37;
 
-    public static final int RAM_START_X = 52;
+    public static final int RAM_START_X = 65;
     public static final int RAM_START_Y = 69;
     public static final int RAM_COLS = 12;
 
-    public static final int DRIVE_START_X = 52;
-    public static final int DRIVE_START_Y = 117;
+    public static final int DRIVE_START_X = 65;
+    public static final int DRIVE_START_Y = 120;
 
     public static final int INV_LEFT_X = 10;
-    public static final int INV_TOP_Y = 171;
+    public static final int INV_TOP_Y = 186;
 
     public static final int BENCH_SLOT_COUNT = ServerBenchEngine.TOTAL_BENCH_SLOTS;
     public static final int PERSISTED_SLOT_COUNT = ServerBenchEngine.TOTAL_PERSISTED_SLOTS;
@@ -99,6 +101,10 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
         boolean isSuppressNextUnpack();
 
         void setSuppressNextUnpack(boolean suppressNextUnpack);
+
+        int getStoragePriority();
+
+        void setStoragePriority(int priority);
 
         default void addChangeListener(Consumer<Container> listener) {
         }
@@ -167,6 +173,16 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
         @Override
         public void setSuppressNextUnpack(boolean suppressNextUnpack) {
             this.controller.setSuppressNextUnpack(suppressNextUnpack);
+        }
+
+        @Override
+        public int getStoragePriority() {
+            return this.controller.getStoragePriority();
+        }
+
+        @Override
+        public void setStoragePriority(int priority) {
+            this.controller.setStoragePriority(priority);
         }
     }
 
@@ -324,6 +340,18 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
                 ServerBenchMenu.this.recomputeValidation();
             }
         });
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return ServerBenchMenu.this.stateHost.getStoragePriority();
+            }
+
+            @Override
+            public void set(int value) {
+                ServerBenchMenu.this.stateHost.setStoragePriority(value);
+                ServerBenchMenu.this.recomputeValidation();
+            }
+        });
     }
 
     private void addBenchSlots() {
@@ -372,6 +400,14 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
 
         // Slot 98: Cosmetic front bezel (active in SERVER_MODE, or removable whenever occupied)
         addSlot(new BenchSlot(this.benchContainer, ServerBenchEngine.SLOT_BEZEL, BEZEL_SLOT_X, BEZEL_SLOT_Y));
+
+        // Slots 99..102: Front modules (2x2 grid, active in SERVER_MODE up to chassis frontSlots)
+        for (int f = 0; f < ServerBenchEngine.FRONT_SLOT_COUNT; f++) {
+            int slotIndex = ServerBenchEngine.SLOT_FRONT_START + f;
+            int col = f % 2;
+            int row = f / 2;
+            addSlot(new BenchSlot(this.benchContainer, slotIndex, FRONT_START_X + col * 18, FRONT_START_Y + row * 18));
+        }
     }
 
     private class BenchSlot extends Slot {
@@ -414,6 +450,20 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
     public void setDrivePageClient(int page) {
         this.drivePage = Math.clamp(page, 0, ServerBenchEngine.DRIVE_PAGES - 1);
         this.previewRevision++;
+    }
+
+    public int getStoragePriority() {
+        return this.stateHost.getStoragePriority();
+    }
+
+    public void adjustStoragePriorityClient(int delta) {
+        int clamped = Math.clamp(
+                this.stateHost.getStoragePriority() + delta,
+                de.mts.beyondstorage.neoforge.component.ServerHardwareComponent.MIN_STORAGE_PRIORITY,
+                de.mts.beyondstorage.neoforge.component.ServerHardwareComponent.MAX_STORAGE_PRIORITY
+        );
+        this.stateHost.setStoragePriority(clamped);
+        this.recomputeValidation();
     }
 
     public boolean isEditingExistingServer() {
@@ -498,6 +548,18 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
         if (action == ServerBenchActionPayload.ACTION_SET_DRIVE_PAGE) {
             this.drivePage = Math.clamp(value, 0, ServerBenchEngine.DRIVE_PAGES - 1);
             this.previewRevision++;
+            broadcastChanges();
+            return;
+        }
+        if (action == ServerBenchActionPayload.ACTION_ADJUST_PRIORITY) {
+            int next = Math.clamp(
+                    this.stateHost.getStoragePriority() + value,
+                    de.mts.beyondstorage.neoforge.component.ServerHardwareComponent.MIN_STORAGE_PRIORITY,
+                    de.mts.beyondstorage.neoforge.component.ServerHardwareComponent.MAX_STORAGE_PRIORITY
+            );
+            this.stateHost.setStoragePriority(next);
+            this.stateHost.notifyBenchChanged();
+            recomputeValidation();
             broadcastChanges();
             return;
         }

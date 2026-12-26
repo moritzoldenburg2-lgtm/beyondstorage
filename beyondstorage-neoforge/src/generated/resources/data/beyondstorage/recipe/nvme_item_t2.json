@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:interposer_3d",
+    "C": "beyondstorage:storage_cell_t4",
+    "G": "beyondstorage:gold_trace",
+    "H": "beyondstorage:graphite_heatspreader",
+    "O": "beyondstorage:optic_bus"
+  },
+  "pattern": [
+    "OAO",
+    "HCH",
+    "GOG"
+  ],
+  "result": {
+    "id": "beyondstorage:nvme_item_t2"
+  }
+}

@@ -42,9 +42,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
- * Tickless BlockEntity for {@code beyondstorage:server_bench}: persists all 99 configurator slots
+ * Tickless BlockEntity for {@code beyondstorage:server_bench}: persists all 103 configurator slots
  * (including components such as {@code drive_partition}, {@code blade_hardware}, and
- * {@code server_hardware}) across menu close/reopen and chunk save/reload, with zero tickers.
+ * {@code server_hardware}) plus {@code storage_priority} across menu close/reopen and chunk
+ * save/reload, with zero tickers.
  *
  * <p>Owns the authoritative {@link ServerBenchStateController} so {@code suppressNextUnpack}
  * lifecycle, reentrancy-safe auto-unpack, and save/load sanitization behave identically regardless
@@ -55,6 +56,7 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
 
     private static final String KEY_EDITING_EXISTING_SERVER = "editing_existing_server";
     private static final String KEY_SUPPRESS_NEXT_UNPACK = "suppress_next_unpack";
+    private static final String KEY_STORAGE_PRIORITY = "storage_priority";
 
     public static final ServerBenchStateController.StackAdapter<ItemStack> ITEM_STACK_ADAPTER =
             new ServerBenchStateController.StackAdapter<>() {
@@ -332,6 +334,24 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     @Override
+    public int getStoragePriority() {
+        return this.controller.getStoragePriority();
+    }
+
+    @Override
+    public void setStoragePriority(int priority) {
+        int clamped = Math.clamp(
+                priority,
+                ServerHardwareComponent.MIN_STORAGE_PRIORITY,
+                ServerHardwareComponent.MAX_STORAGE_PRIORITY
+        );
+        if (this.controller.getStoragePriority() != clamped) {
+            this.controller.setStoragePriority(clamped);
+            setChanged();
+        }
+    }
+
+    @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         NonNullList<ItemStack> items = NonNullList.withSize(SLOT_COUNT, ItemStack.EMPTY);
@@ -341,6 +361,7 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
         ContainerHelper.saveAllItems(output, items);
         output.putBoolean(KEY_EDITING_EXISTING_SERVER, this.controller.isEditingExistingServer());
         output.putBoolean(KEY_SUPPRESS_NEXT_UNPACK, this.controller.isSuppressNextUnpack());
+        output.putInt(KEY_STORAGE_PRIORITY, this.controller.getStoragePriority());
     }
 
     @Override
@@ -358,6 +379,8 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
         }
         boolean loadedEditing = input.getBooleanOr(KEY_EDITING_EXISTING_SERVER, false);
         boolean loadedSuppress = input.getBooleanOr(KEY_SUPPRESS_NEXT_UNPACK, false);
+        int loadedPriority = input.getIntOr(KEY_STORAGE_PRIORITY, 0);
+        this.controller.setStoragePriority(loadedPriority);
         this.controller.onLoadSanitize(loadedEditing, loadedSuppress, resolveServerLookupOrNull());
     }
 

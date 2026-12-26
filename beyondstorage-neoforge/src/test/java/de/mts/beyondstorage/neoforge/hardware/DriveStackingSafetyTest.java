@@ -15,10 +15,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class DriveStackingSafetyTest {
     private static final List<String> ALL_DRIVE_PATHS = List.of(
-            "item_drive_t1", "item_drive_t2", "item_drive_t3",
-            "item_drive_t4", "item_drive_t5", "item_drive_t6",
-            "fluid_drive_t1", "fluid_drive_t2", "fluid_drive_t3",
-            "fluid_drive_t4", "fluid_drive_t5", "fluid_drive_t6"
+            "hdd_item_t1", "hdd_item_t2", "hdd_item_t3",
+            "hdd_item_t4", "hdd_item_t5", "hdd_item_t6",
+            "hdd_fluid_t1", "hdd_fluid_t2", "hdd_fluid_t3",
+            "hdd_fluid_t4", "hdd_fluid_t5", "hdd_fluid_t6",
+            "sata_ssd_item_t1", "sata_ssd_item_t2", "sata_ssd_item_t3",
+            "sata_ssd_fluid_t1", "sata_ssd_fluid_t2", "sata_ssd_fluid_t3",
+            "sas_ssd_item_t1", "sas_ssd_item_t2", "sas_ssd_item_t3",
+            "sas_ssd_fluid_t1", "sas_ssd_fluid_t2", "sas_ssd_fluid_t3",
+            "nvme_item_t1", "nvme_item_t2", "nvme_item_t3",
+            "nvme_fluid_t1", "nvme_fluid_t2", "nvme_fluid_t3"
     );
 
     @Test
@@ -41,13 +47,22 @@ class DriveStackingSafetyTest {
             assertEquals(1, DriveStackingLogic.benchSlotMaxStackSize(slot, 64),
                     "Drive bay slot " + slot + " must clamp max stack size to 1");
         }
+        for (int slot = 99; slot <= 102; slot++) {
+            assertEquals(1, DriveStackingLogic.benchSlotMaxStackSize(slot, 64),
+                    "Front module slot " + slot + " must clamp max stack size to 1");
+        }
     }
 
     @Test
-    void recognizesAllTwelveDrivePaths() {
+    void recognizesAllThirtyDrivePaths() {
+        assertEquals(30, ALL_DRIVE_PATHS.size());
         for (String path : ALL_DRIVE_PATHS) {
             assertTrue(DriveStackingLogic.isDrivePath(path), "Expected drive path: " + path);
         }
+        assertFalse(DriveStackingLogic.isDrivePath("item_drive_t1"));
+        assertFalse(DriveStackingLogic.isDrivePath("fluid_drive_t1"));
+        assertFalse(DriveStackingLogic.isDrivePath("hdd_item_t7"));
+        assertFalse(DriveStackingLogic.isDrivePath("sata_ssd_item_t4"));
         assertFalse(DriveStackingLogic.isDrivePath("server_1u"));
         assertFalse(DriveStackingLogic.isDrivePath("chassis_1u"));
         assertFalse(DriveStackingLogic.isDrivePath("bezel_proline"));

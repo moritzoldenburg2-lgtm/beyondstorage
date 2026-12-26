@@ -6,9 +6,10 @@ import java.awt.image.BufferedImage;
  * Generates crisp 16x16 industrial datacenter ARGB item icons for:
  * <ul>
  *     <li>GPUs (11 PCIe + 4 SXM)</li>
- *     <li>PCIe / SAS expansion cards (9, incl. {@code card_sas_expander_24} &amp; {@code card_sas_expander_48})</li>
+ *     <li>PCIe / SAS / NVMe expansion cards (11, incl. 3 HBAs, 2 NVMe expanders, 2 M.2 carriers)</li>
  *     <li>Peripherals ({@code ap_transceiver_t2..t4}, {@code extractor_core_t3..t6}, {@code network_tablet}, {@code rack_terminal})</li>
- *     <li>2D cosmetic bezel icons (5, strictly {@code 14x6} at {@code X=1..14, Y=5..10})</li>
+ *     <li>2D cosmetic bezel icons (10, strictly {@code 14x6} at {@code X=1..14, Y=5..10})</li>
+ *     <li>Storage cluster front modules (5: {@code front_blank}, {@code front_fan}, {@code front_bay_lff/sff/nvme})</li>
  * </ul>
  * Self-contained with zero cross-imports to other classes in {@code datagen.texture}.
  */
@@ -105,22 +106,41 @@ public final class ExpansionAndPeriphIconDrawer {
     }
 
     /**
-     * Draws one of the 9 PCIe/SAS expansion card icons, or returns {@code null} for unknown names.
+     * Draws one of the 11 PCIe/SAS/NVMe expansion card icons, or returns {@code null} for unknown names.
      */
     public static BufferedImage drawCard(String name) {
         if (name == null) {
             return null;
         }
         return switch (name) {
-            case "card_hba_8" -> drawCardHba(1);
-            case "card_hba_16" -> drawCardHba(2);
-            case "card_hba_24" -> drawCardHba(3);
-            case "card_sas_expander_24" -> drawCardSasExpander24();
-            case "card_sas_expander_48" -> drawCardSasExpander48();
+            case "card_hba_sata_8" -> drawCardHbaSata8();
+            case "card_hba_sas_16" -> drawCardHbaSas16();
+            case "card_hba_sas_32" -> drawCardHbaSas32();
+            case "card_nvme_expander_8" -> drawCardNvmeExpander8();
+            case "card_nvme_expander_16" -> drawCardNvmeExpander16();
+            case "card_nvme_carrier_4" -> drawCardNvmeCarrier4();
+            case "card_nvme_carrier_8" -> drawCardNvmeCarrier8();
             case "card_nic_offload" -> drawCardNicOffload();
             case "card_clock_overdrive" -> drawCardClockOverdrive();
             case "card_eco_controller" -> drawCardEcoController();
             case "card_research_coproc" -> drawCardResearchCoproc();
+            default -> null;
+        };
+    }
+
+    /**
+     * Draws one of the 5 storage cluster front module icons, or returns {@code null} for unknown names.
+     */
+    public static BufferedImage drawFrontModule(String name) {
+        if (name == null) {
+            return null;
+        }
+        return switch (name) {
+            case "front_blank" -> drawFrontBlank();
+            case "front_fan" -> drawFrontFan();
+            case "front_bay_lff" -> drawFrontBayLff();
+            case "front_bay_sff" -> drawFrontBaySff();
+            case "front_bay_nvme" -> drawFrontBayNvme();
             default -> null;
         };
     }
@@ -710,48 +730,66 @@ public final class ExpansionAndPeriphIconDrawer {
     }
 
     // -------------------------------------------------------------------------
-    // 2. PCIe / SAS Expansion Cards (9 items)
+    // 2. PCIe / SAS / NVMe Expansion Cards (11 items)
     // -------------------------------------------------------------------------
 
-    /**
-     * Standard 13x8 HBA card ({@code X=1..13, Y=4..11}) with {@code 1}, {@code 2}, or {@code 3}
-     * Mini-SAS ports stacked on the right side.
-     */
-    private static BufferedImage drawCardHba(int ports) {
+    /** SATA 8-port HBA: 13x8 green PCB, gold top trace, 1 SATA/Mini-SAS cage on right. */
+    private static BufferedImage drawCardHbaSata8() {
         BufferedImage img = blank16();
         drawPcieBracket(img, 4, 11);
-        int pcb = (ports == 3) ? PCB_DARK : PCB_GREEN;
-        int topTrace = switch (ports) {
-            case 1 -> GOLD;
-            case 2 -> COPPER;
-            default -> EMERALD;
-        };
-        fillRect(img, 2, 4, 12, 8, pcb);
-        fillRect(img, 2, 4, 12, 1, topTrace);
+        fillRect(img, 2, 4, 12, 8, PCB_GREEN);
+        fillRect(img, 2, 4, 12, 1, GOLD);
         fillRect(img, 2, 11, 12, 1, ANTHRACITE);
-
-        // Central HBA controller heatsink
         fillRect(img, 4, 6, 4, 4, STEEL);
         fillRect(img, 5, 7, 2, 2, ANTHRACITE);
         setPixel(img, 4, 6, STEEL_BRIGHT);
-        setPixel(img, 7, 9, STEEL_LIGHT);
-        // Copper/gold traces toward ports
         fillRect(img, 8, 7, 3, 1, GOLD_DARK);
         fillRect(img, 8, 8, 3, 1, COPPER_DARK);
-
-        // Mini-SAS ports on right side (X=11..13)
-        if (ports == 1) {
-            drawMiniSasPort(img, 11, 6, 3, 3);
-        } else if (ports == 2) {
-            drawMiniSasPort(img, 11, 4, 3, 3);
-            drawMiniSasPort(img, 11, 8, 3, 3);
-        } else {
-            // 3 compact Mini-SAS cages vertically
-            drawMiniSasPort(img, 11, 4, 3, 2);
-            drawMiniSasPort(img, 11, 7, 3, 2);
-            drawMiniSasPort(img, 11, 10, 3, 2);
-        }
+        drawMiniSasPort(img, 11, 6, 3, 3);
+        setPixel(img, 10, 5, GOLD_LIGHT);
         drawPcieX8Finger(img, 12);
+        return img;
+    }
+
+    /** SAS 16-port HBA: 13x8 dark green PCB, copper top trace, 2 Mini-SAS cages stacked on right. */
+    private static BufferedImage drawCardHbaSas16() {
+        BufferedImage img = blank16();
+        drawPcieBracket(img, 4, 11);
+        fillRect(img, 2, 4, 12, 8, PCB_GREEN_DARK);
+        fillRect(img, 2, 4, 12, 1, COPPER);
+        fillRect(img, 2, 11, 12, 1, ANTHRACITE);
+        fillRect(img, 3, 6, 5, 4, STEEL);
+        fillRect(img, 4, 7, 3, 2, ANTHRACITE);
+        setPixel(img, 3, 6, STEEL_BRIGHT);
+        setPixel(img, 6, 7, GOLD);
+        fillRect(img, 8, 6, 3, 1, COPPER_SPEC);
+        fillRect(img, 8, 9, 3, 1, COPPER_DARK);
+        drawMiniSasPort(img, 11, 4, 3, 3);
+        drawMiniSasPort(img, 11, 8, 3, 3);
+        drawPcieX8Finger(img, 12);
+        return img;
+    }
+
+    /** SAS 32-port HBA: taller 14x10 dark teal PCB, emerald rail, 4 compact Mini-SAS ports on right. */
+    private static BufferedImage drawCardHbaSas32() {
+        BufferedImage img = blank16();
+        drawPcieBracket(img, 3, 12);
+        fillRect(img, 2, 3, 13, 10, PCB_DARK);
+        fillRect(img, 2, 3, 13, 1, EMERALD);
+        fillRect(img, 2, 12, 13, 1, ANTHRACITE);
+        // Enterprise SAS controller heatsink
+        fillRect(img, 3, 5, 6, 6, STEEL);
+        fillRect(img, 4, 6, 4, 4, ANTHRACITE);
+        setPixel(img, 3, 5, HIGHLIGHT);
+        setPixel(img, 5, 7, EMERALD);
+        setPixel(img, 6, 8, GOLD);
+        // 4 compact Mini-SAS cages vertically along X=11..14
+        fillRect(img, 10, 3, 5, 10, STEEL_BRIGHT);
+        fillRect(img, 10, 3, 5, 1, EMERALD);
+        for (int ry : new int[]{4, 6, 8, 10}) {
+            fillRect(img, 11, ry, 3, 1, VOID_DARK);
+        }
+        drawPcieX16Finger(img, 13);
         return img;
     }
 
@@ -765,8 +803,8 @@ public final class ExpansionAndPeriphIconDrawer {
         }
     }
 
-    /** Standard 13x8 (X=1..13, Y=4..11), copper/cyan heatsink + continuous Mini-SAS-HD bar. */
-    private static BufferedImage drawCardSasExpander24() {
+    /** NVMe Expander 8: 13x8 dark PCB, copper/cyan heatsink + 2 OCuLink/SlimSAS HD port cages. */
+    private static BufferedImage drawCardNvmeExpander8() {
         BufferedImage img = blank16();
         drawPcieBracket(img, 4, 11);
         fillRect(img, 2, 4, 12, 8, PCB_DARK);
@@ -780,22 +818,21 @@ public final class ExpansionAndPeriphIconDrawer {
         fillRect(img, 5, 7, 2, 2, ANTHRACITE);
         setPixel(img, 5, 7, CYAN);
         setPixel(img, 6, 8, CYAN_DIM);
-        // Continuous Mini-SAS-HD port bar on right (single row of 3 HD sockets)
+        // SlimSAS NVMe port bar on right (2 wide cages)
         fillRect(img, 10, 4, 4, 8, STEEL_BRIGHT);
-        fillRect(img, 11, 5, 2, 1, VOID_DARK);
-        fillRect(img, 11, 7, 2, 1, VOID_DARK);
-        fillRect(img, 11, 9, 2, 1, VOID_DARK);
+        fillRect(img, 11, 5, 2, 2, VOID_DARK);
+        fillRect(img, 11, 8, 2, 2, VOID_DARK);
         setPixel(img, 10, 4, CYAN);
         setPixel(img, 10, 11, T2);
         drawPcieX8Finger(img, 12);
         return img;
     }
 
-    /** Larger 14x10 (X=1..14, Y=3..12), copper/cyan heatsink + double-row Mini-SAS-HD port bar. */
-    private static BufferedImage drawCardSasExpander48() {
+    /** NVMe Expander 16: larger 14x10 matte black PCB, cyan rail + double-row 4-port SlimSAS HD bar. */
+    private static BufferedImage drawCardNvmeExpander16() {
         BufferedImage img = blank16();
         drawPcieBracket(img, 3, 12);
-        fillRect(img, 2, 3, 13, 10, PCB_DARK);
+        fillRect(img, 2, 3, 13, 10, PCB_BLACK);
         fillRect(img, 2, 3, 13, 1, CYAN);
         fillRect(img, 2, 12, 13, 1, ANTHRACITE);
         // Larger copper/cyan expander heatsink
@@ -809,17 +846,152 @@ public final class ExpansionAndPeriphIconDrawer {
         setPixel(img, 6, 7, CYAN);
         setPixel(img, 5, 8, CYAN_DIM);
         setPixel(img, 6, 8, CYAN);
-        // Continuous double-row Mini-SAS-HD port bar on right (X=10..14, Y=3..12)
+        // Double-row NVMe SlimSAS HD port bar on right (X=10..14, Y=3..12)
         fillRect(img, 10, 3, 5, 10, STEEL_BRIGHT);
         fillRect(img, 10, 3, 5, 1, CYAN);
-        int[] rowYs = {4, 7, 10};
-        for (int ry : rowYs) {
+        for (int ry : new int[]{4, 7, 10}) {
             fillRect(img, 11, ry, 1, 2, VOID_DARK);
             fillRect(img, 13, ry, 1, 2, VOID_DARK);
         }
-        setPixel(img, 12, 6, STEEL_LIGHT);
-        setPixel(img, 12, 9, STEEL_LIGHT);
-        drawPcieX8Finger(img, 13);
+        setPixel(img, 12, 6, CYAN);
+        setPixel(img, 12, 9, CYAN_DIM);
+        drawPcieX16Finger(img, 13);
+        return img;
+    }
+
+    /** M.2 NVMe Carrier 4: 13x8 dark PCB w/ gold top rail and 4 vertical M.2 NVMe stick bays. */
+    private static BufferedImage drawCardNvmeCarrier4() {
+        BufferedImage img = blank16();
+        drawPcieBracket(img, 4, 11);
+        fillRect(img, 2, 4, 12, 8, ANTHRACITE);
+        fillRect(img, 2, 4, 12, 1, GOLD);
+        fillRect(img, 2, 11, 12, 1, VOID_DARK);
+        // 4 vertical M.2 NVMe bays across X=3..12
+        for (int x : new int[]{3, 6, 9, 12}) {
+            fillRect(img, x, 5, 2, 6, BG_DEEP);
+            fillRect(img, x, 6, 2, 3, STEEL);
+            setPixel(img, x, 5, CYAN);
+            setPixel(img, x + 1, 10, GOLD);
+        }
+        drawPcieX8Finger(img, 12);
+        return img;
+    }
+
+    /** M.2 NVMe Carrier 8: taller 14x10 matte black PCB w/ cyan top rail and 8 dual-row M.2 bays. */
+    private static BufferedImage drawCardNvmeCarrier8() {
+        BufferedImage img = blank16();
+        drawPcieBracket(img, 3, 12);
+        fillRect(img, 2, 3, 13, 10, PCB_BLACK);
+        fillRect(img, 2, 3, 13, 1, CYAN);
+        fillRect(img, 2, 12, 13, 1, ANTHRACITE);
+        // Copper center power bus dividing top & bottom M.2 banks
+        fillRect(img, 2, 7, 13, 2, COPPER_DARK);
+        fillRect(img, 2, 7, 13, 1, COPPER);
+        // 8 compact M.2 NVMe bays (4 top row Y=4..6, 4 bottom row Y=9..11)
+        for (int x : new int[]{3, 6, 9, 12}) {
+            // Top bay
+            fillRect(img, x, 4, 2, 3, SLATE);
+            setPixel(img, x, 4, CYAN);
+            setPixel(img, x + 1, 6, GOLD);
+            // Bottom bay
+            fillRect(img, x, 9, 2, 3, SLATE);
+            setPixel(img, x, 9, CYAN);
+            setPixel(img, x + 1, 11, GOLD);
+        }
+        drawPcieX16Finger(img, 13);
+        return img;
+    }
+
+    // -------------------------------------------------------------------------
+    // 2b. Storage Cluster Front Modules (5 items, 14x10 at X=1..14, Y=3..12)
+    // -------------------------------------------------------------------------
+
+    /** Blank front cover: brushed dark steel panel with corner rivets and subtle stiffener ribs. */
+    private static BufferedImage drawFrontBlank() {
+        BufferedImage img = blank16();
+        fillRect(img, 1, 3, 14, 10, ANTHRACITE);
+        strokeRect(img, 1, 3, 14, 10, STEEL);
+        fillRect(img, 2, 3, 12, 1, STEEL_BRIGHT);
+        fillRect(img, 2, 12, 12, 1, VOID_DARK);
+        // Recessed horizontal louver ribs
+        for (int y = 5; y <= 10; y += 2) {
+            fillRect(img, 3, y, 10, 1, PANEL_DARK);
+            fillRect(img, 3, y + 1, 10, 1, SLATE);
+        }
+        // 4 corner rivets
+        setPixel(img, 2, 4, NICKEL);
+        setPixel(img, 13, 4, NICKEL);
+        setPixel(img, 2, 11, STEEL_BRIGHT);
+        setPixel(img, 13, 11, STEEL_BRIGHT);
+        return img;
+    }
+
+    /** Active fan front module: dark turbine grille housing with twin octagonal impellers. */
+    private static BufferedImage drawFrontFan() {
+        BufferedImage img = blank16();
+        fillRect(img, 1, 3, 14, 10, SLATE);
+        strokeRect(img, 1, 3, 14, 10, STEEL_LIGHT);
+        fillRect(img, 2, 12, 12, 1, VOID_DARK);
+        // Twin dark turbine grilles
+        drawBlowerFan(img, 2, 5, 5, STEEL_BRIGHT, EMERALD);
+        drawBlowerFan(img, 9, 5, 5, STEEL_BRIGHT, CYAN);
+        // Center bridge rib
+        fillRect(img, 7, 4, 2, 8, ANTHRACITE);
+        setPixel(img, 7, 4, NICKEL);
+        setPixel(img, 8, 11, STEEL);
+        return img;
+    }
+
+    /** 4-bay 3.5" LFF front module: 2x2 grid of wide horizontal caddies w/ silver latches & green LEDs. */
+    private static BufferedImage drawFrontBayLff() {
+        BufferedImage img = blank16();
+        fillRect(img, 1, 3, 14, 10, VOID_DARK);
+        strokeRect(img, 1, 3, 14, 10, STEEL);
+        for (int row = 0; row < 2; row++) {
+            int cy = 4 + row * 4;
+            for (int col = 0; col < 2; col++) {
+                int cx = 2 + col * 6;
+                fillRect(img, cx, cy, 5, 3, ANTHRACITE);
+                fillRect(img, cx, cy, 5, 1, STEEL_LIGHT);
+                fillRect(img, cx + 1, cy + 1, 3, 1, PANEL_DARK);
+                setPixel(img, cx, cy + 1, NICKEL); // silver latch
+                setPixel(img, cx + 4, cy + 1, EMERALD); // drive LED
+            }
+        }
+        return img;
+    }
+
+    /** 8-bay 2.5" SFF front module: 8 vertical drive caddies w/ latches and amber/emerald LEDs. */
+    private static BufferedImage drawFrontBaySff() {
+        BufferedImage img = blank16();
+        fillRect(img, 1, 3, 14, 10, VOID_DARK);
+        strokeRect(img, 1, 3, 14, 10, STEEL_LIGHT);
+        // 6 visible crisp vertical SFF blades inside X=2..13 (pairs read as dense 8-bay pack)
+        for (int i = 0; i < 6; i++) {
+            int cx = 2 + i * 2;
+            fillRect(img, cx, 4, 1, 8, STEEL);
+            fillRect(img, cx + 1, 4, 1, 8, ANTHRACITE);
+            setPixel(img, cx, 4, NICKEL); // top latch
+            setPixel(img, cx, 11, (i % 2 == 0) ? GOLD : EMERALD); // activity pip
+        }
+        return img;
+    }
+
+    /** 8-bay U.2 NVMe front module: 8 compact anthracite caddies (2x4) w/ bright cyan LEDs. */
+    private static BufferedImage drawFrontBayNvme() {
+        BufferedImage img = blank16();
+        fillRect(img, 1, 3, 14, 10, VOID_DARK);
+        strokeRect(img, 1, 3, 14, 10, CYAN_DIM);
+        for (int row = 0; row < 2; row++) {
+            int cy = 4 + row * 4;
+            for (int col = 0; col < 4; col++) {
+                int cx = 2 + col * 3;
+                fillRect(img, cx, cy, 2, 3, SLATE);
+                setPixel(img, cx, cy, STEEL_BRIGHT);
+                setPixel(img, cx + 1, cy, CYAN); // bright cyan NVMe LED
+                setPixel(img, cx, cy + 2, BG_DEEP);
+            }
+        }
         return img;
     }
 

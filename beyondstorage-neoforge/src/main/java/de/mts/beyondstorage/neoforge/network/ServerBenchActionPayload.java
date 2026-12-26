@@ -21,6 +21,7 @@ public record ServerBenchActionPayload(
 ) implements CustomPacketPayload {
     public static final byte ACTION_BUILD_OR_SAVE = 1;
     public static final byte ACTION_SET_DRIVE_PAGE = 2;
+    public static final byte ACTION_ADJUST_PRIORITY = 3;
 
     public static final CustomPacketPayload.Type<ServerBenchActionPayload> TYPE =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "server_bench_action"));

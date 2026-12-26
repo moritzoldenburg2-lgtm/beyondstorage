@@ -241,6 +241,7 @@ public final class HardwareTooltipFormatter {
             case POWER -> formatPower(def, data.storedEnergyFe(), tr, lines);
             case TRANSCEIVER -> formatTransceiver(def, tr, lines);
             case EXTRACTOR_CORE -> formatExtractorCore(def, tr, lines);
+            case FRONT_MODULE -> formatFrontModule(def, tr, lines);
         }
 
         return lines;
@@ -375,7 +376,17 @@ public final class HardwareTooltipFormatter {
         }
 
         if (sl.ramSlots() > 0) {
-            String memType = c.memoryType().map(m -> m.toUpperCase(Locale.ROOT)).orElse("RAM");
+            Set<String> memTypes = c.effectiveMemoryTypes();
+            String memType;
+            if (memTypes.isEmpty()) {
+                memType = "RAM";
+            } else {
+                List<String> upper = new ArrayList<>(memTypes.size());
+                for (String m : memTypes) {
+                    upper.add(m.toUpperCase(Locale.ROOT));
+                }
+                memType = String.join("/", upper);
+            }
             lines.add(new TooltipLine(List.of(
                     new StyledSpan(tr.translate("beyondstorage.tooltip.label.memory") + ": ", UiTokens.TEXT_SECONDARY),
                     new StyledSpan(sl.ramSlots() + "× ", UiTokens.ACCENT_CYAN),
@@ -396,11 +407,19 @@ public final class HardwareTooltipFormatter {
                 new StyledSpan(tr.translate("beyondstorage.tooltip.lanes_count", sl.pcieLanes()), UiTokens.ACCENT_CYAN)
         )));
 
-        lines.add(TooltipLine.labeled(
-                tr.translate("beyondstorage.tooltip.label.native_drives"),
-                tr.translate("beyondstorage.tooltip.board.onboard_bays", sl.onboardDrivePorts()),
-                sl.onboardDrivePorts() > 0 ? UiTokens.TEXT_PRIMARY : UiTokens.TEXT_SECONDARY
-        ));
+        if (sl.onboardSataSasPorts() > 0) {
+            lines.add(TooltipLine.labeled(
+                    tr.translate("beyondstorage.tooltip.label.native_drives"),
+                    sl.onboardSataSasPorts() + "× SATA/SAS",
+                    UiTokens.TEXT_PRIMARY
+            ));
+        } else {
+            lines.add(TooltipLine.labeled(
+                    tr.translate("beyondstorage.tooltip.label.native_drives"),
+                    tr.translate("beyondstorage.tooltip.board.onboard_bays", sl.onboardDrivePorts()),
+                    sl.onboardDrivePorts() > 0 ? UiTokens.TEXT_PRIMARY : UiTokens.TEXT_SECONDARY
+            ));
+        }
 
         HardwareDefinition.Synergy syn = def.synergy();
         if (syn.minIdenticalGpus() > 0) {
@@ -470,11 +489,26 @@ public final class HardwareTooltipFormatter {
                 heightSpans.add(new StyledSpan(" [" + formatTag(tag) + "]", UiTokens.STATUS_AMBER)));
         lines.add(new TooltipLine(heightSpans));
 
-        lines.add(TooltipLine.labeled(
-                tr.translate("beyondstorage.tooltip.label.max_drive_bays"),
-                Integer.toString(sl.maxDriveBays()),
-                sl.maxDriveBays() > 0 ? UiTokens.TEXT_PRIMARY : UiTokens.TEXT_SECONDARY
-        ));
+        if (sl.frontSlots() > 0) {
+            lines.add(TooltipLine.labeled(
+                    tr.translate("beyondstorage.tooltip.label.front_slots"),
+                    sl.frontSlots() + "×",
+                    UiTokens.ACCENT_CYAN
+            ));
+        }
+        if (sl.internalSataSasBays() > 0) {
+            lines.add(TooltipLine.labeled(
+                    tr.translate("beyondstorage.tooltip.label.internal_bays"),
+                    Integer.toString(sl.internalSataSasBays()),
+                    UiTokens.TEXT_PRIMARY
+            ));
+        } else {
+            lines.add(TooltipLine.labeled(
+                    tr.translate("beyondstorage.tooltip.label.max_drive_bays"),
+                    Integer.toString(sl.maxDriveBays()),
+                    sl.maxDriveBays() > 0 ? UiTokens.TEXT_PRIMARY : UiTokens.TEXT_SECONDARY
+            ));
+        }
 
         String expText = sl.maxExpansionSlots() + "× " + formatSlotType(c.slotType().orElse("pcie_fh"));
         if (c.maxGpus() > 0) {
@@ -563,6 +597,30 @@ public final class HardwareTooltipFormatter {
         }
         lines.add(new TooltipLine(slotSpans));
 
+        if (m.addSataPorts() > 0) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.card.sata_ports", m.addSataPorts()),
+                    UiTokens.STATUS_EMERALD
+            ));
+        }
+        if (m.addSasPorts() > 0) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.card.sas_ports", m.addSasPorts()),
+                    UiTokens.STATUS_EMERALD
+            ));
+        }
+        if (m.addNvmeLanes() > 0) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.card.nvme_lanes", m.addNvmeLanes()),
+                    UiTokens.ACCENT_CYAN
+            ));
+        }
+        if (m.addInternalNvmeBays() > 0) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.card.nvme_carrier", m.addInternalNvmeBays()),
+                    UiTokens.STATUS_EMERALD
+            ));
+        }
         if (m.addDriveBays() > 0) {
             if (c.requiresStorageController()) {
                 lines.add(TooltipLine.single(
@@ -629,6 +687,47 @@ public final class HardwareTooltipFormatter {
                     new StyledSpan(UiNumberFormatter.formatCompact(scaledCap) + " Items", UiTokens.ACCENT_CYAN)
             )));
         }
+        String ff = def.compatibility().formFactor().map(s -> s.trim().toLowerCase(Locale.ROOT)).orElse("");
+        String iface = def.compatibility().storageInterface().map(s -> s.trim().toLowerCase(Locale.ROOT)).orElse("");
+        if (!ff.isEmpty() || !iface.isEmpty()) {
+            String ffLabel = switch (ff) {
+                case "lff" -> tr.translate("beyondstorage.tooltip.drive.ff_lff");
+                case "sff" -> tr.translate("beyondstorage.tooltip.drive.ff_sff");
+                case "nvme" -> tr.translate("beyondstorage.tooltip.drive.ff_nvme");
+                default -> ff.toUpperCase(Locale.ROOT);
+            };
+            String ifaceLabel = switch (iface) {
+                case "sata" -> "SATA";
+                case "sas" -> "SAS";
+                case "nvme" -> "NVMe";
+                default -> iface.toUpperCase(Locale.ROOT);
+            };
+            List<StyledSpan> metaSpans = new ArrayList<>();
+            metaSpans.add(new StyledSpan(tr.translate("beyondstorage.tooltip.label.interface") + ": ", UiTokens.TEXT_SECONDARY));
+            if (!ffLabel.isEmpty() && !ifaceLabel.isEmpty()) {
+                metaSpans.add(new StyledSpan(ffLabel + " · " + ifaceLabel, UiTokens.TEXT_PRIMARY));
+            } else {
+                metaSpans.add(new StyledSpan(ffLabel + ifaceLabel, UiTokens.TEXT_PRIMARY));
+            }
+            if (def.stats().driveBandwidthPerTick() > 0) {
+                metaSpans.add(new StyledSpan(" · ", UiTokens.TEXT_SECONDARY));
+                metaSpans.add(new StyledSpan(
+                        tr.translate("beyondstorage.tooltip.label.drive_speed") + ": ",
+                        UiTokens.TEXT_SECONDARY
+                ));
+                metaSpans.add(new StyledSpan(
+                        UiNumberFormatter.formatCompact(def.stats().driveBandwidthPerTick()) + " BW/t",
+                        UiTokens.ACCENT_CYAN
+                ));
+            }
+            lines.add(new TooltipLine(metaSpans));
+        } else if (def.stats().driveBandwidthPerTick() > 0) {
+            lines.add(TooltipLine.labeled(
+                    tr.translate("beyondstorage.tooltip.label.drive_speed"),
+                    UiNumberFormatter.formatCompact(def.stats().driveBandwidthPerTick()) + " BW/t",
+                    UiTokens.ACCENT_CYAN
+            ));
+        }
         addPowerHeatLine(def.stats().fePerTick(), def.stats().idleHeatHu(), def.stats().loadHeatHu(), tr, lines);
         if (partitionId > 0L) {
             lines.add(TooltipLine.single(
@@ -636,6 +735,48 @@ public final class HardwareTooltipFormatter {
                     UiTokens.STATUS_EMERALD
             ));
         }
+    }
+
+    private static void formatFrontModule(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
+        HardwareDefinition.Slots sl = def.slots();
+        HardwareDefinition.Stats s = def.stats();
+        boolean anySpecial = false;
+        if (s.fanCoolingHu() > 0) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.front.fan", s.fanCoolingHu()),
+                    UiTokens.STATUS_EMERALD
+            ));
+            anySpecial = true;
+        }
+        if (sl.frontLffBays() > 0) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.front.bay_lff", sl.frontLffBays()),
+                    UiTokens.ACCENT_CYAN
+            ));
+            anySpecial = true;
+        }
+        if (sl.frontSffBays() > 0) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.front.bay_sff", sl.frontSffBays()),
+                    UiTokens.ACCENT_CYAN
+            ));
+            anySpecial = true;
+        }
+        if (sl.frontNvmeBays() > 0) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.front.bay_nvme", sl.frontNvmeBays()),
+                    UiTokens.ACCENT_CYAN
+            ));
+            anySpecial = true;
+        }
+        if (!anySpecial) {
+            lines.add(TooltipLine.single(
+                    tr.translate("beyondstorage.tooltip.front.blank"),
+                    UiTokens.TEXT_SECONDARY
+            ));
+            return;
+        }
+        addPowerHeatLine(s.fePerTick(), s.idleHeatHu(), s.loadHeatHu(), tr, lines);
     }
 
     private static void formatSwitch(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
@@ -779,6 +920,28 @@ public final class HardwareTooltipFormatter {
             String driveVal = hw.drives().size() + "/" + p.effectiveDriveBays() + " Drives"
                     + (boundCount > 0 ? " (" + boundCount + " bound)" : "");
             lines.add(TooltipLine.labeled(tr.translate("beyondstorage.tooltip.label.drives"), driveVal, UiTokens.TEXT_PRIMARY));
+
+            long storageBwPerTick = p.maxStorageBwUnitsPerTick() / (long) CoreConstants.SUB_UNITS_PER_BW;
+            if (storageBwPerTick > 0L) {
+                lines.add(TooltipLine.labeled(
+                        tr.translate("beyondstorage.tooltip.label.storage_bw"),
+                        UiNumberFormatter.formatCompact(storageBwPerTick) + " BW/t",
+                        UiTokens.ACCENT_CYAN
+                ));
+            }
+            if (p.storagePriority() != 0) {
+                lines.add(TooltipLine.labeled(
+                        tr.translate("beyondstorage.tooltip.label.priority"),
+                        (p.storagePriority() > 0 ? "+" : "") + p.storagePriority(),
+                        UiTokens.ACCENT_CYAN
+                ));
+            }
+            if (p.internalFanCoolingHu() > 0) {
+                lines.add(TooltipLine.single(
+                        tr.translate("beyondstorage.tooltip.front.fan", p.internalFanCoolingHu()),
+                        UiTokens.STATUS_EMERALD
+                ));
+            }
 
             addPowerHeatLine(p.fePerTick(), p.idleHeatHu(), p.maxHeatHu(), tr, lines);
         }

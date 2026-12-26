@@ -1,0 +1,16 @@
+{
+  "category": "drive",
+  "compatibility": {
+    "form_factor": "sff",
+    "storage_interface": "sas"
+  },
+  "item": "beyondstorage:sas_ssd_item_t3",
+  "stats": {
+    "drive_bandwidth_per_tick": 2048,
+    "drive_capacity": 2097152,
+    "drive_kind": "item",
+    "fe_per_tick": 70,
+    "idle_heat_hu": 4,
+    "load_heat_hu": 8
+  }
+}

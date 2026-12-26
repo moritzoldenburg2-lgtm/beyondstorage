@@ -1463,7 +1463,7 @@ public final class ModTextureProvider implements DataProvider {
             return img;
         }
 
-        // 2. Compute hardware icons (12 drives + 13 boards/2 blades + 20 CPUs + 5 RAMs)
+        // 2. Compute hardware icons (30 drives + 14 boards/2 blades + 20 CPUs + 5 RAMs)
         if ((img = ComputeHardwareIconDrawer.drawDrive(name)) != null) {
             return img;
         }
@@ -1477,7 +1477,7 @@ public final class ModTextureProvider implements DataProvider {
             return img;
         }
 
-        // 3. Expansion, peripheral & bezel icons (15 GPUs + 9 cards + 9 peripherals + 5 bezels)
+        // 3. Expansion, peripheral, bezel & front module icons (15 GPUs + 11 cards + 9 peripherals + 10 bezels + 5 front modules)
         if ((img = ExpansionAndPeriphIconDrawer.drawGpu(name)) != null) {
             return img;
         }
@@ -1490,13 +1490,16 @@ public final class ModTextureProvider implements DataProvider {
         if ((img = ExpansionAndPeriphIconDrawer.drawBezelIcon(name)) != null) {
             return img;
         }
+        if ((img = ExpansionAndPeriphIconDrawer.drawFrontModule(name)) != null) {
+            return img;
+        }
 
         // 4. Industrial materials (11 base/wafer/substrate + 4 dies + 6 processors + 6 storage cells + 6 switch fabrics)
         if ((img = MaterialIconDrawer.drawMaterial(name)) != null) {
             return img;
         }
 
-        // 5. Legacy unreferenced flat PNGs for Phase 2.4C-1 3D-modeled items (29 items, kept emitted untouched)
+        // 5. Legacy unreferenced flat PNGs for 3D-modeled items (30 items, kept emitted untouched)
         if (name.startsWith("chassis_") || name.startsWith("server_")) {
             BufferedImage legacy = blank();
             drawBevelBox(legacy, ANTHRACITE, STEEL, name.contains("sxm") ? PHOTONIC : (name.contains("blade") ? GOLD : COOLANT));

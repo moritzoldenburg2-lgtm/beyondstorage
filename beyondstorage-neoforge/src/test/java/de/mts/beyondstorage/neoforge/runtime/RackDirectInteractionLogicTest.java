@@ -23,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -122,7 +123,10 @@ class RackDirectInteractionLogicTest {
                 List.of(id("ram_ddr1")),
                 List.of(id("gpu_vidia_t4")),
                 List.of(),
-                List.of(new ServerHardwareComponent.DriveRef(id("item_drive_t1"), 0L))
+                List.of(new ServerHardwareComponent.DriveRef(id("hdd_item_t1"), 0L)),
+                Optional.empty(),
+                List.of(id("front_bay_lff")),
+                0
         );
         RackDirectInteractionService.ModuleData serverData =
                 new RackDirectInteractionService.ModuleData(id("server_1u"), serverHw, 0L);

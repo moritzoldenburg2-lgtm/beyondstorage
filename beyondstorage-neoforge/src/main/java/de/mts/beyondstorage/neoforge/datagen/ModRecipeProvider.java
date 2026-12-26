@@ -494,8 +494,20 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .unlockedBy(M_INTERPOSER, has(ModItems.INTERPOSER_3D.get()))
                 .save(this.output, key("chassis_4u_blade"));
 
+        shaped(RecipeCategory.MISC, ModItems.CHASSIS_4U_STORAGE_CLUSTER.get())
+                .pattern("IBI")
+                .pattern("GCG")
+                .pattern("ISI")
+                .define('I', Items.IRON_BLOCK)
+                .define('B', Items.IRON_BARS)
+                .define('G', ModItems.GRAPHITE_HEATSPREADER.get())
+                .define('C', ModItems.CHASSIS_4U.get())
+                .define('S', ModItems.COPPER_TRACE.get())
+                .unlockedBy(M_PROC2, has(ModItems.PROCESSOR_T2.get()))
+                .save(this.output, key("chassis_4u_storage_cluster"));
+
         // ---------------------------------------------------------------------
-        // 7. All 13 Boards + 2 Blade Nodes
+        // 7. All 14 Boards + 2 Blade Nodes
         // ---------------------------------------------------------------------
         boardRecipe("board_e1_entry", ModItems.PROCESSOR_T1.get(), ModItems.COPPER_TRACE.get(), Items.IRON_INGOT, ModItems.CERAMIC_SUBSTRATE.get(), M_WAFER, ModItems.SILICON_WAFER.get());
         boardRecipe("board_m1_entry", ModItems.PROCESSOR_T1.get(), ModItems.COPPER_TRACE.get(), Items.COPPER_INGOT, ModItems.CERAMIC_SUBSTRATE.get(), M_WAFER, ModItems.SILICON_WAFER.get());
@@ -510,6 +522,19 @@ public final class ModRecipeProvider extends RecipeProvider {
         boardRecipe("board_sxm2_quad", ModItems.PROCESSOR_T4.get(), ModItems.OPTIC_BUS.get(), ModItems.GRAPHITE_HEATSPREADER.get(), ModItems.DIELECTRIC_COOLANT_BUCKET.get(), M_OPTIC, ModItems.OPTIC_DIE.get());
         boardRecipe("board_sxm5_octa", ModItems.PROCESSOR_T6.get(), ModItems.OPTIC_BUS.get(), ModItems.INTERPOSER_3D.get(), ModItems.DIELECTRIC_COOLANT_BUCKET.get(), M_OPTIC, ModItems.OPTIC_DIE.get());
         boardRecipe("board_blade_backplane", ModItems.PROCESSOR_T6.get(), ModItems.OPTIC_BUS.get(), ModItems.SWITCH_FABRIC_T5.get(), ModItems.INTERPOSER_3D.get(), M_OPTIC, ModItems.OPTIC_DIE.get());
+
+        shaped(RecipeCategory.MISC, ModItems.BOARD_STORAGE_BACKPLANE.get())
+                .pattern("GFG")
+                .pattern("SPS")
+                .pattern("TOT")
+                .define('G', ModItems.GOLD_TRACE.get())
+                .define('F', ModItems.SWITCH_FABRIC_T3.get())
+                .define('S', ModItems.CERAMIC_SUBSTRATE.get())
+                .define('P', ModItems.PROCESSOR_T3.get())
+                .define('T', ModItems.COPPER_TRACE.get())
+                .define('O', ModItems.STORAGE_CELL_T2.get())
+                .unlockedBy(M_PROC2, has(ModItems.PROCESSOR_T2.get()))
+                .save(this.output, key("board_storage_backplane"));
 
         shaped(RecipeCategory.MISC, ModItems.BLADE_NODE_E5.get())
                 .pattern("GBG")
@@ -597,52 +622,162 @@ public final class ModRecipeProvider extends RecipeProvider {
         sxmUpgrade("gpu_vidia_b200_sxm", ModItems.GPU_VIDIA_B200.get(), ModItems.INTERPOSER_3D.get(), ModItems.OPTIC_DIE.get(), M_OPTIC, ModItems.OPTIC_DIE.get());
 
         // ---------------------------------------------------------------------
-        // 11. All 9 PCIe Expansion Cards
+        // 11. All 11 PCIe Expansion Cards (7 storage/NVMe + 4 utility)
         // ---------------------------------------------------------------------
-        cardRecipe("card_hba_8", ModItems.SWITCH_FABRIC_T1.get(), Items.CHEST, M_WAFER, ModItems.SILICON_WAFER.get());
-        cardRecipe("card_hba_16", ModItems.SWITCH_FABRIC_T2.get(), Items.BARREL, M_PROC2, ModItems.PROCESSOR_T2.get());
-        cardRecipe("card_hba_24", ModItems.SWITCH_FABRIC_T3.get(), Items.ENDER_CHEST, M_PROC2, ModItems.PROCESSOR_T2.get());
-        shaped(RecipeCategory.MISC, ModItems.CARD_SAS_EXPANDER_24.get())
+        cardRecipe("card_hba_sata_8", ModItems.SWITCH_FABRIC_T1.get(), Items.CHEST, M_WAFER, ModItems.SILICON_WAFER.get());
+        cardRecipe("card_hba_sas_16", ModItems.SWITCH_FABRIC_T2.get(), Items.BARREL, M_PROC2, ModItems.PROCESSOR_T2.get());
+        cardRecipe("card_hba_sas_32", ModItems.SWITCH_FABRIC_T3.get(), Items.ENDER_CHEST, M_PROC2, ModItems.PROCESSOR_T2.get());
+        shaped(RecipeCategory.MISC, ModItems.CARD_NVME_EXPANDER_8.get())
                 .pattern("ISI")
-                .pattern("FHF")
-                .pattern("GSG")
-                .define('I', net.neoforged.neoforge.common.Tags.Items.INGOTS_IRON)
+                .pattern("FOF")
+                .pattern("GCG")
+                .define('I', Items.IRON_INGOT)
                 .define('S', ModItems.CERAMIC_SUBSTRATE.get())
-                .define('F', ModItems.SWITCH_FABRIC_T2.get())
-                .define('H', ModItems.CARD_HBA_16.get())
+                .define('F', ModItems.SWITCH_FABRIC_T3.get())
+                .define('O', ModItems.OPTIC_BUS.get())
                 .define('G', ModItems.GOLD_TRACE.get())
-                .unlockedBy(M_PROC2, has(ModItems.PROCESSOR_T2.get()))
-                .save(this.output, key("card_sas_expander_24"));
-        shaped(RecipeCategory.MISC, ModItems.CARD_SAS_EXPANDER_48.get())
+                .define('C', ModItems.CARD_HBA_SAS_16.get())
+                .unlockedBy(M_OPTIC, has(ModItems.OPTIC_DIE.get()))
+                .save(this.output, key("card_nvme_expander_8"));
+        shaped(RecipeCategory.MISC, ModItems.CARD_NVME_EXPANDER_16.get())
                 .pattern("IGI")
-                .pattern("FEF")
-                .pattern("OGO")
-                .define('I', net.neoforged.neoforge.common.Tags.Items.INGOTS_IRON)
+                .pattern("FOF")
+                .pattern("ACA")
+                .define('I', Items.IRON_INGOT)
                 .define('G', ModItems.GRAPHITE_HEATSPREADER.get())
                 .define('F', ModItems.SWITCH_FABRIC_T4.get())
-                .define('E', ModItems.CARD_SAS_EXPANDER_24.get())
+                .define('O', ModItems.INTERPOSER_3D.get())
+                .define('A', ModItems.OPTIC_BUS.get())
+                .define('C', ModItems.CARD_NVME_EXPANDER_8.get())
+                .unlockedBy(M_INTERPOSER, has(ModItems.INTERPOSER_3D.get()))
+                .save(this.output, key("card_nvme_expander_16"));
+        shaped(RecipeCategory.MISC, ModItems.CARD_NVME_CARRIER_4.get())
+                .pattern("GOG")
+                .pattern("SMS")
+                .pattern("ITI")
+                .define('G', ModItems.GOLD_TRACE.get())
                 .define('O', ModItems.OPTIC_BUS.get())
+                .define('S', ModItems.CERAMIC_SUBSTRATE.get())
+                .define('M', ModItems.MEMORY_DIE.get())
+                .define('I', Items.IRON_INGOT)
+                .define('T', ModItems.SWITCH_FABRIC_T2.get())
                 .unlockedBy(M_OPTIC, has(ModItems.OPTIC_DIE.get()))
-                .save(this.output, key("card_sas_expander_48"));
+                .save(this.output, key("card_nvme_carrier_4"));
+        shaped(RecipeCategory.MISC, ModItems.CARD_NVME_CARRIER_8.get())
+                .pattern("OAO")
+                .pattern("CMC")
+                .pattern("ITI")
+                .define('O', ModItems.OPTIC_BUS.get())
+                .define('A', ModItems.INTERPOSER_3D.get())
+                .define('C', ModItems.GRAPHITE_HEATSPREADER.get())
+                .define('M', ModItems.CARD_NVME_CARRIER_4.get())
+                .define('I', Items.IRON_INGOT)
+                .define('T', ModItems.SWITCH_FABRIC_T4.get())
+                .unlockedBy(M_INTERPOSER, has(ModItems.INTERPOSER_3D.get()))
+                .save(this.output, key("card_nvme_carrier_8"));
         cardRecipe("card_clock_overdrive", ModItems.PIEZO_OSCILLATOR.get(), ModItems.THERMAL_COMPOUND.get(), M_PROC2, ModItems.PROCESSOR_T2.get());
         cardRecipe("card_nic_offload", ModItems.OPTIC_BUS.get(), ModItems.SWITCH_FABRIC_T3.get(), M_OPTIC, ModItems.OPTIC_DIE.get());
         cardRecipe("card_eco_controller", ModItems.LOGIC_DIE.get(), Items.COMPARATOR, M_WAFER, ModItems.SILICON_WAFER.get());
         cardRecipe("card_research_coproc", ModItems.COMPUTE_DIE.get(), ModItems.OPTIC_DIE.get(), M_OPTIC, ModItems.OPTIC_DIE.get());
 
         // ---------------------------------------------------------------------
-        // 12. All 12 Storage Drives (6 Item + 6 Fluid)
+        // 12. All 30 Storage Drives (12 HDD + 6 SATA SSD + 6 SAS SSD + 6 NVMe)
         // ---------------------------------------------------------------------
         Item[] cells = {
                 ModItems.STORAGE_CELL_T1.get(), ModItems.STORAGE_CELL_T2.get(), ModItems.STORAGE_CELL_T3.get(),
                 ModItems.STORAGE_CELL_T4.get(), ModItems.STORAGE_CELL_T5.get(), ModItems.STORAGE_CELL_T6.get()
         };
+        Item[] processors = {
+                ModItems.PROCESSOR_T1.get(), ModItems.PROCESSOR_T2.get(), ModItems.PROCESSOR_T3.get(),
+                ModItems.PROCESSOR_T4.get(), ModItems.PROCESSOR_T5.get(), ModItems.PROCESSOR_T6.get()
+        };
         for (int i = 0; i < 6; i++) {
             int tier = i + 1;
             ItemLike unlock = (tier <= 2) ? ModItems.SILICON_WAFER.get() : (tier <= 4 ? ModItems.PROCESSOR_T2.get() : ModItems.INTERPOSER_3D.get());
             String unlockKey = (tier <= 2) ? M_WAFER : (tier <= 4 ? M_PROC2 : M_INTERPOSER);
-            driveRecipe("item_drive_t" + tier, cells[i], Items.CHEST, tier == 1 ? ModItems.ITEM_DRIVE_T1.get() : null, itemDrive(tier), unlockKey, unlock);
-            driveRecipe("fluid_drive_t" + tier, cells[i], Items.BUCKET, null, fluidDrive(tier), unlockKey, unlock);
+            hddRecipe("hdd_item_t" + tier, cells[i], false, hddItemDrive(tier), unlockKey, unlock);
+            hddRecipe("hdd_fluid_t" + tier, cells[i], true, hddFluidDrive(tier), unlockKey, unlock);
         }
+        for (int i = 0; i < 3; i++) {
+            int tier = i + 1;
+            String sataUnlockKey = (tier == 1) ? M_WAFER : M_PROC2;
+            ItemLike sataUnlock = (tier == 1) ? ModItems.SILICON_WAFER.get() : ModItems.PROCESSOR_T2.get();
+            sataSsdRecipe("sata_ssd_item_t" + tier, cells[i], false, sataSsdItemDrive(tier), sataUnlockKey, sataUnlock);
+            sataSsdRecipe("sata_ssd_fluid_t" + tier, cells[i], true, sataSsdFluidDrive(tier), sataUnlockKey, sataUnlock);
+
+            String sasUnlockKey = (tier == 1) ? M_PROC2 : (tier == 2 ? M_COMPUTE : M_INTERPOSER);
+            ItemLike sasUnlock = (tier == 1) ? ModItems.PROCESSOR_T2.get() : (tier == 2 ? ModItems.COMPUTE_DIE.get() : ModItems.INTERPOSER_3D.get());
+            sasSsdRecipe("sas_ssd_item_t" + tier, cells[i + 1], processors[i + 1], false, sasSsdItemDrive(tier), sasUnlockKey, sasUnlock);
+            sasSsdRecipe("sas_ssd_fluid_t" + tier, cells[i + 1], processors[i + 1], true, sasSsdFluidDrive(tier), sasUnlockKey, sasUnlock);
+
+            String nvmeUnlockKey = (tier <= 2) ? M_INTERPOSER : M_OPTIC;
+            ItemLike nvmeUnlock = (tier <= 2) ? ModItems.INTERPOSER_3D.get() : ModItems.OPTIC_DIE.get();
+            nvmeRecipe("nvme_item_t" + tier, cells[i + 2], false, nvmeItemDrive(tier), nvmeUnlockKey, nvmeUnlock);
+            nvmeRecipe("nvme_fluid_t" + tier, cells[i + 2], true, nvmeFluidDrive(tier), nvmeUnlockKey, nvmeUnlock);
+        }
+
+        // ---------------------------------------------------------------------
+        // 12b. All 5 Storage Cluster Front Modules
+        // ---------------------------------------------------------------------
+        shaped(RecipeCategory.MISC, ModItems.FRONT_BLANK.get())
+                .pattern(" I ")
+                .pattern("IBI")
+                .pattern(" S ")
+                .define('I', Items.IRON_INGOT)
+                .define('B', Items.IRON_BARS)
+                .define('S', ModItems.CERAMIC_SUBSTRATE.get())
+                .unlockedBy(M_WAFER, has(ModItems.SILICON_WAFER.get()))
+                .save(this.output, key("front_blank"));
+
+        shaped(RecipeCategory.MISC, ModItems.FRONT_FAN.get())
+                .pattern("IBI")
+                .pattern("GFG")
+                .pattern("IPI")
+                .define('I', Items.IRON_INGOT)
+                .define('B', Items.IRON_BARS)
+                .define('G', ModItems.GRAPHITE_HEATSPREADER.get())
+                .define('F', ModItems.COPPER_TRACE.get())
+                .define('P', ModItems.PIEZO_OSCILLATOR.get())
+                .unlockedBy(M_WAFER, has(ModItems.SILICON_WAFER.get()))
+                .save(this.output, key("front_fan"));
+
+        shaped(RecipeCategory.MISC, ModItems.FRONT_BAY_LFF.get())
+                .pattern("IRI")
+                .pattern("CBC")
+                .pattern("IHI")
+                .define('I', Items.IRON_INGOT)
+                .define('R', Items.IRON_BARS)
+                .define('C', ModItems.COPPER_TRACE.get())
+                .define('B', Items.CHEST)
+                .define('H', ModItems.CERAMIC_SUBSTRATE.get())
+                .unlockedBy(M_WAFER, has(ModItems.SILICON_WAFER.get()))
+                .save(this.output, key("front_bay_lff"));
+
+        shaped(RecipeCategory.MISC, ModItems.FRONT_BAY_SFF.get())
+                .pattern("GRG")
+                .pattern("CBC")
+                .pattern("IHI")
+                .define('G', ModItems.GOLD_TRACE.get())
+                .define('R', Items.IRON_BARS)
+                .define('C', ModItems.COPPER_TRACE.get())
+                .define('B', Items.BARREL)
+                .define('I', Items.IRON_INGOT)
+                .define('H', ModItems.CERAMIC_SUBSTRATE.get())
+                .unlockedBy(M_PROC2, has(ModItems.PROCESSOR_T2.get()))
+                .save(this.output, key("front_bay_sff"));
+
+        shaped(RecipeCategory.MISC, ModItems.FRONT_BAY_NVME.get())
+                .pattern("ORO")
+                .pattern("EBE")
+                .pattern("IHI")
+                .define('O', ModItems.OPTIC_BUS.get())
+                .define('R', Items.IRON_BARS)
+                .define('E', ModItems.GOLD_TRACE.get())
+                .define('B', Items.ENDER_CHEST)
+                .define('I', Items.IRON_INGOT)
+                .define('H', ModItems.GRAPHITE_HEATSPREADER.get())
+                .unlockedBy(M_OPTIC, has(ModItems.OPTIC_DIE.get()))
+                .save(this.output, key("front_bay_nvme"));
 
         // ---------------------------------------------------------------------
         // 13. All 17 Rack Infrastructure Modules
@@ -966,18 +1101,115 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .save(this.output, key(name));
     }
 
-    private void driveRecipe(String name, ItemLike cell, ItemLike container, ItemLike unused, ItemLike result, String unlockKey, ItemLike unlock) {
-        shaped(RecipeCategory.MISC, result)
-                .pattern("IHI")
-                .pattern("SCS")
-                .pattern("IGI")
-                .define('I', Items.IRON_INGOT)
-                .define('H', container)
-                .define('S', ModItems.CERAMIC_SUBSTRATE.get())
-                .define('C', cell)
-                .define('G', ModItems.COPPER_TRACE.get())
-                .unlockedBy(unlockKey, has(unlock))
-                .save(this.output, key(name));
+    private void hddRecipe(String name, ItemLike cell, boolean fluid, ItemLike result, String unlockKey, ItemLike unlock) {
+        if (fluid) {
+            shaped(RecipeCategory.MISC, result)
+                    .pattern("IGI")
+                    .pattern("SCS")
+                    .pattern("ITI")
+                    .define('I', Items.IRON_INGOT)
+                    .define('G', Items.GLASS)
+                    .define('S', ModItems.CERAMIC_SUBSTRATE.get())
+                    .define('C', cell)
+                    .define('T', ModItems.COPPER_TRACE.get())
+                    .unlockedBy(unlockKey, has(unlock))
+                    .save(this.output, key(name));
+        } else {
+            shaped(RecipeCategory.MISC, result)
+                    .pattern("III")
+                    .pattern("SCS")
+                    .pattern("ITI")
+                    .define('I', Items.IRON_INGOT)
+                    .define('S', ModItems.CERAMIC_SUBSTRATE.get())
+                    .define('C', cell)
+                    .define('T', ModItems.COPPER_TRACE.get())
+                    .unlockedBy(unlockKey, has(unlock))
+                    .save(this.output, key(name));
+        }
+    }
+
+    private void sataSsdRecipe(String name, ItemLike cell, boolean fluid, ItemLike result, String unlockKey, ItemLike unlock) {
+        if (fluid) {
+            shaped(RecipeCategory.MISC, result)
+                    .pattern("GMG")
+                    .pattern("SCS")
+                    .pattern("STS")
+                    .define('G', Items.GLASS)
+                    .define('M', ModItems.MEMORY_DIE.get())
+                    .define('S', ModItems.CERAMIC_SUBSTRATE.get())
+                    .define('C', cell)
+                    .define('T', ModItems.COPPER_TRACE.get())
+                    .unlockedBy(unlockKey, has(unlock))
+                    .save(this.output, key(name));
+        } else {
+            shaped(RecipeCategory.MISC, result)
+                    .pattern("SMS")
+                    .pattern("ICI")
+                    .pattern("STS")
+                    .define('S', ModItems.CERAMIC_SUBSTRATE.get())
+                    .define('M', ModItems.MEMORY_DIE.get())
+                    .define('I', Items.IRON_INGOT)
+                    .define('C', cell)
+                    .define('T', ModItems.COPPER_TRACE.get())
+                    .unlockedBy(unlockKey, has(unlock))
+                    .save(this.output, key(name));
+        }
+    }
+
+    private void sasSsdRecipe(String name, ItemLike cell, ItemLike processor, boolean fluid, ItemLike result, String unlockKey, ItemLike unlock) {
+        if (fluid) {
+            shaped(RecipeCategory.MISC, result)
+                    .pattern("GPG")
+                    .pattern("BCB")
+                    .pattern("SGS")
+                    .define('G', ModItems.GOLD_TRACE.get())
+                    .define('P', processor)
+                    .define('B', Items.GLASS)
+                    .define('C', cell)
+                    .define('S', ModItems.CERAMIC_SUBSTRATE.get())
+                    .unlockedBy(unlockKey, has(unlock))
+                    .save(this.output, key(name));
+        } else {
+            shaped(RecipeCategory.MISC, result)
+                    .pattern("GPG")
+                    .pattern("ICI")
+                    .pattern("SGS")
+                    .define('G', ModItems.GOLD_TRACE.get())
+                    .define('P', processor)
+                    .define('I', Items.IRON_INGOT)
+                    .define('C', cell)
+                    .define('S', ModItems.CERAMIC_SUBSTRATE.get())
+                    .unlockedBy(unlockKey, has(unlock))
+                    .save(this.output, key(name));
+        }
+    }
+
+    private void nvmeRecipe(String name, ItemLike cell, boolean fluid, ItemLike result, String unlockKey, ItemLike unlock) {
+        if (fluid) {
+            shaped(RecipeCategory.MISC, result)
+                    .pattern("OAO")
+                    .pattern("BCB")
+                    .pattern("GOG")
+                    .define('O', ModItems.OPTIC_BUS.get())
+                    .define('A', ModItems.INTERPOSER_3D.get())
+                    .define('B', Items.GLASS)
+                    .define('C', cell)
+                    .define('G', ModItems.GOLD_TRACE.get())
+                    .unlockedBy(unlockKey, has(unlock))
+                    .save(this.output, key(name));
+        } else {
+            shaped(RecipeCategory.MISC, result)
+                    .pattern("OAO")
+                    .pattern("HCH")
+                    .pattern("GOG")
+                    .define('O', ModItems.OPTIC_BUS.get())
+                    .define('A', ModItems.INTERPOSER_3D.get())
+                    .define('H', ModItems.GRAPHITE_HEATSPREADER.get())
+                    .define('C', cell)
+                    .define('G', ModItems.GOLD_TRACE.get())
+                    .unlockedBy(unlockKey, has(unlock))
+                    .save(this.output, key(name));
+        }
     }
 
     private void extractorCoreRecipe(String name, ItemLike proc, ItemLike catalyst, String unlockKey, ItemLike unlock) {
@@ -994,26 +1226,80 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .save(this.output, key(name));
     }
 
-    private static Item itemDrive(int tier) {
+    private static Item hddItemDrive(int tier) {
         return switch (tier) {
-            case 1 -> ModItems.ITEM_DRIVE_T1.get();
-            case 2 -> ModItems.ITEM_DRIVE_T2.get();
-            case 3 -> ModItems.ITEM_DRIVE_T3.get();
-            case 4 -> ModItems.ITEM_DRIVE_T4.get();
-            case 5 -> ModItems.ITEM_DRIVE_T5.get();
-            case 6 -> ModItems.ITEM_DRIVE_T6.get();
+            case 1 -> ModItems.HDD_ITEM_T1.get();
+            case 2 -> ModItems.HDD_ITEM_T2.get();
+            case 3 -> ModItems.HDD_ITEM_T3.get();
+            case 4 -> ModItems.HDD_ITEM_T4.get();
+            case 5 -> ModItems.HDD_ITEM_T5.get();
+            case 6 -> ModItems.HDD_ITEM_T6.get();
             default -> throw new IllegalArgumentException("tier: " + tier);
         };
     }
 
-    private static Item fluidDrive(int tier) {
+    private static Item hddFluidDrive(int tier) {
         return switch (tier) {
-            case 1 -> ModItems.FLUID_DRIVE_T1.get();
-            case 2 -> ModItems.FLUID_DRIVE_T2.get();
-            case 3 -> ModItems.FLUID_DRIVE_T3.get();
-            case 4 -> ModItems.FLUID_DRIVE_T4.get();
-            case 5 -> ModItems.FLUID_DRIVE_T5.get();
-            case 6 -> ModItems.FLUID_DRIVE_T6.get();
+            case 1 -> ModItems.HDD_FLUID_T1.get();
+            case 2 -> ModItems.HDD_FLUID_T2.get();
+            case 3 -> ModItems.HDD_FLUID_T3.get();
+            case 4 -> ModItems.HDD_FLUID_T4.get();
+            case 5 -> ModItems.HDD_FLUID_T5.get();
+            case 6 -> ModItems.HDD_FLUID_T6.get();
+            default -> throw new IllegalArgumentException("tier: " + tier);
+        };
+    }
+
+    private static Item sataSsdItemDrive(int tier) {
+        return switch (tier) {
+            case 1 -> ModItems.SATA_SSD_ITEM_T1.get();
+            case 2 -> ModItems.SATA_SSD_ITEM_T2.get();
+            case 3 -> ModItems.SATA_SSD_ITEM_T3.get();
+            default -> throw new IllegalArgumentException("tier: " + tier);
+        };
+    }
+
+    private static Item sataSsdFluidDrive(int tier) {
+        return switch (tier) {
+            case 1 -> ModItems.SATA_SSD_FLUID_T1.get();
+            case 2 -> ModItems.SATA_SSD_FLUID_T2.get();
+            case 3 -> ModItems.SATA_SSD_FLUID_T3.get();
+            default -> throw new IllegalArgumentException("tier: " + tier);
+        };
+    }
+
+    private static Item sasSsdItemDrive(int tier) {
+        return switch (tier) {
+            case 1 -> ModItems.SAS_SSD_ITEM_T1.get();
+            case 2 -> ModItems.SAS_SSD_ITEM_T2.get();
+            case 3 -> ModItems.SAS_SSD_ITEM_T3.get();
+            default -> throw new IllegalArgumentException("tier: " + tier);
+        };
+    }
+
+    private static Item sasSsdFluidDrive(int tier) {
+        return switch (tier) {
+            case 1 -> ModItems.SAS_SSD_FLUID_T1.get();
+            case 2 -> ModItems.SAS_SSD_FLUID_T2.get();
+            case 3 -> ModItems.SAS_SSD_FLUID_T3.get();
+            default -> throw new IllegalArgumentException("tier: " + tier);
+        };
+    }
+
+    private static Item nvmeItemDrive(int tier) {
+        return switch (tier) {
+            case 1 -> ModItems.NVME_ITEM_T1.get();
+            case 2 -> ModItems.NVME_ITEM_T2.get();
+            case 3 -> ModItems.NVME_ITEM_T3.get();
+            default -> throw new IllegalArgumentException("tier: " + tier);
+        };
+    }
+
+    private static Item nvmeFluidDrive(int tier) {
+        return switch (tier) {
+            case 1 -> ModItems.NVME_FLUID_T1.get();
+            case 2 -> ModItems.NVME_FLUID_T2.get();
+            case 3 -> ModItems.NVME_FLUID_T3.get();
             default -> throw new IllegalArgumentException("tier: " + tier);
         };
     }

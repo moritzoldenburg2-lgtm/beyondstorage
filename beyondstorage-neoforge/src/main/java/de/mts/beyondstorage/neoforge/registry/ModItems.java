@@ -19,11 +19,11 @@ import java.util.function.Supplier;
  * <ul>
  *     <li>15 {@link BlockItem}s (every block in {@link ModBlocks} except {@code silicon_stalactite})</li>
  *     <li>3 fluid {@link BucketItem}s</li>
- *     <li>8 raw chassis + 4 assembled servers + 15 boards/blades + 20 CPUs + 5 RAM + 15 GPUs
- *     + 9 PCIe cards + 12 drives + 18 rack infrastructure modules + 8 peripherals/upgrades
- *     + 10 cosmetic bezels + 37 explicitly named industrial intermediates = 161 standalone items</li>
+ *     <li>9 raw chassis + 4 assembled servers + 5 front modules + 16 boards/blades + 20 CPUs + 5 RAM + 15 GPUs
+ *     + 11 PCIe cards + 30 drives + 18 rack infrastructure modules + 8 peripherals/upgrades
+ *     + 10 cosmetic bezels + 37 explicitly named industrial intermediates = 188 standalone items</li>
  * </ul>
- * Total registered items: 179.
+ * Total registered items: 206.
  */
 public final class ModItems {
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(BeyondStorageMod.MOD_ID);
@@ -60,7 +60,7 @@ public final class ModItems {
             bucket("dielectric_coolant_bucket", ModFluids.DIELECTRIC_COOLANT_SOURCE);
 
     // -------------------------------------------------------------------------
-    // Raw Chassis (8)
+    // Raw Chassis (9)
     // -------------------------------------------------------------------------
     public static final DeferredItem<Item> CHASSIS_1U = simple("chassis_1u");
     public static final DeferredItem<Item> CHASSIS_2U = simple("chassis_2u");
@@ -70,6 +70,16 @@ public final class ModItems {
     public static final DeferredItem<Item> CHASSIS_3U_SXM = simple("chassis_3u_sxm");
     public static final DeferredItem<Item> CHASSIS_4U_SXM = simple("chassis_4u_sxm");
     public static final DeferredItem<Item> CHASSIS_4U_BLADE = simple("chassis_4u_blade");
+    public static final DeferredItem<Item> CHASSIS_4U_STORAGE_CLUSTER = simple("chassis_4u_storage_cluster");
+
+    // -------------------------------------------------------------------------
+    // Server Front Modules (5)
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> FRONT_BLANK = simple("front_blank");
+    public static final DeferredItem<Item> FRONT_FAN = simple("front_fan");
+    public static final DeferredItem<Item> FRONT_BAY_LFF = simple("front_bay_lff");
+    public static final DeferredItem<Item> FRONT_BAY_SFF = simple("front_bay_sff");
+    public static final DeferredItem<Item> FRONT_BAY_NVME = simple("front_bay_nvme");
 
     // -------------------------------------------------------------------------
     // Assembled Servers (4, stacksTo(1)) — excluded from Creative Tabs when empty
@@ -80,7 +90,7 @@ public final class ModItems {
     public static final DeferredItem<Item> SERVER_4U = single("server_4u");
 
     // -------------------------------------------------------------------------
-    // Motherboards & Blade Nodes (15)
+    // Motherboards & Blade Nodes (16)
     // -------------------------------------------------------------------------
     public static final DeferredItem<Item> BOARD_E1_ENTRY = simple("board_e1_entry");
     public static final DeferredItem<Item> BOARD_M1_ENTRY = simple("board_m1_entry");
@@ -95,6 +105,7 @@ public final class ModItems {
     public static final DeferredItem<Item> BOARD_SXM2_QUAD = simple("board_sxm2_quad");
     public static final DeferredItem<Item> BOARD_SXM5_OCTA = simple("board_sxm5_octa");
     public static final DeferredItem<Item> BOARD_BLADE_BACKPLANE = simple("board_blade_backplane");
+    public static final DeferredItem<Item> BOARD_STORAGE_BACKPLANE = simple("board_storage_backplane");
     public static final DeferredItem<Item> BLADE_NODE_E5 = single("blade_node_e5");
     public static final DeferredItem<Item> BLADE_NODE_M5 = single("blade_node_m5");
 
@@ -151,33 +162,56 @@ public final class ModItems {
     public static final DeferredItem<Item> GPU_VIDIA_B200_SXM = simple("gpu_vidia_b200_sxm");
 
     // -------------------------------------------------------------------------
-    // PCIe Expansion Cards (9)
+    // PCIe Expansion Cards (11)
     // -------------------------------------------------------------------------
-    public static final DeferredItem<Item> CARD_HBA_8 = simple("card_hba_8");
-    public static final DeferredItem<Item> CARD_HBA_16 = simple("card_hba_16");
-    public static final DeferredItem<Item> CARD_HBA_24 = simple("card_hba_24");
-    public static final DeferredItem<Item> CARD_SAS_EXPANDER_24 = simple("card_sas_expander_24");
-    public static final DeferredItem<Item> CARD_SAS_EXPANDER_48 = simple("card_sas_expander_48");
+    public static final DeferredItem<Item> CARD_HBA_SATA_8 = simple("card_hba_sata_8");
+    public static final DeferredItem<Item> CARD_HBA_SAS_16 = simple("card_hba_sas_16");
+    public static final DeferredItem<Item> CARD_HBA_SAS_32 = simple("card_hba_sas_32");
+    public static final DeferredItem<Item> CARD_NVME_EXPANDER_8 = simple("card_nvme_expander_8");
+    public static final DeferredItem<Item> CARD_NVME_EXPANDER_16 = simple("card_nvme_expander_16");
+    public static final DeferredItem<Item> CARD_NVME_CARRIER_4 = simple("card_nvme_carrier_4");
+    public static final DeferredItem<Item> CARD_NVME_CARRIER_8 = simple("card_nvme_carrier_8");
     public static final DeferredItem<Item> CARD_CLOCK_OVERDRIVE = simple("card_clock_overdrive");
     public static final DeferredItem<Item> CARD_NIC_OFFLOAD = simple("card_nic_offload");
     public static final DeferredItem<Item> CARD_ECO_CONTROLLER = simple("card_eco_controller");
     public static final DeferredItem<Item> CARD_RESEARCH_COPROC = simple("card_research_coproc");
 
     // -------------------------------------------------------------------------
-    // Storage Drives (12, stacksTo(64) when empty; bound drives set MAX_STACK_SIZE=1)
+    // Storage Drives (30, stacksTo(64) when empty; bound drives set MAX_STACK_SIZE=1)
     // -------------------------------------------------------------------------
-    public static final DeferredItem<Item> ITEM_DRIVE_T1 = drive("item_drive_t1");
-    public static final DeferredItem<Item> ITEM_DRIVE_T2 = drive("item_drive_t2");
-    public static final DeferredItem<Item> ITEM_DRIVE_T3 = drive("item_drive_t3");
-    public static final DeferredItem<Item> ITEM_DRIVE_T4 = drive("item_drive_t4");
-    public static final DeferredItem<Item> ITEM_DRIVE_T5 = drive("item_drive_t5");
-    public static final DeferredItem<Item> ITEM_DRIVE_T6 = drive("item_drive_t6");
-    public static final DeferredItem<Item> FLUID_DRIVE_T1 = drive("fluid_drive_t1");
-    public static final DeferredItem<Item> FLUID_DRIVE_T2 = drive("fluid_drive_t2");
-    public static final DeferredItem<Item> FLUID_DRIVE_T3 = drive("fluid_drive_t3");
-    public static final DeferredItem<Item> FLUID_DRIVE_T4 = drive("fluid_drive_t4");
-    public static final DeferredItem<Item> FLUID_DRIVE_T5 = drive("fluid_drive_t5");
-    public static final DeferredItem<Item> FLUID_DRIVE_T6 = drive("fluid_drive_t6");
+    public static final DeferredItem<Item> HDD_ITEM_T1 = drive("hdd_item_t1");
+    public static final DeferredItem<Item> HDD_ITEM_T2 = drive("hdd_item_t2");
+    public static final DeferredItem<Item> HDD_ITEM_T3 = drive("hdd_item_t3");
+    public static final DeferredItem<Item> HDD_ITEM_T4 = drive("hdd_item_t4");
+    public static final DeferredItem<Item> HDD_ITEM_T5 = drive("hdd_item_t5");
+    public static final DeferredItem<Item> HDD_ITEM_T6 = drive("hdd_item_t6");
+    public static final DeferredItem<Item> HDD_FLUID_T1 = drive("hdd_fluid_t1");
+    public static final DeferredItem<Item> HDD_FLUID_T2 = drive("hdd_fluid_t2");
+    public static final DeferredItem<Item> HDD_FLUID_T3 = drive("hdd_fluid_t3");
+    public static final DeferredItem<Item> HDD_FLUID_T4 = drive("hdd_fluid_t4");
+    public static final DeferredItem<Item> HDD_FLUID_T5 = drive("hdd_fluid_t5");
+    public static final DeferredItem<Item> HDD_FLUID_T6 = drive("hdd_fluid_t6");
+
+    public static final DeferredItem<Item> SATA_SSD_ITEM_T1 = drive("sata_ssd_item_t1");
+    public static final DeferredItem<Item> SATA_SSD_ITEM_T2 = drive("sata_ssd_item_t2");
+    public static final DeferredItem<Item> SATA_SSD_ITEM_T3 = drive("sata_ssd_item_t3");
+    public static final DeferredItem<Item> SATA_SSD_FLUID_T1 = drive("sata_ssd_fluid_t1");
+    public static final DeferredItem<Item> SATA_SSD_FLUID_T2 = drive("sata_ssd_fluid_t2");
+    public static final DeferredItem<Item> SATA_SSD_FLUID_T3 = drive("sata_ssd_fluid_t3");
+
+    public static final DeferredItem<Item> SAS_SSD_ITEM_T1 = drive("sas_ssd_item_t1");
+    public static final DeferredItem<Item> SAS_SSD_ITEM_T2 = drive("sas_ssd_item_t2");
+    public static final DeferredItem<Item> SAS_SSD_ITEM_T3 = drive("sas_ssd_item_t3");
+    public static final DeferredItem<Item> SAS_SSD_FLUID_T1 = drive("sas_ssd_fluid_t1");
+    public static final DeferredItem<Item> SAS_SSD_FLUID_T2 = drive("sas_ssd_fluid_t2");
+    public static final DeferredItem<Item> SAS_SSD_FLUID_T3 = drive("sas_ssd_fluid_t3");
+
+    public static final DeferredItem<Item> NVME_ITEM_T1 = drive("nvme_item_t1");
+    public static final DeferredItem<Item> NVME_ITEM_T2 = drive("nvme_item_t2");
+    public static final DeferredItem<Item> NVME_ITEM_T3 = drive("nvme_item_t3");
+    public static final DeferredItem<Item> NVME_FLUID_T1 = drive("nvme_fluid_t1");
+    public static final DeferredItem<Item> NVME_FLUID_T2 = drive("nvme_fluid_t2");
+    public static final DeferredItem<Item> NVME_FLUID_T3 = drive("nvme_fluid_t3");
 
     // -------------------------------------------------------------------------
     // Rack Infrastructure (18, stacksTo(1))
@@ -284,17 +318,16 @@ public final class ModItems {
             NETWORK_TABLET,
             AP_TRANSCEIVER_T2, AP_TRANSCEIVER_T3, AP_TRANSCEIVER_T4,
             EXTRACTOR_CORE_T3, EXTRACTOR_CORE_T4, EXTRACTOR_CORE_T5, EXTRACTOR_CORE_T6,
-            // 5. Speicher-Drives (12)
-            ITEM_DRIVE_T1, ITEM_DRIVE_T2, ITEM_DRIVE_T3, ITEM_DRIVE_T4, ITEM_DRIVE_T5, ITEM_DRIVE_T6,
-            FLUID_DRIVE_T1, FLUID_DRIVE_T2, FLUID_DRIVE_T3, FLUID_DRIVE_T4, FLUID_DRIVE_T5, FLUID_DRIVE_T6,
-            // 6. Server-Chassis (8)
+            // 5. Server-Chassis (9)
             CHASSIS_1U, CHASSIS_2U, CHASSIS_3U, CHASSIS_4U,
-            CHASSIS_2U_SXM, CHASSIS_3U_SXM, CHASSIS_4U_SXM, CHASSIS_4U_BLADE,
-            // 7. Platinen & Blade-Nodes (15)
+            CHASSIS_2U_SXM, CHASSIS_3U_SXM, CHASSIS_4U_SXM, CHASSIS_4U_BLADE, CHASSIS_4U_STORAGE_CLUSTER,
+            // 6. Serverfront-Module (5)
+            FRONT_BLANK, FRONT_FAN, FRONT_BAY_LFF, FRONT_BAY_SFF, FRONT_BAY_NVME,
+            // 7. Platinen & Blade-Nodes (16)
             BOARD_E1_ENTRY, BOARD_M1_ENTRY, BOARD_E2_STD, BOARD_M2_STD,
             BOARD_E3_DUAL, BOARD_M3_DUAL, BOARD_E4_ENT, BOARD_M4_ENT,
             BOARD_E5_HYPER, BOARD_M5_HYPER, BOARD_SXM2_QUAD, BOARD_SXM5_OCTA,
-            BOARD_BLADE_BACKPLANE, BLADE_NODE_E5, BLADE_NODE_M5,
+            BOARD_BLADE_BACKPLANE, BOARD_STORAGE_BACKPLANE, BLADE_NODE_E5, BLADE_NODE_M5,
             // 8. CPUs chronologisch nach Gen 1–5 (20)
             // Gen 1
             CPU_EXON_5160, CPU_MBC_OPTRA_2356,
@@ -313,10 +346,25 @@ public final class ModItems {
             GPU_VIDIA_T4, GPU_VIDIA_K80, GPU_MBC_MI50, GPU_VIDIA_P40, GPU_MBC_MI100,
             GPU_VIDIA_V100, GPU_MBC_MI210, GPU_VIDIA_A100, GPU_VIDIA_H100, GPU_MBC_MI300X,
             GPU_VIDIA_B200, GPU_VIDIA_V100_SXM2, GPU_VIDIA_A100_SXM, GPU_VIDIA_H100_SXM, GPU_VIDIA_B200_SXM,
-            // 11. PCIe-Erweiterungskarten (9)
-            CARD_HBA_8, CARD_HBA_16, CARD_HBA_24, CARD_SAS_EXPANDER_24, CARD_SAS_EXPANDER_48, CARD_CLOCK_OVERDRIVE,
-            CARD_NIC_OFFLOAD, CARD_ECO_CONTROLLER, CARD_RESEARCH_COPROC,
-            // 12. Server-Kosmetik / Bezels (10)
+            // 11. Erweiterungs-/HBA-/NVMe-Carrier-Karten (11)
+            CARD_HBA_SATA_8, CARD_HBA_SAS_16, CARD_HBA_SAS_32,
+            CARD_NVME_EXPANDER_8, CARD_NVME_EXPANDER_16,
+            CARD_NVME_CARRIER_4, CARD_NVME_CARRIER_8,
+            CARD_CLOCK_OVERDRIVE, CARD_NIC_OFFLOAD, CARD_ECO_CONTROLLER, CARD_RESEARCH_COPROC,
+            // 12. Speicher-Drives (30)
+            // HDD Item/Fluid T1-T6
+            HDD_ITEM_T1, HDD_ITEM_T2, HDD_ITEM_T3, HDD_ITEM_T4, HDD_ITEM_T5, HDD_ITEM_T6,
+            HDD_FLUID_T1, HDD_FLUID_T2, HDD_FLUID_T3, HDD_FLUID_T4, HDD_FLUID_T5, HDD_FLUID_T6,
+            // SATA SSD Item/Fluid T1-T3
+            SATA_SSD_ITEM_T1, SATA_SSD_ITEM_T2, SATA_SSD_ITEM_T3,
+            SATA_SSD_FLUID_T1, SATA_SSD_FLUID_T2, SATA_SSD_FLUID_T3,
+            // SAS SSD Item/Fluid T1-T3
+            SAS_SSD_ITEM_T1, SAS_SSD_ITEM_T2, SAS_SSD_ITEM_T3,
+            SAS_SSD_FLUID_T1, SAS_SSD_FLUID_T2, SAS_SSD_FLUID_T3,
+            // NVMe SSD Item/Fluid T1-T3
+            NVME_ITEM_T1, NVME_ITEM_T2, NVME_ITEM_T3,
+            NVME_FLUID_T1, NVME_FLUID_T2, NVME_FLUID_T3,
+            // 13. Server-Kosmetik / Bezels (10)
             BEZEL_PROLINE, BEZEL_POWEREDGE, BEZEL_THINKSYS, BEZEL_UNIFI_ALU, BEZEL_OBSIDIAN_MESH,
             BEZEL_SUPERMICRO, BEZEL_CISCO_UCS, BEZEL_FUJITSU_PRIMERGY, BEZEL_IBM_POWER, BEZEL_APPLE_XSERVE
     );

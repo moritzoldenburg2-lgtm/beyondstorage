@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:barrel",
+    "C": "beyondstorage:copper_trace",
+    "G": "beyondstorage:gold_trace",
+    "H": "beyondstorage:ceramic_substrate",
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:iron_bars"
+  },
+  "pattern": [
+    "GRG",
+    "CBC",
+    "IHI"
+  ],
+  "result": {
+    "id": "beyondstorage:front_bay_sff"
+  }
+}

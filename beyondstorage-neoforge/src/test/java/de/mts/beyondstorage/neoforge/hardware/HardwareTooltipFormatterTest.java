@@ -148,7 +148,7 @@ class HardwareTooltipFormatterTest {
     }
 
     @Test
-    void formatsGpuAndSasExpanderTooltips() {
+    void formatsGpuStorageCardsAndFrontModuleTooltips() {
         String t4 = joined(HardwareTooltipFormatter.formatTooltip(
                 id("gpu_vidia_t4"), defsByItem.get(id("gpu_vidia_t4")), StackTooltipData.EMPTY,
                 socketIndex, lookup, ScalingSnapshot.DEFAULT,
@@ -165,24 +165,37 @@ class HardwareTooltipFormatterTest {
         assertTrue(mi300x.contains("16 Lanes"), mi300x);
         assertTrue(mi300x.contains("14.4K GCU/s"), mi300x);
 
-        String exp48 = joined(HardwareTooltipFormatter.formatTooltip(
-                id("card_sas_expander_48"), defsByItem.get(id("card_sas_expander_48")), StackTooltipData.EMPTY,
+        String sas32 = joined(HardwareTooltipFormatter.formatTooltip(
+                id("card_hba_sas_32"), defsByItem.get(id("card_hba_sas_32")), StackTooltipData.EMPTY,
                 socketIndex, lookup, ScalingSnapshot.DEFAULT,
                 HardwareTooltipFormatterTest::translate, HardwareTooltipFormatterTest::itemName));
-        assertTrue(exp48.contains("PCIe FH"), exp48);
-        assertTrue(exp48.contains("8 Lanes"), exp48);
-        assertTrue(exp48.contains("+48 Drive Bays"), exp48);
-        assertTrue(exp48.contains("SAS Expander"), exp48);
+        assertTrue(sas32.contains("PCIe FH"), sas32);
+        assertTrue(sas32.contains("8 Lanes"), sas32);
+        assertTrue(sas32.contains("+32 SAS Ports"), sas32);
+
+        String carrier8 = joined(HardwareTooltipFormatter.formatTooltip(
+                id("card_nvme_carrier_8"), defsByItem.get(id("card_nvme_carrier_8")), StackTooltipData.EMPTY,
+                socketIndex, lookup, ScalingSnapshot.DEFAULT,
+                HardwareTooltipFormatterTest::translate, HardwareTooltipFormatterTest::itemName));
+        assertTrue(carrier8.contains("PCIe FH"), carrier8);
+        assertTrue(carrier8.contains("16 Lanes"), carrier8);
+        assertTrue(carrier8.contains("+8 Internal M.2 NVMe Bays"), carrier8);
+
+        String fan = joined(HardwareTooltipFormatter.formatTooltip(
+                id("front_fan"), defsByItem.get(id("front_fan")), StackTooltipData.EMPTY,
+                socketIndex, lookup, ScalingSnapshot.DEFAULT,
+                HardwareTooltipFormatterTest::translate, HardwareTooltipFormatterTest::itemName));
+        assertTrue(fan.contains("-45 HU"), fan);
     }
 
     @Test
     void formatsDrivePartitionUpsChargeAssembledServerAndLocalizesIssues() {
         String drive = joined(HardwareTooltipFormatter.formatTooltip(
-                id("fluid_drive_t4"), defsByItem.get(id("fluid_drive_t4")),
+                id("hdd_fluid_t4"), defsByItem.get(id("hdd_fluid_t4")),
                 new StackTooltipData(null, null, 42L, -1L, false),
                 socketIndex, lookup, ScalingSnapshot.DEFAULT,
                 HardwareTooltipFormatterTest::translate, HardwareTooltipFormatterTest::itemName));
-        assertTrue(drive.contains("256.0 B"), drive);
+        assertTrue(drive.contains("4.1K B"), drive);
         assertTrue(drive.contains("Partition #42"), drive);
 
         String ups = joined(HardwareTooltipFormatter.formatTooltip(

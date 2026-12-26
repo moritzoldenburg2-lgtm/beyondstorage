@@ -1,6 +1,7 @@
 package de.mts.beyondstorage.neoforge.runtime;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import de.mts.beyondstorage.core.CoreConstants;
 import de.mts.beyondstorage.core.compute.ComputeProfile;
@@ -530,31 +531,122 @@ public final class BeyondStorageSavedData extends SavedData {
             long energyCapacityFe,
             long energyIoPerTick,
             List<Long> partitionIds,
-            PersistedComputeProfileRecord computeProfile
+            PersistedComputeProfileRecord computeProfile,
+            int chassisBaseHeatHu,
+            int internalFanCoolingHu,
+            int storagePriority,
+            long maxStorageBwUnitsPerTick,
+            boolean pulloutCapable
     ) {
+        private record PartA(
+                int baseU,
+                long moduleId,
+                byte kind,
+                byte frontVariant,
+                int heightU,
+                int portsProvided,
+                int portsConsumed,
+                int bandwidthPerTick,
+                int idleHeatHu,
+                int maxHeatHu,
+                int coolingCapacityHu,
+                int fePerTick
+        ) {
+            static final MapCodec<PartA> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                    Codec.INT.fieldOf("base_u").forGetter(PartA::baseU),
+                    Codec.LONG.fieldOf("module_id").forGetter(PartA::moduleId),
+                    Codec.BYTE.fieldOf("kind").forGetter(PartA::kind),
+                    Codec.BYTE.optionalFieldOf("front_variant", (byte) 0).forGetter(PartA::frontVariant),
+                    Codec.INT.fieldOf("height_u").forGetter(PartA::heightU),
+                    Codec.INT.optionalFieldOf("ports_provided", 0).forGetter(PartA::portsProvided),
+                    Codec.INT.optionalFieldOf("ports_consumed", 0).forGetter(PartA::portsConsumed),
+                    Codec.INT.optionalFieldOf("bw_per_tick", 0).forGetter(PartA::bandwidthPerTick),
+                    Codec.INT.optionalFieldOf("idle_heat_hu", 0).forGetter(PartA::idleHeatHu),
+                    Codec.INT.optionalFieldOf("max_heat_hu", 0).forGetter(PartA::maxHeatHu),
+                    Codec.INT.optionalFieldOf("cooling_hu", 0).forGetter(PartA::coolingCapacityHu),
+                    Codec.INT.optionalFieldOf("fe_per_tick", 0).forGetter(PartA::fePerTick)
+            ).apply(instance, PartA::new));
+        }
+
+        private record PartB(
+                long energyCapacityFe,
+                long energyIoPerTick,
+                List<Long> partitionIds,
+                PersistedComputeProfileRecord computeProfile,
+                int chassisBaseHeatHu,
+                int internalFanCoolingHu,
+                int storagePriority,
+                long maxStorageBwUnitsPerTick,
+                boolean pulloutCapable
+        ) {
+            static final MapCodec<PartB> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                    Codec.LONG.optionalFieldOf("energy_cap", 0L).forGetter(PartB::energyCapacityFe),
+                    Codec.LONG.optionalFieldOf("energy_io", 0L).forGetter(PartB::energyIoPerTick),
+                    Codec.LONG.listOf().optionalFieldOf("partition_ids", List.of()).forGetter(PartB::partitionIds),
+                    PersistedComputeProfileRecord.CODEC.optionalFieldOf("compute", PersistedComputeProfileRecord.NONE)
+                            .forGetter(PartB::computeProfile),
+                    Codec.INT.optionalFieldOf("chassis_base_heat_hu", 0).forGetter(PartB::chassisBaseHeatHu),
+                    Codec.INT.optionalFieldOf("fan_cooling_hu", 0).forGetter(PartB::internalFanCoolingHu),
+                    Codec.INT.optionalFieldOf("storage_priority", 0).forGetter(PartB::storagePriority),
+                    Codec.LONG.optionalFieldOf("max_storage_bw_units", 0L).forGetter(PartB::maxStorageBwUnitsPerTick),
+                    Codec.BOOL.optionalFieldOf("pullout_capable", false).forGetter(PartB::pulloutCapable)
+            ).apply(instance, PartB::new));
+        }
+
         public static final Codec<PersistedModuleSpecRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                Codec.INT.fieldOf("base_u").forGetter(PersistedModuleSpecRecord::baseU),
-                Codec.LONG.fieldOf("module_id").forGetter(PersistedModuleSpecRecord::moduleId),
-                Codec.BYTE.fieldOf("kind").forGetter(PersistedModuleSpecRecord::kind),
-                Codec.BYTE.optionalFieldOf("front_variant", (byte) 0).forGetter(PersistedModuleSpecRecord::frontVariant),
-                Codec.INT.fieldOf("height_u").forGetter(PersistedModuleSpecRecord::heightU),
-                Codec.INT.optionalFieldOf("ports_provided", 0).forGetter(PersistedModuleSpecRecord::portsProvided),
-                Codec.INT.optionalFieldOf("ports_consumed", 0).forGetter(PersistedModuleSpecRecord::portsConsumed),
-                Codec.INT.optionalFieldOf("bw_per_tick", 0).forGetter(PersistedModuleSpecRecord::bandwidthPerTick),
-                Codec.INT.optionalFieldOf("idle_heat_hu", 0).forGetter(PersistedModuleSpecRecord::idleHeatHu),
-                Codec.INT.optionalFieldOf("max_heat_hu", 0).forGetter(PersistedModuleSpecRecord::maxHeatHu),
-                Codec.INT.optionalFieldOf("cooling_hu", 0).forGetter(PersistedModuleSpecRecord::coolingCapacityHu),
-                Codec.INT.optionalFieldOf("fe_per_tick", 0).forGetter(PersistedModuleSpecRecord::fePerTick),
-                Codec.LONG.optionalFieldOf("energy_cap", 0L).forGetter(PersistedModuleSpecRecord::energyCapacityFe),
-                Codec.LONG.optionalFieldOf("energy_io", 0L).forGetter(PersistedModuleSpecRecord::energyIoPerTick),
-                Codec.LONG.listOf().optionalFieldOf("partition_ids", List.of()).forGetter(PersistedModuleSpecRecord::partitionIds),
-                PersistedComputeProfileRecord.CODEC.optionalFieldOf("compute", PersistedComputeProfileRecord.NONE)
-                        .forGetter(PersistedModuleSpecRecord::computeProfile)
-        ).apply(instance, PersistedModuleSpecRecord::new));
+                PartA.MAP_CODEC.forGetter(r -> new PartA(
+                        r.baseU, r.moduleId, r.kind, r.frontVariant, r.heightU,
+                        r.portsProvided, r.portsConsumed, r.bandwidthPerTick,
+                        r.idleHeatHu, r.maxHeatHu, r.coolingCapacityHu, r.fePerTick
+                )),
+                PartB.MAP_CODEC.forGetter(r -> new PartB(
+                        r.energyCapacityFe, r.energyIoPerTick, r.partitionIds, r.computeProfile,
+                        r.chassisBaseHeatHu, r.internalFanCoolingHu, r.storagePriority,
+                        r.maxStorageBwUnitsPerTick, r.pulloutCapable
+                ))
+        ).apply(instance, (a, b) -> new PersistedModuleSpecRecord(
+                a.baseU, a.moduleId, a.kind, a.frontVariant, a.heightU,
+                a.portsProvided, a.portsConsumed, a.bandwidthPerTick,
+                a.idleHeatHu, a.maxHeatHu, a.coolingCapacityHu, a.fePerTick,
+                b.energyCapacityFe, b.energyIoPerTick, b.partitionIds, b.computeProfile,
+                b.chassisBaseHeatHu, b.internalFanCoolingHu, b.storagePriority,
+                b.maxStorageBwUnitsPerTick, b.pulloutCapable
+        )));
+
+        public PersistedModuleSpecRecord(
+                int baseU,
+                long moduleId,
+                byte kind,
+                byte frontVariant,
+                int heightU,
+                int portsProvided,
+                int portsConsumed,
+                int bandwidthPerTick,
+                int idleHeatHu,
+                int maxHeatHu,
+                int coolingCapacityHu,
+                int fePerTick,
+                long energyCapacityFe,
+                long energyIoPerTick,
+                List<Long> partitionIds,
+                PersistedComputeProfileRecord computeProfile
+        ) {
+            this(
+                    baseU, moduleId, kind, frontVariant, heightU,
+                    portsProvided, portsConsumed, bandwidthPerTick,
+                    idleHeatHu, maxHeatHu, coolingCapacityHu, fePerTick,
+                    energyCapacityFe, energyIoPerTick, partitionIds, computeProfile,
+                    0, 0, 0, 0L, false
+            );
+        }
 
         public PersistedModuleSpecRecord {
             partitionIds = List.copyOf(partitionIds);
             computeProfile = (computeProfile == null) ? PersistedComputeProfileRecord.NONE : computeProfile;
+            chassisBaseHeatHu = Math.max(0, chassisBaseHeatHu);
+            internalFanCoolingHu = Math.max(0, internalFanCoolingHu);
+            storagePriority = Math.clamp(storagePriority, StoragePartition.MIN_PRIORITY, StoragePartition.MAX_PRIORITY);
+            maxStorageBwUnitsPerTick = Math.max(0L, maxStorageBwUnitsPerTick);
         }
 
         public static PersistedModuleSpecRecord fromSpec(int baseU, RackModuleSpec spec) {
@@ -579,7 +671,12 @@ public final class BeyondStorageSavedData extends SavedData {
                     spec.getEnergyCapacityFe(),
                     spec.getEnergyIoPerTick(),
                     partList,
-                    PersistedComputeProfileRecord.fromCore(spec.getComputeProfile())
+                    PersistedComputeProfileRecord.fromCore(spec.getComputeProfile()),
+                    spec.getChassisBaseHeatHu(),
+                    spec.getInternalFanCoolingHu(),
+                    spec.getStoragePriority(),
+                    spec.getMaxStorageBwUnitsPerTick(),
+                    spec.isPulloutCapable()
             );
         }
 
@@ -603,7 +700,12 @@ public final class BeyondStorageSavedData extends SavedData {
                     this.energyCapacityFe,
                     this.energyIoPerTick,
                     partIds,
-                    this.computeProfile.toCore()
+                    this.computeProfile.toCore(),
+                    this.chassisBaseHeatHu,
+                    this.internalFanCoolingHu,
+                    this.storagePriority,
+                    this.maxStorageBwUnitsPerTick,
+                    this.pulloutCapable
             );
         }
     }

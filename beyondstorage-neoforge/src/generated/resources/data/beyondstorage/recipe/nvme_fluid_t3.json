@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:interposer_3d",
+    "B": "minecraft:glass",
+    "C": "beyondstorage:storage_cell_t5",
+    "G": "beyondstorage:gold_trace",
+    "O": "beyondstorage:optic_bus"
+  },
+  "pattern": [
+    "OAO",
+    "BCB",
+    "GOG"
+  ],
+  "result": {
+    "id": "beyondstorage:nvme_fluid_t3"
+  }
+}

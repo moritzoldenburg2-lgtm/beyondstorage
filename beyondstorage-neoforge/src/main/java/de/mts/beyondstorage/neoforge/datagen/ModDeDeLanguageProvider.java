@@ -508,6 +508,45 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.tooltip.extractor.base_fe", "Basis %s FE/t");
         add("beyondstorage.tooltip.bezel.summary", "Kosmetische Server-Frontblende (1U–4U)");
         add("beyondstorage.tooltip.bezel.usage", "Rechtsklick auf Server im Rack oder in der Server-Werkbank");
+
+        // Phase 3.0B1-A: Storage cluster validation, bench UI & tooltips
+        add("beyondstorage.validation.too_many_front_modules", "Zu viele Front-Module verbaut (%s / %s)");
+        add("beyondstorage.validation.invalid_front_module_category", "Item %s ist kein Front-Modul");
+        add("beyondstorage.validation.disallowed_front_module", "Front-Modul %s ist in %s nicht erlaubt");
+        add("beyondstorage.validation.missing_lff_bay", "Nicht genug 3,5\"-LFF-Bays (%s / %s)");
+        add("beyondstorage.validation.missing_sff_bay", "Nicht genug 2,5\"-SFF/LFF-Bays (%s / %s)");
+        add("beyondstorage.validation.missing_nvme_bay", "Nicht genug NVMe-Bays (%s / %s)");
+        add("beyondstorage.validation.missing_nvme_lanes", "Nicht genug NVMe-Expander-Lanes (%s / %s)");
+        add("beyondstorage.validation.missing_sas_port", "SAS-SSD benötigt freie SAS-Ports (%s / %s)");
+        add("beyondstorage.validation.missing_sata_sas_port", "Nicht genug SATA/SAS-Ports (%s / %s)");
+
+        add("beyondstorage.ui.bench.slot_front", "FRONT");
+        add("beyondstorage.ui.bench.section_priority", "PRIORITÄT");
+        add("beyondstorage.ui.bench.insp_sata_sas", "SATA/SAS");
+        add("beyondstorage.ui.bench.insp_u2_nvme", "U.2 NVMe");
+        add("beyondstorage.ui.bench.insp_m2_carrier", "M.2 Carrier");
+        add("beyondstorage.ui.bench.insp_storage_bw", "Storage-BW");
+        add("beyondstorage.ui.bench.insp_priority", "Priorität");
+        add("beyondstorage.ui.bench.insp_fan_cooling", "Lüfterkühl.");
+
+        add("beyondstorage.tooltip.label.interface", "Schnittstelle");
+        add("beyondstorage.tooltip.label.drive_speed", "Tempo");
+        add("beyondstorage.tooltip.label.front_slots", "Front-Slots");
+        add("beyondstorage.tooltip.label.internal_bays", "Interne Bays");
+        add("beyondstorage.tooltip.label.storage_bw", "Storage-BW");
+        add("beyondstorage.tooltip.label.priority", "Priorität");
+        add("beyondstorage.tooltip.drive.ff_lff", "3,5\" LFF");
+        add("beyondstorage.tooltip.drive.ff_sff", "2,5\" SFF");
+        add("beyondstorage.tooltip.drive.ff_nvme", "U.2 / M.2 NVMe");
+        add("beyondstorage.tooltip.front.blank", "Front-Blindblende (0 FE/t, 0 HU)");
+        add("beyondstorage.tooltip.front.fan", "Aktive Kühlung: -%s HU (Min: Chassis-Basis)");
+        add("beyondstorage.tooltip.front.bay_lff", "+%s × 3,5\"-LFF-Bays (HDD / SATA / SAS)");
+        add("beyondstorage.tooltip.front.bay_sff", "+%s × 2,5\"-SFF-Bays (SATA / SAS)");
+        add("beyondstorage.tooltip.front.bay_nvme", "+%s × U.2-NVMe-Bays (benötigt NVMe-Expander)");
+        add("beyondstorage.tooltip.card.sata_ports", "+%s SATA-Ports (HDD / SATA-SSD)");
+        add("beyondstorage.tooltip.card.sas_ports", "+%s SAS-Ports (SAS / SATA / HDD)");
+        add("beyondstorage.tooltip.card.nvme_lanes", "+%s U.2-NVMe-Lanes");
+        add("beyondstorage.tooltip.card.nvme_carrier", "+%s interne M.2-NVMe-Bays (eigene Anbindung)");
     }
 
     private static String translateItem(String path) {
@@ -551,8 +590,36 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
             case "bezel_fujitsu_primergy" -> "Fujitsu-PRIMERGY-Blende";
             case "bezel_ibm_power" -> "IBM-Power-Lamellen-Blende";
             case "bezel_apple_xserve" -> "Apple-Xserve-Alu-Blende";
-            case "card_sas_expander_24" -> "SAS-Expander 24-Port";
-            case "card_sas_expander_48" -> "SAS-Expander 48-Port";
+            case "card_hba_sata_8" -> "SATA-HBA 8-Port";
+            case "card_hba_sas_16" -> "SAS-HBA 16-Port";
+            case "card_hba_sas_32" -> "SAS-HBA 32-Port";
+            case "card_nvme_expander_8" -> "NVMe-Expander 8-Lane";
+            case "card_nvme_expander_16" -> "NVMe-Expander 16-Lane";
+            case "card_nvme_carrier_4" -> "M.2-NVMe-Carrier (4×)";
+            case "card_nvme_carrier_8" -> "M.2-NVMe-Carrier (8×)";
+            case "chassis_4u_storage_cluster" -> "4U-Storage-Cluster-Chassis";
+            case "board_storage_backplane" -> "Storage-Cluster-Backplane";
+            case "front_blank" -> "Front-Blindblende";
+            case "front_fan" -> "Aktives Front-Lüftermodul";
+            case "front_bay_lff" -> "Front 3,5\"-LFF-Laufwerkskäfig (4×)";
+            case "front_bay_sff" -> "Front 2,5\"-SFF-Laufwerkskäfig (8×)";
+            case "front_bay_nvme" -> "Front U.2-NVMe-Laufwerkskäfig (8×)";
+            case "hdd_item_t1", "hdd_item_t2", "hdd_item_t3", "hdd_item_t4", "hdd_item_t5", "hdd_item_t6" ->
+                    "HDD-Item-Laufwerk T" + path.charAt(path.length() - 1);
+            case "hdd_fluid_t1", "hdd_fluid_t2", "hdd_fluid_t3", "hdd_fluid_t4", "hdd_fluid_t5", "hdd_fluid_t6" ->
+                    "HDD-Fluid-Laufwerk T" + path.charAt(path.length() - 1);
+            case "sata_ssd_item_t1", "sata_ssd_item_t2", "sata_ssd_item_t3" ->
+                    "SATA-SSD-Item-Laufwerk T" + path.charAt(path.length() - 1);
+            case "sata_ssd_fluid_t1", "sata_ssd_fluid_t2", "sata_ssd_fluid_t3" ->
+                    "SATA-SSD-Fluid-Laufwerk T" + path.charAt(path.length() - 1);
+            case "sas_ssd_item_t1", "sas_ssd_item_t2", "sas_ssd_item_t3" ->
+                    "SAS-SSD-Item-Laufwerk T" + path.charAt(path.length() - 1);
+            case "sas_ssd_fluid_t1", "sas_ssd_fluid_t2", "sas_ssd_fluid_t3" ->
+                    "SAS-SSD-Fluid-Laufwerk T" + path.charAt(path.length() - 1);
+            case "nvme_item_t1", "nvme_item_t2", "nvme_item_t3" ->
+                    "NVMe-Item-Laufwerk T" + path.charAt(path.length() - 1);
+            case "nvme_fluid_t1", "nvme_fluid_t2", "nvme_fluid_t3" ->
+                    "NVMe-Fluid-Laufwerk T" + path.charAt(path.length() - 1);
             default -> ModEnUsLanguageProvider.humanize(path);
         };
     }

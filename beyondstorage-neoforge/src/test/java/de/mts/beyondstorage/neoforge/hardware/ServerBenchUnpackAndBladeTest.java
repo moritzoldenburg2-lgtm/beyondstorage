@@ -39,15 +39,22 @@ class ServerBenchUnpackAndBladeTest {
     private static HardwareLookup buildCatalog() {
         return HardwareLookup.ofDefinitions(List.of(
                 // Chassis
-                chassis("chassis_1u", 1, "standard", 2, 1),
-                chassis("chassis_2u", 2, "standard", 6, 2),
-                chassis("chassis_4u", 4, "standard", 16, 4),
-                chassis("chassis_4u_blade", 4, "blade", 8, 2),
+                chassis("chassis_1u", 1, "standard", 2, 1, 1),
+                chassis("chassis_2u", 2, "standard", 6, 2, 2),
+                chassis("chassis_4u", 4, "standard", 16, 4, 4),
+                chassis("chassis_4u_blade", 4, "blade", 8, 2, 0),
 
                 // Motherboards
                 board("board_e1_entry", 1, Optional.empty(), List.of("lga771"), "ddr2", "pcie_lp", 1, 2, 1, 2, 0, 30, 20),
                 board("board_e4_ent", 2, Optional.empty(), List.of("lga3647"), "ddr4", "pcie_fh", 2, 8, 4, 4, 4, 80, 50),
                 board("board_blade_backplane", 4, Optional.of("blade"), List.of("blade_bay"), "none", "blade_bay", 4, 0, 4, 0, 0, 120, 60),
+
+                // Front modules
+                frontModule("front_blank", 0, 0, 0, 0, 0, 0),
+                frontModule("front_fan", 0, 0, 0, 15, 0, 45),
+                frontModule("front_bay_lff", 4, 0, 0, 5, 2, 0),
+                frontModule("front_bay_sff", 0, 8, 0, 8, 4, 0),
+                frontModule("front_bay_nvme", 0, 0, 8, 15, 8, 0),
 
                 // Blade nodes
                 blade("blade_node_e5", "exon_g5", "ddr5", 2, 8, 20, 15),
@@ -65,12 +72,12 @@ class ServerBenchUnpackAndBladeTest {
 
                 // GPUs & cards
                 gpu("gpu_vidia_a100", 2, "pcie_fh", 2, 16, 1_900L, 16_384L, 1_600, 42, 160),
-                card("card_hba_8", "pcie_lp", 1, 0, 8, 0, 15, 10, 0),
+                storageCard("card_hba_sata_8", "pcie_lp", 4, 8, 0, 0, 0, 20, 10, 0),
                 card("card_eco_unique", "pcie_lp", 1, 1, 0, 0, 10, 5, 1),
 
                 // Drives
-                drive("item_drive_t1", "item", 4_000L, 5, 1, 2),
-                drive("fluid_drive_t1", "fluid", 16_000L, 6, 2, 3)
+                drive("hdd_item_t1", "item", "lff", "sata", 4_000L, 8, 5, 1, 2),
+                drive("hdd_fluid_t1", "fluid", "lff", "sata", 16_000L, 8, 6, 2, 3)
         ));
     }
 
@@ -87,10 +94,13 @@ class ServerBenchUnpackAndBladeTest {
         rams[1] = id("ram_ddr4");
 
         DriveSlotInput[] drives = new DriveSlotInput[ServerBenchEngine.DRIVE_SLOT_COUNT];
-        drives[0] = new DriveSlotInput(id("item_drive_t1"), 42L);   // existing
-        drives[1] = new DriveSlotInput(id("fluid_drive_t1"), 0L);   // new
-        drives[2] = new DriveSlotInput(id("item_drive_t1"), 99L);   // existing
-        drives[3] = new DriveSlotInput(id("item_drive_t1"), 0L);    // new
+        drives[0] = new DriveSlotInput(id("hdd_item_t1"), 42L);   // existing
+        drives[1] = new DriveSlotInput(id("hdd_fluid_t1"), 0L);   // new
+        drives[2] = new DriveSlotInput(id("hdd_item_t1"), 99L);   // existing
+        drives[3] = new DriveSlotInput(id("hdd_item_t1"), 0L);    // new
+
+        Identifier[] fronts = new Identifier[ServerBenchEngine.FRONT_SLOT_COUNT];
+        fronts[0] = id("front_bay_lff");
 
         BenchSnapshot snap = new BenchSnapshot(
                 id("chassis_2u"),
@@ -98,7 +108,10 @@ class ServerBenchUnpackAndBladeTest {
                 cpus,
                 rams,
                 new Identifier[ServerBenchEngine.EXP_SLOT_COUNT],
-                drives
+                drives,
+                Optional.empty(),
+                fronts,
+                15
         );
 
         assertEquals(BenchMode.SERVER_MODE, ServerBenchEngine.detectMode(snap.baseId(), lookup));
@@ -125,6 +138,9 @@ class ServerBenchUnpackAndBladeTest {
         assertEquals(500L, unpacked.driveSlots()[1].partitionId());
         assertEquals(99L, unpacked.driveSlots()[2].partitionId());
         assertEquals(501L, unpacked.driveSlots()[3].partitionId());
+        assertEquals(id("front_bay_lff"), unpacked.frontSlots()[0]);
+        assertNull(unpacked.frontSlots()[1]);
+        assertEquals(15, unpacked.storagePriority());
 
         // Re-assembling the unpacked plan allocates ZERO new partitions.
         BenchSnapshot roundTrip = new BenchSnapshot(
@@ -133,12 +149,16 @@ class ServerBenchUnpackAndBladeTest {
                 unpacked.cpuOrBladeSlots(),
                 unpacked.ramSlots(),
                 unpacked.expansionSlots(),
-                unpacked.driveSlots()
+                unpacked.driveSlots(),
+                ServerBenchEngine.bezelToMaterialize(built.component()),
+                unpacked.frontSlots(),
+                unpacked.storagePriority()
         );
         AssembledServerResult reSaved = ServerBenchEngine.assembleServer(roundTrip, lookup, ScalingSnapshot.DEFAULT, nextPid::getAndIncrement);
-        assertTrue(reSaved.valid());
+        assertTrue(reSaved.valid(), () -> "Unexpected roundtrip issues: " + reSaved.validation().issues());
         assertEquals(0, reSaved.newlyAllocatedPartitionIds().length);
         assertEquals(502L, nextPid.get());
+        assertEquals(15, reSaved.component().storagePriority());
     }
 
     @Test
@@ -236,7 +256,7 @@ class ServerBenchUnpackAndBladeTest {
 
         Identifier[] exps = new Identifier[ServerBenchEngine.EXP_SLOT_COUNT];
         exps[0] = id("gpu_vidia_a100"); // slot_width = 2 -> locks index 1
-        exps[2] = id("card_hba_8");     // placed in index 2
+        exps[2] = id("card_hba_sata_8"); // placed in index 2
 
         BenchSnapshot snap = new BenchSnapshot(
                 id("chassis_4u"),
@@ -252,7 +272,7 @@ class ServerBenchUnpackAndBladeTest {
         assertFalse(layout.isExpansionSlotActive(1));
         assertTrue(layout.isExpansionSlotActive(2));
         assertFalse(ServerBenchEngine.isSlotPlacementAllowed(
-                ServerBenchEngine.SLOT_EXP_START + 1, id("card_hba_8"), snap, layout, lookup
+                ServerBenchEngine.SLOT_EXP_START + 1, id("card_hba_sata_8"), snap, layout, lookup
         ));
 
         AssembledServerResult built = ServerBenchEngine.assembleServer(snap, lookup, ScalingSnapshot.DEFAULT, () -> 1L);
@@ -263,7 +283,7 @@ class ServerBenchUnpackAndBladeTest {
         UnpackedServerPlan unpacked = ServerBenchEngine.unpackServer(built.component(), lookup);
         assertEquals(id("gpu_vidia_a100"), unpacked.expansionSlots()[0]);
         assertNull(unpacked.expansionSlots()[1]);
-        assertEquals(id("card_hba_8"), unpacked.expansionSlots()[2]);
+        assertEquals(id("card_hba_sata_8"), unpacked.expansionSlots()[2]);
     }
 
     @Test
@@ -337,16 +357,30 @@ class ServerBenchUnpackAndBladeTest {
         assertTrue(badHeight.validation().hasIssueKey("beyondstorage.validation.min_chassis_u_violated"));
     }
 
-    private static HardwareDefinition chassis(String path, int heightU, String tag, int maxBays, int maxExp) {
+    private static HardwareDefinition chassis(String path, int heightU, String tag, int maxBays, int maxExp, int frontSlots) {
         return new HardwareDefinition(
                 id(path), "chassis",
                 new HardwareDefinition.Compatibility(1, Optional.empty(), Optional.of(tag), Optional.empty(), List.of(),
                         Optional.empty(), Optional.empty(), 1, 0, 0),
-                new HardwareDefinition.Slots(0, 0, 0, 0, maxBays, maxExp),
+                new HardwareDefinition.Slots(0, 0, 0, 0, maxBays, maxExp, 0, frontSlots, 0, 0, 0, 0, 0),
                 HardwareDefinition.Synergy.DEFAULT,
                 HardwareDefinition.Modifiers.DEFAULT,
                 new HardwareDefinition.Stats(heightU, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
                         0, 0, 0, 0L, 0L, 0, 0, 10, 5, 5)
+        );
+    }
+
+    private static HardwareDefinition frontModule(
+            String path, int lffBays, int sffBays, int nvmeBays, int fe, int heat, int fanCoolingHu
+    ) {
+        return new HardwareDefinition(
+                id(path), "front_module",
+                HardwareDefinition.Compatibility.EMPTY,
+                new HardwareDefinition.Slots(0, 0, 0, 0, 0, 0, 0, 0, 0, lffBays, sffBays, nvmeBays, 0),
+                HardwareDefinition.Synergy.DEFAULT,
+                HardwareDefinition.Modifiers.DEFAULT,
+                new HardwareDefinition.Stats(0, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
+                        0, 0, 0, 0L, 0L, 0, 0, fe, heat, heat, 0, fanCoolingHu)
         );
     }
 
@@ -439,15 +473,38 @@ class ServerBenchUnpackAndBladeTest {
         );
     }
 
-    private static HardwareDefinition drive(String path, String kind, long capacity, int fe, int idle, int load) {
+    private static HardwareDefinition storageCard(
+            String path, String slotType, int lanesRequired,
+            int addSataPorts, int addSasPorts, int addNvmeLanes, int addInternalNvmeBays,
+            int fe, int heat, int maxPerServer
+    ) {
+        return new HardwareDefinition(
+                id(path), "expansion_card",
+                new HardwareDefinition.Compatibility(1, Optional.empty(), Optional.empty(), Optional.empty(), List.of(),
+                        Optional.empty(), Optional.of(slotType), 1, maxPerServer, 0, lanesRequired, false),
+                HardwareDefinition.Slots.EMPTY,
+                HardwareDefinition.Synergy.DEFAULT,
+                new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0,
+                        addSataPorts, addSasPorts, addNvmeLanes, addInternalNvmeBays),
+                new HardwareDefinition.Stats(0, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
+                        0, 0, 0, 0L, 0L, 0, 0, fe, heat, heat)
+        );
+    }
+
+    private static HardwareDefinition drive(
+            String path, String kind, String formFactor, String storageInterface,
+            long capacity, int bwPerTick, int fe, int idle, int load
+    ) {
         return new HardwareDefinition(
                 id(path), "drive",
-                HardwareDefinition.Compatibility.EMPTY,
+                new HardwareDefinition.Compatibility(1, Optional.empty(), Optional.empty(), Optional.empty(), List.of(),
+                        Optional.empty(), Optional.empty(), 1, 0, 0, 0, false,
+                        List.of(), List.of(), Optional.of(formFactor), Optional.of(storageInterface), false),
                 HardwareDefinition.Slots.EMPTY,
                 HardwareDefinition.Synergy.DEFAULT,
                 HardwareDefinition.Modifiers.DEFAULT,
                 new HardwareDefinition.Stats(0, 0, 0, false, 0L, 0, 0L, 0L, Optional.of(kind), capacity,
-                        0, 0, 0, 0L, 0L, 0, 0, fe, idle, load)
+                        0, 0, 0, 0L, 0L, 0, 0, fe, idle, load, bwPerTick, 0)
         );
     }
 }

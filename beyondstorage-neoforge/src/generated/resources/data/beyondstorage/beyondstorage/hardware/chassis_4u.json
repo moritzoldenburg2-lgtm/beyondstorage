@@ -6,6 +6,7 @@
   },
   "item": "beyondstorage:chassis_4u",
   "slots": {
+    "front_slots": 4,
     "max_drive_bays": 60,
     "max_expansion_slots": 8
   },

@@ -1,0 +1,8 @@
+{
+  "category": "front_module",
+  "item": "beyondstorage:front_fan",
+  "stats": {
+    "fan_cooling_hu": 45,
+    "fe_per_tick": 15
+  }
+}

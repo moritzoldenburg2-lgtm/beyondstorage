@@ -43,10 +43,14 @@ class ZeroAllocationStorageTest {
         threadBean.setThreadAllocatedMemoryEnabled(true);
 
         StoragePool pool = new StoragePool(8);
-        StoragePartition itemPartition = new StoragePartition(1L, ResourceKind.ITEM, 4_096_000L, 40, 400, 256);
-        StoragePartition fluidPartition = new StoragePartition(2L, ResourceKind.FLUID, 4_096_000L, 40, 400, 256);
+        StoragePartition itemPartition = new StoragePartition(1L, ResourceKind.ITEM, 4_096_000L, 40, 400, 256, 101L, 80);
+        StoragePartition itemSecondary = new StoragePartition(3L, ResourceKind.ITEM, 4_096_000L, 40, 400, 256, 102L, 20);
+        StoragePartition fluidPartition = new StoragePartition(2L, ResourceKind.FLUID, 4_096_000L, 40, 400, 256, 101L, 80);
         assertTrue(pool.mount(itemPartition));
+        assertTrue(pool.mount(itemSecondary));
         assertTrue(pool.mount(fluidPartition));
+        pool.configureServerBandwidth(101L, 100_000L);
+        pool.configureServerBandwidth(102L, 100_000L);
 
         long[] itemKeys = new long[KEY_COUNT];
         long[] fluidKeys = new long[KEY_COUNT];
@@ -91,6 +95,16 @@ class ZeroAllocationStorageTest {
             sink += pool.extract(itemKey, 10L, true);
             sink += pool.extract(itemKey, 10L, false);
 
+            pool.resetServerBandwidthTick();
+            sink += pool.insertThrottled(itemKey, 10L, true);
+            sink += pool.insertThrottled(itemKey, 10L, false);
+            sink += pool.extractThrottled(itemKey, 10L, true);
+            sink += pool.extractThrottled(itemKey, 10L, false);
+            sink += pool.insertThrottled(fluidKey, 50L, true);
+            sink += pool.insertThrottled(fluidKey, 50L, false);
+            sink += pool.extractThrottled(fluidKey, 50L, true);
+            sink += pool.extractThrottled(fluidKey, 50L, false);
+
             // Force full removal (backward-shift deletion) and immediate re-insert every 16th iteration.
             if ((i & 15) == 0) {
                 long current = pool.getAmount(fluidKey);
@@ -107,8 +121,9 @@ class ZeroAllocationStorageTest {
             sink += itemPartition.getCurrentHeatHu();
             sink += fluidPartition.getCurrentHeatHu();
 
-            // Run forEach periodically inside the measured loop to verify zero allocations without O(N^2) runtime.
+            // Run forEach and refreshPriorityOrder periodically inside the measured loop.
             if ((i & 63) == 0) {
+                pool.refreshPriorityOrder();
                 visitor.reset();
                 itemPartition.forEach(visitor);
                 fluidPartition.forEach(visitor);

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": "beyondstorage:gold_trace",
+    "I": "minecraft:iron_ingot",
+    "M": "beyondstorage:memory_die",
+    "O": "beyondstorage:optic_bus",
+    "S": "beyondstorage:ceramic_substrate",
+    "T": "beyondstorage:switch_fabric_t2"
+  },
+  "pattern": [
+    "GOG",
+    "SMS",
+    "ITI"
+  ],
+  "result": {
+    "id": "beyondstorage:card_nvme_carrier_4"
+  }
+}

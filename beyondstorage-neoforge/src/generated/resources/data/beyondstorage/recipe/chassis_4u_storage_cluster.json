@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:iron_bars",
+    "C": "beyondstorage:chassis_4u",
+    "G": "beyondstorage:graphite_heatspreader",
+    "I": "minecraft:iron_block",
+    "S": "beyondstorage:copper_trace"
+  },
+  "pattern": [
+    "IBI",
+    "GCG",
+    "ISI"
+  ],
+  "result": {
+    "id": "beyondstorage:chassis_4u_storage_cluster"
+  }
+}

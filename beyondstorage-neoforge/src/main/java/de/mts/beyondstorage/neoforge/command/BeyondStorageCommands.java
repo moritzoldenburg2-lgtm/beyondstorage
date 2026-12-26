@@ -64,7 +64,7 @@ public final class BeyondStorageCommands {
                         .then(Commands.literal("give_demo_server")
                                 .then(Commands.argument("preset", StringArgumentType.word())
                                         .suggests((ctx, builder) -> {
-                                            for (String p : List.of("storage", "compute", "gpu", "sxm", "blade")) {
+                                            for (String p : List.of("storage", "cluster", "compute", "gpu", "sxm", "blade")) {
                                                 builder.suggest(p);
                                             }
                                             return builder.buildFuture();
@@ -128,8 +128,8 @@ public final class BeyondStorageCommands {
                 long itemPartId = runtime.allocatePartitionId();
                 long fluidPartId = runtime.allocatePartitionId();
                 runtime.runExclusiveBarrier(topo -> {
-                    topo.registerPartition(new StoragePartition(itemPartId, ResourceKind.ITEM, 4_000L, 1, 2));
-                    topo.registerPartition(new StoragePartition(fluidPartId, ResourceKind.FLUID, 16_000L, 1, 3));
+                    topo.registerPartition(new StoragePartition(itemPartId, ResourceKind.ITEM, 65_536L, 1, 2));
+                    topo.registerPartition(new StoragePartition(fluidPartId, ResourceKind.FLUID, 256_000L, 1, 2));
                 });
                 serverItem = ModItems.SERVER_1U.get();
                 hw = new ServerHardwareComponent(
@@ -140,9 +140,50 @@ public final class BeyondStorageCommands {
                         List.of(),
                         List.of(),
                         List.of(
-                                new ServerHardwareComponent.DriveRef(id("item_drive_t1"), itemPartId),
-                                new ServerHardwareComponent.DriveRef(id("fluid_drive_t2"), fluidPartId)
-                        )
+                                new ServerHardwareComponent.DriveRef(id("hdd_item_t1"), itemPartId, 0),
+                                new ServerHardwareComponent.DriveRef(id("hdd_fluid_t2"), fluidPartId, 1)
+                        ),
+                        java.util.Optional.empty(),
+                        List.of(id("front_bay_lff")),
+                        0
+                );
+            }
+            case "cluster" -> {
+                long[] itemPartIds = new long[4];
+                long[] fluidPartIds = new long[2];
+                for (int i = 0; i < itemPartIds.length; i++) {
+                    itemPartIds[i] = runtime.allocatePartitionId();
+                }
+                for (int i = 0; i < fluidPartIds.length; i++) {
+                    fluidPartIds[i] = runtime.allocatePartitionId();
+                }
+                runtime.runExclusiveBarrier(topo -> {
+                    for (long pid : itemPartIds) {
+                        topo.registerPartition(new StoragePartition(pid, ResourceKind.ITEM, 16_777_216L, 3, 6));
+                    }
+                    for (long pid : fluidPartIds) {
+                        topo.registerPartition(new StoragePartition(pid, ResourceKind.FLUID, 16_384_000L, 3, 6));
+                    }
+                });
+                serverItem = ModItems.SERVER_4U.get();
+                hw = new ServerHardwareComponent(
+                        id("chassis_4u_storage_cluster"),
+                        id("board_storage_backplane"),
+                        List.of(ServerHardwareComponent.InstalledBlade.cpu(id("cpu_mbc_epyk_7543"))),
+                        Collections.nCopies(4, id("ram_ddr4")),
+                        List.of(),
+                        List.of(id("card_hba_sas_32"), id("card_hba_sas_32")),
+                        List.of(
+                                new ServerHardwareComponent.DriveRef(id("hdd_item_t6"), itemPartIds[0], 0),
+                                new ServerHardwareComponent.DriveRef(id("hdd_item_t6"), itemPartIds[1], 1),
+                                new ServerHardwareComponent.DriveRef(id("hdd_item_t6"), itemPartIds[2], 2),
+                                new ServerHardwareComponent.DriveRef(id("hdd_item_t6"), itemPartIds[3], 3),
+                                new ServerHardwareComponent.DriveRef(id("hdd_fluid_t6"), fluidPartIds[0], 4),
+                                new ServerHardwareComponent.DriveRef(id("hdd_fluid_t6"), fluidPartIds[1], 5)
+                        ),
+                        java.util.Optional.empty(),
+                        Collections.nCopies(4, id("front_fan")),
+                        0
                 );
             }
             case "compute" -> {
@@ -208,7 +249,7 @@ public final class BeyondStorageCommands {
             }
             default -> {
                 ctx.getSource().sendFailure(Component.literal(
-                        "Unknown preset '" + preset + "'. Allowed: storage, compute, gpu, sxm, blade"));
+                        "Unknown preset '" + preset + "'. Allowed: storage, cluster, compute, gpu, sxm, blade"));
                 return 0;
             }
         }
@@ -348,7 +389,7 @@ public final class BeyondStorageCommands {
         }
         if (inserted[0] <= 0L) {
             ctx.getSource().sendFailure(Component.literal(
-                    "Inserted 0 mB (is a fluid_drive with free capacity mounted?)."));
+                    "Inserted 0 mB (is a fluid drive with free capacity mounted?)."));
             return 0;
         }
         ctx.getSource().sendSuccess(() -> Component.literal(
@@ -386,7 +427,7 @@ public final class BeyondStorageCommands {
         }
         if (inserted[0] <= 0L) {
             ctx.getSource().sendFailure(Component.literal(
-                    "Inserted 0 items (is an item_drive with free capacity mounted?)."));
+                    "Inserted 0 items (is an item drive with free capacity mounted?)."));
             return 0;
         }
         ctx.getSource().sendSuccess(() -> Component.literal(
@@ -429,7 +470,7 @@ public final class BeyondStorageCommands {
         }
         if (inserted[0] <= 0L) {
             ctx.getSource().sendFailure(Component.literal(
-                    "Inserted 0 mB (is a fluid_drive with free capacity mounted?)."));
+                    "Inserted 0 mB (is a fluid drive with free capacity mounted?)."));
             return 0;
         }
         ctx.getSource().sendSuccess(() -> Component.literal(

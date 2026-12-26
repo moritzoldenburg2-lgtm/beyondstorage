@@ -37,8 +37,8 @@ class ZeroAllocationNetworkTickTest {
         long itemInKey = ResourceKey.pack(ResourceKind.ITEM, 1L);
 
         StoragePool pool = new StoragePool(8);
-        StoragePartition itemPart = new StoragePartition(1L, ResourceKind.ITEM, 100_000_000L, 20, 200, 64);
-        StoragePartition fluidPart = new StoragePartition(2L, ResourceKind.FLUID, 500_000_000L, 30, 300, 64);
+        StoragePartition itemPart = new StoragePartition(1L, ResourceKind.ITEM, 100_000_000L, 20, 200, 64, 1L, 80);
+        StoragePartition fluidPart = new StoragePartition(2L, ResourceKind.FLUID, 500_000_000L, 30, 300, 64, 1L, 80);
         assertTrue(pool.mount(itemPart));
         assertTrue(pool.mount(fluidPart));
 
@@ -57,7 +57,12 @@ class ZeroAllocationNetworkTickTest {
         RackState rack1 = new RackState(10L);
         rack1.setHasCoolingTower(true);
         rack1.setCoolantModeRequested(true);
-        rack1.place(0, RackModuleSpec.server(1L, ServerFrontVariant.STORAGE, 4, 1, 80, 200, 120, 1L, 2L));
+        rack1.place(0, RackModuleSpec.server(
+                1L, ServerFrontVariant.STORAGE, 4, 1, 80, 200, 120,
+                de.mts.beyondstorage.core.compute.ComputeProfile.NONE,
+                50, 30, 80, 25_000L, true, 1L, 2L
+        ));
+        rack1.setOpenDrawerBaseU(0);
         rack1.place(4, RackModuleSpec.networkSwitch(2L, 1, 16, 16_384, 20, 50, 80));
         rack1.place(5, RackModuleSpec.cooling(3L, 2, 250, 60));
         rack1.place(7, RackModuleSpec.power(4L, 2, 1_000_000L, 10_000L, 10, 30));

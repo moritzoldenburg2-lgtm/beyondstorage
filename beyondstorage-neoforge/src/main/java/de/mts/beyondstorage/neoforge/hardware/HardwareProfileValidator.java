@@ -115,7 +115,10 @@ public final class HardwareProfileValidator {
                 int maxBladeCpus = bladeDef.slots().cpuSockets() > 0 ? bladeDef.slots().cpuSockets() : DEFAULT_BLADE_CPU_SOCKETS;
                 int maxBladeRam = bladeDef.slots().ramSlots() > 0 ? bladeDef.slots().ramSlots() : DEFAULT_BLADE_RAM_SLOTS;
                 Set<String> bladeSockets = bladeDef.compatibility().effectiveSocketIds();
-                String bladeMemType = bladeDef.compatibility().memoryType().map(HardwareProfileValidator::norm).orElse("ddr5");
+                Set<String> bladeMemTypes = bladeDef.compatibility().effectiveMemoryTypes();
+                if (bladeMemTypes.isEmpty()) {
+                    bladeMemTypes = Set.of("ddr5");
+                }
 
                 if (bladeHw.cpuIds().isEmpty()) {
                     issues.add(ValidationIssue.of("beyondstorage.validation.missing_cpu", bladeDef.item().toString()));
@@ -134,7 +137,7 @@ public final class HardwareProfileValidator {
                     issues.add(ValidationIssue.of("beyondstorage.validation.too_many_ram_sticks", bladeHw.ramIds().size(), maxBladeRam));
                 }
                 for (Identifier ramId : bladeHw.ramIds()) {
-                    totalRamMb += resolveRam(ramId, bladeMemType, lookup, itemCounts, issues);
+                    totalRamMb += resolveRam(ramId, bladeMemTypes, lookup, itemCounts, issues);
                 }
 
                 bladeBaseFe += bladeDef.stats().fePerTick() > 0 ? bladeDef.stats().fePerTick() : DEFAULT_BLADE_BASE_FE;
@@ -159,12 +162,12 @@ public final class HardwareProfileValidator {
             }
 
             int maxRam = board.slots().ramSlots();
-            String boardMemType = board.compatibility().memoryType().map(HardwareProfileValidator::norm).orElse("");
+            Set<String> boardMemTypes = board.compatibility().effectiveMemoryTypes();
             if (server.ramIds().size() > maxRam) {
                 issues.add(ValidationIssue.of("beyondstorage.validation.too_many_ram_sticks", server.ramIds().size(), maxRam));
             }
             for (Identifier ramId : server.ramIds()) {
-                totalRamMb += resolveRam(ramId, boardMemType, lookup, itemCounts, issues);
+                totalRamMb += resolveRam(ramId, boardMemTypes, lookup, itemCounts, issues);
             }
         }
 
@@ -206,6 +209,10 @@ public final class HardwareProfileValidator {
         List<HardwareDefinition> expanderCards = new ArrayList<>();
         boolean hasHbaController = false;
         int addDriveBays = 0;
+        int addSataPorts = 0;
+        int addSasPorts = 0;
+        int addNvmeLanes = 0;
+        int addInternalNvmeBays = 0;
         int bonusBandwidthPerTick = 0;
         double clockMultiplier = 1.0;
         double cpuFeMultiplier = 1.0;
@@ -242,10 +249,14 @@ public final class HardwareProfileValidator {
             HardwareDefinition.Modifiers mod = card.modifiers();
             if (card.compatibility().requiresStorageController()) {
                 expanderCards.add(card);
-            } else if (mod.addDriveBays() > 0) {
+            } else if (mod.addDriveBays() > 0 || mod.addSataPorts() > 0 || mod.addSasPorts() > 0) {
                 hasHbaController = true;
             }
             addDriveBays += Math.max(0, mod.addDriveBays());
+            addSataPorts += Math.max(0, mod.addSataPorts());
+            addSasPorts += Math.max(0, mod.addSasPorts());
+            addNvmeLanes += Math.max(0, mod.addNvmeLanes());
+            addInternalNvmeBays += Math.max(0, mod.addInternalNvmeBays());
             bonusBandwidthPerTick += Math.max(0, mod.addBandwidthPerTick());
             clockMultiplier += (mod.clockMultiplier() - 1.0);
             cpuFeMultiplier += (mod.cpuFeMultiplier() - 1.0);
@@ -258,7 +269,9 @@ public final class HardwareProfileValidator {
 
         // SAS Expander validation: requires onboard drive ports or a non-expander HBA, plus chassis drive bays.
         if (!expanderCards.isEmpty()) {
-            boolean hasStorageController = board.slots().onboardDrivePorts() > 0 || hasHbaController;
+            boolean hasStorageController = board.slots().onboardDrivePorts() > 0
+                    || board.slots().onboardSataSasPorts() > 0
+                    || hasHbaController;
             boolean chassisHasBays = chassis.slots().maxDriveBays() > 0;
             if (!hasStorageController || !chassisHasBays) {
                 for (HardwareDefinition expander : expanderCards) {
@@ -280,11 +293,79 @@ public final class HardwareProfileValidator {
             issues.add(ValidationIssue.of("beyondstorage.validation.expansion_slots_exceeded", usedExpansionSlots, effectiveExpansionSlots));
         }
 
-        // 6. Drives
+        // 5b. Front Modules
+        int maxFrontSlots = Math.max(0, chassis.slots().frontSlots());
+        List<String> allowedFrontModules = chassis.compatibility().allowedFrontModules();
+        List<HardwareDefinition> resolvedFrontModules = new ArrayList<>();
+        int frontFeSum = 0;
+        int frontIdleHeatSum = 0;
+        int frontLoadDeltaSum = 0;
+        int fanCoolingHu = 0;
+        int frontLffBays = 0;
+        int frontSffBays = 0;
+        int frontNvmeBays = 0;
+
+        if (server.frontModules().size() > maxFrontSlots) {
+            issues.add(ValidationIssue.of(
+                    "beyondstorage.validation.too_many_front_modules",
+                    server.frontModules().size(),
+                    maxFrontSlots
+            ));
+        }
+        for (Identifier frontId : server.frontModules()) {
+            if (isBlankFrontModule(frontId)) {
+                continue;
+            }
+            HardwareDefinition frontDef = lookup.findByItem(frontId).orElse(null);
+            if (frontDef == null) {
+                issues.add(ValidationIssue.of("beyondstorage.validation.unknown_component", frontId.toString()));
+                continue;
+            }
+            if (frontDef.parsedCategory().orElse(null) != HardwareCategory.FRONT_MODULE) {
+                issues.add(ValidationIssue.of("beyondstorage.validation.invalid_front_module_category", frontId.toString()));
+                continue;
+            }
+            if (!allowedFrontModules.isEmpty() && !isAllowedFrontModule(allowedFrontModules, frontId)) {
+                issues.add(ValidationIssue.of(
+                        "beyondstorage.validation.disallowed_front_module",
+                        frontId.toString(),
+                        chassis.item().toString()
+                ));
+                continue;
+            }
+            incrementCount(itemCounts, frontDef.item());
+            resolvedFrontModules.add(frontDef);
+            frontFeSum += Math.max(0, frontDef.stats().fePerTick());
+            frontIdleHeatSum += Math.max(0, frontDef.stats().idleHeatHu());
+            frontLoadDeltaSum += Math.max(0, frontDef.stats().loadHeatHu() - frontDef.stats().idleHeatHu());
+            fanCoolingHu += Math.max(0, frontDef.stats().fanCoolingHu());
+            frontLffBays += Math.max(0, frontDef.slots().frontLffBays());
+            frontSffBays += Math.max(0, frontDef.slots().frontSffBays());
+            frontNvmeBays += Math.max(0, frontDef.slots().frontNvmeBays());
+        }
+
+        // 6. Drives (exact order-independent bay & port accounting for typed drives + legacy fallback)
         int maxChassisDriveBays = Math.max(0, chassis.slots().maxDriveBays());
-        int effectiveDriveBays = Math.min(maxChassisDriveBays, board.slots().onboardDrivePorts() + addDriveBays);
+        int legacyEffectiveDriveBays = Math.min(maxChassisDriveBays, board.slots().onboardDrivePorts() + addDriveBays);
+
+        int lffBays = frontLffBays + Math.max(0, chassis.slots().internalSataSasBays());
+        int sffOnlyBays = frontSffBays;
+        int u2NvmeBays = frontNvmeBays;
+        int carrierNvmeBays = addInternalNvmeBays;
+
+        int sataPorts = Math.max(0, board.slots().onboardDrivePorts()) + addSataPorts + addDriveBays;
+        int sasPorts = Math.max(0, board.slots().onboardSataSasPorts()) + addSasPorts;
+        int u2NvmeLanes = addNvmeLanes;
+
         List<HardwareDefinition> resolvedDrives = new ArrayList<>();
         long[] partitionIds = new long[server.drives().size()];
+        int lffCount = 0;
+        int sffCount = 0;
+        int nvmeCount = 0;
+        int sasDriveCount = 0;
+        int sataDriveCount = 0;
+        int typedDriveCount = 0;
+
         for (int i = 0; i < server.drives().size(); i++) {
             ServerHardwareComponent.DriveRef driveRef = server.drives().get(i);
             partitionIds[i] = driveRef.partitionId();
@@ -299,9 +380,64 @@ public final class HardwareProfileValidator {
             }
             incrementCount(itemCounts, driveDef.item());
             resolvedDrives.add(driveDef);
+
+            String ff = driveDef.compatibility().formFactor().map(HardwareProfileValidator::norm).orElse("");
+            String iface = driveDef.compatibility().storageInterface().map(HardwareProfileValidator::norm).orElse("");
+            if (!ff.isEmpty() || !iface.isEmpty()) {
+                typedDriveCount++;
+                if ("nvme".equals(ff) || "nvme".equals(iface)) {
+                    nvmeCount++;
+                } else {
+                    if ("lff".equals(ff)) {
+                        lffCount++;
+                    } else if ("sff".equals(ff)) {
+                        sffCount++;
+                    } else if ("sas".equals(iface)) {
+                        sffCount++;
+                    } else {
+                        lffCount++;
+                    }
+                    if ("sas".equals(iface)) {
+                        sasDriveCount++;
+                    } else {
+                        sataDriveCount++;
+                    }
+                }
+            }
         }
-        if (server.drives().size() > effectiveDriveBays) {
-            issues.add(ValidationIssue.of("beyondstorage.validation.drive_bays_exceeded", server.drives().size(), effectiveDriveBays));
+
+        int u2NvmeUsed = Math.max(0, nvmeCount - carrierNvmeBays);
+        int m2CarrierUsed = Math.min(nvmeCount, carrierNvmeBays);
+        int sataSasBaysTotal = lffBays + sffOnlyBays;
+        int sataSasPortsTotal = sataPorts + sasPorts;
+        int sataSasUsed = lffCount + sffCount;
+
+        if (typedDriveCount > 0) {
+            if (lffCount > lffBays) {
+                issues.add(ValidationIssue.of("beyondstorage.validation.missing_lff_bay", lffCount, lffBays));
+            }
+            int remainingLffBays = Math.max(0, lffBays - lffCount);
+            int sffAvailBays = sffOnlyBays + remainingLffBays;
+            if (sffCount > sffAvailBays) {
+                issues.add(ValidationIssue.of("beyondstorage.validation.missing_sff_bay", sffCount, sffAvailBays));
+            }
+            int totalNvmeBays = carrierNvmeBays + u2NvmeBays;
+            if (nvmeCount > totalNvmeBays) {
+                issues.add(ValidationIssue.of("beyondstorage.validation.missing_nvme_bay", nvmeCount, totalNvmeBays));
+            }
+            if (u2NvmeUsed > u2NvmeLanes) {
+                issues.add(ValidationIssue.of("beyondstorage.validation.missing_nvme_lanes", u2NvmeUsed, u2NvmeLanes));
+            }
+            if (sasDriveCount > sasPorts) {
+                issues.add(ValidationIssue.of("beyondstorage.validation.missing_sas_port", sasDriveCount, sasPorts));
+            }
+            int remainingSasPorts = Math.max(0, sasPorts - sasDriveCount);
+            int availForSata = sataPorts + remainingSasPorts;
+            if (sataDriveCount > availForSata) {
+                issues.add(ValidationIssue.of("beyondstorage.validation.missing_sata_sas_port", sataDriveCount, availForSata));
+            }
+        } else if (server.drives().size() > legacyEffectiveDriveBays) {
+            issues.add(ValidationIssue.of("beyondstorage.validation.drive_bays_exceeded", server.drives().size(), legacyEffectiveDriveBays));
         }
 
         // 7. max_per_server checks across all installed items
@@ -394,17 +530,20 @@ public final class HardwareProfileValidator {
         int finalGpuBatchFactor = Math.max(0, (int) Math.round(totalBatchDouble));
         int finalGpuLoadHeatHu = Math.max(0, (int) Math.round(totalGpuLoadHeatDouble * effectiveScaling.heatGenerationMultiplier()));
 
-        int otherFeSum = chassis.stats().fePerTick() + board.stats().fePerTick() + bladeBaseFe;
-        int otherIdleHeatSum = chassis.stats().idleHeatHu() + board.stats().idleHeatHu() + bladeBaseHeat;
+        int otherFeSum = chassis.stats().fePerTick() + board.stats().fePerTick() + bladeBaseFe + frontFeSum;
+        int otherIdleHeatSum = chassis.stats().idleHeatHu() + board.stats().idleHeatHu() + bladeBaseHeat + frontIdleHeatSum;
         int otherLoadDeltaSum = Math.max(0, chassis.stats().loadHeatHu() - chassis.stats().idleHeatHu())
-                + Math.max(0, board.stats().loadHeatHu() - board.stats().idleHeatHu());
+                + Math.max(0, board.stats().loadHeatHu() - board.stats().idleHeatHu())
+                + frontLoadDeltaSum;
         for (HardwareDefinition card : resolvedCards) {
             otherFeSum += card.stats().fePerTick();
             otherIdleHeatSum += card.stats().idleHeatHu();
             otherLoadDeltaSum += Math.max(0, card.stats().loadHeatHu() - card.stats().idleHeatHu());
         }
+        long rawDriveBwPerTick = 0L;
         for (HardwareDefinition drive : resolvedDrives) {
             otherFeSum += drive.stats().fePerTick();
+            rawDriveBwPerTick += Math.max(0L, drive.stats().driveBandwidthPerTick());
         }
 
         int finalFePerTick = Math.max(0, (int) Math.round(
@@ -415,6 +554,9 @@ public final class HardwareProfileValidator {
                 ((double) otherIdleHeatSum + (double) gpuIdleHeatSum) * effIdleHeatMult * effectiveScaling.heatGenerationMultiplier()
                         + cpuIdleHeatSum * effectiveScaling.heatGenerationMultiplier()
         ));
+        int chassisBaseHeatHu = Math.max(0, (int) Math.round(
+                (double) chassis.stats().idleHeatHu() * effIdleHeatMult * effectiveScaling.heatGenerationMultiplier()
+        ));
         int scaledGpuIdleHeat = (int) Math.round((double) gpuIdleHeatSum * effIdleHeatMult * effectiveScaling.heatGenerationMultiplier());
         int loadHeatAdd = Math.max(0, (int) Math.round(
                 ((double) otherLoadDeltaSum + cpuLoadHeatSum) * effectiveScaling.heatGenerationMultiplier()
@@ -422,7 +564,18 @@ public final class HardwareProfileValidator {
         int finalMaxHeatHu = Math.max(finalIdleHeatHu, finalIdleHeatHu + loadHeatAdd);
 
         int finalBonusBw = Math.max(0, (int) Math.round((double) bonusBandwidthPerTick * effectiveScaling.bandwidthMultiplier()));
+        long totalDriveBwPerTick = Math.max(0L, Math.round((double) rawDriveBwPerTick * effectiveScaling.bandwidthMultiplier()));
+        long subPerBw = CoreConstants.SUB_UNITS_PER_BW;
+        long maxStorageBwUnitsPerTick = (totalDriveBwPerTick > 0L && totalDriveBwPerTick > Long.MAX_VALUE / subPerBw)
+                ? Long.MAX_VALUE
+                : totalDriveBwPerTick * subPerBw;
         int clampedResearchBps = Math.max(0, researchSpeedBonusBps);
+
+        int displayEffectiveDriveBays = (lffBays + sffOnlyBays + u2NvmeBays + carrierNvmeBays > 0 || sasPorts > 0)
+                ? (maxChassisDriveBays > 0
+                        ? Math.min(maxChassisDriveBays, Math.min(sataSasBaysTotal, sataSasPortsTotal) + carrierNvmeBays + Math.min(u2NvmeBays, u2NvmeLanes))
+                        : Math.min(sataSasBaysTotal, sataSasPortsTotal) + carrierNvmeBays + Math.min(u2NvmeBays, u2NvmeLanes))
+                : legacyEffectiveDriveBays;
 
         byte frontVariant = resolveFrontVariant(isBladeBoard, installedBladeCount, isSxmBoard, chassisTag, resolvedGpus.size(), resolvedDrives.size());
 
@@ -443,7 +596,7 @@ public final class HardwareProfileValidator {
                 frontVariant,
                 effectiveExpansionSlots,
                 usedExpansionSlots,
-                effectiveDriveBays,
+                displayEffectiveDriveBays,
                 server.drives().size(),
                 maxChassisDriveBays,
                 totalPcieLanes,
@@ -465,7 +618,20 @@ public final class HardwareProfileValidator {
                 finalIdleHeatHu,
                 finalMaxHeatHu,
                 partitionIds,
-                computeProfile
+                computeProfile,
+                chassisBaseHeatHu,
+                fanCoolingHu,
+                server.storagePriority(),
+                maxStorageBwUnitsPerTick,
+                chassis.compatibility().pulloutCapable(),
+                sataSasBaysTotal,
+                sataSasPortsTotal,
+                sataSasUsed,
+                u2NvmeBays,
+                u2NvmeLanes,
+                u2NvmeUsed,
+                carrierNvmeBays,
+                m2CarrierUsed
         );
         return HardwareValidationResult.ok(profile);
     }
@@ -552,7 +718,7 @@ public final class HardwareProfileValidator {
 
     private static long resolveRam(
             Identifier ramId,
-            String expectedMemType,
+            Set<String> expectedMemTypes,
             HardwareLookup lookup,
             Map<Identifier, Integer> itemCounts,
             List<ValidationIssue> issues
@@ -568,10 +734,36 @@ public final class HardwareProfileValidator {
         }
         incrementCount(itemCounts, ram.item());
         String ramType = ram.compatibility().memoryType().map(HardwareProfileValidator::norm).orElse("");
-        if (!expectedMemType.isEmpty() && !expectedMemType.equals(ramType)) {
-            issues.add(ValidationIssue.of("beyondstorage.validation.incompatible_memory_type", ramId.toString(), ramType, expectedMemType));
+        if (!expectedMemTypes.isEmpty() && !expectedMemTypes.contains(ramType)) {
+            String expectedDisplay = (expectedMemTypes.size() == 1)
+                    ? expectedMemTypes.iterator().next()
+                    : String.join("/", expectedMemTypes);
+            issues.add(ValidationIssue.of("beyondstorage.validation.incompatible_memory_type", ramId.toString(), ramType, expectedDisplay));
         }
         return Math.max(0L, ram.stats().ramMb());
+    }
+
+    public static boolean isBlankFrontModule(Identifier frontId) {
+        if (frontId == null) {
+            return true;
+        }
+        String ns = frontId.getNamespace();
+        String path = frontId.getPath();
+        return ("minecraft".equals(ns) && "air".equals(path))
+                || ("beyondstorage".equals(ns) && "empty".equals(path));
+    }
+
+    public static boolean isAllowedFrontModule(List<String> allowedList, Identifier frontId) {
+        if (allowedList == null || allowedList.isEmpty()) {
+            return true;
+        }
+        String full = norm(frontId.toString());
+        for (String entry : allowedList) {
+            if (entry != null && norm(entry).equals(full)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int resolveEffectiveMaxGpus(HardwareDefinition chassis, HardwareDefinition board) {

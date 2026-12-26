@@ -172,11 +172,11 @@ public final class SubnetAccessService {
         long capped = Math.min(requestedAmount, maxByBw);
         StoragePool srcPool = sourceNet.getStoragePool();
         StoragePool dstPool = targetNet.getStoragePool();
-        long availableInSource = srcPool.extract(resourceKey, capped, true);
+        long availableInSource = srcPool.extractThrottled(resourceKey, capped, true);
         if (availableInSource <= 0L) {
             return 0L;
         }
-        long freeSpaceInTarget = dstPool.insert(resourceKey, availableInSource, true);
+        long freeSpaceInTarget = dstPool.insertThrottled(resourceKey, availableInSource, true);
         if (freeSpaceInTarget <= 0L) {
             return 0L;
         }
@@ -189,11 +189,11 @@ public final class SubnetAccessService {
             return 0L;
         }
 
-        long extracted = srcPool.extract(resourceKey, freeSpaceInTarget, false);
+        long extracted = srcPool.extractThrottled(resourceKey, freeSpaceInTarget, false);
         if (extracted <= 0L) {
             return 0L;
         }
-        long inserted = dstPool.insert(resourceKey, extracted, false);
+        long inserted = dstPool.insertThrottled(resourceKey, extracted, false);
         if (inserted < extracted) {
             srcPool.insert(resourceKey, extracted - inserted, false);
         }
@@ -276,11 +276,11 @@ public final class SubnetAccessService {
         long capped = Math.min(requestedAmount, maxByBw);
         StoragePool srcPool = sourceNet.getStoragePool();
         StoragePool dstPool = targetNet.getStoragePool();
-        long availableInSource = srcPool.extract(resourceKey, capped, true);
+        long availableInSource = srcPool.extractThrottled(resourceKey, capped, true);
         if (availableInSource <= 0L) {
             return 0L;
         }
-        long freeSpaceInTarget = dstPool.insert(resourceKey, availableInSource, true);
+        long freeSpaceInTarget = dstPool.insertThrottled(resourceKey, availableInSource, true);
         if (freeSpaceInTarget <= 0L) {
             return 0L;
         }
@@ -290,11 +290,11 @@ public final class SubnetAccessService {
             return 0L;
         }
 
-        long extracted = srcPool.extract(resourceKey, freeSpaceInTarget, false);
+        long extracted = srcPool.extractThrottled(resourceKey, freeSpaceInTarget, false);
         if (extracted <= 0L) {
             return 0L;
         }
-        long inserted = dstPool.insert(resourceKey, extracted, false);
+        long inserted = dstPool.insertThrottled(resourceKey, extracted, false);
         if (inserted < extracted) {
             srcPool.insert(resourceKey, extracted - inserted, false);
         }

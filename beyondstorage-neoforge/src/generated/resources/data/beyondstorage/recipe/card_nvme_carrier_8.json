@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": "beyondstorage:interposer_3d",
+    "C": "beyondstorage:graphite_heatspreader",
+    "I": "minecraft:iron_ingot",
+    "M": "beyondstorage:card_nvme_carrier_4",
+    "O": "beyondstorage:optic_bus",
+    "T": "beyondstorage:switch_fabric_t4"
+  },
+  "pattern": [
+    "OAO",
+    "CMC",
+    "ITI"
+  ],
+  "result": {
+    "id": "beyondstorage:card_nvme_carrier_8"
+  }
+}

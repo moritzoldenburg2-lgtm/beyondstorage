@@ -4,7 +4,9 @@ import java.awt.image.BufferedImage;
 
 /**
  * Self-contained 16x16 pixel-art icon drawer for core compute hardware items:
- * storage drives (12), motherboards &amp; blade nodes (15), CPUs (20), and RAM DIMMs (5).
+ * storage drives (30: 12 HDD + 6 SATA SSD + 6 SAS SSD + 6 NVMe),
+ * motherboards &amp; blade nodes (16, incl. {@code board_storage_backplane}),
+ * CPUs (20), and RAM DIMMs (5).
  * <p>
  * Every returned image is {@code 16x16} {@link BufferedImage#TYPE_INT_ARGB} with a transparent
  * background, strictly transparent canvas corners, and generous transparent framing.
@@ -71,31 +73,52 @@ public final class ComputeHardwareIconDrawer {
     // -------------------------------------------------------------------------
 
     /**
-     * Draws one of the 12 storage drives ({@code item_drive_t1..t6}, {@code fluid_drive_t1..t6}).
+     * Draws one of the 30 storage drives ({@code hdd_item/fluid_t1..t6},
+     * {@code sata_ssd_item/fluid_t1..t3}, {@code sas_ssd_item/fluid_t1..t3},
+     * {@code nvme_item/fluid_t1..t3}).
      */
     public static BufferedImage drawDrive(String name) {
         if (name == null) {
             return null;
         }
-        boolean fluid;
-        int tier;
-        if (name.startsWith("item_drive_t") && name.length() == "item_drive_t".length() + 1) {
-            fluid = false;
-            tier = name.charAt(name.length() - 1) - '0';
-        } else if (name.startsWith("fluid_drive_t") && name.length() == "fluid_drive_t".length() + 1) {
-            fluid = true;
-            tier = name.charAt(name.length() - 1) - '0';
-        } else {
+        Integer tier;
+        if ((tier = parseTier(name, "hdd_item_t", 6)) != null) {
+            return renderHdd(false, tier);
+        }
+        if ((tier = parseTier(name, "hdd_fluid_t", 6)) != null) {
+            return renderHdd(true, tier);
+        }
+        if ((tier = parseTier(name, "sata_ssd_item_t", 3)) != null) {
+            return renderSataSsd(false, tier);
+        }
+        if ((tier = parseTier(name, "sata_ssd_fluid_t", 3)) != null) {
+            return renderSataSsd(true, tier);
+        }
+        if ((tier = parseTier(name, "sas_ssd_item_t", 3)) != null) {
+            return renderSasSsd(false, tier);
+        }
+        if ((tier = parseTier(name, "sas_ssd_fluid_t", 3)) != null) {
+            return renderSasSsd(true, tier);
+        }
+        if ((tier = parseTier(name, "nvme_item_t", 3)) != null) {
+            return renderNvme(false, tier);
+        }
+        if ((tier = parseTier(name, "nvme_fluid_t", 3)) != null) {
+            return renderNvme(true, tier);
+        }
+        return null;
+    }
+
+    private static Integer parseTier(String name, String prefix, int maxTier) {
+        if (!name.startsWith(prefix) || name.length() != prefix.length() + 1) {
             return null;
         }
-        if (tier < 1 || tier > 6) {
-            return null;
-        }
-        return renderDrive(fluid, tier);
+        int t = name.charAt(name.length() - 1) - '0';
+        return (t >= 1 && t <= maxTier) ? t : null;
     }
 
     /**
-     * Draws one of the 13 motherboards or 2 blade nodes.
+     * Draws one of the 14 motherboards or 2 blade nodes.
      */
     public static BufferedImage drawBoardOrBlade(String name) {
         if (name == null) {
@@ -115,6 +138,7 @@ public final class ComputeHardwareIconDrawer {
             case "board_sxm2_quad" -> renderSxm2QuadBoard();
             case "board_sxm5_octa" -> renderSxm5OctaBoard();
             case "board_blade_backplane" -> renderBladeBackplane();
+            case "board_storage_backplane" -> renderStorageBackplane();
             case "blade_node_e5" -> renderBladeNode(false);
             case "blade_node_m5" -> renderBladeNode(true);
             default -> null;
@@ -177,118 +201,254 @@ public final class ComputeHardwareIconDrawer {
     }
 
     // -------------------------------------------------------------------------
-    // 1. Storage Drives (10x14, X=3..12, Y=1..14)
+    // 1. Storage Drives (30 items: 12 HDD + 6 SATA SSD + 6 SAS SSD + 6 NVMe)
     // -------------------------------------------------------------------------
 
-    private static BufferedImage renderDrive(boolean fluid, int tier) {
+    /** 3.5" LFF HDD enclosure (X=2..13, Y=1..13) with brushed silver platter lid + T1-T6 stripe. */
+    private static BufferedImage renderHdd(boolean fluid, int tier) {
         BufferedImage img = blank16();
-        int tierColor = tierColor(tier);
-        int tierDark = shade(tierColor, 0.65f);
+        int tc = tierColor(tier);
+        int td = shade(tc, 0.65f);
 
-        // Outer metallic shell X=3..12, Y=1..13 (row Y=14 holds contacts)
-        fillRect(img, 3, 1, 10, 13, STEEL_DARK);
-        // Chamfer top corners strictly transparent
-        setPixel(img, 3, 1, TRANSPARENT);
-        setPixel(img, 12, 1, TRANSPARENT);
+        // Wide 12x13 3.5" LFF brushed metal shell
+        fillRect(img, 2, 1, 12, 13, STEEL_MID);
+        setPixel(img, 2, 1, TRANSPARENT);
+        setPixel(img, 13, 1, TRANSPARENT);
+        fillRect(img, 3, 1, 10, 1, HIGHLIGHT);
+        fillRect(img, 2, 2, 1, 11, STEEL_LIGHT);
+        fillRect(img, 13, 2, 1, 11, ANTHRACITE_DARK);
+        fillRect(img, 2, 13, 12, 1, VOID_DARK);
 
-        // Top & left metallic highlight bevel
-        fillRect(img, 4, 1, 8, 1, STEEL_LIGHT);
-        fillRect(img, 3, 2, 1, 11, STEEL_MID);
-        // Bottom & right bevel shadow
-        fillRect(img, 12, 2, 1, 11, ANTHRACITE_DARK);
-        fillRect(img, 3, 13, 10, 1, VOID_DARK);
+        // Brushed aluminum platter lid X=3..12, Y=2..12
+        fillRect(img, 3, 2, 10, 11, IHS_BRUSH);
+        fillRect(img, 3, 2, 10, 1, IHS_BASE);
+        // Corner Torx screws
+        setPixel(img, 3, 2, ANTHRACITE_DARK);
+        setPixel(img, 12, 2, ANTHRACITE_DARK);
+        setPixel(img, 3, 12, ANTHRACITE_DARK);
+        setPixel(img, 12, 12, ANTHRACITE_DARK);
 
-        // Inner dark housing body X=4..11, Y=2..12
-        fillRect(img, 4, 2, 8, 11, ANTHRACITE_LIGHT);
-        fillRect(img, 4, 2, 8, 1, STEEL_MID);
-        setPixel(img, 4, 2, HIGHLIGHT); // top-left corner screw
-        setPixel(img, 11, 2, STEEL_LIGHT); // top-right screw
-
-        // Bottom SATA/U.2 connector lip on Y=13 with dark recess
-        fillRect(img, 4, 13, 8, 1, ANTHRACITE_DARK);
-        setPixel(img, 7, 13, VOID_DARK);
-
-        // Gold SATA/U.2 contact bar on Y=14: X=4..6 and X=8..11, notch at X=7, edges X=3,12 transparent
+        // Bottom SATA connector lip + gold pins on Y=14
         fillRect(img, 4, 14, 3, 1, GOLD);
         setPixel(img, 5, 14, GOLD_BRIGHT);
+        setPixel(img, 7, 14, TRANSPARENT);
         fillRect(img, 8, 14, 4, 1, GOLD);
         setPixel(img, 9, 14, GOLD_BRIGHT);
         setPixel(img, 11, 14, GOLD_DARK);
-        setPixel(img, 7, 14, TRANSPARENT);
-        setPixel(img, 3, 14, TRANSPARENT);
-        setPixel(img, 12, 14, TRANSPARENT);
 
         if (!fluid) {
-            // Item drive: closed brushed metal housing with slim label, tier stripe, and fine grip grooves
-            fillRect(img, 4, 3, 8, 2, LABEL_LIGHT);
-            fillRect(img, 4, 3, 8, 1, tierColor);
-            // Tiny micro-barcode markings on white label (unique per tier)
-            fillRect(img, 5, 4, 1, 1, ANTHRACITE_DARK);
-            fillRect(img, 7, 4, 1 + (tier % 2), 1, ANTHRACITE_DARK);
-            setPixel(img, 10, 4, tierDark);
+            // Tier stripe + white drive label header
+            fillRect(img, 4, 2, 8, 1, tc);
+            fillRect(img, 4, 3, 8, 1, LABEL_LIGHT);
+            setPixel(img, 5, 3, ANTHRACITE_DARK);
+            setPixel(img, 7 + (tier % 2), 3, td);
 
-            // Brushed metal surface X=4..11, Y=5..12
-            fillRect(img, 4, 5, 8, 8, STEEL_DARK);
-            // Horizontal fine grip grooves
-            for (int y = 6; y <= 10; y += 2) {
-                fillRect(img, 5, y, 6, 1, ANTHRACITE_DARK);
-                fillRect(img, 5, y + 1, 6, 1, STEEL_MID);
-            }
-            // Subtle right-edge sheen
-            fillRect(img, 11, 5, 1, 7, ANTHRACITE_LIGHT);
-            // Bottom label band with tier accent + LED dot
-            fillRect(img, 4, 11, 8, 2, ANTHRACITE_DARK);
-            fillRect(img, 5, 12, 4, 1, tierDark);
-            setPixel(img, 5, 12, tierColor);
-            setPixel(img, 10, 11, tierColor);
-            // Lower corner mounting screws
-            setPixel(img, 4, 12, STEEL_LIGHT);
-            setPixel(img, 11, 12, STEEL_MID);
+            // Circular spindle platter relief
+            fillRect(img, 5, 5, 6, 5, IHS_SHADOW);
+            fillRect(img, 6, 4, 4, 7, IHS_SHADOW);
+            fillRect(img, 6, 5, 4, 5, STEEL_LIGHT);
+            fillRect(img, 7, 6, 2, 3, ANTHRACITE_LIGHT);
+            setPixel(img, 7, 7, HIGHLIGHT);
+            // Tiny actuator arm line
+            setPixel(img, 10, 10, ANTHRACITE_DARK);
+            setPixel(img, 9, 9, STEEL_DARK);
+            setPixel(img, 8, 8, STEEL_DARK);
+
+            // Bottom tier badge bar
+            fillRect(img, 4, 12, 8, 1, ANTHRACITE_DARK);
+            fillRect(img, 4, 12, Math.min(7, 1 + tier), 1, tc);
+            setPixel(img, 11, 12, td);
         } else {
-            // Fluid drive: identical silhouette with prominent vertical cyan sight-glass X=7..8, Y=4..11
-            // Slim top tier header bar above glass
-            fillRect(img, 4, 2, 8, 1, tierColor);
+            // Top tier header above sight-glass
+            fillRect(img, 4, 2, 8, 1, tc);
             fillRect(img, 4, 3, 8, 1, ANTHRACITE_DARK);
-            setPixel(img, 4, 3, STEEL_LIGHT);
-            setPixel(img, 11, 3, STEEL_LIGHT);
-            setPixel(img, 5, 3, tierDark);
-            setPixel(img, 10, 3, tierDark);
+            setPixel(img, 5, 3, td);
+            setPixel(img, 10, 3, td);
 
-            // Metallic left & right side cheeks flanking sight-glass
+            // Side brushed cheeks flanking window
+            fillRect(img, 3, 4, 3, 8, STEEL_MID);
+            fillRect(img, 10, 4, 3, 8, STEEL_MID);
+            for (int y = 5; y <= 10; y += 2) {
+                setPixel(img, 4, y, IHS_BASE);
+                setPixel(img, 11, y, IHS_SHADOW);
+            }
+            drawFluidSightGlass(img, tc, td);
+            setPixel(img, 4, 12, tc);
+            setPixel(img, 11, 12, tc);
+        }
+        return img;
+    }
+
+    /** 2.5" SATA SFF SSD (X=3..12, Y=2..13) with slate/steel body, SATA L-connector, T1-T3 stripe. */
+    private static BufferedImage renderSataSsd(boolean fluid, int tier) {
+        BufferedImage img = blank16();
+        int tc = tierColor(tier);
+        int td = shade(tc, 0.65f);
+
+        // Compact 10x12 2.5" shell
+        fillRect(img, 3, 2, 10, 12, STEEL_DARK);
+        setPixel(img, 3, 2, TRANSPARENT);
+        setPixel(img, 12, 2, TRANSPARENT);
+        fillRect(img, 4, 2, 8, 1, STEEL_LIGHT);
+        fillRect(img, 3, 3, 1, 10, STEEL_MID);
+        fillRect(img, 12, 3, 1, 10, ANTHRACITE_DARK);
+        fillRect(img, 3, 13, 10, 1, VOID_DARK);
+
+        // Inner slate body
+        fillRect(img, 4, 3, 8, 10, ANTHRACITE_LIGHT);
+
+        // Classic SATA L-keyed gold contact bar on Y=14
+        fillRect(img, 4, 14, 2, 1, GOLD);
+        setPixel(img, 6, 14, TRANSPARENT); // L-key gap
+        fillRect(img, 7, 14, 4, 1, GOLD_BRIGHT);
+        setPixel(img, 10, 14, GOLD_DARK);
+        setPixel(img, 11, 14, STEEL_MID); // plastic L-lip
+
+        if (!fluid) {
+            fillRect(img, 4, 3, 8, 1, tc);
+            fillRect(img, 4, 4, 8, 2, LABEL_LIGHT);
+            fillRect(img, 5, 5, 1 + tier, 1, td);
+            setPixel(img, 10, 4, ANTHRACITE_DARK);
+
+            // Subtle solid-state ribbed grip lines
+            for (int y = 7; y <= 11; y += 2) {
+                fillRect(img, 5, y, 6, 1, STEEL_DARK);
+                fillRect(img, 5, y + 1, 6, 1, ANTHRACITE_DARK);
+            }
+            setPixel(img, 4, 12, STEEL_LIGHT);
+            setPixel(img, 11, 12, tc);
+            fillRect(img, 6, 12, 4, 1, td);
+        } else {
+            fillRect(img, 4, 3, 8, 1, tc);
             fillRect(img, 4, 4, 2, 8, STEEL_DARK);
             fillRect(img, 10, 4, 2, 8, STEEL_DARK);
-            // Dark recessed bezel around window X=6 and X=9
-            fillRect(img, 6, 4, 1, 8, VOID_DARK);
-            fillRect(img, 9, 4, 1, 8, VOID_DARK);
-            // Horizontal measurement tick notches along bezel
-            for (int y = 5; y <= 10; y += 2) {
-                setPixel(img, 5, y, STEEL_LIGHT);
-                setPixel(img, 10, y, STEEL_MID);
-            }
-            // Side grip grooves on cheeks
-            fillRect(img, 4, 6, 1, 1, ANTHRACITE_DARK);
-            fillRect(img, 4, 9, 1, 1, ANTHRACITE_DARK);
-            fillRect(img, 11, 6, 1, 1, ANTHRACITE_DARK);
-            fillRect(img, 11, 9, 1, 1, ANTHRACITE_DARK);
-
-            // Bright cyan fluid sight-glass window X=7..8, Y=4..11
-            fillRect(img, 7, 4, 2, 1, FLUID_DEEP); // meniscus shadow at top
-            fillRect(img, 7, 5, 2, 7, FLUID_CYAN);
-            fillRect(img, 7, 5, 1, 6, FLUID_BRIGHT); // bright left column refraction
-            setPixel(img, 7, 5, FLUID_SPECULAR); // crisp specular bubble
-            setPixel(img, 7, 8, FLUID_SPECULAR);
-            setPixel(img, 8, 11, FLUID_DEEP); // bottom fluid depth shadow
-
-            // Bottom rim cap below sight-glass with tier accent LED
-            fillRect(img, 4, 12, 8, 1, ANTHRACITE_DARK);
-            fillRect(img, 6, 12, 4, 1, tierDark);
-            setPixel(img, 7, 12, tierColor);
-            setPixel(img, 8, 12, tierColor);
-            setPixel(img, 4, 12, STEEL_LIGHT);
-            setPixel(img, 11, 12, STEEL_MID);
+            setPixel(img, 5, 6, STEEL_LIGHT);
+            setPixel(img, 10, 9, STEEL_MID);
+            drawFluidSightGlass(img, tc, td);
+            setPixel(img, 5, 12, STEEL_LIGHT);
         }
-
         return img;
+    }
+
+    /** Enterprise 2.5" SAS SSD (X=3..12, Y=1..13): dark anthracite chassis + dual-port gold SAS notch. */
+    private static BufferedImage renderSasSsd(boolean fluid, int tier) {
+        BufferedImage img = blank16();
+        int tc = tierColor(tier + 2); // T3..T5 palette for enterprise SAS distinction
+        int td = shade(tc, 0.65f);
+
+        // Tall enterprise 10x13 anthracite enclosure
+        fillRect(img, 3, 1, 10, 13, ANTHRACITE_DARK);
+        setPixel(img, 3, 1, TRANSPARENT);
+        setPixel(img, 12, 1, TRANSPARENT);
+        fillRect(img, 4, 1, 8, 1, STEEL_LIGHT); // machined latch bar
+        fillRect(img, 3, 2, 1, 11, STEEL_DARK);
+        fillRect(img, 12, 2, 1, 11, VOID_DARK);
+        fillRect(img, 3, 13, 10, 1, VOID_DARK);
+        // Orange/gold enterprise caddy latch pip top-left
+        setPixel(img, 4, 1, COPPER);
+
+        // Dual-port SAS gold edge on Y=14: bridged center bar + flanking ports
+        fillRect(img, 3, 14, 3, 1, GOLD_BRIGHT);
+        fillRect(img, 6, 14, 4, 1, ANTHRACITE_DARK); // bridged SAS notch
+        fillRect(img, 10, 14, 3, 1, GOLD_BRIGHT);
+        setPixel(img, 7, 14, GOLD_DARK);
+        setPixel(img, 8, 14, GOLD_DARK);
+
+        if (!fluid) {
+            fillRect(img, 4, 2, 8, 11, ANTHRACITE_LIGHT);
+            fillRect(img, 4, 2, 8, 1, tc);
+            // Perforated enterprise front airflow mesh
+            for (int y = 4; y <= 10; y += 2) {
+                fillRect(img, 5, y, 6, 1, VOID_DARK);
+                setPixel(img, 5 + (tier % 3), y, STEEL_DARK);
+            }
+            // Gold SAS dual-port bus bars along lower face
+            fillRect(img, 4, 11, 8, 1, GOLD_DARK);
+            fillRect(img, 5, 11, 2, 1, GOLD);
+            fillRect(img, 9, 11, 2, 1, GOLD);
+            // Tier band + LED
+            fillRect(img, 4, 12, 8, 1, ANTHRACITE_DARK);
+            fillRect(img, 4, 12, 2 + tier, 1, tc);
+            setPixel(img, 11, 12, td);
+        } else {
+            fillRect(img, 4, 2, 8, 1, tc);
+            fillRect(img, 4, 3, 8, 1, VOID_DARK);
+            setPixel(img, 5, 3, GOLD);
+            setPixel(img, 10, 3, GOLD);
+            fillRect(img, 4, 4, 2, 8, ANTHRACITE_LIGHT);
+            fillRect(img, 10, 4, 2, 8, ANTHRACITE_LIGHT);
+            setPixel(img, 4, 6, GOLD_DARK);
+            setPixel(img, 11, 6, GOLD_DARK);
+            drawFluidSightGlass(img, tc, td);
+        }
+        return img;
+    }
+
+    /** Compact U.2/M.2 NVMe module (X=4..11, Y=1..13): dark heatsink fins, cyan PCIe accent, gold M-key edge. */
+    private static BufferedImage renderNvme(boolean fluid, int tier) {
+        BufferedImage img = blank16();
+        int tc = tierColor(tier + 3); // T4..T6 vibrant high-tier accent
+        int td = shade(tc, 0.65f);
+
+        // Sleek narrow 8x13 heatsink stick
+        fillRect(img, 4, 1, 8, 13, VOID_DARK);
+        fillRect(img, 4, 1, 8, 1, STEEL_MID);
+        fillRect(img, 4, 2, 1, 11, STEEL_DARK);
+        fillRect(img, 11, 2, 1, 11, ANTHRACITE_DARK);
+        // Chamfer top corners
+        setPixel(img, 4, 1, TRANSPARENT);
+        setPixel(img, 11, 1, TRANSPARENT);
+        // Top mounting half-moon notch
+        setPixel(img, 7, 1, TRANSPARENT);
+        setPixel(img, 8, 1, TRANSPARENT);
+
+        // M-key gold PCIe fingers on Y=14
+        fillRect(img, 4, 14, 4, 1, GOLD_BRIGHT);
+        setPixel(img, 8, 14, TRANSPARENT); // M-key slot
+        fillRect(img, 9, 14, 3, 1, GOLD);
+
+        if (!fluid) {
+            fillRect(img, 5, 2, 6, 11, ANTHRACITE_DARK);
+            fillRect(img, 5, 2, 6, 1, tc);
+            // Cyan PCIe high-speed rails left & right
+            fillRect(img, 5, 3, 1, 8, FLUID_DEEP);
+            setPixel(img, 5, 3 + tier * 2, FLUID_BRIGHT);
+            // Vertical extruded heatsink fins
+            fillRect(img, 6, 4, 1, 7, STEEL_MID);
+            fillRect(img, 8, 4, 1, 7, STEEL_MID);
+            fillRect(img, 10, 4, 1, 7, STEEL_DARK);
+            setPixel(img, 6, 4, HIGHLIGHT);
+            setPixel(img, 8, 4, HIGHLIGHT);
+            // Bottom NAND controller label band
+            fillRect(img, 5, 11, 6, 1, ANTHRACITE_LIGHT);
+            fillRect(img, 5, 12, 6, 1, td);
+            fillRect(img, 6, 12, 2 + tier, 1, tc);
+        } else {
+            fillRect(img, 5, 2, 6, 1, tc);
+            fillRect(img, 5, 3, 6, 1, FLUID_DEEP);
+            fillRect(img, 4, 4, 2, 8, ANTHRACITE_DARK);
+            fillRect(img, 10, 4, 2, 8, ANTHRACITE_DARK);
+            setPixel(img, 5, 5, STEEL_LIGHT);
+            setPixel(img, 10, 7, STEEL_LIGHT);
+            setPixel(img, 5, 9, STEEL_LIGHT);
+            drawFluidSightGlass(img, tc, td);
+        }
+        return img;
+    }
+
+    /** Shared cyan fluid sight-glass column at {@code X=7..8, Y=4..11} with recessed bezel & bottom tier LED. */
+    private static void drawFluidSightGlass(BufferedImage img, int tierColor, int tierDark) {
+        fillRect(img, 6, 4, 1, 8, VOID_DARK);
+        fillRect(img, 9, 4, 1, 8, VOID_DARK);
+        fillRect(img, 7, 4, 2, 1, FLUID_DEEP);
+        fillRect(img, 7, 5, 2, 7, FLUID_CYAN);
+        fillRect(img, 7, 5, 1, 6, FLUID_BRIGHT);
+        setPixel(img, 7, 5, FLUID_SPECULAR);
+        setPixel(img, 7, 8, FLUID_SPECULAR);
+        setPixel(img, 8, 11, FLUID_DEEP);
+        fillRect(img, 6, 12, 4, 1, tierDark);
+        setPixel(img, 7, 12, tierColor);
+        setPixel(img, 8, 12, tierColor);
     }
 
     // -------------------------------------------------------------------------
@@ -581,6 +741,57 @@ public final class ComputeHardwareIconDrawer {
             // Top alignment pin per bay
             setPixel(img, sx, 13, i % 2 == 0 ? GOLD : T4);
         }
+        return img;
+    }
+
+    /** Wide dark storage cluster backplane PCB (14x14) w/ 1 CPU socket, 4 RAM slots, and 12 gold SAS connectors. */
+    private static BufferedImage renderStorageBackplane() {
+        BufferedImage img = blank16();
+
+        // Dark enterprise storage PCB X=1..14, Y=1..14
+        fillRect(img, 1, 1, 14, 14, ANTHRACITE_DARK);
+        fillRect(img, 1, 1, 14, 1, STEEL_MID);
+        fillRect(img, 1, 14, 14, 1, VOID_DARK);
+        fillRect(img, 1, 2, 1, 12, STEEL_DARK);
+        fillRect(img, 14, 2, 1, 12, VOID_DARK);
+        // Chamfer top corners
+        setPixel(img, 1, 1, TRANSPARENT);
+        setPixel(img, 14, 1, TRANSPARENT);
+        // Brass mounting standoffs
+        setPixel(img, 2, 1, GOLD_DARK);
+        setPixel(img, 13, 1, GOLD_DARK);
+        setPixel(img, 1, 13, GOLD_DARK);
+        setPixel(img, 14, 13, GOLD_DARK);
+
+        // 1 CPU socket top-left X=2..5, Y=2..5
+        drawSocket(img, 2, 2, 4, 4, HIGHLIGHT);
+        setPixel(img, 3, 3, COPPER);
+
+        // 4 vertical RAM slots top-right X=7,9,11,13, Y=2..5
+        int[] ramXs = {7, 9, 11, 13};
+        for (int i = 0; i < ramXs.length; i++) {
+            fillRect(img, ramXs[i], 2, 1, 4, (i % 2 == 0) ? STEEL_LIGHT : T4);
+            setPixel(img, ramXs[i], 5, ANTHRACITE_DARK);
+        }
+
+        // Copper/slate SAS backplane power rails
+        fillRect(img, 2, 7, 12, 1, COPPER_DARK);
+        fillRect(img, 2, 10, 12, 1, STEEL_DARK);
+
+        // 12 gold SAS connectors (2 rows x 6 connectors)
+        int[] sasXs = {2, 4, 6, 8, 10, 12};
+        for (int sx : sasXs) {
+            // Upper row Y=8..9
+            fillRect(img, sx, 8, 1, 2, GOLD);
+            setPixel(img, sx, 8, GOLD_BRIGHT);
+            // Lower row Y=11..12
+            fillRect(img, sx, 11, 1, 2, GOLD);
+            setPixel(img, sx, 11, GOLD_BRIGHT);
+        }
+        // Bottom SAS indicator bar
+        fillRect(img, 2, 13, 12, 1, ANTHRACITE_LIGHT);
+        setPixel(img, 3, 13, FLUID_BRIGHT);
+        setPixel(img, 12, 13, T2);
         return img;
     }
 

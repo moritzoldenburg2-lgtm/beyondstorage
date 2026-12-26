@@ -46,7 +46,8 @@ class ServerBenchReunpackRegressionTest {
     private static final Identifier CPU_E5 = id("cpu_exon_g5_8592");
     private static final Identifier RAM_DDR4 = id("ram_ddr4");
     private static final Identifier RAM_DDR5 = id("ram_ddr5");
-    private static final Identifier DRIVE_T3 = id("item_drive_t3");
+    private static final Identifier DRIVE_T3 = id("hdd_item_t3");
+    private static final Identifier FRONT_BAY_LFF = id("front_bay_lff");
     private static final Identifier BEZEL_PROLINE = id("bezel_proline");
     private static final Identifier BEZEL_SUPERMICRO = id("bezel_supermicro");
     private static final Identifier BLADE_E5 = id("blade_node_e5");
@@ -174,7 +175,15 @@ class ServerBenchReunpackRegressionTest {
                 }
             };
 
-    private record SavedState(List<TestStack> items, boolean editingExistingServer, boolean suppressNextUnpack) {
+    private record SavedState(
+            List<TestStack> items,
+            boolean editingExistingServer,
+            boolean suppressNextUnpack,
+            int storagePriority
+    ) {
+        SavedState(List<TestStack> items, boolean editingExistingServer, boolean suppressNextUnpack) {
+            this(items, editingExistingServer, suppressNextUnpack, 0);
+        }
     }
 
     private static final class BenchHarness {
@@ -268,7 +277,8 @@ class ServerBenchReunpackRegressionTest {
             return new SavedState(
                     List.copyOf(this.items),
                     this.controller.isEditingExistingServer(),
-                    this.controller.isSuppressNextUnpack()
+                    this.controller.isSuppressNextUnpack(),
+                    this.controller.getStoragePriority()
             );
         }
 
@@ -278,6 +288,7 @@ class ServerBenchReunpackRegressionTest {
                 for (int i = 0; i < ServerBenchEngine.TOTAL_PERSISTED_SLOTS; i++) {
                     this.items.set(i, saved.items().get(i));
                 }
+                this.controller.setStoragePriority(saved.storagePriority());
             } finally {
                 this.controller.setLoading(false);
             }
@@ -301,14 +312,17 @@ class ServerBenchReunpackRegressionTest {
 
     private static HardwareLookup buildCatalog() {
         return HardwareLookup.ofDefinitions(List.of(
-                chassis("chassis_2u", 2, "standard", 6, 2),
+                chassis("chassis_2u", 2, "standard", 6, 2, 2),
                 board("board_e4_ent", 2, Optional.empty(), List.of("lga3647"), "ddr4", "pcie_fh", 2, 8, 4, 4, 4, 80, 50),
+                frontModule("front_blank", 0, 0, 0, 0, 0, 0),
+                frontModule("front_fan", 0, 0, 0, 15, 0, 45),
+                frontModule("front_bay_lff", 4, 0, 0, 5, 2, 0),
                 blade("blade_node_e5", "exon_g5", "ddr5", 2, 8, 20, 15),
                 cpu("cpu_exon_plat_8280", "lga3647", 28, 2_700, false, 120, 60, 110, 0),
                 cpu("cpu_exon_g5_8592", "exon_g5", 64, 3_900, false, 220, 110, 190, 0),
                 ram("ram_ddr4", "ddr4", 32_768L, 4, 2),
                 ram("ram_ddr5", "ddr5", 65_536L, 6, 3),
-                drive("item_drive_t3", "item", 64_000L, 12, 2, 4)
+                drive("hdd_item_t3", "item", "lff", "sata", 64_000L, 16, 12, 2, 4)
         ));
     }
 
@@ -318,13 +332,17 @@ class ServerBenchReunpackRegressionTest {
         BenchHarness bench = new BenchHarness(lookup);
         AtomicLong nextPid = new AtomicLong(900L);
 
-        // 1. Build complete server_2u (Chassis + Board + CPU + RAM + item_drive_t3 #55 + bezel_proline)
+        // 1. Build complete server_2u (Chassis + Board + CPU + RAM + hdd_item_t3 #55 + bezel_proline + front_bay_lff, leave front slot 1 empty!)
         bench.setItem(ServerBenchEngine.SLOT_BASE, TestStack.of(CHASSIS_2U));
         bench.setItem(ServerBenchEngine.SLOT_BOARD, TestStack.of(BOARD_E4));
         bench.setItem(ServerBenchEngine.SLOT_CPU_START, TestStack.of(CPU_E4));
         bench.setItem(ServerBenchEngine.SLOT_RAM_START, TestStack.of(RAM_DDR4));
         bench.setItem(ServerBenchEngine.SLOT_DRIVE_START, TestStack.drive(DRIVE_T3, 55L));
         bench.setItem(ServerBenchEngine.SLOT_BEZEL, TestStack.of(BEZEL_PROLINE));
+        bench.setItem(ServerBenchEngine.SLOT_FRONT_START, TestStack.of(FRONT_BAY_LFF));
+        bench.controller.setStoragePriority(999);
+        assertEquals(100, bench.controller.getStoragePriority());
+        bench.controller.setStoragePriority(35);
 
         assertTrue(bench.buildOrSave(nextPid));
         assertEquals(900L, nextPid.get(), "Existing partitionId 55L must not allocate a new ID");
@@ -333,8 +351,9 @@ class ServerBenchReunpackRegressionTest {
         assertEquals(id("server_2u"), builtServer.itemId());
         assertNotNull(builtServer.serverHw());
         assertEquals(Optional.of(BEZEL_PROLINE), builtServer.serverHw().bezelId());
+        assertEquals(35, builtServer.serverHw().storagePriority());
         assertTrue(bench.controller.isSuppressNextUnpack(), "Freshly built output must suppress auto-unpack");
-        assertTrue(bench.controller.areMatrixSlotsEmpty(), "All matrix slots 1..98 must be cleared after build");
+        assertTrue(bench.controller.areMatrixSlotsEmpty(), "All matrix slots 1..102 must be cleared after build");
         assertFalse(bench.controller.tryAutoUnpackIfEligible(lookup), "Built server must remain packed while untouched");
 
         // Save/load while server sits in Slot 0 -> stays suppressed and packed
@@ -370,6 +389,7 @@ class ServerBenchReunpackRegressionTest {
         // 3a. Re-insert exact same finished server_2u directly into Slot 0 -> unpacks immediately
         reopened.setItem(ServerBenchEngine.SLOT_BASE, taken);
         assertServer2uUnpacked(reopened, 55L, BEZEL_PROLINE);
+        assertEquals(35, reopened.controller.getStoragePriority());
 
         // Clear all slots and test 3b: re-insert via Shift-click (quickMove)
         for (int i = 0; i < ServerBenchEngine.TOTAL_PERSISTED_SLOTS; i++) {
@@ -377,10 +397,13 @@ class ServerBenchReunpackRegressionTest {
         }
         assertTrue(reopened.shiftClickIntoBench(taken));
         assertServer2uUnpacked(reopened, 55L, BEZEL_PROLINE);
+        assertEquals(35, reopened.controller.getStoragePriority());
 
-        // 4. Modify components (add 2nd RAM stick, swap bezel) and [SAVE SERVER]
+        // 4. Modify components (add 2nd RAM stick, swap bezel, adjust priority) and [SAVE SERVER]
         reopened.setItem(ServerBenchEngine.SLOT_RAM_START + 1, TestStack.of(RAM_DDR4));
         reopened.setItem(ServerBenchEngine.SLOT_BEZEL, TestStack.of(BEZEL_SUPERMICRO));
+        reopened.controller.adjustStoragePriority(-55);
+        assertEquals(-20, reopened.controller.getStoragePriority());
         assertTrue(reopened.buildOrSave(nextPid));
         assertEquals(900L, nextPid.get(), "Saving modified server must not allocate new partition ID");
 
@@ -389,12 +412,14 @@ class ServerBenchReunpackRegressionTest {
         assertNotNull(updatedServer.serverHw());
         assertEquals(2, updatedServer.serverHw().ramIds().size());
         assertEquals(Optional.of(BEZEL_SUPERMICRO), updatedServer.serverHw().bezelId());
+        assertEquals(-20, updatedServer.serverHw().storagePriority());
         assertEquals(55L, updatedServer.serverHw().drives().getFirst().partitionId());
         assertTrue(reopened.controller.isSuppressNextUnpack());
 
         // Swapping Slot 0 directly with another identical server copy (no empty intermediate) must clear guard & unpack!
         reopened.setItem(ServerBenchEngine.SLOT_BASE, updatedServer);
         assertServer2uUnpacked(reopened, 55L, BEZEL_SUPERMICRO);
+        assertEquals(-20, reopened.controller.getStoragePriority());
         assertEquals(RAM_DDR4, reopened.getItem(ServerBenchEngine.SLOT_RAM_START + 1).itemId());
 
         // 5. Blocked-unpack scenario: leftover RAM in Slot 6 prevents unpack until Slot 6 is cleared
@@ -483,20 +508,37 @@ class ServerBenchReunpackRegressionTest {
         assertEquals(DriveStackingLogic.BOUND_DRIVE_MAX_STACK, drive.maxStackSize());
 
         assertEquals(expectedBezel, bench.getItem(ServerBenchEngine.SLOT_BEZEL).itemId());
+        assertEquals(FRONT_BAY_LFF, bench.getItem(ServerBenchEngine.SLOT_FRONT_START).itemId());
+        assertTrue(bench.getItem(ServerBenchEngine.SLOT_FRONT_START + 1).isEmpty(),
+                "Empty front slot must stay empty on unpack (no free front_blank dupe)");
         assertTrue(bench.controller.isEditingExistingServer());
         assertFalse(bench.controller.isSuppressNextUnpack());
     }
 
-    private static HardwareDefinition chassis(String path, int heightU, String tag, int maxBays, int maxExp) {
+    private static HardwareDefinition chassis(String path, int heightU, String tag, int maxBays, int maxExp, int frontSlots) {
         return new HardwareDefinition(
                 id(path), "chassis",
                 new HardwareDefinition.Compatibility(1, Optional.empty(), Optional.of(tag), Optional.empty(), List.of(),
                         Optional.empty(), Optional.empty(), 1, 0, 0),
-                new HardwareDefinition.Slots(0, 0, 0, 0, maxBays, maxExp),
+                new HardwareDefinition.Slots(0, 0, 0, 0, maxBays, maxExp, 0, frontSlots, 0, 0, 0, 0, 0),
                 HardwareDefinition.Synergy.DEFAULT,
                 HardwareDefinition.Modifiers.DEFAULT,
                 new HardwareDefinition.Stats(heightU, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
                         0, 0, 0, 0L, 0L, 0, 0, 10, 5, 5)
+        );
+    }
+
+    private static HardwareDefinition frontModule(
+            String path, int lffBays, int sffBays, int nvmeBays, int fe, int heat, int fanCoolingHu
+    ) {
+        return new HardwareDefinition(
+                id(path), "front_module",
+                HardwareDefinition.Compatibility.EMPTY,
+                new HardwareDefinition.Slots(0, 0, 0, 0, 0, 0, 0, 0, 0, lffBays, sffBays, nvmeBays, 0),
+                HardwareDefinition.Synergy.DEFAULT,
+                HardwareDefinition.Modifiers.DEFAULT,
+                new HardwareDefinition.Stats(0, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
+                        0, 0, 0, 0L, 0L, 0, 0, fe, heat, heat, 0, fanCoolingHu)
         );
     }
 
@@ -559,15 +601,20 @@ class ServerBenchReunpackRegressionTest {
         );
     }
 
-    private static HardwareDefinition drive(String path, String kind, long capacity, int fe, int idle, int load) {
+    private static HardwareDefinition drive(
+            String path, String kind, String formFactor, String storageInterface,
+            long capacity, int bwPerTick, int fe, int idle, int load
+    ) {
         return new HardwareDefinition(
                 id(path), "drive",
-                HardwareDefinition.Compatibility.EMPTY,
+                new HardwareDefinition.Compatibility(1, Optional.empty(), Optional.empty(), Optional.empty(), List.of(),
+                        Optional.empty(), Optional.empty(), 1, 0, 0, 0, false,
+                        List.of(), List.of(), Optional.of(formFactor), Optional.of(storageInterface), false),
                 HardwareDefinition.Slots.EMPTY,
                 HardwareDefinition.Synergy.DEFAULT,
                 HardwareDefinition.Modifiers.DEFAULT,
                 new HardwareDefinition.Stats(0, 0, 0, false, 0L, 0, 0L, 0L, Optional.of(kind), capacity,
-                        0, 0, 0, 0L, 0L, 0, 0, fe, idle, load)
+                        0, 0, 0, 0L, 0L, 0, 0, fe, idle, load, bwPerTick, 0)
         );
     }
 }

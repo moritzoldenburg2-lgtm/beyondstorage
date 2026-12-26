@@ -6,7 +6,8 @@
   },
   "item": "beyondstorage:chassis_2u",
   "slots": {
-    "max_drive_bays": 16,
+    "front_slots": 2,
+    "max_drive_bays": 60,
     "max_expansion_slots": 3
   },
   "stats": {

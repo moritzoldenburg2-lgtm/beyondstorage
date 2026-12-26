@@ -40,13 +40,13 @@ class TextureOverhaulAuditTest {
     private static final Path MODELS_ITEM_DIR = Path.of("src/generated/resources/assets/beyondstorage/models/item");
 
     /**
-     * Exact 39 flat legacy PNGs belonging to Phase 2.4C-1 / 2.4D 3D-modeled items (incl. all 10 bezels).
+     * Exact 40 flat legacy PNGs belonging to Phase 2.4C-1 / 2.4D / 3.0B1-A 3D-modeled items (incl. all 10 bezels).
      * Kept emitted on disk for backwards compatibility, verified unreferenced via {@code layer0}.
      */
     private static final Set<String> LEGACY_3D_FLAT_EXCLUSIONS = Set.of(
             "chassis_1u.png", "chassis_2u.png", "chassis_2u_sxm.png",
             "chassis_3u.png", "chassis_3u_sxm.png", "chassis_4u.png",
-            "chassis_4u_blade.png", "chassis_4u_sxm.png",
+            "chassis_4u_blade.png", "chassis_4u_sxm.png", "chassis_4u_storage_cluster.png",
             "server_1u.png", "server_2u.png", "server_3u.png", "server_4u.png",
             "switch_a_t1.png", "switch_a_t2.png", "switch_a_t3.png",
             "switch_a_t4.png", "switch_a_t5.png", "switch_a_t6.png",
@@ -212,41 +212,51 @@ class TextureOverhaulAuditTest {
 
     @Test
     void itemAndFluidDrivesAreDistinctWithCyanSightGlassOnFluidDrive() throws IOException {
-        BufferedImage itemDrive = readPng(ITEM_DIR.resolve("item_drive_t1.png"));
-        BufferedImage fluidDrive = readPng(ITEM_DIR.resolve("fluid_drive_t1.png"));
-        assertEquals(16, itemDrive.getWidth());
-        assertEquals(16, itemDrive.getHeight());
-        assertEquals(16, fluidDrive.getWidth());
-        assertEquals(16, fluidDrive.getHeight());
+        List<String[]> pairs = List.of(
+                new String[]{"hdd_item_t1.png", "hdd_fluid_t1.png"},
+                new String[]{"sata_ssd_item_t1.png", "sata_ssd_fluid_t1.png"},
+                new String[]{"sas_ssd_item_t1.png", "sas_ssd_fluid_t1.png"},
+                new String[]{"nvme_item_t1.png", "nvme_fluid_t1.png"}
+        );
+        for (String[] pair : pairs) {
+            String itemName = pair[0];
+            String fluidName = pair[1];
+            BufferedImage itemDrive = readPng(ITEM_DIR.resolve(itemName));
+            BufferedImage fluidDrive = readPng(ITEM_DIR.resolve(fluidName));
+            assertEquals(16, itemDrive.getWidth(), itemName + " width");
+            assertEquals(16, itemDrive.getHeight(), itemName + " height");
+            assertEquals(16, fluidDrive.getWidth(), fluidName + " width");
+            assertEquals(16, fluidDrive.getHeight(), fluidName + " height");
 
-        int differingPixels = 0;
-        int fluidCyanPixels = 0;
-        int itemCyanPixels = 0;
-        for (int y = 4; y <= 11; y++) {
-            for (int x = 7; x <= 8; x++) {
-                int itemArgb = itemDrive.getRGB(x, y);
-                int fluidArgb = fluidDrive.getRGB(x, y);
-                if (itemArgb != fluidArgb) {
-                    differingPixels++;
-                }
-                if (isBrightCyan(fluidArgb)) {
-                    fluidCyanPixels++;
-                }
-                if (isBrightCyan(itemArgb)) {
-                    itemCyanPixels++;
+            int differingPixels = 0;
+            int fluidCyanPixels = 0;
+            int itemCyanPixels = 0;
+            for (int y = 4; y <= 11; y++) {
+                for (int x = 7; x <= 8; x++) {
+                    int itemArgb = itemDrive.getRGB(x, y);
+                    int fluidArgb = fluidDrive.getRGB(x, y);
+                    if (itemArgb != fluidArgb) {
+                        differingPixels++;
+                    }
+                    if (isBrightCyan(fluidArgb)) {
+                        fluidCyanPixels++;
+                    }
+                    if (isBrightCyan(itemArgb)) {
+                        itemCyanPixels++;
+                    }
                 }
             }
-        }
 
-        assertTrue(differingPixels >= 8,
-                "Expected distinct center column (X=7..8, Y=4..11) between item_drive_t1 and fluid_drive_t1, differed on "
-                        + differingPixels + " px");
-        assertTrue(fluidCyanPixels >= 8,
-                "Expected bright cyan sight-glass pixels in fluid_drive_t1 center column (X=7..8, Y=4..11), found "
-                        + fluidCyanPixels);
-        assertEquals(0, itemCyanPixels,
-                "Expected brushed metallic body without bright cyan sight-glass in item_drive_t1 center column, found "
-                        + itemCyanPixels);
+            assertTrue(differingPixels >= 8,
+                    "Expected distinct center column (X=7..8, Y=4..11) between " + itemName + " and " + fluidName
+                            + ", differed on " + differingPixels + " px");
+            assertTrue(fluidCyanPixels >= 8,
+                    "Expected bright cyan sight-glass pixels in " + fluidName
+                            + " center column (X=7..8, Y=4..11), found " + fluidCyanPixels);
+            assertEquals(0, itemCyanPixels,
+                    "Expected metallic/dark body without bright cyan sight-glass in " + itemName
+                            + " center column, found " + itemCyanPixels);
+        }
     }
 
     @Test
@@ -432,7 +442,7 @@ class TextureOverhaulAuditTest {
 
     @Test
     void legacy3dFlatExclusionsAreUnreferencedByLayer0Models() throws IOException {
-        assertEquals(39, LEGACY_3D_FLAT_EXCLUSIONS.size(), "Expected exactly 39 legacy 3D flat exclusions");
+        assertEquals(40, LEGACY_3D_FLAT_EXCLUSIONS.size(), "Expected exactly 40 legacy 3D flat exclusions");
         Set<String> layer0Refs = new HashSet<>();
         try (Stream<Path> stream = Files.list(MODELS_ITEM_DIR)) {
             for (Path modelPath : stream.filter(p -> p.getFileName().toString().endsWith(".json")).toList()) {
@@ -455,7 +465,7 @@ class TextureOverhaulAuditTest {
                     "Excluded legacy PNG must NOT be referenced via layer0: " + excluded);
         }
         List<Path> active2d = listDirectItemPngs();
-        assertEquals(126, active2d.size(), "Expected 126 active 2D item PNGs (incl. machine_gate.png)");
+        assertEquals(152, active2d.size(), "Expected 152 active 2D item PNGs (incl. machine_gate.png)");
         for (String ref : layer0Refs) {
             assertTrue(Files.isRegularFile(ITEM_DIR.resolve(ref)),
                     "Missing layer0-referenced 2D item PNG: " + ref);

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:chest",
+    "C": "beyondstorage:copper_trace",
+    "H": "beyondstorage:ceramic_substrate",
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:iron_bars"
+  },
+  "pattern": [
+    "IRI",
+    "CBC",
+    "IHI"
+  ],
+  "result": {
+    "id": "beyondstorage:front_bay_lff"
+  }
+}

@@ -60,8 +60,20 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
                 case "bezel_fujitsu_primergy" -> "Fujitsu PRIMERGY Bezel";
                 case "bezel_ibm_power" -> "IBM Power Louver Bezel";
                 case "bezel_apple_xserve" -> "Apple Xserve Brushed Bezel";
-                case "card_sas_expander_24" -> "SAS Expander 24-Port";
-                case "card_sas_expander_48" -> "SAS Expander 48-Port";
+                case "chassis_4u_storage_cluster" -> "4U Storage Cluster Chassis";
+                case "board_storage_backplane" -> "Storage Cluster Backplane";
+                case "front_blank" -> "Front Blank Cover";
+                case "front_fan" -> "Front Active Fan Module";
+                case "front_bay_lff" -> "Front 3.5\" LFF Drive Bay (4×)";
+                case "front_bay_sff" -> "Front 2.5\" SFF Drive Bay (8×)";
+                case "front_bay_nvme" -> "Front U.2 NVMe Drive Bay (8×)";
+                case "card_hba_sata_8" -> "SATA HBA 8-Port";
+                case "card_hba_sas_16" -> "SAS HBA 16-Port";
+                case "card_hba_sas_32" -> "SAS HBA 32-Port";
+                case "card_nvme_expander_8" -> "NVMe Expander 8-Lane";
+                case "card_nvme_expander_16" -> "NVMe Expander 16-Lane";
+                case "card_nvme_carrier_4" -> "M.2 NVMe Carrier (4×)";
+                case "card_nvme_carrier_8" -> "M.2 NVMe Carrier (8×)";
                 default -> humanize(path);
             };
             add(item, label);
@@ -512,6 +524,45 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.tooltip.extractor.base_fe", "Base %s FE/t");
         add("beyondstorage.tooltip.bezel.summary", "Cosmetic Server Front Bezel (1U–4U)");
         add("beyondstorage.tooltip.bezel.usage", "Right-click mounted Server or install in Server Bench");
+
+        // Phase 3.0B1-A: Storage cluster validation, bench UI & tooltips
+        add("beyondstorage.validation.too_many_front_modules", "Too many front modules installed (%s / %s)");
+        add("beyondstorage.validation.invalid_front_module_category", "Item %s is not a front module");
+        add("beyondstorage.validation.disallowed_front_module", "Front module %s is not allowed in %s");
+        add("beyondstorage.validation.missing_lff_bay", "Not enough 3.5\" LFF bays (%s / %s)");
+        add("beyondstorage.validation.missing_sff_bay", "Not enough 2.5\" SFF/LFF bays (%s / %s)");
+        add("beyondstorage.validation.missing_nvme_bay", "Not enough NVMe bays (%s / %s)");
+        add("beyondstorage.validation.missing_nvme_lanes", "Not enough NVMe expander lanes (%s / %s)");
+        add("beyondstorage.validation.missing_sas_port", "SAS SSD requires free SAS ports (%s / %s)");
+        add("beyondstorage.validation.missing_sata_sas_port", "Not enough SATA/SAS ports (%s / %s)");
+
+        add("beyondstorage.ui.bench.slot_front", "FRONT");
+        add("beyondstorage.ui.bench.section_priority", "PRIORITY");
+        add("beyondstorage.ui.bench.insp_sata_sas", "SATA/SAS");
+        add("beyondstorage.ui.bench.insp_u2_nvme", "U.2 NVMe");
+        add("beyondstorage.ui.bench.insp_m2_carrier", "M.2 Carrier");
+        add("beyondstorage.ui.bench.insp_storage_bw", "Storage BW");
+        add("beyondstorage.ui.bench.insp_priority", "Priority");
+        add("beyondstorage.ui.bench.insp_fan_cooling", "Fan Cool");
+
+        add("beyondstorage.tooltip.label.interface", "Interface");
+        add("beyondstorage.tooltip.label.drive_speed", "Speed");
+        add("beyondstorage.tooltip.label.front_slots", "Front Slots");
+        add("beyondstorage.tooltip.label.internal_bays", "Internal Bays");
+        add("beyondstorage.tooltip.label.storage_bw", "Storage BW");
+        add("beyondstorage.tooltip.label.priority", "Priority");
+        add("beyondstorage.tooltip.drive.ff_lff", "3.5\" LFF");
+        add("beyondstorage.tooltip.drive.ff_sff", "2.5\" SFF");
+        add("beyondstorage.tooltip.drive.ff_nvme", "U.2 / M.2 NVMe");
+        add("beyondstorage.tooltip.front.blank", "Blank front cover (0 FE/t, 0 HU)");
+        add("beyondstorage.tooltip.front.fan", "Active cooling: -%s HU (floor: chassis base)");
+        add("beyondstorage.tooltip.front.bay_lff", "+%s × 3.5\" LFF Bays (HDD / SATA / SAS)");
+        add("beyondstorage.tooltip.front.bay_sff", "+%s × 2.5\" SFF Bays (SATA / SAS)");
+        add("beyondstorage.tooltip.front.bay_nvme", "+%s × U.2 NVMe Bays (needs NVMe Expander)");
+        add("beyondstorage.tooltip.card.sata_ports", "+%s SATA Ports (HDD / SATA SSD)");
+        add("beyondstorage.tooltip.card.sas_ports", "+%s SAS Ports (SAS / SATA / HDD)");
+        add("beyondstorage.tooltip.card.nvme_lanes", "+%s U.2 NVMe Lanes");
+        add("beyondstorage.tooltip.card.nvme_carrier", "+%s Internal M.2 NVMe Bays (self-wired)");
     }
 
     static String humanize(String path) {
@@ -524,8 +575,13 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
             String p = parts[i];
             if (p.matches("t[1-6]|[1-8]u|ddr[1-5]|sxm2|sxm5|e[1-5]|m[1-5]")) {
                 sb.append(p.toUpperCase(Locale.ROOT));
-            } else if ("cpu".equals(p) || "gpu".equals(p) || "ram".equals(p) || "hba".equals(p) || "nic".equals(p) || "ap".equals(p) || "mbc".equals(p)) {
+            } else if ("cpu".equals(p) || "gpu".equals(p) || "ram".equals(p) || "hba".equals(p)
+                    || "nic".equals(p) || "ap".equals(p) || "mbc".equals(p)
+                    || "hdd".equals(p) || "ssd".equals(p) || "sata".equals(p) || "sas".equals(p)
+                    || "lff".equals(p) || "sff".equals(p)) {
                 sb.append(p.toUpperCase(Locale.ROOT));
+            } else if ("nvme".equals(p)) {
+                sb.append("NVMe");
             } else {
                 sb.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1));
             }

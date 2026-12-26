@@ -87,6 +87,7 @@ public final class ServerBenchStateController<S> {
     private boolean unpackingGuard;
     private boolean editingExistingServer;
     private boolean suppressNextUnpack;
+    private int storagePriority;
     private S guardedOutputSnapshot;
 
     public ServerBenchStateController(SlotStore<S> store, StackAdapter<S> adapter) {
@@ -117,6 +118,22 @@ public final class ServerBenchStateController<S> {
 
     public boolean isSuppressNextUnpack() {
         return this.suppressNextUnpack;
+    }
+
+    public int getStoragePriority() {
+        return this.storagePriority;
+    }
+
+    public void setStoragePriority(int priority) {
+        this.storagePriority = Math.clamp(
+                priority,
+                ServerHardwareComponent.MIN_STORAGE_PRIORITY,
+                ServerHardwareComponent.MAX_STORAGE_PRIORITY
+        );
+    }
+
+    public void adjustStoragePriority(int delta) {
+        setStoragePriority(this.storagePriority + delta);
     }
 
     /**
@@ -373,6 +390,16 @@ public final class ServerBenchStateController<S> {
                         this.store.setItemRaw(ServerBenchEngine.SLOT_BEZEL, bezelStack);
                     }
                 }
+                Identifier[] fronts = plan.frontSlots();
+                for (int i = 0; i < fronts.length; i++) {
+                    if (fronts[i] != null && !HardwareProfileValidator.isBlankFrontModule(fronts[i])) {
+                        S frontStack = this.adapter.createStack(fronts[i]);
+                        if (!this.adapter.isEmpty(frontStack)) {
+                            this.store.setItemRaw(ServerBenchEngine.SLOT_FRONT_START + i, frontStack);
+                        }
+                    }
+                }
+                this.storagePriority = plan.storagePriority();
                 this.editingExistingServer = true;
                 this.suppressNextUnpack = false;
                 this.guardedOutputSnapshot = this.adapter.empty();
@@ -444,7 +471,7 @@ public final class ServerBenchStateController<S> {
     }
 
     /**
-     * Builds a pure {@link BenchSnapshot} from the current container slots {@code 0..98}.
+     * Builds a pure {@link BenchSnapshot} from the current container slots {@code 0..102}.
      */
     public BenchSnapshot buildSnapshot() {
         Identifier baseId = this.adapter.itemIdOf(this.store.getItem(ServerBenchEngine.SLOT_BASE));
@@ -477,7 +504,7 @@ public final class ServerBenchStateController<S> {
             if (!this.adapter.isEmpty(st)) {
                 Identifier id = this.adapter.itemIdOf(st);
                 if (id != null) {
-                    drives[i] = new DriveSlotInput(id, this.adapter.getDrivePartitionId(st));
+                    drives[i] = new DriveSlotInput(id, this.adapter.getDrivePartitionId(st), i);
                 }
             }
         }
@@ -487,7 +514,15 @@ public final class ServerBenchStateController<S> {
                 ? Optional.ofNullable(this.adapter.itemIdOf(bezelStack))
                 : Optional.empty();
 
-        return new BenchSnapshot(baseId, boardId, cpusOrBlades, rams, exps, drives, bezelId);
+        Identifier[] fronts = new Identifier[ServerBenchEngine.FRONT_SLOT_COUNT];
+        for (int i = 0; i < ServerBenchEngine.FRONT_SLOT_COUNT; i++) {
+            S st = this.store.getItem(ServerBenchEngine.SLOT_FRONT_START + i);
+            if (!this.adapter.isEmpty(st)) {
+                fronts[i] = this.adapter.itemIdOf(st);
+            }
+        }
+
+        return new BenchSnapshot(baseId, boardId, cpusOrBlades, rams, exps, drives, bezelId, fronts, this.storagePriority);
     }
 
     /**
@@ -547,6 +582,10 @@ public final class ServerBenchStateController<S> {
                 if (bezelConsumed) {
                     this.store.setItemRaw(ServerBenchEngine.SLOT_BEZEL, this.adapter.empty());
                 }
+                for (int i = ServerBenchEngine.SLOT_FRONT_START; i < ServerBenchEngine.TOTAL_PERSISTED_SLOTS; i++) {
+                    this.store.setItemRaw(i, this.adapter.empty());
+                }
+                this.storagePriority = 0;
             });
             return true;
         }
@@ -563,7 +602,7 @@ public final class ServerBenchStateController<S> {
             S resultStack = this.adapter.withBladeHardware(targetBlade, assembled.component());
 
             installAssembledOutput(resultStack, () -> {
-                // Consume only blade-relevant slots; leave any stray inactive slots (incl. bezel) intact.
+                // Consume only blade-relevant slots; leave any stray inactive slots (incl. bezel & front) intact.
                 this.store.setItemRaw(ServerBenchEngine.SLOT_BASE, this.adapter.empty());
                 for (int i = ServerBenchEngine.SLOT_CPU_START; i < ServerBenchEngine.SLOT_RAM_START; i++) {
                     this.store.setItemRaw(i, this.adapter.empty());
@@ -618,6 +657,9 @@ public final class ServerBenchStateController<S> {
             case RAM -> new SlotRange(ServerBenchEngine.SLOT_RAM_START, ServerBenchEngine.SLOT_EXP_START);
             case GPU, EXPANSION_CARD -> new SlotRange(ServerBenchEngine.SLOT_EXP_START, ServerBenchEngine.SLOT_DRIVE_START);
             case DRIVE -> new SlotRange(ServerBenchEngine.SLOT_DRIVE_START, ServerBenchEngine.TOTAL_BENCH_SLOTS);
+            case FRONT_MODULE -> layout.activeFrontSlots() > 0
+                    ? new SlotRange(ServerBenchEngine.SLOT_FRONT_START, ServerBenchEngine.SLOT_FRONT_START + layout.activeFrontSlots())
+                    : null;
             default -> null;
         };
     }
@@ -639,5 +681,6 @@ public final class ServerBenchStateController<S> {
         this.suppressNextUnpack = false;
         this.guardedOutputSnapshot = this.adapter.empty();
         this.editingExistingServer = false;
+        this.storagePriority = 0;
     }
 }

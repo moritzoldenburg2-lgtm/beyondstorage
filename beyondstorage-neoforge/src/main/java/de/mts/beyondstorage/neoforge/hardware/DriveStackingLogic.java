@@ -31,17 +31,29 @@ public final class DriveStackingLogic {
     }
 
     /**
-     * Returns {@code true} for {@code item_drive_t1..t6} and {@code fluid_drive_t1..t6}.
+     * Returns {@code true} for the 30 storage drive item paths:
+     * {@code hdd_item/fluid_t1..t6}, {@code sata_ssd_item/fluid_t1..t3},
+     * {@code sas_ssd_item/fluid_t1..t3}, and {@code nvme_item/fluid_t1..t3}.
      */
     public static boolean isDrivePath(@Nullable String path) {
         if (path == null || path.isEmpty()) {
             return false;
         }
-        for (int tier = 1; tier <= 6; tier++) {
-            if (path.equals("item_drive_t" + tier) || path.equals("fluid_drive_t" + tier)) {
-                return true;
-            }
+        return matchesTieredDrive(path, "hdd_item_t", 6)
+                || matchesTieredDrive(path, "hdd_fluid_t", 6)
+                || matchesTieredDrive(path, "sata_ssd_item_t", 3)
+                || matchesTieredDrive(path, "sata_ssd_fluid_t", 3)
+                || matchesTieredDrive(path, "sas_ssd_item_t", 3)
+                || matchesTieredDrive(path, "sas_ssd_fluid_t", 3)
+                || matchesTieredDrive(path, "nvme_item_t", 3)
+                || matchesTieredDrive(path, "nvme_fluid_t", 3);
+    }
+
+    private static boolean matchesTieredDrive(String path, String prefix, int maxTier) {
+        if (!path.startsWith(prefix) || path.length() != prefix.length() + 1) {
+            return false;
         }
-        return false;
+        char tier = path.charAt(prefix.length());
+        return tier >= '1' && tier <= (char) ('0' + maxTier);
     }
 }

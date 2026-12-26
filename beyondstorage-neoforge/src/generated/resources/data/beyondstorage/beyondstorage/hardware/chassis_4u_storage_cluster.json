@@ -1,0 +1,25 @@
+{
+  "category": "chassis",
+  "compatibility": {
+    "allowed_front_modules": [
+      "beyondstorage:front_blank",
+      "beyondstorage:front_fan"
+    ],
+    "chassis_tag": "storage_cluster",
+    "pullout_capable": true,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:chassis_4u_storage_cluster",
+  "slots": {
+    "front_slots": 4,
+    "internal_sata_sas_bays": 60,
+    "max_drive_bays": 60,
+    "max_expansion_slots": 3
+  },
+  "stats": {
+    "fe_per_tick": 65,
+    "height_u": 4,
+    "idle_heat_hu": 50,
+    "load_heat_hu": 50
+  }
+}

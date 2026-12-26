@@ -398,6 +398,24 @@ public final class NetworkState {
                 effSum += rack.getLastEfficiency();
             }
         }
+
+        // Update per-server storage bandwidth budgets scaled by rack thermal efficiency.
+        this.storagePool.resetServerBandwidthTick();
+        for (int i = 0; i < rCount; i++) {
+            RackState rack = rackArr[i];
+            double rackEff = rack.getLastEfficiency();
+            for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
+                RackModuleSpec mod = rack.getModuleAtBaseU(u);
+                if (mod != null && mod.getKind() == RackModuleKind.SERVER) {
+                    long maxBw = mod.getMaxStorageBwUnitsPerTick();
+                    if (maxBw > 0L) {
+                        long effectiveBw = !powered ? 0L : (long) Math.floor((double) maxBw * rackEff);
+                        this.storagePool.configureServerBandwidth(mod.getModuleId(), effectiveBw);
+                    }
+                }
+            }
+        }
+
         double effectiveScale = !powered
                 ? 0.0
                 : (computeRackCount > 0 ? effSum / computeRackCount : 1.0);
@@ -621,6 +639,8 @@ public final class NetworkState {
         long totalGpuMaxGraphNodes = 0L;
         int researchBonusBps = 0;
 
+        this.storagePool.clearServerBandwidths();
+
         for (int i = 0; i < rCount; i++) {
             RackState rack = rackArr[i];
             if (rack.hasCoolingTower()) {
@@ -640,6 +660,8 @@ public final class NetworkState {
                 } else if (kind == RackModuleKind.POWER) {
                     upsCap = saturatingAdd(upsCap, mod.getEnergyCapacityFe());
                     upsIo = saturatingAdd(upsIo, mod.getEnergyIoPerTick());
+                } else if (kind == RackModuleKind.SERVER && mod.getMaxStorageBwUnitsPerTick() > 0L) {
+                    this.storagePool.configureServerBandwidth(mod.getModuleId(), mod.getMaxStorageBwUnitsPerTick());
                 }
 
                 ComputeProfile cp = mod.getComputeProfile();

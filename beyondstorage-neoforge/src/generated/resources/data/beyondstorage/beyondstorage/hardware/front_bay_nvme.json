@@ -1,0 +1,12 @@
+{
+  "category": "front_module",
+  "item": "beyondstorage:front_bay_nvme",
+  "slots": {
+    "front_nvme_bays": 8
+  },
+  "stats": {
+    "fe_per_tick": 15,
+    "idle_heat_hu": 8,
+    "load_heat_hu": 8
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:ender_chest",
+    "E": "beyondstorage:gold_trace",
+    "H": "beyondstorage:graphite_heatspreader",
+    "I": "minecraft:iron_ingot",
+    "O": "beyondstorage:optic_bus",
+    "R": "minecraft:iron_bars"
+  },
+  "pattern": [
+    "ORO",
+    "EBE",
+    "IHI"
+  ],
+  "result": {
+    "id": "beyondstorage:front_bay_nvme"
+  }
+}

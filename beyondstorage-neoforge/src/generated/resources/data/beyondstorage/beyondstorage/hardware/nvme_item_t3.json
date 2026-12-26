@@ -1,0 +1,16 @@
+{
+  "category": "drive",
+  "compatibility": {
+    "form_factor": "nvme",
+    "storage_interface": "nvme"
+  },
+  "item": "beyondstorage:nvme_item_t3",
+  "stats": {
+    "drive_bandwidth_per_tick": 16384,
+    "drive_capacity": 1048576,
+    "drive_kind": "item",
+    "fe_per_tick": 128,
+    "idle_heat_hu": 6,
+    "load_heat_hu": 14
+  }
+}

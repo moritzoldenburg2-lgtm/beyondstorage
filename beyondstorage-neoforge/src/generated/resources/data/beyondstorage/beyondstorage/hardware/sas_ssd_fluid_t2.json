@@ -1,0 +1,16 @@
+{
+  "category": "drive",
+  "compatibility": {
+    "form_factor": "sff",
+    "storage_interface": "sas"
+  },
+  "item": "beyondstorage:sas_ssd_fluid_t2",
+  "stats": {
+    "drive_bandwidth_per_tick": 1024,
+    "drive_capacity": 512000,
+    "drive_kind": "fluid",
+    "fe_per_tick": 36,
+    "idle_heat_hu": 3,
+    "load_heat_hu": 6
+  }
+}

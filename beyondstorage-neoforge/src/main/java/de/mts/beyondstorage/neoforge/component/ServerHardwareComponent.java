@@ -25,8 +25,13 @@ public record ServerHardwareComponent(
         List<Identifier> gpuIds,
         List<Identifier> cardIds,
         List<DriveRef> drives,
-        Optional<Identifier> bezelId
+        Optional<Identifier> bezelId,
+        List<Identifier> frontModules,
+        int storagePriority
 ) {
+    public static final int MIN_STORAGE_PRIORITY = -100;
+    public static final int MAX_STORAGE_PRIORITY = 100;
+
     public static final Codec<ServerHardwareComponent> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Identifier.CODEC.fieldOf("chassis_id").forGetter(ServerHardwareComponent::chassisId),
             Identifier.CODEC.fieldOf("board_id").forGetter(ServerHardwareComponent::boardId),
@@ -35,7 +40,9 @@ public record ServerHardwareComponent(
             Identifier.CODEC.listOf().optionalFieldOf("gpu_ids", List.of()).forGetter(ServerHardwareComponent::gpuIds),
             Identifier.CODEC.listOf().optionalFieldOf("card_ids", List.of()).forGetter(ServerHardwareComponent::cardIds),
             DriveRef.CODEC.listOf().optionalFieldOf("drives", List.of()).forGetter(ServerHardwareComponent::drives),
-            Identifier.CODEC.optionalFieldOf("bezel_id").forGetter(ServerHardwareComponent::bezelId)
+            Identifier.CODEC.optionalFieldOf("bezel_id").forGetter(ServerHardwareComponent::bezelId),
+            Identifier.CODEC.listOf().optionalFieldOf("front_modules", List.of()).forGetter(ServerHardwareComponent::frontModules),
+            Codec.INT.optionalFieldOf("storage_priority", 0).forGetter(ServerHardwareComponent::storagePriority)
     ).apply(instance, ServerHardwareComponent::new));
 
     public static final StreamCodec<ByteBuf, ServerHardwareComponent> STREAM_CODEC = StreamCodec.composite(
@@ -47,6 +54,8 @@ public record ServerHardwareComponent(
             Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()), ServerHardwareComponent::cardIds,
             DriveRef.STREAM_CODEC.apply(ByteBufCodecs.list()), ServerHardwareComponent::drives,
             ByteBufCodecs.optional(Identifier.STREAM_CODEC), ServerHardwareComponent::bezelId,
+            Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()), ServerHardwareComponent::frontModules,
+            ByteBufCodecs.VAR_INT, ServerHardwareComponent::storagePriority,
             ServerHardwareComponent::new
     );
 
@@ -59,7 +68,20 @@ public record ServerHardwareComponent(
             List<Identifier> cardIds,
             List<DriveRef> drives
     ) {
-        this(chassisId, boardId, cpuOrBladeIds, ramIds, gpuIds, cardIds, drives, Optional.empty());
+        this(chassisId, boardId, cpuOrBladeIds, ramIds, gpuIds, cardIds, drives, Optional.empty(), List.of(), 0);
+    }
+
+    public ServerHardwareComponent(
+            Identifier chassisId,
+            Identifier boardId,
+            List<InstalledBlade> cpuOrBladeIds,
+            List<Identifier> ramIds,
+            List<Identifier> gpuIds,
+            List<Identifier> cardIds,
+            List<DriveRef> drives,
+            Optional<Identifier> bezelId
+    ) {
+        this(chassisId, boardId, cpuOrBladeIds, ramIds, gpuIds, cardIds, drives, bezelId, List.of(), 0);
     }
 
     public ServerHardwareComponent {
@@ -71,6 +93,8 @@ public record ServerHardwareComponent(
         cardIds = List.copyOf(cardIds);
         drives = List.copyOf(drives);
         Objects.requireNonNull(bezelId, "bezelId");
+        frontModules = (frontModules == null) ? List.of() : List.copyOf(frontModules);
+        storagePriority = Math.clamp(storagePriority, MIN_STORAGE_PRIORITY, MAX_STORAGE_PRIORITY);
     }
 
     public ServerHardwareComponent withBezel(Optional<Identifier> bezel) {
@@ -86,7 +110,9 @@ public record ServerHardwareComponent(
                 this.gpuIds,
                 this.cardIds,
                 this.drives,
-                normalized
+                normalized,
+                this.frontModules,
+                this.storagePriority
         );
     }
 
@@ -100,7 +126,44 @@ public record ServerHardwareComponent(
                 this.gpuIds,
                 this.cardIds,
                 newDrives,
-                this.bezelId
+                this.bezelId,
+                this.frontModules,
+                this.storagePriority
+        );
+    }
+
+    public ServerHardwareComponent withFrontModules(List<Identifier> newFrontModules) {
+        Objects.requireNonNull(newFrontModules, "newFrontModules");
+        return new ServerHardwareComponent(
+                this.chassisId,
+                this.boardId,
+                this.cpuOrBladeIds,
+                this.ramIds,
+                this.gpuIds,
+                this.cardIds,
+                this.drives,
+                this.bezelId,
+                newFrontModules,
+                this.storagePriority
+        );
+    }
+
+    public ServerHardwareComponent withStoragePriority(int newPriority) {
+        int clamped = Math.clamp(newPriority, MIN_STORAGE_PRIORITY, MAX_STORAGE_PRIORITY);
+        if (this.storagePriority == clamped) {
+            return this;
+        }
+        return new ServerHardwareComponent(
+                this.chassisId,
+                this.boardId,
+                this.cpuOrBladeIds,
+                this.ramIds,
+                this.gpuIds,
+                this.cardIds,
+                this.drives,
+                this.bezelId,
+                this.frontModules,
+                clamped
         );
     }
 
@@ -137,25 +200,40 @@ public record ServerHardwareComponent(
     }
 
     /**
-     * Compact storage-drive reference carrying only the drive item ID and its core {@code partitionId}.
+     * Compact storage-drive reference carrying the drive item ID, its core {@code partitionId},
+     * and an optional physical {@code bayIndex} ({@code -1} when unassigned/legacy).
      */
     public record DriveRef(
             Identifier driveItemId,
-            long partitionId
+            long partitionId,
+            int bayIndex
     ) {
         public static final Codec<DriveRef> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Identifier.CODEC.fieldOf("drive_item_id").forGetter(DriveRef::driveItemId),
-                Codec.LONG.fieldOf("partition_id").forGetter(DriveRef::partitionId)
+                Codec.LONG.fieldOf("partition_id").forGetter(DriveRef::partitionId),
+                Codec.INT.optionalFieldOf("bay_index", -1).forGetter(DriveRef::bayIndex)
         ).apply(instance, DriveRef::new));
 
         public static final StreamCodec<ByteBuf, DriveRef> STREAM_CODEC = StreamCodec.composite(
                 Identifier.STREAM_CODEC, DriveRef::driveItemId,
                 ByteBufCodecs.VAR_LONG, DriveRef::partitionId,
+                ByteBufCodecs.VAR_INT, DriveRef::bayIndex,
                 DriveRef::new
         );
 
+        public DriveRef(Identifier driveItemId, long partitionId) {
+            this(driveItemId, partitionId, -1);
+        }
+
         public DriveRef {
             Objects.requireNonNull(driveItemId, "driveItemId");
+        }
+
+        public DriveRef withBayIndex(int newBayIndex) {
+            if (this.bayIndex == newBayIndex) {
+                return this;
+            }
+            return new DriveRef(this.driveItemId, this.partitionId, newBayIndex);
         }
     }
 }

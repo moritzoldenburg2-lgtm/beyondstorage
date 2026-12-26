@@ -38,7 +38,7 @@ class MultiServerBezelRegressionTest {
                 List.of(id("ram_ddr2")),
                 List.of(),
                 List.of(),
-                List.of(new ServerHardwareComponent.DriveRef(id("item_drive_t1"), 11L)),
+                List.of(new ServerHardwareComponent.DriveRef(id("hdd_item_t1"), 11L)),
                 bezelId
         );
     }
@@ -48,7 +48,7 @@ class MultiServerBezelRegressionTest {
         Identifier bezel = id("bezel_supermicro");
         ServerHardwareComponent original = serverWithBezel(Optional.of(bezel));
         ServerHardwareComponent cloned = original.withDrives(List.of(
-                new ServerHardwareComponent.DriveRef(id("item_drive_t1"), 99L)
+                new ServerHardwareComponent.DriveRef(id("hdd_item_t1"), 99L)
         ));
         assertEquals(Optional.of(bezel), cloned.bezelId());
         assertEquals(99L, cloned.drives().getFirst().partitionId());

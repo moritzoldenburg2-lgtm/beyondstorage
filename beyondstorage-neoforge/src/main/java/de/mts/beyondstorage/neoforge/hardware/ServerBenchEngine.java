@@ -40,7 +40,9 @@ public final class ServerBenchEngine {
     public static final int DRIVE_SLOT_COUNT = 60;
     public static final int TOTAL_BENCH_SLOTS = 98;
     public static final int SLOT_BEZEL = 98;
-    public static final int TOTAL_PERSISTED_SLOTS = 99;
+    public static final int SLOT_FRONT_START = 99;
+    public static final int FRONT_SLOT_COUNT = 4;
+    public static final int TOTAL_PERSISTED_SLOTS = 103;
 
     public static final int DRIVES_PER_ROW = 10;
     public static final int DRIVE_ROWS_PER_PAGE = 2;
@@ -51,6 +53,7 @@ public final class ServerBenchEngine {
     public static final Identifier SERVER_2U_ID = Identifier.fromNamespaceAndPath("beyondstorage", "server_2u");
     public static final Identifier SERVER_3U_ID = Identifier.fromNamespaceAndPath("beyondstorage", "server_3u");
     public static final Identifier SERVER_4U_ID = Identifier.fromNamespaceAndPath("beyondstorage", "server_4u");
+    public static final Identifier AIR_ID = Identifier.fromNamespaceAndPath("minecraft", "air");
 
     private static final int DEFAULT_MAX_BLADES = 4;
     private static final int DEFAULT_BLADE_CPU_SOCKETS = 2;
@@ -68,7 +71,11 @@ public final class ServerBenchEngine {
         BLADE_MODE
     }
 
-    public record DriveSlotInput(Identifier itemId, long partitionId) {
+    public record DriveSlotInput(Identifier itemId, long partitionId, int bayIndex) {
+        public DriveSlotInput(Identifier itemId, long partitionId) {
+            this(itemId, partitionId, -1);
+        }
+
         public DriveSlotInput {
             Objects.requireNonNull(itemId, "itemId");
         }
@@ -96,7 +103,9 @@ public final class ServerBenchEngine {
             Identifier[] ramSlots,
             Identifier[] expansionSlots,
             DriveSlotInput[] driveSlots,
-            Optional<Identifier> bezelId
+            Optional<Identifier> bezelId,
+            Identifier[] frontSlots,
+            int storagePriority
     ) {
         public BenchSnapshot(
                 @Nullable Identifier baseId,
@@ -106,7 +115,21 @@ public final class ServerBenchEngine {
                 Identifier[] expansionSlots,
                 DriveSlotInput[] driveSlots
         ) {
-            this(baseId, boardId, cpuOrBladeSlots, ramSlots, expansionSlots, driveSlots, Optional.empty());
+            this(baseId, boardId, cpuOrBladeSlots, ramSlots, expansionSlots, driveSlots,
+                    Optional.empty(), new Identifier[FRONT_SLOT_COUNT], 0);
+        }
+
+        public BenchSnapshot(
+                @Nullable Identifier baseId,
+                @Nullable Identifier boardId,
+                BladeSlotInput[] cpuOrBladeSlots,
+                Identifier[] ramSlots,
+                Identifier[] expansionSlots,
+                DriveSlotInput[] driveSlots,
+                Optional<Identifier> bezelId
+        ) {
+            this(baseId, boardId, cpuOrBladeSlots, ramSlots, expansionSlots, driveSlots,
+                    bezelId, new Identifier[FRONT_SLOT_COUNT], 0);
         }
 
         public BenchSnapshot {
@@ -115,6 +138,12 @@ public final class ServerBenchEngine {
             expansionSlots = copyFixed(expansionSlots, EXP_SLOT_COUNT, Identifier[]::new);
             driveSlots = copyFixed(driveSlots, DRIVE_SLOT_COUNT, DriveSlotInput[]::new);
             bezelId = (bezelId == null) ? Optional.empty() : bezelId;
+            frontSlots = copyFixed(frontSlots, FRONT_SLOT_COUNT, Identifier[]::new);
+            storagePriority = Math.clamp(
+                    storagePriority,
+                    ServerHardwareComponent.MIN_STORAGE_PRIORITY,
+                    ServerHardwareComponent.MAX_STORAGE_PRIORITY
+            );
         }
 
         public static BenchSnapshot empty() {
@@ -125,7 +154,9 @@ public final class ServerBenchEngine {
                     new Identifier[RAM_SLOT_COUNT],
                     new Identifier[EXP_SLOT_COUNT],
                     new DriveSlotInput[DRIVE_SLOT_COUNT],
-                    Optional.empty()
+                    Optional.empty(),
+                    new Identifier[FRONT_SLOT_COUNT],
+                    0
             );
         }
 
@@ -148,6 +179,11 @@ public final class ServerBenchEngine {
         public DriveSlotInput[] driveSlots() {
             return this.driveSlots.clone();
         }
+
+        @Override
+        public Identifier[] frontSlots() {
+            return this.frontSlots.clone();
+        }
     }
 
     public record BenchLayout(
@@ -159,7 +195,8 @@ public final class ServerBenchEngine {
             int activeExpansionSlots,
             int activeDriveBays,
             boolean[] expansionBlockedByDualGpu,
-            int dualGpuLockedMask
+            int dualGpuLockedMask,
+            int activeFrontSlots
     ) {
         public static final BenchLayout STANDBY = new BenchLayout(
                 BenchMode.NONE,
@@ -170,8 +207,24 @@ public final class ServerBenchEngine {
                 0,
                 0,
                 new boolean[EXP_SLOT_COUNT],
+                0,
                 0
         );
+
+        public BenchLayout(
+                BenchMode mode,
+                boolean boardActive,
+                boolean bladeBackplane,
+                int activeCpuOrBladeSlots,
+                int activeRamSlots,
+                int activeExpansionSlots,
+                int activeDriveBays,
+                boolean[] expansionBlockedByDualGpu,
+                int dualGpuLockedMask
+        ) {
+            this(mode, boardActive, bladeBackplane, activeCpuOrBladeSlots, activeRamSlots,
+                    activeExpansionSlots, activeDriveBays, expansionBlockedByDualGpu, dualGpuLockedMask, 0);
+        }
 
         public BenchLayout {
             Objects.requireNonNull(mode, "mode");
@@ -180,6 +233,7 @@ public final class ServerBenchEngine {
                 System.arraycopy(expansionBlockedByDualGpu, 0, copy, 0, Math.min(EXP_SLOT_COUNT, expansionBlockedByDualGpu.length));
             }
             expansionBlockedByDualGpu = copy;
+            activeFrontSlots = Math.clamp(activeFrontSlots, 0, FRONT_SLOT_COUNT);
         }
 
         @Override
@@ -209,6 +263,12 @@ public final class ServerBenchEngine {
             return driveIndex >= 0 && driveIndex < this.activeDriveBays;
         }
 
+        public boolean isFrontSlotActive(int frontIndex) {
+            return this.mode == BenchMode.SERVER_MODE
+                    && frontIndex >= 0
+                    && frontIndex < this.activeFrontSlots;
+        }
+
         public boolean isBenchSlotActive(int slotIndex) {
             if (slotIndex == SLOT_BASE) {
                 return true;
@@ -230,6 +290,9 @@ public final class ServerBenchEngine {
             }
             if (slotIndex == SLOT_BEZEL) {
                 return this.mode == BenchMode.SERVER_MODE;
+            }
+            if (slotIndex >= SLOT_FRONT_START && slotIndex < TOTAL_PERSISTED_SLOTS) {
+                return isFrontSlotActive(slotIndex - SLOT_FRONT_START);
             }
             return false;
         }
@@ -316,14 +379,34 @@ public final class ServerBenchEngine {
             BladeSlotInput[] cpuOrBladeSlots,
             Identifier[] ramSlots,
             Identifier[] expansionSlots,
-            DriveSlotInput[] driveSlots
+            DriveSlotInput[] driveSlots,
+            Identifier[] frontSlots,
+            int storagePriority
     ) {
+        public UnpackedServerPlan(
+                Identifier chassisId,
+                @Nullable Identifier boardId,
+                BladeSlotInput[] cpuOrBladeSlots,
+                Identifier[] ramSlots,
+                Identifier[] expansionSlots,
+                DriveSlotInput[] driveSlots
+        ) {
+            this(chassisId, boardId, cpuOrBladeSlots, ramSlots, expansionSlots, driveSlots,
+                    new Identifier[FRONT_SLOT_COUNT], 0);
+        }
+
         public UnpackedServerPlan {
             Objects.requireNonNull(chassisId, "chassisId");
             cpuOrBladeSlots = copyFixed(cpuOrBladeSlots, CPU_SLOT_COUNT, BladeSlotInput[]::new);
             ramSlots = copyFixed(ramSlots, RAM_SLOT_COUNT, Identifier[]::new);
             expansionSlots = copyFixed(expansionSlots, EXP_SLOT_COUNT, Identifier[]::new);
             driveSlots = copyFixed(driveSlots, DRIVE_SLOT_COUNT, DriveSlotInput[]::new);
+            frontSlots = copyFixed(frontSlots, FRONT_SLOT_COUNT, Identifier[]::new);
+            storagePriority = Math.clamp(
+                    storagePriority,
+                    ServerHardwareComponent.MIN_STORAGE_PRIORITY,
+                    ServerHardwareComponent.MAX_STORAGE_PRIORITY
+            );
         }
 
         @Override
@@ -344,6 +427,11 @@ public final class ServerBenchEngine {
         @Override
         public DriveSlotInput[] driveSlots() {
             return this.driveSlots.clone();
+        }
+
+        @Override
+        public Identifier[] frontSlots() {
+            return this.frontSlots.clone();
         }
     }
 
@@ -452,6 +540,9 @@ public final class ServerBenchEngine {
 
         // SERVER_MODE
         HardwareDefinition chassisDef = lookup.findByItem(snapshot.baseId).orElse(null);
+        int activeFrontSlots = (chassisDef != null)
+                ? Math.max(0, Math.min(FRONT_SLOT_COUNT, chassisDef.slots().frontSlots()))
+                : 0;
         HardwareDefinition boardDef = (snapshot.boardId != null)
                 ? lookup.findByItem(snapshot.boardId).orElse(null)
                 : null;
@@ -465,7 +556,8 @@ public final class ServerBenchEngine {
                     0,
                     0,
                     new boolean[EXP_SLOT_COUNT],
-                    0
+                    0,
+                    activeFrontSlots
             );
         }
 
@@ -484,7 +576,8 @@ public final class ServerBenchEngine {
                     0,
                     0,
                     new boolean[EXP_SLOT_COUNT],
-                    0
+                    0,
+                    activeFrontSlots
             );
         }
 
@@ -499,6 +592,10 @@ public final class ServerBenchEngine {
         int lockedMask = 0;
         int hbaDriveBays = 0;
         int expanderDriveBays = 0;
+        int addSataPorts = 0;
+        int addSasPorts = 0;
+        int addNvmeLanes = 0;
+        int addInternalNvmeBays = 0;
 
         for (int k = 0; k < EXP_SLOT_COUNT; k++) {
             if (blocked[k]) {
@@ -518,21 +615,60 @@ public final class ServerBenchEngine {
                 lockedMask |= (1 << (k + 1));
             }
             if (cat == HardwareCategory.EXPANSION_CARD && k < activeExp) {
-                int add = Math.max(0, expDef.modifiers().addDriveBays());
+                HardwareDefinition.Modifiers mod = expDef.modifiers();
+                int add = Math.max(0, mod.addDriveBays());
                 if (expDef.compatibility().requiresStorageController()) {
                     expanderDriveBays += add;
                 } else {
                     hbaDriveBays += add;
                 }
+                addSataPorts += Math.max(0, mod.addSataPorts());
+                addSasPorts += Math.max(0, mod.addSasPorts());
+                addNvmeLanes += Math.max(0, mod.addNvmeLanes());
+                addInternalNvmeBays += Math.max(0, mod.addInternalNvmeBays());
             }
         }
 
-        boolean hasStorageController = boardDef.slots().onboardDrivePorts() > 0 || hbaDriveBays > 0;
-        int bonusDriveBays = hbaDriveBays + (hasStorageController ? expanderDriveBays : 0);
-        int activeDrives = Math.max(0, Math.min(
-                DRIVE_SLOT_COUNT,
-                Math.min(chassisDef.slots().maxDriveBays(), boardDef.slots().onboardDrivePorts() + bonusDriveBays)
-        ));
+        int frontLffBays = 0;
+        int frontSffBays = 0;
+        int frontNvmeBays = 0;
+        for (int f = 0; f < activeFrontSlots; f++) {
+            Identifier frontId = snapshot.frontSlots[f];
+            if (frontId == null || HardwareProfileValidator.isBlankFrontModule(frontId)) {
+                continue;
+            }
+            HardwareDefinition frontDef = lookup.findByItem(frontId).orElse(null);
+            if (frontDef != null && frontDef.parsedCategory().orElse(null) == HardwareCategory.FRONT_MODULE) {
+                frontLffBays += Math.max(0, frontDef.slots().frontLffBays());
+                frontSffBays += Math.max(0, frontDef.slots().frontSffBays());
+                frontNvmeBays += Math.max(0, frontDef.slots().frontNvmeBays());
+            }
+        }
+
+        int lffBays = frontLffBays + Math.max(0, chassisDef.slots().internalSataSasBays());
+        int sataPorts = Math.max(0, boardDef.slots().onboardDrivePorts()) + addSataPorts + hbaDriveBays;
+        int sasPorts = Math.max(0, boardDef.slots().onboardSataSasPorts()) + addSasPorts;
+        boolean usesModernLayout = (lffBays + frontSffBays + frontNvmeBays + addInternalNvmeBays
+                + chassisDef.slots().frontSlots() + boardDef.slots().onboardSataSasPorts()
+                + addSataPorts + addSasPorts + addNvmeLanes) > 0;
+
+        int activeDrives;
+        if (usesModernLayout) {
+            int maxFromBaysAndPorts = Math.min(lffBays + frontSffBays, sataPorts + sasPorts)
+                    + addInternalNvmeBays
+                    + Math.min(frontNvmeBays, addNvmeLanes);
+            int cap = chassisDef.slots().maxDriveBays() > 0
+                    ? Math.min(chassisDef.slots().maxDriveBays(), maxFromBaysAndPorts)
+                    : maxFromBaysAndPorts;
+            activeDrives = Math.max(0, Math.min(DRIVE_SLOT_COUNT, cap));
+        } else {
+            boolean hasStorageController = boardDef.slots().onboardDrivePorts() > 0 || hbaDriveBays > 0;
+            int bonusDriveBays = hbaDriveBays + (hasStorageController ? expanderDriveBays : 0);
+            activeDrives = Math.max(0, Math.min(
+                    DRIVE_SLOT_COUNT,
+                    Math.min(chassisDef.slots().maxDriveBays(), boardDef.slots().onboardDrivePorts() + bonusDriveBays)
+            ));
+        }
 
         return new BenchLayout(
                 BenchMode.SERVER_MODE,
@@ -543,7 +679,8 @@ public final class ServerBenchEngine {
                 activeExp,
                 activeDrives,
                 blocked,
-                lockedMask
+                lockedMask,
+                activeFrontSlots
         );
     }
 
@@ -614,6 +751,20 @@ public final class ServerBenchEngine {
             int idx = slotIndex - SLOT_DRIVE_START;
             return layout.isDriveSlotActive(idx) && cat == HardwareCategory.DRIVE;
         }
+        if (slotIndex >= SLOT_FRONT_START && slotIndex < TOTAL_PERSISTED_SLOTS) {
+            int idx = slotIndex - SLOT_FRONT_START;
+            if (!layout.isFrontSlotActive(idx) || cat != HardwareCategory.FRONT_MODULE) {
+                return false;
+            }
+            if (currentSnapshot.baseId() != null) {
+                HardwareDefinition chassisDef = lookup.findByItem(currentSnapshot.baseId()).orElse(null);
+                if (chassisDef != null
+                        && !HardwareProfileValidator.isAllowedFrontModule(chassisDef.compatibility().allowedFrontModules(), itemId)) {
+                    return false;
+                }
+            }
+            return true;
+        }
         return false;
     }
 
@@ -659,12 +810,42 @@ public final class ServerBenchEngine {
 
         DriveSlotInput[] driveSlots = new DriveSlotInput[DRIVE_SLOT_COUNT];
         List<ServerHardwareComponent.DriveRef> drives = hw.drives();
-        for (int i = 0; i < Math.min(DRIVE_SLOT_COUNT, drives.size()); i++) {
-            ServerHardwareComponent.DriveRef ref = drives.get(i);
-            driveSlots[i] = new DriveSlotInput(ref.driveItemId(), ref.partitionId());
+        int fallbackCursor = 0;
+        for (ServerHardwareComponent.DriveRef ref : drives) {
+            int bay = ref.bayIndex();
+            if (bay >= 0 && bay < DRIVE_SLOT_COUNT && driveSlots[bay] == null) {
+                driveSlots[bay] = new DriveSlotInput(ref.driveItemId(), ref.partitionId(), bay);
+            } else {
+                while (fallbackCursor < DRIVE_SLOT_COUNT && driveSlots[fallbackCursor] != null) {
+                    fallbackCursor++;
+                }
+                if (fallbackCursor < DRIVE_SLOT_COUNT) {
+                    driveSlots[fallbackCursor] = new DriveSlotInput(ref.driveItemId(), ref.partitionId(), fallbackCursor);
+                    fallbackCursor++;
+                }
+            }
         }
 
-        return new UnpackedServerPlan(hw.chassisId(), hw.boardId(), cpuOrBladeSlots, ramSlots, expansionSlots, driveSlots);
+        Identifier[] frontSlots = new Identifier[FRONT_SLOT_COUNT];
+        List<Identifier> frontModules = hw.frontModules();
+        for (int i = 0; i < Math.min(FRONT_SLOT_COUNT, frontModules.size()); i++) {
+            Identifier fid = frontModules.get(i);
+            // Leave blank air/empty slots null so unpacking never materializes free front_blank items.
+            if (fid != null && !HardwareProfileValidator.isBlankFrontModule(fid)) {
+                frontSlots[i] = fid;
+            }
+        }
+
+        return new UnpackedServerPlan(
+                hw.chassisId(),
+                hw.boardId(),
+                cpuOrBladeSlots,
+                ramSlots,
+                expansionSlots,
+                driveSlots,
+                frontSlots,
+                hw.storagePriority()
+        );
     }
 
     /**
@@ -800,12 +981,15 @@ public final class ServerBenchEngine {
         long totalItemCap = 0L;
         long totalFluidCap = 0L;
 
-        for (DriveSlotInput d : snapshot.driveSlots) {
+        for (int slotIdx = 0; slotIdx < snapshot.driveSlots.length; slotIdx++) {
+            DriveSlotInput d = snapshot.driveSlots[slotIdx];
             if (d == null) {
                 continue;
             }
-            presentDrives.add(d);
-            dryRunDriveRefs.add(new ServerHardwareComponent.DriveRef(d.itemId(), d.partitionId() > 0L ? d.partitionId() : 0L));
+            int bay = d.bayIndex() >= 0 ? d.bayIndex() : slotIdx;
+            DriveSlotInput indexed = (d.bayIndex() == bay) ? d : new DriveSlotInput(d.itemId(), d.partitionId(), bay);
+            presentDrives.add(indexed);
+            dryRunDriveRefs.add(new ServerHardwareComponent.DriveRef(d.itemId(), d.partitionId() > 0L ? d.partitionId() : 0L, bay));
             HardwareDefinition driveDef = lookup.findByItem(d.itemId()).orElse(null);
             if (driveDef != null && driveDef.parsedCategory().orElse(null) == HardwareCategory.DRIVE) {
                 long cap = scaleDriveCapacity(driveDef, effectiveScaling);
@@ -815,6 +999,18 @@ public final class ServerBenchEngine {
                     totalItemCap += cap;
                 }
             }
+        }
+
+        int lastFront = -1;
+        for (int f = 0; f < snapshot.frontSlots.length; f++) {
+            if (snapshot.frontSlots[f] != null) {
+                lastFront = f;
+            }
+        }
+        List<Identifier> frontModuleList = new ArrayList<>(Math.max(0, lastFront + 1));
+        for (int f = 0; f <= lastFront; f++) {
+            Identifier fid = snapshot.frontSlots[f];
+            frontModuleList.add((fid != null) ? fid : AIR_ID);
         }
 
         Optional<Identifier> normalizedBezel = (snapshot.bezelId() != null
@@ -831,7 +1027,9 @@ public final class ServerBenchEngine {
                 gpuList,
                 cardList,
                 dryRunDriveRefs,
-                normalizedBezel
+                normalizedBezel,
+                frontModuleList,
+                snapshot.storagePriority()
         );
 
         HardwareValidationResult dryResult = HardwareProfileValidator.validate(dryRunComponent, lookup, effectiveScaling);
@@ -876,13 +1074,13 @@ public final class ServerBenchEngine {
         List<NewlyAllocatedDrive> newDrives = new ArrayList<>();
         for (DriveSlotInput d : presentDrives) {
             if (d.partitionId() > 0L) {
-                finalDriveRefs.add(new ServerHardwareComponent.DriveRef(d.itemId(), d.partitionId()));
+                finalDriveRefs.add(new ServerHardwareComponent.DriveRef(d.itemId(), d.partitionId(), d.bayIndex()));
             } else {
                 long newPid = partitionAllocator.getAsLong();
                 if (newPid <= 0L) {
                     throw new IllegalStateException("partitionAllocator returned invalid id: " + newPid);
                 }
-                finalDriveRefs.add(new ServerHardwareComponent.DriveRef(d.itemId(), newPid));
+                finalDriveRefs.add(new ServerHardwareComponent.DriveRef(d.itemId(), newPid, d.bayIndex()));
                 HardwareDefinition driveDef = lookup.findByItem(d.itemId()).orElseThrow();
                 int idleHeat = Math.max(0, (int) Math.round(
                         (double) driveDef.stats().idleHeatHu() * effectiveScaling.heatGenerationMultiplier()
@@ -910,7 +1108,9 @@ public final class ServerBenchEngine {
                 gpuList,
                 cardList,
                 finalDriveRefs,
-                normalizedBezel
+                normalizedBezel,
+                frontModuleList,
+                snapshot.storagePriority()
         );
         HardwareValidationResult finalResult = newDrives.isEmpty()
                 ? dryResult

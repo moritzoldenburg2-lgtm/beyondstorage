@@ -36,7 +36,7 @@ import java.util.Optional;
 /**
  * Builds all datapack registry entries for Beyond Storage:
  * <ul>
- *     <li>{@code beyondstorage:hardware} (106 definitions)</li>
+ *     <li>{@code beyondstorage:hardware} (136 definitions)</li>
  *     <li>{@code beyondstorage:research_profiles} (7 default profiles)</li>
  *     <li>Worldgen {@link ConfiguredFeature}, {@link PlacedFeature}, and {@link BiomeModifier}</li>
  * </ul>
@@ -83,19 +83,21 @@ public final class ModDatapackEntries {
 
     private static void bootstrapHardware(BootstrapContext<HardwareDefinition> ctx) {
         // ---------------------------------------------------------------------
-        // 8 Chassis
+        // 9 Chassis
         // ---------------------------------------------------------------------
-        regHw(ctx, chassis("chassis_1u", 1, 8, 1, "pcie_lp", Optional.empty(), 1, 10, 15));
-        regHw(ctx, chassis("chassis_2u", 2, 16, 3, "pcie_fh", Optional.empty(), 1, 20, 20));
-        regHw(ctx, chassis("chassis_3u", 3, 36, 5, "pcie_fh", Optional.empty(), 2, 35, 30));
-        regHw(ctx, chassis("chassis_4u", 4, 60, 8, "pcie_fh", Optional.empty(), 4, 50, 40));
-        regHw(ctx, chassis("chassis_2u_sxm", 2, 0, 4, "sxm2", Optional.of("sxm"), 4, 30, 25));
-        regHw(ctx, chassis("chassis_3u_sxm", 3, 0, 4, "sxm2", Optional.of("sxm"), 4, 40, 35));
-        regHw(ctx, chassis("chassis_4u_sxm", 4, 0, 8, "sxm5", Optional.of("sxm"), 8, 80, 55));
-        regHw(ctx, chassis("chassis_4u_blade", 4, 0, 4, "blade_bay", Optional.of("blade"), 0, 80, 60));
+        regHw(ctx, chassis("chassis_1u", 1, 60, 1, 0, 1, "pcie_lp", Optional.empty(), List.of(), false, 1, 10, 15));
+        regHw(ctx, chassis("chassis_2u", 2, 60, 2, 0, 3, "pcie_fh", Optional.empty(), List.of(), false, 1, 20, 20));
+        regHw(ctx, chassis("chassis_3u", 3, 60, 3, 0, 5, "pcie_fh", Optional.empty(), List.of(), false, 2, 35, 30));
+        regHw(ctx, chassis("chassis_4u", 4, 60, 4, 0, 8, "pcie_fh", Optional.empty(), List.of(), false, 4, 50, 40));
+        regHw(ctx, chassis("chassis_2u_sxm", 2, 60, 0, 0, 4, "sxm2", Optional.of("sxm"), List.of(), false, 4, 30, 25));
+        regHw(ctx, chassis("chassis_3u_sxm", 3, 60, 0, 0, 4, "sxm2", Optional.of("sxm"), List.of(), false, 4, 40, 35));
+        regHw(ctx, chassis("chassis_4u_sxm", 4, 60, 0, 0, 8, "sxm5", Optional.of("sxm"), List.of(), false, 8, 80, 55));
+        regHw(ctx, chassis("chassis_4u_blade", 4, 0, 0, 0, 4, "blade_bay", Optional.of("blade"), List.of(), false, 0, 80, 60));
+        regHw(ctx, chassis("chassis_4u_storage_cluster", 4, 60, 4, 60, 3, "pcie_fh", Optional.of("storage_cluster"),
+                List.of("beyondstorage:front_blank", "beyondstorage:front_fan"), true, 0, 65, 50));
 
         // ---------------------------------------------------------------------
-        // 13 Boards (with pcie_lanes)
+        // 14 Boards (with pcie_lanes)
         // ---------------------------------------------------------------------
         HardwareDefinition.Synergy sxmSynergy = new HardwareDefinition.Synergy(2, 1.35, 1.25, 1.25);
 
@@ -112,6 +114,29 @@ public final class ModDatapackEntries {
         regHw(ctx, board("board_sxm2_quad", List.of("exon_g4", "mbc_g4"), 1, "ddr4", 4, 0, "sxm2", 4, 64, 2, Optional.of("sxm"), sxmSynergy, 110, 60));
         regHw(ctx, board("board_sxm5_octa", List.of("exon_g5", "mbc_g5"), 2, "ddr5", 8, 0, "sxm5", 8, 128, 4, Optional.of("sxm"), sxmSynergy, 180, 90));
         regHw(ctx, board("board_blade_backplane", List.of(), 0, "none", 0, 0, "blade_bay", 4, 128, 4, Optional.of("blade"), HardwareDefinition.Synergy.DEFAULT, 120, 60));
+        regHw(ctx, new HardwareDefinition(
+                id("board_storage_backplane"), "board",
+                new HardwareDefinition.Compatibility(
+                        4, Optional.of("storage_cluster"), Optional.empty(), Optional.empty(),
+                        List.of("exon_g3", "mbc_g3", "exon_g4", "mbc_g4", "exon_g5", "mbc_g5"),
+                        Optional.empty(), Optional.of("pcie_fh"), 1, 0, 0, 0, false,
+                        List.of("ddr4", "ddr5"), List.of(), Optional.empty(), Optional.empty(), false
+                ),
+                new HardwareDefinition.Slots(1, 4, 3, 0, 0, 0, 48, 0, 0, 0, 0, 0, 12),
+                HardwareDefinition.Synergy.DEFAULT,
+                HardwareDefinition.Modifiers.DEFAULT,
+                new HardwareDefinition.Stats(0, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
+                        0, 0, 0, 0L, 0L, 0, 0, 75, 40, 40, 0, 0)
+        ));
+
+        // ---------------------------------------------------------------------
+        // 5 Front Modules
+        // ---------------------------------------------------------------------
+        regHw(ctx, frontModule("front_blank", 0, 0, 0, 0, 0, 0));
+        regHw(ctx, frontModule("front_fan", 0, 0, 0, 15, 0, 45));
+        regHw(ctx, frontModule("front_bay_lff", 4, 0, 0, 5, 2, 0));
+        regHw(ctx, frontModule("front_bay_sff", 0, 8, 0, 8, 4, 0));
+        regHw(ctx, frontModule("front_bay_nvme", 0, 0, 8, 15, 8, 0));
 
         // ---------------------------------------------------------------------
         // 2 Blade Nodes (32 lanes each -> 4 blades = 128 lanes)
@@ -172,33 +197,80 @@ public final class ModDatapackEntries {
         regHw(ctx, gpu("gpu_vidia_b200_sxm", "sxm5", 1, 16, 4, Optional.of("sxm"), 64, 51_200L, 262_144L, 7_600, 75, 340));
 
         // ---------------------------------------------------------------------
-        // 9 PCIe Expansion Cards (7 pcie_lp + 2 SAS expanders)
+        // 11 PCIe Expansion Cards (7 storage HBAs/expanders/carriers + 4 utility)
         // ---------------------------------------------------------------------
-        regHw(ctx, card("card_hba_8", "pcie_lp", 8, false, 0, new HardwareDefinition.Modifiers(8, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 20, 10, 10));
-        regHw(ctx, card("card_hba_16", "pcie_lp", 8, false, 0, new HardwareDefinition.Modifiers(16, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 50, 20, 20));
-        regHw(ctx, card("card_hba_24", "pcie_lp", 8, false, 0, new HardwareDefinition.Modifiers(24, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 120, 35, 35));
-        regHw(ctx, card("card_sas_expander_24", "pcie_lp", 8, true, 0, new HardwareDefinition.Modifiers(24, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 45, 15, 15));
-        regHw(ctx, card("card_sas_expander_48", "pcie_fh", 8, true, 0, new HardwareDefinition.Modifiers(48, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 90, 30, 30));
+        regHw(ctx, card("card_hba_sata_8", "pcie_lp", 4, false, 0,
+                new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 8, 0, 0, 0), 20, 10, 10));
+        regHw(ctx, card("card_hba_sas_16", "pcie_lp", 8, false, 0,
+                new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0, 16, 0, 0), 60, 22, 22));
+        regHw(ctx, card("card_hba_sas_32", "pcie_fh", 8, false, 0,
+                new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0, 32, 0, 0), 140, 40, 40));
+        regHw(ctx, card("card_nvme_expander_8", "pcie_lp", 8, false, 0,
+                new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0, 0, 8, 0), 90, 28, 28));
+        regHw(ctx, card("card_nvme_expander_16", "pcie_fh", 16, false, 0,
+                new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0, 0, 16, 0), 200, 50, 50));
+        regHw(ctx, card("card_nvme_carrier_4", "pcie_fh", 8, false, 0,
+                new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0, 0, 0, 4), 75, 24, 24));
+        regHw(ctx, card("card_nvme_carrier_8", "pcie_fh", 16, false, 0,
+                new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0, 0, 0, 8), 160, 48, 48));
         regHw(ctx, card("card_clock_overdrive", "pcie_lp", 4, false, 2, new HardwareDefinition.Modifiers(0, 0, 1.20, 1.30, 1.30, 1.0, 0.0, 1.0, 1.0), 80, 25, 25));
         regHw(ctx, card("card_nic_offload", "pcie_lp", 8, false, 2, new HardwareDefinition.Modifiers(0, 2048, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0), 150, 25, 25));
         regHw(ctx, card("card_eco_controller", "pcie_lp", 4, false, 1, new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.65, 0.65), 10, 5, 5));
         regHw(ctx, card("card_research_coproc", "pcie_lp", 8, false, 1, new HardwareDefinition.Modifiers(0, 0, 1.0, 1.0, 1.0, 1.0, 0.50, 1.0, 1.0), 250, 40, 40));
 
         // ---------------------------------------------------------------------
-        // 12 Storage Drives (6 Item + 6 Fluid)
+        // 30 Storage Drives (HDD T1-T6, SATA SSD T1-T3, SAS SSD T1-T3, NVMe T1-T3)
         // ---------------------------------------------------------------------
-        long[] capacities = {4_000L, 16_000L, 64_000L, 256_000L, 1_024_000L, 4_096_000L};
-        int[] driveIdleHu = {1, 1, 2, 2, 3, 4};
-        int[] driveLoadHu = {2, 3, 4, 6, 8, 10};
-        int[] driveFe = {5, 10, 20, 40, 80, 160};
+        long[] hddItemCap = {65_536L, 262_144L, 1_048_576L, 4_194_304L, 8_388_608L, 16_777_216L};
+        long[] hddFluidCap = {64_000L, 256_000L, 1_024_000L, 4_096_000L, 8_192_000L, 16_384_000L};
+        int[] hddBw = {8, 12, 16, 24, 32, 48};
+        int[] hddIdleHu = {1, 1, 1, 2, 2, 3};
+        int[] hddLoadHu = {2, 2, 3, 4, 5, 6};
+        int[] hddFe = {5, 8, 12, 18, 26, 36};
         for (int i = 0; i < 6; i++) {
             int tier = i + 1;
-            regHw(ctx, drive("item_drive_t" + tier, "item", capacities[i], driveFe[i], driveIdleHu[i], driveLoadHu[i]));
-            regHw(ctx, drive("fluid_drive_t" + tier, "fluid", capacities[i], driveFe[i], driveIdleHu[i], driveLoadHu[i]));
+            regHw(ctx, drive("hdd_item_t" + tier, "item", "lff", "sata", hddItemCap[i], hddBw[i], hddFe[i], hddIdleHu[i], hddLoadHu[i]));
+            regHw(ctx, drive("hdd_fluid_t" + tier, "fluid", "lff", "sata", hddFluidCap[i], hddBw[i], hddFe[i], hddIdleHu[i], hddLoadHu[i]));
+        }
+
+        long[] sataSsdItemCap = {16_384L, 131_072L, 1_048_576L};
+        long[] sataSsdFluidCap = {16_000L, 128_000L, 1_024_000L};
+        int[] sataSsdBw = {64, 128, 256};
+        int[] sataSsdIdleHu = {1, 2, 2};
+        int[] sataSsdLoadHu = {2, 4, 5};
+        int[] sataSsdFe = {8, 16, 30};
+        for (int i = 0; i < 3; i++) {
+            int tier = i + 1;
+            regHw(ctx, drive("sata_ssd_item_t" + tier, "item", "sff", "sata", sataSsdItemCap[i], sataSsdBw[i], sataSsdFe[i], sataSsdIdleHu[i], sataSsdLoadHu[i]));
+            regHw(ctx, drive("sata_ssd_fluid_t" + tier, "fluid", "sff", "sata", sataSsdFluidCap[i], sataSsdBw[i], sataSsdFe[i], sataSsdIdleHu[i], sataSsdLoadHu[i]));
+        }
+
+        long[] sasSsdItemCap = {65_536L, 524_288L, 2_097_152L};
+        long[] sasSsdFluidCap = {64_000L, 512_000L, 2_048_000L};
+        int[] sasSsdBw = {512, 1_024, 2_048};
+        int[] sasSsdIdleHu = {2, 3, 4};
+        int[] sasSsdLoadHu = {4, 6, 8};
+        int[] sasSsdFe = {18, 36, 70};
+        for (int i = 0; i < 3; i++) {
+            int tier = i + 1;
+            regHw(ctx, drive("sas_ssd_item_t" + tier, "item", "sff", "sas", sasSsdItemCap[i], sasSsdBw[i], sasSsdFe[i], sasSsdIdleHu[i], sasSsdLoadHu[i]));
+            regHw(ctx, drive("sas_ssd_fluid_t" + tier, "fluid", "sff", "sas", sasSsdFluidCap[i], sasSsdBw[i], sasSsdFe[i], sasSsdIdleHu[i], sasSsdLoadHu[i]));
+        }
+
+        long[] nvmeItemCap = {32_768L, 262_144L, 1_048_576L};
+        long[] nvmeFluidCap = {32_000L, 256_000L, 1_024_000L};
+        int[] nvmeBw = {4_096, 8_192, 16_384};
+        int[] nvmeIdleHu = {4, 5, 6};
+        int[] nvmeLoadHu = {8, 11, 14};
+        int[] nvmeFe = {32, 64, 128};
+        for (int i = 0; i < 3; i++) {
+            int tier = i + 1;
+            regHw(ctx, drive("nvme_item_t" + tier, "item", "nvme", "nvme", nvmeItemCap[i], nvmeBw[i], nvmeFe[i], nvmeIdleHu[i], nvmeLoadHu[i]));
+            regHw(ctx, drive("nvme_fluid_t" + tier, "fluid", "nvme", "nvme", nvmeFluidCap[i], nvmeBw[i], nvmeFe[i], nvmeIdleHu[i], nvmeLoadHu[i]));
         }
 
         // ---------------------------------------------------------------------
-        // 17 Rack Infrastructure Modules
+        // 18 Rack Infrastructure Modules
         // ---------------------------------------------------------------------
         int[] swAPorts = {12, 24, 36, 48, 64, 96};
         int[] swABw = {32, 128, 512, 2048, 8192, 32768};
@@ -355,18 +427,34 @@ public final class ModDatapackEntries {
     // Compact builder helpers
     // -------------------------------------------------------------------------
     private static HardwareDefinition chassis(
-            String name, int heightU, int maxBays, int maxExp, String slotType,
-            Optional<String> chassisTag, int maxGpus, int fe, int idleHu
+            String name, int heightU, int maxBays, int frontSlots, int internalSataSasBays,
+            int maxExp, String slotType, Optional<String> chassisTag, List<String> allowedFrontModules,
+            boolean pulloutCapable, int maxGpus, int fe, int idleHu
     ) {
         return new HardwareDefinition(
                 id(name), "chassis",
                 new HardwareDefinition.Compatibility(1, Optional.empty(), chassisTag, Optional.empty(), List.of(),
-                        Optional.empty(), Optional.of(slotType), 1, 0, maxGpus),
-                new HardwareDefinition.Slots(0, 0, 0, 0, maxBays, maxExp),
+                        Optional.empty(), Optional.of(slotType), 1, 0, maxGpus, 0, false,
+                        List.of(), allowedFrontModules, Optional.empty(), Optional.empty(), pulloutCapable),
+                new HardwareDefinition.Slots(0, 0, 0, 0, maxBays, maxExp, 0, frontSlots, internalSataSasBays, 0, 0, 0, 0),
                 HardwareDefinition.Synergy.DEFAULT,
                 HardwareDefinition.Modifiers.DEFAULT,
                 new HardwareDefinition.Stats(heightU, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
                         0, 0, 0, 0L, 0L, 0, 0, fe, idleHu, idleHu)
+        );
+    }
+
+    private static HardwareDefinition frontModule(
+            String name, int lffBays, int sffBays, int nvmeBays, int fe, int idleHu, int fanCoolingHu
+    ) {
+        return new HardwareDefinition(
+                id(name), "front_module",
+                HardwareDefinition.Compatibility.EMPTY,
+                new HardwareDefinition.Slots(0, 0, 0, 0, 0, 0, 0, 0, 0, lffBays, sffBays, nvmeBays, 0),
+                HardwareDefinition.Synergy.DEFAULT,
+                HardwareDefinition.Modifiers.DEFAULT,
+                new HardwareDefinition.Stats(0, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
+                        0, 0, 0, 0L, 0L, 0, 0, fe, idleHu, idleHu, 0, fanCoolingHu)
         );
     }
 
@@ -462,15 +550,20 @@ public final class ModDatapackEntries {
         );
     }
 
-    private static HardwareDefinition drive(String name, String kind, long capacity, int fe, int idleHu, int loadHu) {
+    private static HardwareDefinition drive(
+            String name, String kind, String formFactor, String storageInterface,
+            long capacity, int driveBandwidthPerTick, int fe, int idleHu, int loadHu
+    ) {
         return new HardwareDefinition(
                 id(name), "drive",
-                HardwareDefinition.Compatibility.EMPTY,
+                new HardwareDefinition.Compatibility(1, Optional.empty(), Optional.empty(), Optional.empty(), List.of(),
+                        Optional.empty(), Optional.empty(), 1, 0, 0, 0, false,
+                        List.of(), List.of(), Optional.of(formFactor), Optional.of(storageInterface), false),
                 HardwareDefinition.Slots.EMPTY,
                 HardwareDefinition.Synergy.DEFAULT,
                 HardwareDefinition.Modifiers.DEFAULT,
                 new HardwareDefinition.Stats(0, 0, 0, false, 0L, 0, 0L, 0L, Optional.of(kind), capacity,
-                        0, 0, 0, 0L, 0L, 0, 0, fe, idleHu, loadHu)
+                        0, 0, 0, 0L, 0L, 0, 0, fe, idleHu, loadHu, driveBandwidthPerTick, 0)
         );
     }
 

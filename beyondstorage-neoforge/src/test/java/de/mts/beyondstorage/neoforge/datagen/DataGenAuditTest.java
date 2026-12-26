@@ -102,7 +102,16 @@ class DataGenAuditTest {
             "beyondstorage.validation.invalid_ram_category",
             "beyondstorage.validation.incompatible_memory_type",
             "beyondstorage.validation.lanes_exceeded",
-            "beyondstorage.validation.expander_requires_controller"
+            "beyondstorage.validation.expander_requires_controller",
+            "beyondstorage.validation.too_many_front_modules",
+            "beyondstorage.validation.invalid_front_module_category",
+            "beyondstorage.validation.disallowed_front_module",
+            "beyondstorage.validation.missing_lff_bay",
+            "beyondstorage.validation.missing_sff_bay",
+            "beyondstorage.validation.missing_nvme_bay",
+            "beyondstorage.validation.missing_nvme_lanes",
+            "beyondstorage.validation.missing_sas_port",
+            "beyondstorage.validation.missing_sata_sas_port"
     );
 
     private static final List<String> EXOTIC_KEYS = List.of(
@@ -492,7 +501,33 @@ class DataGenAuditTest {
             "beyondstorage.tooltip.rack_terminal.summary",
             "beyondstorage.tooltip.extractor.base_fe",
             "beyondstorage.tooltip.bezel.summary",
-            "beyondstorage.tooltip.bezel.usage"
+            "beyondstorage.tooltip.bezel.usage",
+            "beyondstorage.ui.bench.slot_front",
+            "beyondstorage.ui.bench.section_priority",
+            "beyondstorage.ui.bench.insp_sata_sas",
+            "beyondstorage.ui.bench.insp_u2_nvme",
+            "beyondstorage.ui.bench.insp_m2_carrier",
+            "beyondstorage.ui.bench.insp_storage_bw",
+            "beyondstorage.ui.bench.insp_priority",
+            "beyondstorage.ui.bench.insp_fan_cooling",
+            "beyondstorage.tooltip.label.interface",
+            "beyondstorage.tooltip.label.drive_speed",
+            "beyondstorage.tooltip.label.front_slots",
+            "beyondstorage.tooltip.label.internal_bays",
+            "beyondstorage.tooltip.label.storage_bw",
+            "beyondstorage.tooltip.label.priority",
+            "beyondstorage.tooltip.drive.ff_lff",
+            "beyondstorage.tooltip.drive.ff_sff",
+            "beyondstorage.tooltip.drive.ff_nvme",
+            "beyondstorage.tooltip.front.blank",
+            "beyondstorage.tooltip.front.fan",
+            "beyondstorage.tooltip.front.bay_lff",
+            "beyondstorage.tooltip.front.bay_sff",
+            "beyondstorage.tooltip.front.bay_nvme",
+            "beyondstorage.tooltip.card.sata_ports",
+            "beyondstorage.tooltip.card.sas_ports",
+            "beyondstorage.tooltip.card.nvme_lanes",
+            "beyondstorage.tooltip.card.nvme_carrier"
     );
 
     private static Identifier id(String path) {
@@ -516,10 +551,10 @@ class DataGenAuditTest {
     }
 
     @Test
-    void hardwareDatapackContains109ValidDefinitionsAndValidatesRealBuilds() throws IOException {
+    void hardwareDatapackContains136ValidDefinitionsAndValidatesRealBuilds() throws IOException {
         Path hwDir = GENERATED_ROOT.resolve("data/beyondstorage/beyondstorage/hardware");
         List<Path> files = listJsonFiles(hwDir);
-        assertEquals(109, files.size(), "Expected exactly 109 hardware datapack JSON files");
+        assertEquals(136, files.size(), "Expected exactly 136 hardware datapack JSON files");
 
         List<HardwareDefinition> definitions = new ArrayList<>(files.size());
         Map<String, Integer> categoryCounts = new TreeMap<>();
@@ -536,17 +571,18 @@ class DataGenAuditTest {
                 boardWithLanes++;
             }
         }
-        assertEquals(13, boardWithLanes, "Expected all 13 boards to declare pcie_lanes > 0");
+        assertEquals(14, boardWithLanes, "Expected all 14 boards to declare pcie_lanes > 0");
 
         Map<String, Integer> expectedCategories = new TreeMap<>();
-        expectedCategories.put("chassis", 8);
-        expectedCategories.put("board", 13);
+        expectedCategories.put("chassis", 9);
+        expectedCategories.put("board", 14);
+        expectedCategories.put("front_module", 5);
         expectedCategories.put("blade", 2);
         expectedCategories.put("cpu", 20);
         expectedCategories.put("ram", 5);
         expectedCategories.put("gpu", 15);
-        expectedCategories.put("expansion_card", 9);
-        expectedCategories.put("drive", 12);
+        expectedCategories.put("expansion_card", 11);
+        expectedCategories.put("drive", 30);
         expectedCategories.put("switch", 12);
         expectedCategories.put("router", 1);
         expectedCategories.put("rack_terminal", 1);
@@ -558,17 +594,25 @@ class DataGenAuditTest {
 
         HardwareLookup lookup = HardwareLookup.ofDefinitions(definitions);
 
-        HardwareDefinition exp24 = lookup.findByItem(id("card_sas_expander_24"))
-                .orElseThrow(() -> new AssertionError("Missing card_sas_expander_24"));
-        assertEquals(24, exp24.modifiers().addDriveBays());
-        assertEquals(8, exp24.compatibility().lanesRequired());
-        assertTrue(exp24.compatibility().requiresStorageController());
+        HardwareDefinition hbaSata8 = lookup.findByItem(id("card_hba_sata_8"))
+                .orElseThrow(() -> new AssertionError("Missing card_hba_sata_8"));
+        assertEquals(8, hbaSata8.modifiers().addSataPorts());
+        assertEquals(4, hbaSata8.compatibility().lanesRequired());
 
-        HardwareDefinition exp48 = lookup.findByItem(id("card_sas_expander_48"))
-                .orElseThrow(() -> new AssertionError("Missing card_sas_expander_48"));
-        assertEquals(48, exp48.modifiers().addDriveBays());
-        assertEquals(8, exp48.compatibility().lanesRequired());
-        assertTrue(exp48.compatibility().requiresStorageController());
+        HardwareDefinition hbaSas32 = lookup.findByItem(id("card_hba_sas_32"))
+                .orElseThrow(() -> new AssertionError("Missing card_hba_sas_32"));
+        assertEquals(32, hbaSas32.modifiers().addSasPorts());
+        assertEquals(8, hbaSas32.compatibility().lanesRequired());
+
+        HardwareDefinition nvmeExp16 = lookup.findByItem(id("card_nvme_expander_16"))
+                .orElseThrow(() -> new AssertionError("Missing card_nvme_expander_16"));
+        assertEquals(16, nvmeExp16.modifiers().addNvmeLanes());
+        assertEquals(16, nvmeExp16.compatibility().lanesRequired());
+
+        HardwareDefinition nvmeCarrier8 = lookup.findByItem(id("card_nvme_carrier_8"))
+                .orElseThrow(() -> new AssertionError("Missing card_nvme_carrier_8"));
+        assertEquals(8, nvmeCarrier8.modifiers().addInternalNvmeBays());
+        assertEquals(16, nvmeCarrier8.compatibility().lanesRequired());
 
         RackModuleSpec kvmSpec = ServerProfileBuilder.buildSimpleRackModuleSpec(99L, id("rack_terminal"), lookup, ScalingSnapshot.DEFAULT)
                 .orElseThrow(() -> new AssertionError("rack_terminal must build a RackModuleSpec"));
@@ -577,7 +621,7 @@ class DataGenAuditTest {
         assertEquals(1, kvmSpec.getPortsConsumed());
         assertEquals(15, kvmSpec.getFePerTick());
 
-        // 1. Standard 1U server build
+        // 1. Standard 1U server build (with front_bay_lff for hdd_item_t1)
         ServerHardwareComponent server1u = new ServerHardwareComponent(
                 id("chassis_1u"),
                 id("board_e1_entry"),
@@ -585,7 +629,10 @@ class DataGenAuditTest {
                 List.of(id("ram_ddr1"), id("ram_ddr1")),
                 List.of(id("gpu_vidia_t4")),
                 List.of(),
-                List.of(new ServerHardwareComponent.DriveRef(id("item_drive_t1"), 1L))
+                List.of(new ServerHardwareComponent.DriveRef(id("hdd_item_t1"), 1L)),
+                java.util.Optional.empty(),
+                List.of(id("front_bay_lff")),
+                0
         );
         HardwareValidationResult res1u = HardwareProfileValidator.validate(server1u, lookup, ScalingSnapshot.DEFAULT);
         assertTrue(res1u.valid(), () -> "1U build failed: " + res1u.issues());
@@ -595,6 +642,29 @@ class DataGenAuditTest {
         assertEquals(2_048L, profile1u.totalRamMb());
         RackModuleSpec spec1u = ServerProfileBuilder.buildServerRackModuleSpec(1L, server1u, lookup, ScalingSnapshot.DEFAULT).orElseThrow();
         assertEquals(1, spec1u.getHeightU());
+
+        // 1b. 4U Storage Cluster with storage backplane, 2x SAS32, 4x front_fan, and 60 HDDs
+        List<ServerHardwareComponent.DriveRef> clusterDrives = new ArrayList<>(60);
+        for (int i = 1; i <= 60; i++) {
+            clusterDrives.add(new ServerHardwareComponent.DriveRef(id("hdd_item_t1"), i));
+        }
+        ServerHardwareComponent storageCluster = new ServerHardwareComponent(
+                id("chassis_4u_storage_cluster"),
+                id("board_storage_backplane"),
+                List.of(ServerHardwareComponent.InstalledBlade.cpu(id("cpu_exon_plat_8280"))),
+                List.of(id("ram_ddr4"), id("ram_ddr5")),
+                List.of(),
+                List.of(id("card_hba_sas_32"), id("card_hba_sas_32")),
+                clusterDrives,
+                java.util.Optional.empty(),
+                Collections.nCopies(4, id("front_fan")),
+                25
+        );
+        HardwareValidationResult resCluster = HardwareProfileValidator.validate(storageCluster, lookup, ScalingSnapshot.DEFAULT);
+        assertTrue(resCluster.valid(), () -> "4U storage cluster build failed: " + resCluster.issues());
+        RackModuleSpec specCluster = ServerProfileBuilder.buildServerRackModuleSpec(4L, storageCluster, lookup, ScalingSnapshot.DEFAULT).orElseThrow();
+        assertTrue(specCluster.isPulloutCapable(), "4U storage cluster must be pulloutCapable");
+        assertEquals(25, specCluster.getStoragePriority());
 
         // 2. 4U SXM5 server build (verifies SXM synergy)
         ServerHardwareComponent server4uSxm = new ServerHardwareComponent(
@@ -799,7 +869,7 @@ class DataGenAuditTest {
         }
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/neoforge/biome_modifier/add_silicate_ores.json")));
 
-        // 3. Blockstates (16 gameplay + 3 fluid blocks = 19) and client item defs (179)
+        // 3. Blockstates (16 gameplay + 3 fluid blocks = 19) and client item defs (206)
         Path blockstatesDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
         List<Path> blockstates = listJsonFiles(blockstatesDir);
         assertEquals(19, blockstates.size(), "Expected 19 blockstates (16 gameplay + 3 fluid blocks)");
@@ -812,7 +882,7 @@ class DataGenAuditTest {
 
         Path itemsDir = GENERATED_ROOT.resolve("assets/beyondstorage/items");
         List<Path> itemDefs = listJsonFiles(itemsDir);
-        assertEquals(179, itemDefs.size(), "Expected 179 client item definitions");
+        assertEquals(206, itemDefs.size(), "Expected 206 client item definitions");
 
         // 4. Every beyondstorage: texture referenced by any model JSON exists as a valid 16x16 PNG
         Path modelsDir = GENERATED_ROOT.resolve("assets/beyondstorage/models");
@@ -1017,10 +1087,11 @@ class DataGenAuditTest {
             assertTrue(Files.isRegularFile(itemModelsDir.resolve(m + ".json")), "Missing module 3D model: " + m);
             assertTrue(Files.isRegularFile(itemsDir.resolve(m + ".json")), "Missing module client item: " + m);
         }
-        // 8 hollow chassis
+        // 9 hollow chassis
         for (String c : List.of(
                 "chassis_1u", "chassis_2u", "chassis_3u", "chassis_4u",
-                "chassis_2u_sxm", "chassis_3u_sxm", "chassis_4u_sxm", "chassis_4u_blade"
+                "chassis_2u_sxm", "chassis_3u_sxm", "chassis_4u_sxm", "chassis_4u_blade",
+                "chassis_4u_storage_cluster"
         )) {
             assertTrue(Files.isRegularFile(itemModelsDir.resolve(c + ".json")), "Missing chassis 3D model: " + c);
             assertTrue(Files.isRegularFile(itemsDir.resolve(c + ".json")), "Missing chassis client item: " + c);

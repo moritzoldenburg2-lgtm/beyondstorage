@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": "beyondstorage:storage_cell_t5",
+    "G": "minecraft:glass",
+    "I": "minecraft:iron_ingot",
+    "S": "beyondstorage:ceramic_substrate",
+    "T": "beyondstorage:copper_trace"
+  },
+  "pattern": [
+    "IGI",
+    "SCS",
+    "ITI"
+  ],
+  "result": {
+    "id": "beyondstorage:hdd_fluid_t5"
+  }
+}

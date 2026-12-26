@@ -2,6 +2,7 @@ package de.mts.beyondstorage.core.rack;
 
 import de.mts.beyondstorage.core.CoreConstants;
 import de.mts.beyondstorage.core.compute.ComputeProfile;
+import de.mts.beyondstorage.core.storage.StoragePartition;
 
 /**
  * Immutable primitive-parameterized specification of an installed rack module (no tier enums).
@@ -24,6 +25,11 @@ public final class RackModuleSpec {
     private final long energyIoPerTick;
     private final long[] partitionIds;
     private final ComputeProfile computeProfile;
+    private final int chassisBaseHeatHu;
+    private final int internalFanCoolingHu;
+    private final int storagePriority;
+    private final long maxStorageBwUnitsPerTick;
+    private final boolean pulloutCapable;
 
     public RackModuleSpec(
             long moduleId,
@@ -56,7 +62,12 @@ public final class RackModuleSpec {
                 energyCapacityFe,
                 energyIoPerTick,
                 partitionIds,
-                ComputeProfile.NONE
+                ComputeProfile.NONE,
+                0,
+                0,
+                0,
+                0L,
+                false
         );
     }
 
@@ -76,6 +87,52 @@ public final class RackModuleSpec {
             long energyIoPerTick,
             long[] partitionIds,
             ComputeProfile computeProfile
+    ) {
+        this(
+                moduleId,
+                kind,
+                frontVariant,
+                heightU,
+                portsProvided,
+                portsConsumed,
+                bandwidthPerTick,
+                idleHeatHu,
+                maxHeatHu,
+                coolingCapacityHu,
+                fePerTick,
+                energyCapacityFe,
+                energyIoPerTick,
+                partitionIds,
+                computeProfile,
+                0,
+                0,
+                0,
+                0L,
+                false
+        );
+    }
+
+    public RackModuleSpec(
+            long moduleId,
+            byte kind,
+            byte frontVariant,
+            int heightU,
+            int portsProvided,
+            int portsConsumed,
+            int bandwidthPerTick,
+            int idleHeatHu,
+            int maxHeatHu,
+            int coolingCapacityHu,
+            int fePerTick,
+            long energyCapacityFe,
+            long energyIoPerTick,
+            long[] partitionIds,
+            ComputeProfile computeProfile,
+            int chassisBaseHeatHu,
+            int internalFanCoolingHu,
+            int storagePriority,
+            long maxStorageBwUnitsPerTick,
+            boolean pulloutCapable
     ) {
         if (!RackModuleKind.isValid(kind)) {
             throw new IllegalArgumentException("Invalid RackModuleKind: " + kind);
@@ -107,6 +164,15 @@ public final class RackModuleSpec {
         if (energyCapacityFe < 0L || energyIoPerTick < 0L) {
             throw new IllegalArgumentException("energy values must be >= 0: cap=" + energyCapacityFe + ", io=" + energyIoPerTick);
         }
+        if (chassisBaseHeatHu < 0) {
+            throw new IllegalArgumentException("chassisBaseHeatHu must be >= 0: " + chassisBaseHeatHu);
+        }
+        if (internalFanCoolingHu < 0) {
+            throw new IllegalArgumentException("internalFanCoolingHu must be >= 0: " + internalFanCoolingHu);
+        }
+        if (maxStorageBwUnitsPerTick < 0L) {
+            throw new IllegalArgumentException("maxStorageBwUnitsPerTick must be >= 0: " + maxStorageBwUnitsPerTick);
+        }
 
         this.moduleId = moduleId;
         this.kind = kind;
@@ -125,6 +191,11 @@ public final class RackModuleSpec {
                 ? EMPTY_LONG_ARRAY
                 : partitionIds.clone();
         this.computeProfile = (computeProfile == null) ? ComputeProfile.NONE : computeProfile;
+        this.chassisBaseHeatHu = chassisBaseHeatHu;
+        this.internalFanCoolingHu = internalFanCoolingHu;
+        this.storagePriority = Math.clamp(storagePriority, StoragePartition.MIN_PRIORITY, StoragePartition.MAX_PRIORITY);
+        this.maxStorageBwUnitsPerTick = maxStorageBwUnitsPerTick;
+        this.pulloutCapable = pulloutCapable;
     }
 
     public static RackModuleSpec server(
@@ -151,6 +222,40 @@ public final class RackModuleSpec {
             ComputeProfile computeProfile,
             long... partitionIds
     ) {
+        return server(
+                moduleId,
+                frontVariant,
+                heightU,
+                portsConsumed,
+                idleHeatHu,
+                maxHeatHu,
+                fePerTick,
+                computeProfile,
+                0,
+                0,
+                0,
+                0L,
+                false,
+                partitionIds
+        );
+    }
+
+    public static RackModuleSpec server(
+            long moduleId,
+            byte frontVariant,
+            int heightU,
+            int portsConsumed,
+            int idleHeatHu,
+            int maxHeatHu,
+            int fePerTick,
+            ComputeProfile computeProfile,
+            int chassisBaseHeatHu,
+            int internalFanCoolingHu,
+            int storagePriority,
+            long maxStorageBwUnitsPerTick,
+            boolean pulloutCapable,
+            long... partitionIds
+    ) {
         return new RackModuleSpec(
                 moduleId,
                 RackModuleKind.SERVER,
@@ -166,7 +271,12 @@ public final class RackModuleSpec {
                 0L,
                 0L,
                 partitionIds,
-                computeProfile
+                computeProfile,
+                chassisBaseHeatHu,
+                internalFanCoolingHu,
+                storagePriority,
+                maxStorageBwUnitsPerTick,
+                pulloutCapable
         );
     }
 
@@ -364,6 +474,26 @@ public final class RackModuleSpec {
 
     public ComputeProfile getComputeProfile() {
         return this.computeProfile;
+    }
+
+    public int getChassisBaseHeatHu() {
+        return this.chassisBaseHeatHu;
+    }
+
+    public int getInternalFanCoolingHu() {
+        return this.internalFanCoolingHu;
+    }
+
+    public int getStoragePriority() {
+        return this.storagePriority;
+    }
+
+    public long getMaxStorageBwUnitsPerTick() {
+        return this.maxStorageBwUnitsPerTick;
+    }
+
+    public boolean isPulloutCapable() {
+        return this.pulloutCapable;
     }
 
     long[] rawPartitionIds() {

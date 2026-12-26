@@ -1,0 +1,16 @@
+{
+  "category": "expansion_card",
+  "compatibility": {
+    "lanes_required": 16,
+    "slot_type": "pcie_fh"
+  },
+  "item": "beyondstorage:card_nvme_carrier_8",
+  "modifiers": {
+    "add_internal_nvme_bays": 8
+  },
+  "stats": {
+    "fe_per_tick": 160,
+    "idle_heat_hu": 48,
+    "load_heat_hu": 48
+  }
+}

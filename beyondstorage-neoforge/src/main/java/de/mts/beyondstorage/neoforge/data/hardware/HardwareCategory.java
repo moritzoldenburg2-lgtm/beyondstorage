@@ -25,7 +25,8 @@ public enum HardwareCategory implements StringRepresentable {
     COOLING("cooling"),
     POWER("power"),
     TRANSCEIVER("transceiver"),
-    EXTRACTOR_CORE("extractor_core");
+    EXTRACTOR_CORE("extractor_core"),
+    FRONT_MODULE("front_module");
 
     private static final Map<String, HardwareCategory> BY_ID = Stream.of(values())
             .collect(Collectors.toUnmodifiableMap(HardwareCategory::getSerializedName, c -> c));

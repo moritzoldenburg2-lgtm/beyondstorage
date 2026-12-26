@@ -135,7 +135,7 @@ public final class ModModelProvider extends ModelProvider {
         blockModels.createAirLikeBlock(ModFluids.DOPED_PHOTONIC_FLUID_BLOCK.get(), WATER_STILL);
         blockModels.createAirLikeBlock(ModFluids.DIELECTRIC_COOLANT_BLOCK.get(), WATER_STILL);
 
-        // 7. 3D Hardware Item Models (39 items: 13 switches/router, 4 cooling/power, 8 chassis, 4 servers, 10 bezels)
+        // 7. 3D Hardware Item Models (40 items: 13 switches/router, 4 cooling/power, 9 chassis, 4 servers, 10 bezels)
         Set<Item> custom3dItems = Set.of(
                 // 13 switches & router
                 ModItems.SWITCH_A_T1.get(), ModItems.SWITCH_A_T2.get(), ModItems.SWITCH_A_T3.get(),
@@ -146,10 +146,10 @@ public final class ModModelProvider extends ModelProvider {
                 // 4 cooling & power modules
                 ModItems.COOLING_MODULE_2U.get(),
                 ModItems.POWER_MODULE_2U.get(), ModItems.POWER_MODULE_4U.get(), ModItems.POWER_MODULE_8U.get(),
-                // 8 hollow chassis
+                // 9 hollow chassis
                 ModItems.CHASSIS_1U.get(), ModItems.CHASSIS_2U.get(), ModItems.CHASSIS_3U.get(), ModItems.CHASSIS_4U.get(),
                 ModItems.CHASSIS_2U_SXM.get(), ModItems.CHASSIS_3U_SXM.get(), ModItems.CHASSIS_4U_SXM.get(),
-                ModItems.CHASSIS_4U_BLADE.get(),
+                ModItems.CHASSIS_4U_BLADE.get(), ModItems.CHASSIS_4U_STORAGE_CLUSTER.get(),
                 // 4 assembled servers
                 ModItems.SERVER_1U.get(), ModItems.SERVER_2U.get(), ModItems.SERVER_3U.get(), ModItems.SERVER_4U.get(),
                 // 10 cosmetic 3D server bezels
@@ -1094,6 +1094,23 @@ public final class ModModelProvider extends ModelProvider {
                 {13.75, 6.5, 4.0, 14.5, 7.5, 12.8}
         }, false);
         registerChassisItem(itemModels, ModItems.CHASSIS_4U_BLADE, 3.5, 12.5, 0.68, false, true, null, true);
+
+        Identifier clusterModelId = id("item/" + ModItems.CHASSIS_4U_STORAGE_CLUSTER.getId().getPath());
+        itemModels.modelOutput.accept(clusterModelId, ModModelProvider::buildStorageClusterChassisModel);
+        itemModels.itemModelOutput.accept(ModItems.CHASSIS_4U_STORAGE_CLUSTER.get(), ItemModelUtils.plainModel(clusterModelId));
+    }
+
+    private static JsonObject buildStorageClusterChassisModel() {
+        JsonObject root = buildChassisModel(3.5, 12.5, 0.68, true, false, null, false);
+        JsonArray elements = root.getAsJsonArray("elements");
+        // Front 3x2 modular drive-bay cage mullions for the 4U storage cluster
+        elements.add(cuboid(5.0, 4.0, 11.75, 5.5, 12.0, 12.75, "#rail"));
+        elements.add(cuboid(10.5, 4.0, 11.75, 11.0, 12.0, 12.75, "#rail"));
+        elements.add(cuboid(1.5, 7.75, 11.75, 14.5, 8.25, 12.75, "#rail"));
+        // Side internal mid-tier shelf guide rails
+        elements.add(cuboid(1.5, 7.75, 3.5, 2.25, 8.25, 11.75, "#rail"));
+        elements.add(cuboid(13.75, 7.75, 3.5, 14.5, 8.25, 11.75, "#rail"));
+        return root;
     }
 
     private void registerChassisItem(

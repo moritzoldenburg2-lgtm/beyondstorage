@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "minecraft:iron_bars",
+    "F": "beyondstorage:copper_trace",
+    "G": "beyondstorage:graphite_heatspreader",
+    "I": "minecraft:iron_ingot",
+    "P": "beyondstorage:piezo_oscillator"
+  },
+  "pattern": [
+    "IBI",
+    "GFG",
+    "IPI"
+  ],
+  "result": {
+    "id": "beyondstorage:front_fan"
+  }
+}

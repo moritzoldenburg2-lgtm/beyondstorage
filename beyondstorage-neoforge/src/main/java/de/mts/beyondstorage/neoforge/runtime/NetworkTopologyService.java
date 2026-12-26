@@ -1193,6 +1193,7 @@ public final class NetworkTopologyService {
     }
 
     public void mountRackPartitions(RackState rack, StoragePool pool) {
+        boolean refreshNeeded = false;
         for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
             RackModuleSpec spec = rack.getModuleAtBaseU(u);
             if (spec == null) {
@@ -1201,9 +1202,17 @@ public final class NetworkTopologyService {
             for (long partId : spec.getPartitionIds()) {
                 StoragePartition partition = this.globalPartitions.get(partId);
                 if (partition != null) {
-                    pool.mount(partition);
+                    partition.setRoutingMetadata(spec.getModuleId(), spec.getStoragePriority());
+                    if (pool.getPartition(partId) != null) {
+                        refreshNeeded = true;
+                    } else {
+                        pool.mount(partition);
+                    }
                 }
             }
+        }
+        if (refreshNeeded) {
+            pool.refreshPriorityOrder();
         }
     }
 

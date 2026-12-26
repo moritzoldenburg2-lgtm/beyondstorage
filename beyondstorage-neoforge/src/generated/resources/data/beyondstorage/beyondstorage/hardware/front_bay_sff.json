@@ -1,0 +1,12 @@
+{
+  "category": "front_module",
+  "item": "beyondstorage:front_bay_sff",
+  "slots": {
+    "front_sff_bays": 8
+  },
+  "stats": {
+    "fe_per_tick": 8,
+    "idle_heat_hu": 4,
+    "load_heat_hu": 4
+  }
+}

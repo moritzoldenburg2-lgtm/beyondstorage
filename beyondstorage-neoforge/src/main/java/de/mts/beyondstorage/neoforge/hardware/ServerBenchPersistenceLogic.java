@@ -25,7 +25,7 @@ public final class ServerBenchPersistenceLogic {
     }
 
     /**
-     * Collects all non-empty slot entries in strict slot order {@code 0..98}.
+     * Collects all non-empty slot entries in strict slot order {@code 0..102}.
      */
     public static <T> List<T> collectDrops(List<T> slots, Predicate<T> isEmpty) {
         Objects.requireNonNull(slots, "slots");
@@ -42,7 +42,7 @@ public final class ServerBenchPersistenceLogic {
     }
 
     /**
-     * Encodes non-empty slots in {@code 0..98} into a sparse slot-index map preserving slot order.
+     * Encodes non-empty slots in {@code 0..102} into a sparse slot-index map preserving slot order.
      */
     public static <T> Map<Integer, T> encodeSlots(List<T> slots, Predicate<T> isEmpty) {
         Objects.requireNonNull(slots, "slots");

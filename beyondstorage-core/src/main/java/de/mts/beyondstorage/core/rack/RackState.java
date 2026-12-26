@@ -38,6 +38,7 @@ public final class RackState {
 
     private long revision;
     private long topologyRevision;
+    private byte openDrawerBaseU = -1;
 
     public RackState(long rackId) {
         this.rackId = rackId;
@@ -119,6 +120,9 @@ public final class RackState {
         for (int slot = baseU; slot < baseU + heightU; slot++) {
             this.ownerBaseUBySlot[slot] = (byte) -1;
         }
+        if (this.openDrawerBaseU == baseU) {
+            this.openDrawerBaseU = -1;
+        }
         this.moduleCount--;
         if (removed.getComputeProfile().hasComputeOrGpu()) {
             boolean found = false;
@@ -134,6 +138,26 @@ public final class RackState {
         this.revision++;
         this.topologyRevision++;
         return removed;
+    }
+
+    public int getOpenDrawerBaseU() {
+        return this.openDrawerBaseU;
+    }
+
+    public void setOpenDrawerBaseU(int baseU) {
+        if (baseU < -1 || baseU >= CoreConstants.RACK_UNITS) {
+            throw new IllegalArgumentException(
+                    "openDrawerBaseU must be -1 or in 0.." + (CoreConstants.RACK_UNITS - 1) + ": " + baseU);
+        }
+        byte next = (byte) baseU;
+        if (this.openDrawerBaseU != next) {
+            this.openDrawerBaseU = next;
+            this.revision++;
+        }
+    }
+
+    public void clearOpenDrawer() {
+        setOpenDrawerBaseU(-1);
     }
 
     public boolean hasComputeOrGpuModules() {
@@ -164,16 +188,17 @@ public final class RackState {
             if (mod == null) {
                 continue;
             }
-            total = saturatingAddInt(total, mod.getIdleHeatHu());
+            int raw = mod.getIdleHeatHu();
             if (pool != null) {
                 long[] partIds = mod.rawPartitionIds();
                 for (int p = 0; p < partIds.length; p++) {
                     StoragePartition part = pool.getPartition(partIds[p]);
                     if (part != null) {
-                        total = saturatingAddInt(total, part.getIdleHeatHu());
+                        raw = saturatingAddInt(raw, part.getIdleHeatHu());
                     }
                 }
             }
+            total = saturatingAddInt(total, applyServerFan(mod, raw));
         }
         return total;
     }
@@ -186,16 +211,17 @@ public final class RackState {
             if (mod == null) {
                 continue;
             }
-            total = saturatingAddInt(total, mod.getMaxHeatHu());
+            int raw = mod.getMaxHeatHu();
             if (pool != null) {
                 long[] partIds = mod.rawPartitionIds();
                 for (int p = 0; p < partIds.length; p++) {
                     StoragePartition part = pool.getPartition(partIds[p]);
                     if (part != null) {
-                        total = saturatingAddInt(total, part.getMaxHeatHu());
+                        raw = saturatingAddInt(raw, part.getMaxHeatHu());
                     }
                 }
             }
+            total = saturatingAddInt(total, applyServerFan(mod, raw));
         }
         return total;
     }
@@ -203,23 +229,39 @@ public final class RackState {
     public int getCurrentHeatHu(StoragePool pool, int extraComputeHeatHu) {
         int total = Math.max(0, extraComputeHeatHu);
         final RackModuleSpec[] slots = this.slotsByBaseU;
+        final int openDrawer = this.openDrawerBaseU;
         for (int i = 0; i < CoreConstants.RACK_UNITS; i++) {
             RackModuleSpec mod = slots[i];
             if (mod == null) {
                 continue;
             }
-            total = saturatingAddInt(total, mod.getIdleHeatHu());
+            int raw = mod.getIdleHeatHu();
             if (pool != null) {
                 long[] partIds = mod.rawPartitionIds();
                 for (int p = 0; p < partIds.length; p++) {
                     StoragePartition part = pool.getPartition(partIds[p]);
                     if (part != null) {
-                        total = saturatingAddInt(total, part.getCurrentHeatHu());
+                        raw = saturatingAddInt(raw, part.getCurrentHeatHu());
                     }
                 }
             }
+            int effectiveHeat = applyServerFan(mod, raw);
+            if (i == openDrawer) {
+                int penalty = (effectiveHeat == 0) ? 0 : (int) (((long) effectiveHeat + 3L) / 4L);
+                effectiveHeat = saturatingAddInt(effectiveHeat, penalty);
+            }
+            total = saturatingAddInt(total, effectiveHeat);
         }
         return total;
+    }
+
+    private static int applyServerFan(RackModuleSpec mod, int raw) {
+        if (mod.getKind() == RackModuleKind.SERVER
+                && (mod.getChassisBaseHeatHu() != 0 || mod.getInternalFanCoolingHu() != 0)) {
+            long cooled = (long) raw - (long) mod.getInternalFanCoolingHu();
+            return (int) Math.max(mod.getChassisBaseHeatHu(), cooled);
+        }
+        return raw;
     }
 
     public int getTotalCoolingCapacityHu(boolean powered) {

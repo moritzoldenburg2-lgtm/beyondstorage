@@ -19,11 +19,17 @@ public final class StoragePartition {
     private static final int MAX_TABLE_SIZE = 1 << 30;
     private static final double LOAD_FACTOR = 0.65;
 
+    public static final int MIN_PRIORITY = -100;
+    public static final int MAX_PRIORITY = 100;
+
     private final long partitionId;
     private final byte resourceKind;
     private final long capacity;
     private final int idleHeatHu;
     private final int maxHeatHu;
+
+    private long serverModuleId;
+    private int priority;
 
     private long[] keys;
     private long[] amounts;
@@ -39,7 +45,7 @@ public final class StoragePartition {
             int idleHeatHu,
             int maxHeatHu
     ) {
-        this(partitionId, resourceKind, capacity, idleHeatHu, maxHeatHu, DEFAULT_INITIAL_TABLE_SIZE);
+        this(partitionId, resourceKind, capacity, idleHeatHu, maxHeatHu, DEFAULT_INITIAL_TABLE_SIZE, 0L, 0);
     }
 
     public StoragePartition(
@@ -49,6 +55,31 @@ public final class StoragePartition {
             int idleHeatHu,
             int maxHeatHu,
             int initialTableCapacity
+    ) {
+        this(partitionId, resourceKind, capacity, idleHeatHu, maxHeatHu, initialTableCapacity, 0L, 0);
+    }
+
+    public StoragePartition(
+            long partitionId,
+            byte resourceKind,
+            long capacity,
+            int idleHeatHu,
+            int maxHeatHu,
+            long serverModuleId,
+            int priority
+    ) {
+        this(partitionId, resourceKind, capacity, idleHeatHu, maxHeatHu, DEFAULT_INITIAL_TABLE_SIZE, serverModuleId, priority);
+    }
+
+    public StoragePartition(
+            long partitionId,
+            byte resourceKind,
+            long capacity,
+            int idleHeatHu,
+            int maxHeatHu,
+            int initialTableCapacity,
+            long serverModuleId,
+            int priority
     ) {
         if (!ResourceKind.isValid(resourceKind)) {
             throw new IllegalArgumentException("resourceKind must not be 0");
@@ -71,6 +102,8 @@ public final class StoragePartition {
         this.capacity = capacity;
         this.idleHeatHu = idleHeatHu;
         this.maxHeatHu = maxHeatHu;
+        this.serverModuleId = serverModuleId;
+        this.priority = Math.clamp(priority, MIN_PRIORITY, MAX_PRIORITY);
 
         int tableSize = tableSizeFor(Math.max(MIN_TABLE_SIZE, initialTableCapacity));
         this.keys = new long[tableSize];
@@ -263,6 +296,19 @@ public final class StoragePartition {
 
     public int getMaxHeatHu() {
         return this.maxHeatHu;
+    }
+
+    public void setRoutingMetadata(long serverModuleId, int priority) {
+        this.serverModuleId = serverModuleId;
+        this.priority = Math.clamp(priority, MIN_PRIORITY, MAX_PRIORITY);
+    }
+
+    public long getServerModuleId() {
+        return this.serverModuleId;
+    }
+
+    public int getPriority() {
+        return this.priority;
     }
 
     public long getUsedAmount() {
