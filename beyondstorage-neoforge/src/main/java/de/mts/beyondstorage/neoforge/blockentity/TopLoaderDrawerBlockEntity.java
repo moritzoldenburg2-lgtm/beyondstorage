@@ -43,6 +43,7 @@ public class TopLoaderDrawerBlockEntity extends BlockEntity {
     // Transient server -> client animation event fields (getUpdateTag only; never saved to disk).
     private int animNonce;
     private boolean animRetracting;
+    private boolean serverRetracting;
 
     // Client-only animation state (driven by ClientTopLoaderAnimationTracker on ClientTickEvent.Post).
     private int lastSeenAnimNonce;
@@ -96,6 +97,18 @@ public class TopLoaderDrawerBlockEntity extends BlockEntity {
 
     public int getClientAnimNonce() {
         return this.animNonce;
+    }
+
+    public boolean isServerRetracting() {
+        return this.serverRetracting;
+    }
+
+    public void beginServerRetract() {
+        if (this.serverRetracting) {
+            return;
+        }
+        this.serverRetracting = true;
+        triggerClientRetractAnimation();
     }
 
     /**

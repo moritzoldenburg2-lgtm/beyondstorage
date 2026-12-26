@@ -67,8 +67,9 @@ public final class RecipeTable {
         Objects.requireNonNull(entry, "entry");
         int recipeId = entry.getRecipeId();
         int existingSlot = findIdSlot(recipeId);
+        RecipeEntry previous = null;
         if (existingSlot >= 0) {
-            RecipeEntry previous = this.entrySlots[existingSlot];
+            previous = this.entrySlots[existingSlot];
             if (previous.getOutputKey() != entry.getOutputKey()) {
                 removeFromOutputIndex(previous.getOutputKey(), recipeId);
                 addToOutputIndex(entry.getOutputKey(), recipeId);
@@ -77,6 +78,18 @@ public final class RecipeTable {
         } else {
             putIdEntry(recipeId, entry);
             addToOutputIndex(entry.getOutputKey(), recipeId);
+        }
+        reorderOutputRecipesForKey(entry.getOutputKey());
+        if (isPureCompression(entry)) {
+            reorderOutputRecipesForKey(entry.getInputKeyAt(0));
+        }
+        if (previous != null) {
+            if (previous.getOutputKey() != entry.getOutputKey()) {
+                reorderOutputRecipesForKey(previous.getOutputKey());
+            }
+            if (isPureCompression(previous)) {
+                reorderOutputRecipesForKey(previous.getInputKeyAt(0));
+            }
         }
         this.version++;
     }
@@ -93,6 +106,9 @@ public final class RecipeTable {
         this.recipeCount--;
         removeIdAt(slot);
         removeFromOutputIndex(removed.getOutputKey(), recipeId);
+        if (isPureCompression(removed)) {
+            reorderOutputRecipesForKey(removed.getInputKeyAt(0));
+        }
         this.version++;
         return true;
     }
@@ -130,6 +146,18 @@ public final class RecipeTable {
         }
         int[] ids = this.outRecipeIds[slot];
         return (ids == null || ids.length == 0) ? null : getRecipeById(ids[0]);
+    }
+
+    public int[] getRecipesForOutput(long outputKey) {
+        if (!ResourceKey.isValid(outputKey) || this.outCount == 0) {
+            return EMPTY_INT_ARRAY;
+        }
+        int slot = findOutSlot(outputKey);
+        if (slot < 0) {
+            return EMPTY_INT_ARRAY;
+        }
+        int[] ids = this.outRecipeIds[slot];
+        return (ids == null || ids.length == 0) ? EMPTY_INT_ARRAY : ids.clone();
     }
 
     public int getRecipeCountForOutput(long outputKey) {
@@ -542,6 +570,94 @@ public final class RecipeTable {
     private static int tableSizeFor(int requested) {
         int highest = Integer.highestOneBit(requested - 1);
         return Math.max(16, (highest == 0) ? 1 : (highest << 1));
+    }
+
+    private void reorderOutputRecipesForKey(long outputKey) {
+        if (!ResourceKey.isValid(outputKey) || this.outCount == 0) {
+            return;
+        }
+        int slot = findOutSlot(outputKey);
+        if (slot >= 0) {
+            reorderOutputRecipes(slot);
+        }
+    }
+
+    private void reorderOutputRecipes(int outSlot) {
+        int[] ids = this.outRecipeIds[outSlot];
+        if (ids == null || ids.length <= 1) {
+            return;
+        }
+        boolean seenDecomp = false;
+        boolean needsReorder = false;
+        for (int i = 0; i < ids.length; i++) {
+            boolean decomp = isDecompressionWithInverse(getRecipeById(ids[i]));
+            if (decomp) {
+                seenDecomp = true;
+            } else if (seenDecomp) {
+                needsReorder = true;
+                break;
+            }
+        }
+        if (!needsReorder) {
+            return;
+        }
+        int[] reordered = new int[ids.length];
+        int front = 0;
+        for (int i = 0; i < ids.length; i++) {
+            if (!isDecompressionWithInverse(getRecipeById(ids[i]))) {
+                reordered[front++] = ids[i];
+            }
+        }
+        for (int i = 0; i < ids.length; i++) {
+            if (isDecompressionWithInverse(getRecipeById(ids[i]))) {
+                reordered[front++] = ids[i];
+            }
+        }
+        this.outRecipeIds[outSlot] = reordered;
+    }
+
+    private boolean isDecompressionWithInverse(RecipeEntry entry) {
+        return isPureDecompression(entry) && hasInverseCompressionRecipe(entry);
+    }
+
+    private static boolean isPureDecompression(RecipeEntry entry) {
+        return entry != null
+                && entry.getInputCount() == 1
+                && entry.getInputAmountAt(0) == 1L
+                && entry.getOutputAmount() > 1L;
+    }
+
+    private static boolean isPureCompression(RecipeEntry entry) {
+        return entry != null
+                && entry.getInputCount() == 1
+                && entry.getInputAmountAt(0) > 1L
+                && entry.getOutputAmount() == 1L;
+    }
+
+    private boolean hasInverseCompressionRecipe(RecipeEntry entry) {
+        long compressedKey = entry.getInputKeyAt(0);
+        long decompOutKey = entry.getOutputKey();
+        long decompOutAmount = entry.getOutputAmount();
+        int inverseSlot = findOutSlot(compressedKey);
+        if (inverseSlot < 0) {
+            return false;
+        }
+        int[] invIds = this.outRecipeIds[inverseSlot];
+        if (invIds == null) {
+            return false;
+        }
+        for (int i = 0; i < invIds.length; i++) {
+            RecipeEntry inv = getRecipeById(invIds[i]);
+            if (inv != null
+                    && inv.getInputCount() == 1
+                    && inv.getInputKeyAt(0) == decompOutKey
+                    && inv.getInputAmountAt(0) == decompOutAmount
+                    && inv.getOutputKey() == compressedKey
+                    && inv.getOutputAmount() == 1L) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int calcMaxFill(int tableSize) {

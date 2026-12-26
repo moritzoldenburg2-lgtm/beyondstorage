@@ -2112,6 +2112,24 @@ public final class BeyondStorageRuntimeManager {
         return (jobId == null) ? 0L : jobId;
     }
 
+    public boolean terminalPinCraftPlan(long networkId, long requestId) {
+        if (!this.acceptingNewRequests.get() || networkId <= 0L || requestId <= 0L) {
+            return false;
+        }
+        Boolean pinned = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return Boolean.FALSE;
+            }
+            boolean ok = this.craftingPlanCoordinator.pinPlanOnly(requestId, net.getState());
+            if (ok) {
+                this.savedData.setDirty();
+            }
+            return ok;
+        });
+        return Boolean.TRUE.equals(pinned);
+    }
+
     public void terminalCancelPlanRequest(long requestId) {
         if (requestId > 0L) {
             this.craftingPlanCoordinator.removeRequest(requestId);
@@ -2703,7 +2721,7 @@ public final class BeyondStorageRuntimeManager {
                 int vNodes = (plan != null) ? plan.getVirtualNodeCount() : 0;
                 int eNodes = (plan != null) ? plan.getExternalNodeCount() : 0;
                 float progress = computeJobProgressPercent(slot) / 100.0f;
-                long eta = computeJobEtaTicks(slot);
+                long eta = jobsMgr.estimateRemainingTicks(i, compute);
                 activeJobs.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload.ActiveJobView(
                         slot.getJobId(),
                         resolveResourceIdentifier(targetKey),

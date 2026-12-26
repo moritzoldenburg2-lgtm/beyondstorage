@@ -22,23 +22,29 @@ class KvmAnimationSequenceTest {
         assertEquals(0.0f, start.screenGlow(), 1e-4f);
 
         KvmAnimationLogic.KvmPose midSlide = KvmAnimationLogic.evaluateDeploy(7.0f);
-        assertTrue(midSlide.frontZPx() < 1.0f && midSlide.frontZPx() > -8.5f);
+        assertTrue(midSlide.frontZPx() < 1.0f && midSlide.frontZPx() > -13.0f);
         assertEquals(0.0f, midSlide.angleDeg(), 1e-4f);
         assertEquals(0.0f, midSlide.screenGlow(), 1e-4f);
 
         KvmAnimationLogic.KvmPose endSlide = KvmAnimationLogic.evaluateDeploy(14.0f);
-        assertEquals(-8.5f, endSlide.frontZPx(), 1e-4f);
+        assertEquals(-13.0f, endSlide.frontZPx(), 1e-4f);
         assertEquals(0.0f, endSlide.angleDeg(), 1e-4f);
         assertEquals(0.0f, endSlide.screenGlow(), 1e-4f);
 
+        for (int t = 15; t <= 26; t++) {
+            KvmAnimationLogic.KvmPose flipPose = KvmAnimationLogic.evaluateDeploy(t);
+            assertTrue(KvmAnimationLogic.computeMaxDisplayZPx(flipPose) <= -0.5f,
+                    "Display rear Z must remain <= -0.5 px at t=" + t);
+        }
+
         KvmAnimationLogic.KvmPose beforeFade = KvmAnimationLogic.evaluateDeploy(22.0f);
-        assertEquals(-8.5f, beforeFade.frontZPx(), 1e-4f);
+        assertEquals(-13.0f, beforeFade.frontZPx(), 1e-4f);
         assertTrue(beforeFade.angleDeg() > 50.0f && beforeFade.angleDeg() < 105.0f);
         assertEquals(0.0f, beforeFade.screenGlow(), 1e-4f);
 
         KvmAnimationLogic.KvmPose end = KvmAnimationLogic.evaluateDeploy(26.0f);
         assertEquals(1.0f, end.progress(), 1e-4f);
-        assertEquals(-8.5f, end.frontZPx(), 1e-4f);
+        assertEquals(-13.0f, end.frontZPx(), 1e-4f);
         assertEquals(105.0f, end.angleDeg(), 1e-4f);
         assertEquals(1.0f, end.screenGlow(), 1e-4f);
     }
@@ -46,12 +52,12 @@ class KvmAnimationSequenceTest {
     @Test
     void retractCurveFoldsThenSlidesBack() {
         KvmAnimationLogic.KvmPose start = KvmAnimationLogic.evaluateRetract(0.0f);
-        assertEquals(-8.5f, start.frontZPx(), 1e-4f);
+        assertEquals(-13.0f, start.frontZPx(), 1e-4f);
         assertEquals(105.0f, start.angleDeg(), 1e-4f);
         assertEquals(1.0f, start.screenGlow(), 1e-4f);
 
         KvmAnimationLogic.KvmPose endFold = KvmAnimationLogic.evaluateRetract(12.0f);
-        assertEquals(-8.5f, endFold.frontZPx(), 1e-4f);
+        assertEquals(-13.0f, endFold.frontZPx(), 1e-4f);
         assertEquals(0.0f, endFold.angleDeg(), 1e-4f);
         assertEquals(0.0f, endFold.screenGlow(), 1e-4f);
 

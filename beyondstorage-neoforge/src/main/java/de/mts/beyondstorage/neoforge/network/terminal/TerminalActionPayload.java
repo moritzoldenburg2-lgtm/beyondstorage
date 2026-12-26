@@ -29,6 +29,7 @@ public record TerminalActionPayload(
     public static final byte START_PINNED_PLAN = 7;
     public static final byte UNPIN_PLAN = 8;
     public static final byte CANCEL_JOB = 9;
+    public static final byte ACTION_PIN_CRAFT_PLAN = 10;
 
     public static final int EXTRACT_FULL_STACK = 0;
     public static final int EXTRACT_HALF_STACK = 1;
@@ -66,6 +67,10 @@ public record TerminalActionPayload(
 
     public static TerminalActionPayload confirmCraftPlan(long requestId, boolean pinInRam) {
         return new TerminalActionPayload(CONFIRM_CRAFT_PLAN, requestId, 0L, 0, pinInRam);
+    }
+
+    public static TerminalActionPayload pinCraftPlan(long requestId) {
+        return new TerminalActionPayload(ACTION_PIN_CRAFT_PLAN, requestId, 0L, 0, false);
     }
 
     public static TerminalActionPayload cancelCraftPlanRequest(long requestId) {

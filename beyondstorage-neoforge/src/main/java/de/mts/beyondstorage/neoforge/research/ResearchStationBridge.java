@@ -5,6 +5,7 @@ import de.mts.beyondstorage.core.network.NetworkState;
 import de.mts.beyondstorage.core.research.ComplexityCalculator;
 import de.mts.beyondstorage.core.research.EmulationKernelSpec;
 import de.mts.beyondstorage.core.research.ResearchStartResult;
+import de.mts.beyondstorage.core.research.ResearchTier;
 import de.mts.beyondstorage.core.resource.ResourceKey;
 import de.mts.beyondstorage.core.resource.ResourceKind;
 import de.mts.beyondstorage.neoforge.data.research.ResearchProfileDefinition;
@@ -156,6 +157,13 @@ public final class ResearchStationBridge {
     }
 
     /**
+     * Pure helper returning {@code true} only for Stage-2 per-recipe analysis tiers.
+     */
+    public static boolean isStage2RecipeAnalysisTier(byte researchTier) {
+        return researchTier == ResearchTier.TIER_2_RECIPE_ANALYSIS;
+    }
+
+    /**
      * FML-free station profile resolution with an explicit discovered recipe count.
      */
     public static PreviewEvaluation evaluateStation(
@@ -168,7 +176,6 @@ public final class ResearchStationBridge {
     ) {
         ScalingSnapshot effectiveScaling = (scaling == null) ? ScalingSnapshot.DEFAULT : scaling;
         ExoticCostAdapterRegistry effectiveAdapters = (adapters == null) ? ExoticCostAdapterRegistry.SHARED : adapters;
-        short kernelId = topo.getOrAllocateKernelId(stationId);
         Identifier inferredType = inferredRecipeType(stationId);
 
         Optional<ResearchProfileDefinition> resolved = ResearchProfileResolver.resolve(
@@ -179,6 +186,10 @@ public final class ResearchStationBridge {
         );
 
         ResearchProfileDefinition profile = resolved.orElse(null);
+        Identifier canonicalStationId = (profile != null && profile.targetBlock().isPresent())
+                ? profile.targetBlock().get()
+                : stationId;
+        short kernelId = topo.getOrAllocateKernelId(canonicalStationId);
         EmulationKernelSpec kernelSpec;
         if (profile != null) {
             kernelSpec = ResearchProfileResolver.toKernelSpec(kernelId, profile, effectiveScaling, effectiveAdapters);
@@ -206,7 +217,7 @@ public final class ResearchStationBridge {
         }
 
         return new PreviewEvaluation(
-                stationId,
+                canonicalStationId,
                 profile,
                 kernelSpec,
                 kernelSpec.getEnergyClass(),

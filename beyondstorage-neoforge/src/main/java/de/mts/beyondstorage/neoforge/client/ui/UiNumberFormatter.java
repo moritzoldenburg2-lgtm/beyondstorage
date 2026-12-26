@@ -120,30 +120,45 @@ public final class UiNumberFormatter {
         return String.format(Locale.ROOT, "%.1f/%s%s FE", storedFe / divisor, capStr, suffix);
     }
 
+    private static final long MB_PER_GB = 1_024L;
+    private static final long MB_PER_TB = 1_048_576L;
+
     /**
-     * Formats RAM in MB without a space before GB (compact, e.g. {@code "64GB"}, {@code "512 MB"}).
+     * Formats RAM in MB without a space before GB/TB (compact, e.g. {@code "64GB"}, {@code "2TB"}, {@code "512 MB"}).
      */
     public static String formatRamMb(long ramMb) {
-        if (ramMb < 1024L) {
+        if (ramMb < MB_PER_GB) {
             return ramMb + " MB";
         }
-        if (ramMb % 1024L == 0L) {
-            return (ramMb / 1024L) + "GB";
+        if (ramMb >= MB_PER_TB) {
+            if (ramMb % MB_PER_TB == 0L) {
+                return (ramMb / MB_PER_TB) + "TB";
+            }
+            return String.format(Locale.ROOT, "%.1fTB", ramMb / (double) MB_PER_TB);
         }
-        return String.format(Locale.ROOT, "%.1fGB", ramMb / 1024.0);
+        if (ramMb % MB_PER_GB == 0L) {
+            return (ramMb / MB_PER_GB) + "GB";
+        }
+        return String.format(Locale.ROOT, "%.1fGB", ramMb / (double) MB_PER_GB);
     }
 
     /**
-     * Formats RAM in MB with a space before the unit (e.g. {@code "64 GB"}, {@code "512 MB"}).
+     * Formats RAM in MB with a space before the unit (e.g. {@code "64 GB"}, {@code "2 TB"}, {@code "512 MB"}).
      */
     public static String formatRamMbSpaced(long ramMb) {
-        if (ramMb < 1024L) {
+        if (ramMb < MB_PER_GB) {
             return ramMb + " MB";
         }
-        if (ramMb % 1024L == 0L) {
-            return (ramMb / 1024L) + " GB";
+        if (ramMb >= MB_PER_TB) {
+            if (ramMb % MB_PER_TB == 0L) {
+                return (ramMb / MB_PER_TB) + " TB";
+            }
+            return String.format(Locale.ROOT, "%.1f TB", ramMb / (double) MB_PER_TB);
         }
-        return String.format(Locale.ROOT, "%.1f GB", ramMb / 1024.0);
+        if (ramMb % MB_PER_GB == 0L) {
+            return (ramMb / MB_PER_GB) + " GB";
+        }
+        return String.format(Locale.ROOT, "%.1f GB", ramMb / (double) MB_PER_GB);
     }
 
     /**

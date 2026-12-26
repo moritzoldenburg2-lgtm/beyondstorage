@@ -3,6 +3,7 @@ package de.mts.beyondstorage.neoforge.blockentity;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import de.mts.beyondstorage.neoforge.block.TopLoaderGeometry;
+import de.mts.beyondstorage.neoforge.hardware.BezelCatalog;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.model.data.ModelProperty;
 import org.jspecify.annotations.Nullable;
@@ -25,7 +26,8 @@ public record TopLoaderRenderState(
         List<Byte> frontModuleKinds,
         int activePortCount,
         List<Byte> bayDriveKind,
-        List<Byte> bayTier
+        List<Byte> bayTier,
+        byte bezelKind
 ) {
     public static final ModelProperty<TopLoaderRenderState> PROPERTY = new ModelProperty<>();
 
@@ -46,7 +48,7 @@ public record TopLoaderRenderState(
             Collections.nCopies(BAY_COUNT, (byte) 0);
 
     public static final TopLoaderRenderState EMPTY = new TopLoaderRenderState(
-            0, false, false, EMPTY_FRONT_KINDS, 0, EMPTY_BAYS, EMPTY_BAYS
+            0, false, false, EMPTY_FRONT_KINDS, 0, EMPTY_BAYS, EMPTY_BAYS, BezelCatalog.NONE
     );
 
     public static final Codec<TopLoaderRenderState> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -61,8 +63,21 @@ public record TopLoaderRenderState(
             Codec.BYTE.listOf(0, BAY_COUNT)
                     .optionalFieldOf("bay_kinds", List.of()).forGetter(TopLoaderRenderState::bayDriveKind),
             Codec.BYTE.listOf(0, BAY_COUNT)
-                    .optionalFieldOf("bay_tiers", List.of()).forGetter(TopLoaderRenderState::bayTier)
+                    .optionalFieldOf("bay_tiers", List.of()).forGetter(TopLoaderRenderState::bayTier),
+            Codec.BYTE.optionalFieldOf("bezel", BezelCatalog.NONE).forGetter(TopLoaderRenderState::bezelKind)
     ).apply(instance, TopLoaderRenderState::new));
+
+    public TopLoaderRenderState(
+            int baseU,
+            boolean powered,
+            boolean animating,
+            List<Byte> frontModuleKinds,
+            int activePortCount,
+            List<Byte> bayDriveKind,
+            List<Byte> bayTier
+    ) {
+        this(baseU, powered, animating, frontModuleKinds, activePortCount, bayDriveKind, bayTier, BezelCatalog.NONE);
+    }
 
     public TopLoaderRenderState {
         baseU = Math.clamp(baseU, TopLoaderGeometry.MIN_BASE_U, TopLoaderGeometry.MAX_BASE_U);
@@ -70,6 +85,9 @@ public record TopLoaderRenderState(
         frontModuleKinds = normalizeBytes(frontModuleKinds, FRONT_SLOT_COUNT);
         bayDriveKind = normalizeBytes(bayDriveKind, BAY_COUNT);
         bayTier = normalizeBytes(bayTier, BAY_COUNT);
+        if (bezelKind < BezelCatalog.NONE || bezelKind > BezelCatalog.MAX_KIND) {
+            bezelKind = BezelCatalog.NONE;
+        }
     }
 
     public TopLoaderRenderState withAnimating(boolean nextAnimating) {
@@ -83,7 +101,8 @@ public record TopLoaderRenderState(
                 this.frontModuleKinds,
                 this.activePortCount,
                 this.bayDriveKind,
-                this.bayTier
+                this.bayTier,
+                this.bezelKind
         );
     }
 

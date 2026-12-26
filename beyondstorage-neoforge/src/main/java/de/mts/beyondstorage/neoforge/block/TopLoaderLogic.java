@@ -5,6 +5,7 @@ import de.mts.beyondstorage.neoforge.client.model.FrontModuleStitcher;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareCategory;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import de.mts.beyondstorage.neoforge.hardware.BezelCatalog;
 import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
@@ -25,9 +26,23 @@ public final class TopLoaderLogic {
     private TopLoaderLogic() {
     }
 
-    public record TopLoaderPortBudget(int activeSataSasPorts, int totalSasPorts, int usedSasPorts) {
+    public record TopLoaderPortBudget(
+            int activeSataSasPorts,
+            int totalSasPorts,
+            int usedSasPorts,
+            int totalControllerPorts,
+            int installedSataSasDrives
+    ) {
+        public TopLoaderPortBudget(int activeSataSasPorts, int totalSasPorts, int usedSasPorts) {
+            this(activeSataSasPorts, totalSasPorts, usedSasPorts, totalSasPorts, usedSasPorts);
+        }
+
         public int remainingSasPorts() {
             return Math.max(0, this.totalSasPorts - this.usedSasPorts);
+        }
+
+        public int sataPorts() {
+            return Math.max(0, this.totalControllerPorts - this.totalSasPorts);
         }
     }
 
@@ -36,12 +51,12 @@ public final class TopLoaderLogic {
             @Nullable HardwareLookup lookup
     ) {
         if (hw == null || lookup == null) {
-            return new TopLoaderPortBudget(0, 0, 0);
+            return new TopLoaderPortBudget(0, 0, 0, 0, 0);
         }
         HardwareDefinition chassis = lookup.findByItem(hw.chassisId()).orElse(null);
         HardwareDefinition board = lookup.findByItem(hw.boardId()).orElse(null);
         if (chassis == null || board == null) {
-            return new TopLoaderPortBudget(0, 0, 0);
+            return new TopLoaderPortBudget(0, 0, 0, 0, 0);
         }
 
         int frontSataSasBays = 0;
@@ -68,16 +83,25 @@ public final class TopLoaderLogic {
 
         int sataPorts = Math.max(0, board.slots().onboardDrivePorts()) + addSataPorts + addDriveBays;
         int sasPorts = Math.max(0, board.slots().onboardSataSasPorts()) + addSasPorts;
-        int totalPorts = sataPorts + sasPorts;
-        int activePorts = Math.min(TopLoaderGeometry.BAY_COUNT, Math.min(totalSataSasBays, totalPorts));
+        int totalControllerPorts = sataPorts + sasPorts;
+        int activePorts = Math.min(TopLoaderGeometry.BAY_COUNT, Math.min(totalSataSasBays, totalControllerPorts));
 
-        int usedSas = 0;
+        int sasDriveCount = 0;
+        int sataDriveCount = 0;
         for (ServerHardwareComponent.DriveRef ref : hw.drives()) {
+            if (isNvmeDrive(ref.driveItemId(), lookup)) {
+                continue;
+            }
             if (isSasDrive(ref.driveItemId(), lookup)) {
-                usedSas++;
+                sasDriveCount++;
+            } else {
+                sataDriveCount++;
             }
         }
-        return new TopLoaderPortBudget(activePorts, sasPorts, usedSas);
+        int sataOverflowToSas = Math.max(0, sataDriveCount - sataPorts);
+        int usedSasPorts = Math.min(sasPorts, sasDriveCount + sataOverflowToSas);
+        int installedSataSasDrives = sasDriveCount + sataDriveCount;
+        return new TopLoaderPortBudget(activePorts, sasPorts, usedSasPorts, totalControllerPorts, installedSataSasDrives);
     }
 
     public static int[] assignStableBayIndices(List<ServerHardwareComponent.DriveRef> drives) {
@@ -245,6 +269,9 @@ public final class TopLoaderLogic {
             kindList.add(kinds[i]);
             tierList.add(tiers[i]);
         }
-        return new TopLoaderRenderState(baseU, powered, false, frontSimple, budget.activeSataSasPorts(), kindList, tierList);
+        byte bezelKind = BezelCatalog.kindOf(hw.bezelId());
+        return new TopLoaderRenderState(
+                baseU, powered, false, frontSimple, budget.activeSataSasPorts(), kindList, tierList, bezelKind
+        );
     }
 }

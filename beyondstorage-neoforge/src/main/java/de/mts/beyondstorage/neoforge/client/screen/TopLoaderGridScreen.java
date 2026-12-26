@@ -89,6 +89,7 @@ public final class TopLoaderGridScreen extends AbstractContainerScreen<TopLoader
     public void applyTelemetry(TopLoaderGridTelemetryPayload payload) {
         this.telemetry = payload;
         this.lastKnownPorts = payload.activeSataSasPorts();
+        this.titleText = "4U TOP-LOADER · U" + payload.baseU();
         this.rackSubLabel = "U" + payload.baseU();
         if (!payload.powered()) {
             this.statusBadgeText = "OFFLINE";
@@ -101,7 +102,13 @@ public final class TopLoaderGridScreen extends AbstractContainerScreen<TopLoader
             this.statusBadgeColor = UiTokens.ACCENT_CYAN;
         }
         this.baySummaryText = payload.occupiedBays() + "/" + payload.activeSataSasPorts();
-        this.sasSummaryText = "SAS " + payload.usedSasPorts() + "/" + payload.totalSasPorts();
+        int sataPorts = Math.max(0, payload.totalControllerPorts() - payload.totalSasPorts());
+        if (sataPorts == 0) {
+            this.sasSummaryText = "SAS " + payload.usedSasPorts() + "/" + payload.totalSasPorts();
+        } else {
+            this.sasSummaryText = "PORTS " + payload.installedSataSasDrives() + "/" + payload.totalControllerPorts()
+                    + " · SAS " + payload.usedSasPorts() + "/" + payload.totalSasPorts();
+        }
         this.heatShortLabel = payload.currentHeatHu() + "";
         this.heatRatio = (payload.maxHeatHu() > 0)
                 ? Math.clamp((double) payload.currentHeatHu() / (double) payload.maxHeatHu(), 0.0, 1.0)
@@ -113,19 +120,30 @@ public final class TopLoaderGridScreen extends AbstractContainerScreen<TopLoader
 
     private void applyFallbackTelemetry() {
         int activePorts = this.menu.getActivePortCount();
+        int totalSas = this.menu.getTotalSasPorts();
+        int usedSas = this.menu.getUsedSasPorts();
+        int totalController = this.menu.getTotalControllerPorts();
+        int installedDrives = this.menu.getInstalledSataSasDrives();
         this.lastKnownPorts = activePorts;
+        this.titleText = "4U TOP-LOADER · U" + this.menu.getBaseU();
         this.rackSubLabel = "U" + this.menu.getBaseU();
         this.statusBadgeText = "ONLINE";
         this.statusBadgeColor = UiTokens.ACCENT_CYAN;
         this.baySummaryText = "0/" + activePorts;
-        this.sasSummaryText = "SAS 0/" + this.menu.getRemainingSasPorts();
+        int sataPorts = Math.max(0, totalController - totalSas);
+        if (sataPorts == 0) {
+            this.sasSummaryText = "SAS " + usedSas + "/" + totalSas;
+        } else {
+            this.sasSummaryText = "PORTS " + installedDrives + "/" + totalController
+                    + " · SAS " + usedSas + "/" + totalSas;
+        }
         this.heatShortLabel = "0";
         this.heatRatio = 0.0;
         this.heatColor = UiTokens.STATUS_AMBER;
     }
 
     private void refreshStaticLabels() {
-        this.titleText = I18n.get("beyondstorage.ui.toploader.title");
+        this.titleText = "4U TOP-LOADER · U" + this.menu.getBaseU();
         this.retractLabel = I18n.get("beyondstorage.ui.toploader.btn_retract");
         this.drawerOpenBadge = I18n.get("beyondstorage.ui.rack.badge_drawer_open");
         this.noPortTooltip = I18n.get("beyondstorage.ui.toploader.tooltip_no_port");
@@ -203,13 +221,16 @@ public final class TopLoaderGridScreen extends AbstractContainerScreen<TopLoader
         SharpPanel.draw(g, stripX, stripY, stripW, 13, UiTokens.PANEL_SURFACE, UiTokens.BORDER_LINE, false);
         g.text(this.font, this.baySummaryText, stripX + 4, stripY + 3, UiTokens.TEXT_PRIMARY, false);
         int sasX = stripX + 4 + this.font.width(this.baySummaryText) + 6;
-        g.text(this.font, this.sasSummaryText, sasX, stripY + 3, UiTokens.TEXT_SECONDARY, false);
-
         // Mini heat bar + readout right side
         int badgeRight = stripX + stripW - 3;
         badgeRight = StatusBadge.drawRight(g, this.font, badgeRight, stripY + 1, this.statusBadgeText, this.statusBadgeColor);
-        int heatW = Math.min(48, Math.max(24, badgeRight - (sasX + this.font.width(this.sasSummaryText) + 6)));
-        if (heatW >= 24) {
+        int maxSasW = Math.max(0, badgeRight - sasX - 4);
+        String drawSas = (this.font.width(this.sasSummaryText) > maxSasW)
+                ? this.font.plainSubstrByWidth(this.sasSummaryText, maxSasW)
+                : this.sasSummaryText;
+        g.text(this.font, drawSas, sasX, stripY + 3, UiTokens.TEXT_SECONDARY, false);
+        int heatW = Math.min(48, Math.max(24, badgeRight - (sasX + this.font.width(drawSas) + 6)));
+        if (heatW >= 24 && (sasX + this.font.width(drawSas) + 6 + heatW <= badgeRight)) {
             TelemetryBar.drawSimple(g, badgeRight - heatW, stripY + 4, heatW, 5, this.heatRatio, this.heatColor);
         }
 

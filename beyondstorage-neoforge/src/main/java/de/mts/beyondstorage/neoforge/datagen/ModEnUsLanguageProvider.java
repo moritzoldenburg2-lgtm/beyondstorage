@@ -233,7 +233,7 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.terminal.tab_storage", "STORAGE");
         add("beyondstorage.ui.terminal.tab_compute", "COMPUTE & JOBS");
         add("beyondstorage.ui.terminal.tab_topology", "TOPOLOGY");
-        add("beyondstorage.ui.terminal.tab_recipes", "RECIPES & KERNELS");
+        add("beyondstorage.ui.terminal.tab_recipes", "4 RECIPES");
         add("beyondstorage.ui.terminal.tab_crafting", "CRAFTING");
         add("beyondstorage.ui.terminal.tab_network", "NETWORK INFO");
         add("beyondstorage.ui.terminal.search_hint", "Search (@#$)");
@@ -321,6 +321,16 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.terminal.tablet.port_deficit", "NET #%s has a port deficit");
         add("beyondstorage.ui.terminal.tablet.unpowered", "NET #%s is unpowered");
         add("beyondstorage.ui.terminal.tablet.offline", "NET #%s is offline");
+        add("beyondstorage.ui.terminal.btn_pin_plan", "PIN PLAN");
+        add("beyondstorage.ui.terminal.filter.all", "Filter: All Types");
+        add("beyondstorage.ui.terminal.filter.items", "Filter: Items");
+        add("beyondstorage.ui.terminal.filter.fluids", "Filter: Fluids");
+        add("beyondstorage.ui.terminal.sort.amount", "Sort: Amount");
+        add("beyondstorage.ui.terminal.sort.name", "Sort: Name");
+        add("beyondstorage.ui.terminal.sort.type", "Sort: Type");
+        add("beyondstorage.ui.terminal.view.stock", "View: Stock (search includes craftables)");
+        add("beyondstorage.ui.terminal.view.craftable", "View: Craftable");
+        add("beyondstorage.ui.terminal.view.all", "View: All");
 
         // Network Tablet Tooltip
         add("beyondstorage.tooltip.tablet.unlinked", "Unlinked — Pair in Access Point");

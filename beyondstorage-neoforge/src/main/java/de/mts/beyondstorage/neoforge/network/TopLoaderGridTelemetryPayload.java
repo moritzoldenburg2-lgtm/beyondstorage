@@ -24,7 +24,9 @@ public record TopLoaderGridTelemetryPayload(
         int activeSataSasPorts,
         int totalSasPorts,
         int usedSasPorts,
-        int occupiedBays
+        int occupiedBays,
+        int totalControllerPorts,
+        int installedSataSasDrives
 ) implements CustomPacketPayload {
     public static final CustomPacketPayload.Type<TopLoaderGridTelemetryPayload> TYPE =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "toploader_grid_telemetry"));
@@ -50,6 +52,8 @@ public record TopLoaderGridTelemetryPayload(
         buf.writeVarInt(p.totalSasPorts);
         buf.writeVarInt(p.usedSasPorts);
         buf.writeVarInt(p.occupiedBays);
+        buf.writeVarInt(p.totalControllerPorts);
+        buf.writeVarInt(p.installedSataSasDrives);
     }
 
     public static TopLoaderGridTelemetryPayload decode(FriendlyByteBuf buf) {
@@ -59,6 +63,8 @@ public record TopLoaderGridTelemetryPayload(
                 buf.readVarInt(),
                 buf.readBoolean(),
                 buf.readBoolean(),
+                buf.readVarInt(),
+                buf.readVarInt(),
                 buf.readVarInt(),
                 buf.readVarInt(),
                 buf.readVarInt(),

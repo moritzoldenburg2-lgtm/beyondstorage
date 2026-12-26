@@ -146,6 +146,9 @@ public class TopLoaderDrawerBlock extends Block implements EntityBlock {
                 if (!(serverLevel.getBlockEntity(pos) instanceof TopLoaderDrawerBlockEntity drawerBe)) {
                     return InteractionResult.PASS;
                 }
+                if (drawerBe.isServerRetracting()) {
+                    return InteractionResult.CONSUME;
+                }
                 ServerRackBlockEntity rackBe = drawerBe.resolveParentRack(serverLevel);
                 if (rackBe == null) {
                     return InteractionResult.CONSUME;
@@ -175,6 +178,9 @@ public class TopLoaderDrawerBlock extends Block implements EntityBlock {
             if (!level.isClientSide() && level instanceof ServerLevel serverLevel) {
                 if (!(serverLevel.getBlockEntity(pos) instanceof TopLoaderDrawerBlockEntity drawerBe)) {
                     return InteractionResult.PASS;
+                }
+                if (drawerBe.isServerRetracting()) {
+                    return InteractionResult.CONSUME;
                 }
                 ServerRackBlockEntity rackBe = drawerBe.resolveParentRack(serverLevel);
                 if (rackBe == null) {

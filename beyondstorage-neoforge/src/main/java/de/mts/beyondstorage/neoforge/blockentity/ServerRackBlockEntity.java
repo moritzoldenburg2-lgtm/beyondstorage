@@ -1203,9 +1203,23 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     // Phase 3.0B1-B: Top-Loader 4U Storage Cluster Drawer Lifecycle & Hot-Swap
     // -------------------------------------------------------------------------
 
-    public record TopLoaderPortBudget(int activeSataSasPorts, int totalSasPorts, int usedSasPorts) {
+    public record TopLoaderPortBudget(
+            int activeSataSasPorts,
+            int totalSasPorts,
+            int usedSasPorts,
+            int totalControllerPorts,
+            int installedSataSasDrives
+    ) {
+        public TopLoaderPortBudget(int activeSataSasPorts, int totalSasPorts, int usedSasPorts) {
+            this(activeSataSasPorts, totalSasPorts, usedSasPorts, totalSasPorts, usedSasPorts);
+        }
+
         public int remainingSasPorts() {
             return Math.max(0, this.totalSasPorts - this.usedSasPorts);
+        }
+
+        public int sataPorts() {
+            return Math.max(0, this.totalControllerPorts - this.totalSasPorts);
         }
     }
 
@@ -1280,7 +1294,13 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     ) {
         de.mts.beyondstorage.neoforge.block.TopLoaderLogic.TopLoaderPortBudget b =
                 de.mts.beyondstorage.neoforge.block.TopLoaderLogic.computeTopLoaderPortBudget(hw, lookup);
-        return new TopLoaderPortBudget(b.activeSataSasPorts(), b.totalSasPorts(), b.usedSasPorts());
+        return new TopLoaderPortBudget(
+                b.activeSataSasPorts(),
+                b.totalSasPorts(),
+                b.usedSasPorts(),
+                b.totalControllerPorts(),
+                b.installedSataSasDrives()
+        );
     }
 
     public static int[] assignStableBayIndices(List<ServerHardwareComponent.DriveRef> drives) {
@@ -1318,7 +1338,11 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     ) {
         return de.mts.beyondstorage.neoforge.block.TopLoaderLogic.validateTopLoaderDriveInsert(
                 new de.mts.beyondstorage.neoforge.block.TopLoaderLogic.TopLoaderPortBudget(
-                        budget.activeSataSasPorts(), budget.totalSasPorts(), budget.usedSasPorts()
+                        budget.activeSataSasPorts(),
+                        budget.totalSasPorts(),
+                        budget.usedSasPorts(),
+                        budget.totalControllerPorts(),
+                        budget.installedSataSasDrives()
                 ),
                 slotIndex,
                 driveItemId,
@@ -1377,12 +1401,26 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         }
     }
 
+    private boolean isOpenDrawerRetracting(ServerLevel serverLevel) {
+        if (this.openDrawerBaseU < 0) {
+            return false;
+        }
+        Direction facing = getBlockState().getValue(ServerRackBlock.FACING);
+        BlockPos frontPos = this.worldPosition.relative(facing);
+        return serverLevel.isLoaded(frontPos)
+                && serverLevel.getBlockEntity(frontPos) instanceof TopLoaderDrawerBlockEntity drawerBe
+                && drawerBe.isServerRetracting();
+    }
+
     public boolean toggleTopLoaderDrawer(ServerLevel serverLevel, Player player, int targetU) {
         int baseU = findBaseUAt(targetU);
         if (baseU < 0) {
             return false;
         }
         if (this.openDrawerBaseU == baseU) {
+            if (isOpenDrawerRetracting(serverLevel)) {
+                return false;
+            }
             return retractDrawer(serverLevel, player);
         }
         return extendDrawer(serverLevel, player, baseU);
@@ -1408,6 +1446,9 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
 
         if (this.openDrawerBaseU == baseU
                 && serverLevel.getBlockState(frontPos).is(ModBlocks.TOPLOADER_DRAWER.get())) {
+            if (isOpenDrawerRetracting(serverLevel)) {
+                return false;
+            }
             return true;
         }
 
@@ -1454,12 +1495,29 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         if (this.openDrawerBaseU < 0) {
             return false;
         }
+        Direction facing = getBlockState().getValue(ServerRackBlock.FACING);
+        BlockPos frontPos = this.worldPosition.relative(facing);
+        if (serverLevel.isLoaded(frontPos)
+                && serverLevel.getBlockEntity(frontPos) instanceof TopLoaderDrawerBlockEntity drawerBe) {
+            if (drawerBe.isServerRetracting()) {
+                return false;
+            }
+            drawerBe.beginServerRetract();
+            TopLoaderRetractScheduler.schedule(
+                    serverLevel,
+                    this.worldPosition,
+                    TopLoaderDrawerBlockEntity.ANIM_DURATION_TICKS
+            );
+            serverLevel.playSound(null, this.worldPosition, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 0.5f, 0.85f);
+            return true;
+        }
         retractDrawerImmediate(serverLevel);
         serverLevel.playSound(null, this.worldPosition, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 0.5f, 0.85f);
         return true;
     }
 
     public void retractDrawerImmediate(ServerLevel serverLevel) {
+        TopLoaderRetractScheduler.cancel(serverLevel, this.worldPosition);
         int prevBaseU = this.openDrawerBaseU;
         this.openDrawerBaseU = -1;
         setOpenDrawerOnCoreRack(serverLevel, -1);
@@ -1481,6 +1539,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         if (this.openDrawerBaseU != drawerBaseU && drawerBaseU >= 0) {
             return;
         }
+        TopLoaderRetractScheduler.cancel(serverLevel, this.worldPosition);
         this.openDrawerBaseU = -1;
         setOpenDrawerOnCoreRack(serverLevel, -1);
         this.renderState = decorateWithBezels(this.renderState);
@@ -1577,6 +1636,9 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS || this.modulesByBaseU[baseU].isEmpty()) {
             return;
         }
+        if (isOpenDrawerRetracting(serverLevel)) {
+            return;
+        }
         TopLoaderPortBudget budget = getTopLoaderPortBudget(serverLevel, baseU);
         if (slotIndex < 0 || slotIndex >= TopLoaderGeometry.BAY_COUNT || slotIndex >= budget.activeSataSasPorts()) {
             player.sendOverlayMessage(
@@ -1625,7 +1687,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             ItemStack sourceStack,
             boolean consumeOne
     ) {
-        if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS || sourceStack.isEmpty()) {
+        if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS || sourceStack.isEmpty() || isOpenDrawerRetracting(serverLevel)) {
             return false;
         }
         ItemStack serverStack = this.modulesByBaseU[baseU];
@@ -1744,6 +1806,9 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
 
     public ItemStack tryExtractDriveFromBay(ServerLevel serverLevel, int baseU, int slotIndex) {
         if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS || slotIndex < 0 || slotIndex >= TopLoaderGeometry.BAY_COUNT) {
+            return ItemStack.EMPTY;
+        }
+        if (isOpenDrawerRetracting(serverLevel)) {
             return ItemStack.EMPTY;
         }
         ItemStack serverStack = this.modulesByBaseU[baseU];
@@ -1939,7 +2004,9 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                 budget.activeSataSasPorts(),
                 budget.totalSasPorts(),
                 budget.usedSasPorts(),
-                hw.drives().size()
+                hw.drives().size(),
+                budget.totalControllerPorts(),
+                budget.installedSataSasDrives()
         );
     }
 

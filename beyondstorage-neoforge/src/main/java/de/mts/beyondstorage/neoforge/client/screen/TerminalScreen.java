@@ -135,7 +135,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
 
     // Crafting Modal geometry (centered)
     private static final int MODAL_W = 290;
-    private static final int MODAL_H = 194;
+    private static final int MODAL_H = 204;
     private static final int MAT_ROW_H = 13;
     private static final int MAT_VISIBLE = 6;
 
@@ -148,9 +148,9 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private static final int SORT_NAME = 1;
     private static final int SORT_TYPE = 2;
 
-    private static final int VIEW_ALL = 0;
-    private static final int VIEW_STOCK = 1;
-    private static final int VIEW_CRAFTABLE = 2;
+    private static final int VIEW_ALL = TerminalSearchFilter.VIEW_ALL;
+    private static final int VIEW_STOCK = TerminalSearchFilter.VIEW_STOCK_ONLY;
+    private static final int VIEW_CRAFTABLE = TerminalSearchFilter.VIEW_CRAFTABLE;
 
     private static final int REC_FILTER_ALL = 0;
     private static final int REC_FILTER_SYSTEMIC = 1;
@@ -168,7 +168,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     // Tab 0 cache
     private int storageFilterKind = FILTER_ALL;
     private int storageSort = SORT_AMOUNT;
-    private int storageView = VIEW_ALL;
+    private int storageView = VIEW_STOCK;
     private String storageSearchText = "";
     private TerminalSearchFilter.CompiledQuery storageCompiledQuery = TerminalSearchFilter.compile("");
     private final List<CachedStorageItem> allStorageItems = new ArrayList<>();
@@ -271,6 +271,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private String lblColSource = "SOURCE";
     private String lblModalTitle = "CRAFT REQUEST";
     private String lblModalPin = "Pin plan in RAM";
+    private String lblModalPinPlan = "PIN PLAN";
     private String lblModalStart = "START JOB";
     private String lblModalCancel = "CANCEL";
     private String lblModalPlan = "PLAN";
@@ -278,6 +279,11 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private String lblModalReady = "READY";
     private String lblModalFailed = "BLOCKED";
     private String lblModalNoMat = "No raw materials";
+
+    // Tab 0 icon toolbar cached tooltips
+    private List<Component> stgTypeTooltip = List.of();
+    private List<Component> stgSortTooltip = List.of();
+    private List<Component> stgViewTooltip = List.of();
 
     // Crafting Modal state
     private boolean modalOpen;
@@ -298,6 +304,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private String modalPinHint = "";
     private int modalPinHintColor = UiTokens.TEXT_SECONDARY;
     private boolean modalCanStart;
+    private boolean modalCanPin;
     private final List<CachedMaterialLine> modalMaterials = new ArrayList<>();
 
     // Widgets
@@ -308,8 +315,9 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private @Nullable FlatButton stgViewBtn;
     private @Nullable EditBox recipeSearchBox;
     private @Nullable FlatButton recipeFilterBtn;
-    // Modal EditBox kept outside Screen widget list so it renders strictly on top of modal stratum.
+    // Modal EditBox & FlatButton kept outside Screen widget list so they render strictly on top of modal stratum.
     private @Nullable EditBox modalAmountBox;
+    private @Nullable FlatButton modalPinPlanBtn;
 
     public TerminalScreen(TerminalMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, TerminalMenu.IMAGE_WIDTH, TerminalMenu.IMAGE_HEIGHT);
@@ -323,11 +331,15 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         int x = this.leftPos;
         int y = this.topPos;
 
+        String tabRecipesRaw = I18n.exists("beyondstorage.ui.terminal.tab_recipes")
+                ? I18n.get("beyondstorage.ui.terminal.tab_recipes")
+                : "4 RECIPES";
+        String tabRecipesLabel = tabRecipesRaw.startsWith("4 ") ? tabRecipesRaw : ("4 " + tabRecipesRaw);
         String[] tabLabels = {
                 "1 " + I18n.get("beyondstorage.ui.terminal.tab_storage"),
                 "2 " + I18n.get("beyondstorage.ui.terminal.tab_compute"),
                 "3 " + I18n.get("beyondstorage.ui.terminal.tab_topology"),
-                "4 " + I18n.get("beyondstorage.ui.terminal.tab_recipes")
+                tabRecipesLabel
         };
         for (int i = 0; i < TerminalMenu.TAB_COUNT; i++) {
             final int tabIdx = i;
@@ -338,9 +350,9 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             ));
         }
 
-        // Tab 0 toolbar
+        // Tab 0 toolbar (expanded search box + 3 crisp 16×12 icon buttons)
         this.storageSearchBox = addRenderableWidget(new EditBox(
-                this.font, x + STG_LEFT_X + 3, y + STG_PANEL_Y + 3, 96, 12,
+                this.font, x + STG_LEFT_X + 3, y + STG_PANEL_Y + 3, 122, 12,
                 Component.translatable("beyondstorage.ui.terminal.search_hint")
         ));
         this.storageSearchBox.setMaxLength(64);
@@ -357,40 +369,35 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         });
 
         this.stgTypeBtn = addRenderableWidget(new FlatButton(
-                x + STG_LEFT_X + 101, y + STG_PANEL_Y + 3, 24, 12,
-                Component.literal(storageTypeLabel()),
+                x + STG_LEFT_X + 127, y + STG_PANEL_Y + 3, 16, 12,
+                Component.empty(),
                 () -> {
                     this.storageFilterKind = (this.storageFilterKind + 1) % 3;
                     this.storageScrollRow = 0;
-                    if (this.stgTypeBtn != null) {
-                        this.stgTypeBtn.setMessage(Component.literal(storageTypeLabel()));
-                    }
+                    refreshStorageToolbarTooltips();
                     applyStorageFilterAndSort();
                 }
         ));
         this.stgSortBtn = addRenderableWidget(new FlatButton(
-                x + STG_LEFT_X + 126, y + STG_PANEL_Y + 3, 24, 12,
-                Component.literal(storageSortLabel()),
+                x + STG_LEFT_X + 145, y + STG_PANEL_Y + 3, 16, 12,
+                Component.empty(),
                 () -> {
                     this.storageSort = (this.storageSort + 1) % 3;
-                    if (this.stgSortBtn != null) {
-                        this.stgSortBtn.setMessage(Component.literal(storageSortLabel()));
-                    }
+                    refreshStorageToolbarTooltips();
                     applyStorageFilterAndSort();
                 }
         ));
         this.stgViewBtn = addRenderableWidget(new FlatButton(
-                x + STG_LEFT_X + 151, y + STG_PANEL_Y + 3, 29, 12,
-                Component.literal(storageViewLabel()),
+                x + STG_LEFT_X + 163, y + STG_PANEL_Y + 3, 16, 12,
+                Component.empty(),
                 () -> {
                     this.storageView = (this.storageView + 1) % 3;
                     this.storageScrollRow = 0;
-                    if (this.stgViewBtn != null) {
-                        this.stgViewBtn.setMessage(Component.literal(storageViewLabel()));
-                    }
+                    refreshStorageToolbarTooltips();
                     applyStorageFilterAndSort();
                 }
         ));
+        refreshStorageToolbarTooltips();
 
         // Tab 3 toolbar
         this.recipeSearchBox = addRenderableWidget(new EditBox(
@@ -423,7 +430,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 }
         ));
 
-        // Modal numeric input (rendered strictly inside modal stratum).
+        // Modal numeric input & [PIN PLAN] button (rendered strictly inside modal stratum).
         int mx = modalX();
         int my = modalY();
         this.modalAmountBox = new EditBox(
@@ -452,6 +459,12 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 this.modalDebounceTicks = 5;
             }
         });
+        this.modalPinPlanBtn = new FlatButton(
+                mx + MODAL_W - 192, my + 182, 54, 14,
+                Component.literal(this.lblModalPinPlan),
+                this::onPinPlanOnlyClicked
+        );
+        this.modalPinPlanBtn.setAccentColor(RAM_COLOR_PINNED);
 
         // Restore any cached delta snapshots received immediately on open.
         TerminalStorageDeltaPayload stg = ClientPayloadHandlers.consumeCachedTerminalStorage();
@@ -514,6 +527,9 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.lblColSource = I18n.get("beyondstorage.ui.terminal.col_source");
         this.lblModalTitle = I18n.get("beyondstorage.ui.terminal.modal.title");
         this.lblModalPin = I18n.get("beyondstorage.ui.terminal.modal.pin_ram");
+        this.lblModalPinPlan = I18n.exists("beyondstorage.ui.terminal.btn_pin_plan")
+                ? I18n.get("beyondstorage.ui.terminal.btn_pin_plan")
+                : "PIN PLAN";
         this.lblModalStart = I18n.get("beyondstorage.ui.terminal.modal.btn_start");
         this.lblModalCancel = I18n.get("beyondstorage.ui.terminal.modal.btn_cancel");
         this.lblModalPlan = I18n.get("beyondstorage.ui.terminal.modal.btn_plan");
@@ -521,6 +537,48 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.lblModalReady = I18n.get("beyondstorage.ui.terminal.modal.status_ready");
         this.lblModalFailed = I18n.get("beyondstorage.ui.terminal.modal.status_failed");
         this.lblModalNoMat = I18n.get("beyondstorage.ui.terminal.modal.no_materials");
+        refreshStorageToolbarTooltips();
+    }
+
+    private void refreshStorageToolbarTooltips() {
+        String typeKey = switch (this.storageFilterKind) {
+            case FILTER_ITEMS -> "beyondstorage.ui.terminal.filter.items";
+            case FILTER_FLUIDS -> "beyondstorage.ui.terminal.filter.fluids";
+            default -> "beyondstorage.ui.terminal.filter.all";
+        };
+        String typeFallback = switch (this.storageFilterKind) {
+            case FILTER_ITEMS -> "Filter: Items";
+            case FILTER_FLUIDS -> "Filter: Fluids";
+            default -> "Filter: All Types";
+        };
+        this.stgTypeTooltip = List.of(Component.literal(I18n.exists(typeKey) ? I18n.get(typeKey) : typeFallback)
+                .withColor(UiTokens.ACCENT_CYAN));
+
+        String sortKey = switch (this.storageSort) {
+            case SORT_NAME -> "beyondstorage.ui.terminal.sort.name";
+            case SORT_TYPE -> "beyondstorage.ui.terminal.sort.type";
+            default -> "beyondstorage.ui.terminal.sort.amount";
+        };
+        String sortFallback = switch (this.storageSort) {
+            case SORT_NAME -> "Sort: Name";
+            case SORT_TYPE -> "Sort: Type";
+            default -> "Sort: Amount";
+        };
+        this.stgSortTooltip = List.of(Component.literal(I18n.exists(sortKey) ? I18n.get(sortKey) : sortFallback)
+                .withColor(UiTokens.ACCENT_CYAN));
+
+        String viewKey = switch (this.storageView) {
+            case VIEW_STOCK -> "beyondstorage.ui.terminal.view.stock";
+            case VIEW_CRAFTABLE -> "beyondstorage.ui.terminal.view.craftable";
+            default -> "beyondstorage.ui.terminal.view.all";
+        };
+        String viewFallback = switch (this.storageView) {
+            case VIEW_STOCK -> "View: Stock (search includes craftables)";
+            case VIEW_CRAFTABLE -> "View: Craftable";
+            default -> "View: All";
+        };
+        this.stgViewTooltip = List.of(Component.literal(I18n.exists(viewKey) ? I18n.get(viewKey) : viewFallback)
+                .withColor(UiTokens.ACCENT_CYAN));
     }
 
     @Override
@@ -707,10 +765,8 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             if (this.storageFilterKind == FILTER_FLUIDS && e.resourceKind() != ResourceKind.FLUID) {
                 continue;
             }
-            if (this.storageView == VIEW_STOCK && e.amount() <= 0L) {
-                continue;
-            }
-            if (this.storageView == VIEW_CRAFTABLE && !e.craftable()) {
+            boolean hasSearchQuery = !this.storageCompiledQuery.isEmpty();
+            if (!TerminalSearchFilter.matchesViewMode(this.storageView, e.amount(), e.craftable(), hasSearchQuery)) {
                 continue;
             }
             if (!this.storageCompiledQuery.matches(e.resourceId(), item.nameLower, item.tagsLower, item.tooltipLower)) {
@@ -1002,10 +1058,12 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             this.modalStatusText = I18n.get("beyondstorage.ui.terminal.modal.compiling", payload.progressNodes());
             this.modalStatusColor = UiTokens.ACCENT_CYAN;
             this.modalCanStart = false;
+            this.modalCanPin = false;
             this.modalErrorReason = "";
         } else if (payload.state() == TerminalPlanPreviewPayload.STATE_READY && payload.compileStatus() == CompileStatus.OK) {
             this.modalStatusText = payload.fromPinnedCache() ? this.lblModalPinnedFast : this.lblModalReady;
             this.modalStatusColor = UiTokens.STATUS_EMERALD;
+            this.modalCanPin = !payload.fromPinnedCache() && payload.requestId() > 0L;
             if (!payload.powered()) {
                 this.modalCanStart = false;
                 this.modalErrorReason = I18n.get("beyondstorage.ui.rack.badge_unpowered");
@@ -1017,6 +1075,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             this.modalStatusText = this.lblModalFailed;
             this.modalStatusColor = UiTokens.STATUS_CRIMSON;
             this.modalCanStart = false;
+            this.modalCanPin = false;
             this.modalErrorReason = translateCompileStatus(payload.compileStatus(), payload.powered());
         }
 
@@ -1069,6 +1128,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.modalMaterials.clear();
         this.planPreview = null;
         this.modalCanStart = false;
+        this.modalCanPin = false;
         this.modalErrorReason = "";
         this.modalStatusText = I18n.get("beyondstorage.ui.terminal.modal.compiling", 0);
         this.modalStatusColor = UiTokens.ACCENT_CYAN;
@@ -1089,10 +1149,19 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private void requestModalPlan() {
         this.modalDebounceTicks = -1;
         this.modalCanStart = false;
+        this.modalCanPin = false;
         this.modalErrorReason = "";
         this.modalStatusText = I18n.get("beyondstorage.ui.terminal.modal.compiling", 0);
         this.modalStatusColor = UiTokens.ACCENT_CYAN;
         ClientPacketDistributor.sendToServer(TerminalActionPayload.requestCraftPlan(this.modalTargetKey, this.modalAmount));
+    }
+
+    private void onPinPlanOnlyClicked() {
+        if (this.modalCanPin && this.planPreview != null && this.planPreview.requestId() > 0L) {
+            this.modalPinInRam = true;
+            ClientPacketDistributor.sendToServer(
+                    TerminalActionPayload.pinCraftPlan(this.planPreview.requestId()));
+        }
     }
 
     private void closeCraftingModal(boolean sendCancel) {
@@ -1172,9 +1241,79 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(g, mouseX, mouseY, partialTick);
+        if (this.menu.getActiveTab() == TerminalMenu.TAB_STORAGE) {
+            drawStorageToolbarIcons(g);
+        }
         if (this.modalOpen) {
             g.nextStratum();
             extractCraftingModal(g, mouseX, mouseY, partialTick);
+        }
+    }
+
+    private void drawStorageToolbarIcons(GuiGraphicsExtractor g) {
+        if (this.stgTypeBtn != null && this.stgTypeBtn.visible) {
+            int ix = this.stgTypeBtn.getX() + 4;
+            int iy = this.stgTypeBtn.getY() + 2;
+            switch (this.storageFilterKind) {
+                case FILTER_ITEMS -> {
+                    g.outline(ix + 1, iy + 1, 6, 6, UiTokens.TEXT_PRIMARY);
+                    g.fill(ix + 2, iy + 3, ix + 6, iy + 4, UiTokens.ACCENT_CYAN);
+                }
+                case FILTER_FLUIDS -> {
+                    g.fill(ix + 3, iy, ix + 5, iy + 2, UiTokens.ACCENT_CYAN);
+                    g.fill(ix + 2, iy + 2, ix + 6, iy + 4, UiTokens.ACCENT_CYAN);
+                    g.fill(ix + 1, iy + 4, ix + 7, iy + 7, UiTokens.ACCENT_CYAN);
+                    g.fill(ix + 2, iy + 7, ix + 6, iy + 8, UiTokens.ACCENT_CYAN);
+                    g.fill(ix + 2, iy + 4, ix + 3, iy + 5, UiTokens.TEXT_PRIMARY);
+                }
+                default -> {
+                    g.fill(ix, iy, ix + 3, iy + 3, UiTokens.ACCENT_CYAN);
+                    g.fill(ix + 5, iy, ix + 8, iy + 3, UiTokens.STATUS_EMERALD);
+                    g.fill(ix, iy + 5, ix + 3, iy + 8, UiTokens.STATUS_EMERALD);
+                    g.fill(ix + 5, iy + 5, ix + 8, iy + 8, UiTokens.ACCENT_CYAN);
+                }
+            }
+        }
+        if (this.stgSortBtn != null && this.stgSortBtn.visible) {
+            int ix = this.stgSortBtn.getX() + 4;
+            int iy = this.stgSortBtn.getY() + 2;
+            switch (this.storageSort) {
+                case SORT_NAME -> {
+                    g.fill(ix + 2, iy + 1, ix + 6, iy + 2, UiTokens.TEXT_PRIMARY);
+                    g.fill(ix + 1, iy + 2, ix + 2, iy + 7, UiTokens.TEXT_PRIMARY);
+                    g.fill(ix + 6, iy + 2, ix + 7, iy + 7, UiTokens.TEXT_PRIMARY);
+                    g.fill(ix + 2, iy + 4, ix + 6, iy + 5, UiTokens.ACCENT_CYAN);
+                }
+                case SORT_TYPE -> {
+                    g.fill(ix + 1, iy + 1, ix + 7, iy + 3, UiTokens.ACCENT_CYAN);
+                    g.fill(ix + 1, iy + 5, ix + 7, iy + 7, UiTokens.STATUS_EMERALD);
+                }
+                default -> {
+                    g.fill(ix, iy + 1, ix + 8, iy + 2, UiTokens.ACCENT_CYAN);
+                    g.fill(ix, iy + 3, ix + 6, iy + 4, UiTokens.ACCENT_CYAN);
+                    g.fill(ix, iy + 5, ix + 4, iy + 6, UiTokens.ACCENT_CYAN);
+                    g.fill(ix, iy + 7, ix + 2, iy + 8, UiTokens.ACCENT_CYAN);
+                }
+            }
+        }
+        if (this.stgViewBtn != null && this.stgViewBtn.visible) {
+            int ix = this.stgViewBtn.getX() + 4;
+            int iy = this.stgViewBtn.getY() + 2;
+            switch (this.storageView) {
+                case VIEW_STOCK -> {
+                    g.fill(ix + 1, iy + 1, ix + 7, iy + 7, UiTokens.STATUS_EMERALD);
+                    g.fill(ix + 2, iy + 3, ix + 6, iy + 4, UiTokens.BG_DEEP);
+                    g.fill(ix + 3, iy + 5, ix + 5, iy + 6, UiTokens.BG_DEEP);
+                }
+                case VIEW_CRAFTABLE -> {
+                    g.fill(ix + 3, iy + 1, ix + 5, iy + 7, UiTokens.ACCENT_CYAN);
+                    g.fill(ix + 1, iy + 3, ix + 7, iy + 5, UiTokens.ACCENT_CYAN);
+                }
+                default -> {
+                    g.outline(ix, iy + 2, 8, 4, UiTokens.TEXT_PRIMARY);
+                    g.fill(ix + 3, iy + 3, ix + 5, iy + 5, UiTokens.ACCENT_CYAN);
+                }
+            }
         }
     }
 
@@ -1213,8 +1352,15 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                     int countColor = item.entry.amount() <= 0L
                             ? UiTokens.ACCENT_CYAN
                             : (item.entry.resourceKind() == ResourceKind.FLUID ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_PRIMARY);
+                    final float qtyScale = 0.55f;
                     int cw = this.font.width(item.countLabel);
-                    g.text(this.font, item.countLabel, cx + 17 - Math.min(cw, 16), cy + 9, countColor, true);
+                    float drawX = cx + 17.0f - (cw * qtyScale);
+                    float drawY = cy + 17.0f - (8.0f * qtyScale);
+                    g.pose().pushMatrix();
+                    g.pose().translate(drawX, drawY);
+                    g.pose().scale(qtyScale, qtyScale);
+                    g.text(this.font, item.countLabel, 0, 0, countColor, true);
+                    g.pose().popMatrix();
                 }
             }
         }
@@ -1284,18 +1430,29 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         if (this.ramOvercommitted) {
             g.outline(rx, cy, CARD_W, COMP_CARD_H, UiTokens.STATUS_CRIMSON);
         }
+        int ramRightX = rx + CARD_W - 6;
         g.text(this.font, this.lblRamPool, rx + 5, cy + 4,
                 this.ramOvercommitted ? UiTokens.STATUS_CRIMSON : UiTokens.ACCENT_CYAN, false);
-        g.text(this.font, this.ramTotalLabel, rx + CARD_W - 5 - this.font.width(this.ramTotalLabel), cy + 4,
+        int maxRamValW = Math.max(20, (ramRightX - (rx + 5 + this.font.width(this.lblRamPool) + 3)));
+        String clippedRamTotal = clipToWidth(this.ramTotalLabel, maxRamValW);
+        g.text(this.font, clippedRamTotal, ramRightX - this.font.width(clippedRamTotal), cy + 4,
                 this.ramOvercommitted ? UiTokens.STATUS_CRIMSON : UiTokens.TEXT_PRIMARY, false);
-        g.text(this.font, this.ramLegendLine, rx + 5, cy + 14, UiTokens.TEXT_SECONDARY, false);
+        String clippedRamLegend = clipToWidth(this.ramLegendLine, CARD_W - 11);
+        g.text(this.font, clippedRamLegend, ramRightX - this.font.width(clippedRamLegend), cy + 14, UiTokens.TEXT_SECONDARY, false);
         drawSegmentedRamBar(g, x + RAM_BAR_X, y + RAM_BAR_Y, RAM_BAR_W, RAM_BAR_H);
-        g.fill(rx + 5, cy + 35, rx + 9, cy + 39, RAM_COLOR_ACTIVE);
-        g.text(this.font, "ACT", rx + 11, cy + 33, UiTokens.TEXT_SECONDARY, false);
-        g.fill(rx + 36, cy + 35, rx + 40, cy + 39, RAM_COLOR_PINNED);
-        g.text(this.font, "PIN", rx + 42, cy + 33, UiTokens.TEXT_SECONDARY, false);
-        g.fill(rx + 66, cy + 35, rx + 70, cy + 39, RAM_COLOR_KERNEL);
-        g.text(this.font, "KRN", rx + 72, cy + 33, UiTokens.TEXT_SECONDARY, false);
+        int wAct = this.font.width("ACT");
+        int wPin = this.font.width("PIN");
+        int wKrn = this.font.width("KRN");
+        int legendTotalW = (6 + wAct) + 6 + (6 + wPin) + 6 + (6 + wKrn);
+        int lx = Math.max(rx + 5, ramRightX - legendTotalW);
+        g.fill(lx, cy + 35, lx + 4, cy + 39, RAM_COLOR_ACTIVE);
+        g.text(this.font, "ACT", lx + 6, cy + 33, UiTokens.TEXT_SECONDARY, false);
+        lx += 6 + wAct + 6;
+        g.fill(lx, cy + 35, lx + 4, cy + 39, RAM_COLOR_PINNED);
+        g.text(this.font, "PIN", lx + 6, cy + 33, UiTokens.TEXT_SECONDARY, false);
+        lx += 6 + wPin + 6;
+        g.fill(lx, cy + 35, lx + 4, cy + 39, RAM_COLOR_KERNEL);
+        g.text(this.font, "KRN", lx + 6, cy + 33, UiTokens.TEXT_SECONDARY, false);
 
         // GPU card
         int gx = x + GPU_CARD_X;
@@ -1410,11 +1567,13 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         // Energy & UPS
         SharpPanel.drawPanel(g, x + TOPO_PWR_X, cy, TOPO_PWR_W, TOPO_CARD_H);
         g.text(this.font, this.lblPowerUps, x + TOPO_PWR_X + 5, cy + 4, UiTokens.ACCENT_CYAN, false);
-        g.text(this.font, this.topoFeStatus, x + TOPO_PWR_X + TOPO_PWR_W - 5 - this.font.width(this.topoFeStatus),
-                cy + 4, this.topoFeColor, false);
-        g.text(this.font, this.topoFeDemand, x + TOPO_PWR_X + 5, cy + 15, UiTokens.TEXT_PRIMARY, false);
-        g.text(this.font, this.topoUpsLabel, x + TOPO_PWR_X + 5, cy + 25, UiTokens.TEXT_SECONDARY, false);
-        g.text(this.font, this.topoAutonomyLabel, x + TOPO_PWR_X + 5, cy + 35, UiTokens.ACCENT_CYAN, false);
+        int pwrBadgeRight = x + TOPO_PWR_X + TOPO_PWR_W - 5;
+        int pwrBadgeW = StatusBadge.measureWidth(this.font, this.topoFeStatus);
+        StatusBadge.drawRight(g, this.font, pwrBadgeRight, cy + 14, this.topoFeStatus, this.topoFeColor);
+        String demandClipped = clipToWidth(this.topoFeDemand, Math.max(20, (pwrBadgeRight - pwrBadgeW - 3) - (x + TOPO_PWR_X + 5)));
+        g.text(this.font, demandClipped, x + TOPO_PWR_X + 5, cy + 16, UiTokens.TEXT_PRIMARY, false);
+        g.text(this.font, clipToWidth(this.topoUpsLabel, TOPO_PWR_W - 10), x + TOPO_PWR_X + 5, cy + 27, UiTokens.TEXT_SECONDARY, false);
+        g.text(this.font, clipToWidth(this.topoAutonomyLabel, TOPO_PWR_W - 10), x + TOPO_PWR_X + 5, cy + 36, UiTokens.ACCENT_CYAN, false);
 
         // Rack Health panel
         int rpx = x + RACKS_PANEL_X;
@@ -1522,27 +1681,39 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         drawInlineBtn(g, mx + 180, my + 22, 22, 12, "×4", UiTokens.BORDER_LINE, mouseX, mouseY);
         drawInlineBtn(g, mx + MODAL_W - 50, my + 22, 44, 12, this.lblModalPlan, UiTokens.ACCENT_CYAN, mouseX, mouseY);
 
-        // Status strip
-        int sy = my + 39;
+        // Status badge row (separate from telemetry summary row by >= 14 px)
+        int sy = my + 38;
         boolean compiling = this.planPreview == null
                 || this.planPreview.state() == TerminalPlanPreviewPayload.STATE_QUEUED
                 || this.planPreview.state() == TerminalPlanPreviewPayload.STATE_COMPILING;
+        boolean readyOk = !compiling
+                && this.planPreview.state() == TerminalPlanPreviewPayload.STATE_READY
+                && this.planPreview.compileStatus() == CompileStatus.OK;
+        boolean failed = !compiling && !readyOk;
+
         if (compiling) {
             g.text(this.font, this.modalStatusText, mx + 6, sy + 2, this.modalStatusColor, false);
             TelemetryBar.drawSimple(g, mx + 148, sy + 3, MODAL_W - 154, 6, 0.45, UiTokens.ACCENT_CYAN);
         } else {
             StatusBadge.draw(g, this.font, mx + 6, sy, this.modalStatusText, this.modalStatusColor);
-            if (!this.modalSummaryLine.isEmpty()) {
-                int sw = this.font.width(this.modalSummaryLine);
-                g.text(this.font, this.modalSummaryLine, mx + MODAL_W - 6 - sw, sy + 2, UiTokens.TEXT_SECONDARY, false);
-            }
+        }
+
+        // Telemetry summary row (separate Y row: my + 52, >= 14 px below sy)
+        int sumY = my + 52;
+        if (!compiling && !this.modalSummaryLine.isEmpty()) {
+            g.text(this.font, clipToWidth(this.modalSummaryLine, MODAL_W - 12), mx + 6, sumY, UiTokens.TEXT_SECONDARY, false);
         }
 
         // Material table
-        int matY = my + 55;
-        SharpPanel.draw(g, mx + 6, matY, MODAL_W - 12, 86, UiTokens.BG_DEEP, UiTokens.BORDER_LINE, false);
+        int matY = my + 64;
+        SharpPanel.draw(g, mx + 6, matY, MODAL_W - 12, 82, UiTokens.BG_DEEP, UiTokens.BORDER_LINE, false);
         if (this.modalMaterials.isEmpty()) {
-            g.text(this.font, this.lblModalNoMat, mx + 12, matY + 8, UiTokens.TEXT_SECONDARY, false);
+            if (failed) {
+                String errMsg = this.modalErrorReason.isEmpty() ? this.lblModalFailed : this.modalErrorReason;
+                g.text(this.font, clipToWidth(errMsg, MODAL_W - 24), mx + 12, matY + 8, UiTokens.STATUS_CRIMSON, false);
+            } else if (readyOk) {
+                g.text(this.font, this.lblModalNoMat, mx + 12, matY + 8, UiTokens.TEXT_SECONDARY, false);
+            }
         } else {
             int ry = matY + 3;
             for (int i = this.modalMatScroll; i < Math.min(this.modalMaterials.size(), this.modalMatScroll + MAT_VISIBLE); i++) {
@@ -1555,11 +1726,11 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 g.text(this.font, m.qtyLine, mx + MODAL_W - 14 - qw, ry + 2, m.color, false);
                 ry += MAT_ROW_H;
             }
-            drawScrollbar(g, mx + MODAL_W - 10, matY + 1, 84, this.modalMatScroll, this.modalMaterials.size(), MAT_VISIBLE);
+            drawScrollbar(g, mx + MODAL_W - 10, matY + 1, 80, this.modalMatScroll, this.modalMaterials.size(), MAT_VISIBLE);
         }
 
         // Pin checkbox row
-        int pinY = my + 146;
+        int pinY = my + 151;
         g.fill(mx + 6, pinY, mx + 15, pinY + 9, UiTokens.SLOT_SURFACE);
         g.outline(mx + 6, pinY, 9, 9, this.modalPinInRam ? UiTokens.ACCENT_CYAN : UiTokens.BORDER_LINE);
         if (this.modalPinInRam) {
@@ -1572,11 +1743,19 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         }
 
         // Error reason & action buttons
-        int actY = my + 162;
-        if (!this.modalErrorReason.isEmpty()) {
-            g.text(this.font, this.modalErrorReason, mx + 6, actY, UiTokens.STATUS_CRIMSON, false);
+        int actY = my + 166;
+        if (!this.modalErrorReason.isEmpty() && !this.modalMaterials.isEmpty()) {
+            g.text(this.font, clipToWidth(this.modalErrorReason, MODAL_W - 12), mx + 6, actY, UiTokens.STATUS_CRIMSON, false);
         }
-        int btnY = my + 174;
+        int btnY = my + 182;
+        if (this.modalPinPlanBtn != null) {
+            this.modalPinPlanBtn.setX(mx + MODAL_W - 192);
+            this.modalPinPlanBtn.setY(btnY);
+            this.modalPinPlanBtn.active = this.modalCanPin;
+            this.modalPinPlanBtn.visible = true;
+            this.modalPinPlanBtn.setMessage(Component.literal(this.lblModalPinPlan));
+            this.modalPinPlanBtn.extractRenderState(g, mouseX, mouseY, partialTick);
+        }
         drawInlineBtn(g, mx + MODAL_W - 134, btnY, 74, 14, this.lblModalStart,
                 this.modalCanStart ? UiTokens.STATUS_EMERALD : UiTokens.BORDER_LINE, this.modalCanStart, mouseX, mouseY);
         drawInlineBtn(g, mx + MODAL_W - 56, btnY, 50, 14, this.lblModalCancel,
@@ -1620,6 +1799,18 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         }
         int tab = this.menu.getActiveTab();
         if (tab == TerminalMenu.TAB_STORAGE) {
+            if (this.stgTypeBtn != null && this.stgTypeBtn.visible && this.stgTypeBtn.isHovered()) {
+                g.setComponentTooltipForNextFrame(this.font, this.stgTypeTooltip, mouseX, mouseY);
+                return;
+            }
+            if (this.stgSortBtn != null && this.stgSortBtn.visible && this.stgSortBtn.isHovered()) {
+                g.setComponentTooltipForNextFrame(this.font, this.stgSortTooltip, mouseX, mouseY);
+                return;
+            }
+            if (this.stgViewBtn != null && this.stgViewBtn.visible && this.stgViewBtn.isHovered()) {
+                g.setComponentTooltipForNextFrame(this.font, this.stgViewTooltip, mouseX, mouseY);
+                return;
+            }
             int idx = hoveredStorageCell(mouseX, mouseY);
             if (idx >= 0 && idx < this.filteredStorageItems.size()) {
                 g.setComponentTooltipForNextFrame(this.font, this.filteredStorageItems.get(idx).tooltip, mouseX, mouseY);
@@ -1792,12 +1983,16 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             return true;
         }
         // Pin checkbox
-        if (inRect(event.x(), event.y(), mx + 6, my + 145, 130, 12)) {
+        if (inRect(event.x(), event.y(), mx + 6, my + 150, 130, 12)) {
             this.modalPinInRam = !this.modalPinInRam;
             return true;
         }
+        // [PIN PLAN]
+        if (this.modalPinPlanBtn != null && this.modalPinPlanBtn.mouseClicked(event, doubleClick)) {
+            return true;
+        }
         // [START JOB]
-        if (inRect(event.x(), event.y(), mx + MODAL_W - 134, my + 174, 74, 14)) {
+        if (inRect(event.x(), event.y(), mx + MODAL_W - 134, my + 182, 74, 14)) {
             if (this.modalCanStart && this.planPreview != null && this.planPreview.requestId() > 0L) {
                 ClientPacketDistributor.sendToServer(
                         TerminalActionPayload.confirmCraftPlan(this.planPreview.requestId(), this.modalPinInRam));
@@ -1806,7 +2001,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             return true;
         }
         // [CANCEL]
-        if (inRect(event.x(), event.y(), mx + MODAL_W - 56, my + 174, 50, 14)) {
+        if (inRect(event.x(), event.y(), mx + MODAL_W - 56, my + 182, 50, 14)) {
             closeCraftingModal(true);
             return true;
         }

@@ -418,15 +418,13 @@ public final class ResearchBayScreen extends AbstractContainerScreen<ResearchBay
 
             renderResourceIcon(g, entry.outputId(), rx + 5, rowY);
 
-            String label = clipToWidth(entry.label(), 68);
-            g.text(this.font, label, rx + 23, rowY + 2, UiTokens.TEXT_PRIMARY, false);
-            g.text(this.font, UiNumberFormatter.formatCompact(entry.requiredGcu()) + " GCU",
-                    rx + 23, rowY + 9, UiTokens.TEXT_SECONDARY, false);
-
             int btnRight = rx + RIGHT_PANEL_W - 9;
+            int rightReserveX;
             if (entry.unlocked()) {
-                StatusBadge.drawRight(g, this.font, btnRight, rowY + 3,
-                        I18n.get("beyondstorage.ui.research.badge_unlocked"), UiTokens.STATUS_EMERALD);
+                String badgeText = I18n.get("beyondstorage.ui.research.badge_unlocked");
+                int badgeW = StatusBadge.measureWidth(this.font, badgeText);
+                StatusBadge.drawRight(g, this.font, btnRight, rowY + 3, badgeText, UiTokens.STATUS_EMERALD);
+                rightReserveX = btnRight - badgeW - 3;
             } else {
                 int bw = 44;
                 int bx = btnRight - bw;
@@ -441,7 +439,30 @@ public final class ResearchBayScreen extends AbstractContainerScreen<ResearchBay
                 String txt = I18n.get("beyondstorage.ui.research.btn_analyze_recipe");
                 g.text(this.font, txt, bx + (bw - this.font.width(txt)) / 2, by + 2,
                         canAnalyze ? (hovered ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_PRIMARY) : UiTokens.TEXT_SECONDARY, false);
+                rightReserveX = bx - 3;
             }
+
+            final float textScale = 0.75f;
+            int textLeftX = rx + 23;
+            int availUnscaledW = Math.max(12, (int) ((rightReserveX - textLeftX) / textScale));
+            String label = clipToWidth(entry.label(), availUnscaledW);
+            String gcuText = UiNumberFormatter.formatCompact(entry.requiredGcu()) + " GCU";
+            float gcuDrawX = rightReserveX - (this.font.width(gcuText) * textScale);
+            if (gcuDrawX < textLeftX) {
+                gcuDrawX = textLeftX;
+            }
+
+            g.pose().pushMatrix();
+            g.pose().translate((float) textLeftX, (float) (rowY + 2));
+            g.pose().scale(textScale, textScale);
+            g.text(this.font, label, 0, 0, UiTokens.TEXT_PRIMARY, false);
+            g.pose().popMatrix();
+
+            g.pose().pushMatrix();
+            g.pose().translate(gcuDrawX, (float) (rowY + 9));
+            g.pose().scale(textScale, textScale);
+            g.text(this.font, gcuText, 0, 0, UiTokens.TEXT_SECONDARY, false);
+            g.pose().popMatrix();
         }
         g.disableScissor();
 

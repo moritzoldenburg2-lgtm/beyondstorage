@@ -218,7 +218,7 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.terminal.tab_storage", "SPEICHER");
         add("beyondstorage.ui.terminal.tab_compute", "RECHENKRAFT & JOBS");
         add("beyondstorage.ui.terminal.tab_topology", "TOPOLOGIE");
-        add("beyondstorage.ui.terminal.tab_recipes", "REZEPTE & KERNEL");
+        add("beyondstorage.ui.terminal.tab_recipes", "4 REZEPTE");
         add("beyondstorage.ui.terminal.tab_crafting", "CRAFTING");
         add("beyondstorage.ui.terminal.tab_network", "NETZ-INFO");
         add("beyondstorage.ui.terminal.search_hint", "Suche (@#$)");
@@ -306,6 +306,16 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.terminal.tablet.port_deficit", "NET #%s hat ein Port-Defizit");
         add("beyondstorage.ui.terminal.tablet.unpowered", "NET #%s ist stromlos");
         add("beyondstorage.ui.terminal.tablet.offline", "NET #%s ist offline");
+        add("beyondstorage.ui.terminal.btn_pin_plan", "PLAN PINNEN");
+        add("beyondstorage.ui.terminal.filter.all", "Filter: Alle Typen");
+        add("beyondstorage.ui.terminal.filter.items", "Filter: Items");
+        add("beyondstorage.ui.terminal.filter.fluids", "Filter: Flüssigkeiten");
+        add("beyondstorage.ui.terminal.sort.amount", "Sortierung: Menge");
+        add("beyondstorage.ui.terminal.sort.name", "Sortierung: Name");
+        add("beyondstorage.ui.terminal.sort.type", "Sortierung: Typ");
+        add("beyondstorage.ui.terminal.view.stock", "Ansicht: Bestand (Suche inkl. herstellbar)");
+        add("beyondstorage.ui.terminal.view.craftable", "Ansicht: Herstellbar");
+        add("beyondstorage.ui.terminal.view.all", "Ansicht: Alle");
 
         // Network Tablet Tooltip
         add("beyondstorage.tooltip.tablet.unlinked", "Nicht gekoppelt — Im Access Point koppeln");

@@ -3,6 +3,8 @@ package de.mts.beyondstorage.neoforge.client.model;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.block.RackStackPart;
+import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
 import de.mts.beyondstorage.neoforge.blockentity.RackRenderState;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
@@ -49,7 +51,7 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
     private final Material.@Nullable Baked emissiveMaterial;
     private final Material.@Nullable Baked frontModulesMaterial;
     private final Direction facing;
-    private final Map<RackRenderState, BlockStateModelPart> modulesPartCache = new ConcurrentHashMap<>();
+    private final Map<CacheKey, BlockStateModelPart> modulesPartCache = new ConcurrentHashMap<>();
 
     public ServerRackDynamicModel(BlockStateModelPart framePart, Material.Baked modulesMaterial, Direction facing) {
         this(framePart, modulesMaterial, null, null, facing);
@@ -96,7 +98,8 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
     @Override
     public Object createGeometryKey(BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random) {
         RackRenderState rs = resolveRenderState(level, pos);
-        return new GeometryKey(this.framePart, this.facing, rs);
+        RackStackPart stackPart = resolveStackPart(state);
+        return new GeometryKey(this.framePart, this.facing, stackPart, rs);
     }
 
     @Override
@@ -106,7 +109,8 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
         if (rs.slots().isEmpty()) {
             return;
         }
-        BlockStateModelPart modulesPart = getOrBakeModulesPart(rs);
+        RackStackPart stackPart = resolveStackPart(state);
+        BlockStateModelPart modulesPart = getOrBakeModulesPart(stackPart, rs);
         if (modulesPart != null) {
             parts.add(modulesPart);
         }
@@ -122,13 +126,20 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
         return this.framePart.materialFlags();
     }
 
+    private static RackStackPart resolveStackPart(BlockState state) {
+        return state.hasProperty(ServerRackBlock.STACK_PART)
+                ? state.getValue(ServerRackBlock.STACK_PART)
+                : RackStackPart.SINGLE;
+    }
+
     private RackRenderState resolveRenderState(BlockAndTintGetter level, BlockPos pos) {
         RackRenderState rs = level.getModelData(pos).get(RackRenderState.PROPERTY);
         return (rs == null) ? RackRenderState.EMPTY : rs;
     }
 
-    private @Nullable BlockStateModelPart getOrBakeModulesPart(RackRenderState rs) {
-        BlockStateModelPart cached = this.modulesPartCache.get(rs);
+    private @Nullable BlockStateModelPart getOrBakeModulesPart(RackStackPart stackPart, RackRenderState rs) {
+        CacheKey key = new CacheKey(stackPart, rs);
+        BlockStateModelPart cached = this.modulesPartCache.get(key);
         if (cached != null) {
             return cached;
         }
@@ -144,12 +155,12 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
                         ? de.mts.beyondstorage.neoforge.runtime.KvmAnimationLogic.DEPLOYED
                         : de.mts.beyondstorage.neoforge.runtime.KvmAnimationLogic.RETRACTED;
                 ServerRackModuleQuadBuilder.appendKvmQuads(
-                        builder, this.modulesMaterial, this.emissiveMaterial, this.facing, slot, pose
+                        builder, this.modulesMaterial, this.emissiveMaterial, this.facing, stackPart, slot, pose
                 );
             } else {
                 ServerRackModuleQuadBuilder.appendModuleQuads(
                         builder, this.modulesMaterial, this.emissiveMaterial,
-                        this.frontModulesMaterial, rs.powered(), this.facing, slot
+                        this.frontModulesMaterial, rs.powered(), this.facing, stackPart, slot
                 );
             }
             builtCount++;
@@ -161,11 +172,14 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
         if (this.modulesPartCache.size() > MAX_CACHE_ENTRIES) {
             this.modulesPartCache.clear();
         }
-        this.modulesPartCache.put(rs, built);
+        this.modulesPartCache.put(key, built);
         return built;
     }
 
-    private record GeometryKey(BlockStateModelPart framePart, Direction facing, RackRenderState renderState) {
+    private record CacheKey(RackStackPart stackPart, RackRenderState renderState) {
+    }
+
+    private record GeometryKey(BlockStateModelPart framePart, Direction facing, RackStackPart stackPart, RackRenderState renderState) {
     }
 
     public record Unbaked(Variant frame, Direction facing) implements CustomUnbakedBlockStateModel {

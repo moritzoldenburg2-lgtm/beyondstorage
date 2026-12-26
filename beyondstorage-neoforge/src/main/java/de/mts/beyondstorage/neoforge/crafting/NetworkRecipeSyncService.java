@@ -3,6 +3,7 @@ package de.mts.beyondstorage.neoforge.crafting;
 import de.mts.beyondstorage.core.crafting.RecipeEntry;
 import de.mts.beyondstorage.core.crafting.RecipeTable;
 import de.mts.beyondstorage.core.network.NetworkState;
+import de.mts.beyondstorage.core.research.EmulationKernelSpec;
 import de.mts.beyondstorage.core.research.EnergyClass;
 import de.mts.beyondstorage.core.resource.ResourceKey;
 import de.mts.beyondstorage.core.resource.ResourceKind;
@@ -46,6 +47,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -79,16 +81,73 @@ public final class NetworkRecipeSyncService {
             Identifier.fromNamespaceAndPath("beyondstorage", "wafer_pressing");
     private static final Identifier RT_CONDENSATE_EXTRACTING =
             Identifier.fromNamespaceAndPath("beyondstorage", "condensate_extracting");
+
+    private static final Identifier MC_CRAFTING_TABLE = Identifier.withDefaultNamespace("crafting_table");
+    private static final Identifier MC_STONECUTTER = Identifier.withDefaultNamespace("stonecutter");
+    private static final Identifier MC_FURNACE = Identifier.withDefaultNamespace("furnace");
+    private static final Identifier MC_BLAST_FURNACE = Identifier.withDefaultNamespace("blast_furnace");
+    private static final Identifier MC_SMOKER = Identifier.withDefaultNamespace("smoker");
+    private static final Identifier BS_WAFER_PRESS =
+            Identifier.fromNamespaceAndPath("beyondstorage", "wafer_press");
     private static final Identifier BS_CONDENSATE_EXTRACTOR =
             Identifier.fromNamespaceAndPath("beyondstorage", "condensate_extractor");
 
-    private static final Set<Identifier> BUILT_IN_STAGE2_TYPES = Set.of(
+    private static final Set<Identifier> BUILT_IN_RECIPE_TYPES = Set.of(
+            RT_CRAFTING,
+            RT_STONECUTTING,
             RT_SMELTING,
             RT_BLASTING,
             RT_SMOKING,
             RT_WAFER_PRESSING,
             RT_CONDENSATE_EXTRACTING
     );
+
+    /**
+     * Infers the canonical station block identifier for built-in recipe types.
+     */
+    public static @Nullable Identifier inferredStationForRecipeType(@Nullable Identifier recipeTypeId) {
+        if (recipeTypeId == null) {
+            return null;
+        }
+        if (RT_CRAFTING.equals(recipeTypeId)) {
+            return MC_CRAFTING_TABLE;
+        }
+        if (RT_STONECUTTING.equals(recipeTypeId)) {
+            return MC_STONECUTTER;
+        }
+        if (RT_SMELTING.equals(recipeTypeId)) {
+            return MC_FURNACE;
+        }
+        if (RT_BLASTING.equals(recipeTypeId)) {
+            return MC_BLAST_FURNACE;
+        }
+        if (RT_SMOKING.equals(recipeTypeId)) {
+            return MC_SMOKER;
+        }
+        if (RT_WAFER_PRESSING.equals(recipeTypeId)) {
+            return BS_WAFER_PRESS;
+        }
+        if (RT_CONDENSATE_EXTRACTING.equals(recipeTypeId)) {
+            return BS_CONDENSATE_EXTRACTOR;
+        }
+        return null;
+    }
+
+    /**
+     * Resolves the canonical station identifier shared by {@link NetworkRecipeSyncService} and
+     * {@code ResearchStationBridge} so both always allocate identical {@code kernelId} and
+     * {@code recipeId} values.
+     */
+    public static Identifier resolveCanonicalStationId(
+            @Nullable ResearchProfileDefinition profile,
+            Identifier recipeTypeId
+    ) {
+        if (profile != null && profile.targetBlock().isPresent()) {
+            return profile.targetBlock().get();
+        }
+        Identifier inferred = inferredStationForRecipeType(recipeTypeId);
+        return (inferred != null) ? inferred : recipeTypeId;
+    }
 
     /**
      * FML-free allocator assigning stable integer recipe IDs for {@code (kernelId, canonicalKey)}.
@@ -224,13 +283,29 @@ public final class NetworkRecipeSyncService {
             }
         }
 
-        // 2. Determine all Stage-2 recipe types to scan (built-ins + datapack research_profiles).
-        Set<Identifier> stage2Types = new LinkedHashSet<>(BUILT_IN_STAGE2_TYPES);
+        // 2. Determine all recipe types to scan (built-ins + datapack research_profiles) and
+        // idempotently register every profile's EmulationKernelSpec before any ResearchBay opens.
+        Set<Identifier> scanTypes = new LinkedHashSet<>(BUILT_IN_RECIPE_TYPES);
+        Set<Short> registeredKernelIds = new HashSet<>();
         for (ResearchProfileDefinition profile : effectiveProfiles) {
-            if (profile != null && profile.targetRecipeType().isPresent()) {
-                Identifier rt = profile.targetRecipeType().get();
-                if (!RT_CRAFTING.equals(rt) && !RT_STONECUTTING.equals(rt)) {
-                    stage2Types.add(rt);
+            if (profile == null) {
+                continue;
+            }
+            if (profile.targetRecipeType().isPresent()) {
+                scanTypes.add(profile.targetRecipeType().get());
+            }
+            Identifier canonicalProfileStation = profile.targetBlock().orElseGet(
+                    () -> profile.targetRecipeType()
+                            .map(rt -> resolveCanonicalStationId(profile, rt))
+                            .orElse(null)
+            );
+            if (canonicalProfileStation != null) {
+                short kId = kernelIds.getOrAllocateKernelId(canonicalProfileStation);
+                if (kId > 0 && registeredKernelIds.add(kId)) {
+                    EmulationKernelSpec spec = ResearchProfileResolver.toKernelSpec(
+                            kId, profile, effectiveScaling, effectiveAdapters
+                    );
+                    netState.getResearchManager().applyConfigUpdate(spec, netState.getComputePool());
                 }
             }
         }
@@ -240,6 +315,7 @@ public final class NetworkRecipeSyncService {
         int manualCount = 0;
         int stage1Count = 0;
         int stage2Count = 0;
+        Set<String> seenRecipes = new HashSet<>();
 
         // 3. Scan live recipes in deterministic order.
         List<RecipeHolder<?>> allRecipes = new ArrayList<>(level.recipeAccess().getRecipes());
@@ -256,39 +332,38 @@ public final class NetworkRecipeSyncService {
                 blacklisted++;
                 continue;
             }
-
-            if (RT_CRAFTING.equals(recipeTypeId) || RT_STONECUTTING.equals(recipeTypeId)) {
-                RecipeEntry entry = buildStage1VirtualEntry(holder, recipe, variants, recipeIds);
-                if (entry != null) {
-                    table.register(entry);
-                    synced++;
-                    stage1Count++;
-                } else {
-                    blacklisted++;
-                }
+            if (!scanTypes.contains(recipeTypeId)) {
                 continue;
             }
 
-            if (!stage2Types.contains(recipeTypeId)) {
-                continue;
-            }
-
-            RecipeEntry entry = buildStage2Entry(
+            boolean isStage1BuiltIn = RT_CRAFTING.equals(recipeTypeId) || RT_STONECUTTING.equals(recipeTypeId);
+            RecipeEntry entry = buildUnifiedRecipeEntry(
                     holder,
                     recipe,
                     recipeTypeId,
+                    isStage1BuiltIn,
+                    netState,
                     variants,
                     recipeIds,
                     kernelIds,
+                    registeredKernelIds,
                     effectiveProfiles,
                     bindingsByRecipeType,
                     effectiveAdapters,
                     effectiveScaling
             );
             if (entry != null) {
-                table.register(entry);
-                synced++;
-                stage2Count++;
+                String canonicalKey = holder.id().identifier().toString();
+                String dedupeKey = entry.getOutputKey() + "|" + canonicalKey;
+                if (seenRecipes.add(dedupeKey)) {
+                    table.register(entry);
+                    synced++;
+                    if (isStage1BuiltIn) {
+                        stage1Count++;
+                    } else {
+                        stage2Count++;
+                    }
+                }
             } else {
                 blacklisted++;
             }
@@ -297,9 +372,12 @@ public final class NetworkRecipeSyncService {
         // 4. Built-in condensate_extractor catalog (not stored in vanilla RecipeManager).
         int[] extCounts = syncExtractorCatalog(
                 table,
+                netState,
                 variants,
                 recipeIds,
                 kernelIds,
+                registeredKernelIds,
+                seenRecipes,
                 effectiveProfiles,
                 bindingsByRecipeType,
                 effectiveAdapters,
@@ -318,9 +396,12 @@ public final class NetworkRecipeSyncService {
                     recipeIds
             );
             for (RecipeEntry entry : manualEntries) {
-                table.register(entry);
-                synced++;
-                manualCount++;
+                String dedupeKey = entry.getOutputKey() + "|manual/" + binding.gateId() + "/" + entry.getRecipeId();
+                if (seenRecipes.add(dedupeKey)) {
+                    table.register(entry);
+                    synced++;
+                    manualCount++;
+                }
             }
         }
 
@@ -349,73 +430,16 @@ public final class NetworkRecipeSyncService {
         return BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
     }
 
-    private static @Nullable RecipeEntry buildStage1VirtualEntry(
-            RecipeHolder<?> holder,
-            Recipe<?> recipe,
-            ResourceVariantRegistry variants,
-            RecipeIdAllocator recipeIds
-    ) {
-        Map<Long, Long> mergedInputs = new LinkedHashMap<>();
-        if (recipe instanceof StonecutterRecipe sc) {
-            addCanonicalIngredient(sc.input(), 1L, variants, mergedInputs);
-        } else {
-            for (Ingredient ing : recipe.placementInfo().ingredients()) {
-                addCanonicalIngredient(ing, 1L, variants, mergedInputs);
-            }
-        }
-        if (mergedInputs.isEmpty()) {
-            return null;
-        }
-
-        OutputRef outRef = extractOutputFromDisplay(recipe.display());
-        if (outRef == null && recipe instanceof StonecutterRecipe sc) {
-            outRef = extractOutputFromSlotDisplay(sc.resultDisplay());
-        }
-        if (outRef == null || outRef.count() <= 0L) {
-            return null;
-        }
-
-        long outKey = variants.internPlainItem(outRef.id());
-        if (!ResourceKey.isValid(outKey)) {
-            return null;
-        }
-
-        IngredientCanonicalResolver.MergedInputs inputs =
-                IngredientCanonicalResolver.toMergedInputs(mergedInputs);
-        if (inputs.isEmpty()) {
-            return null;
-        }
-
-        String canonicalKey = holder.id().identifier().toString();
-        int recipeId = recipeIds.getOrAllocateRecipeId((short) 0, canonicalKey);
-        if (recipeId <= 0) {
-            return null;
-        }
-
-        return new RecipeEntry(
-                recipeId,
-                (short) 0,
-                0L,
-                inputs.keys(),
-                inputs.amounts(),
-                EMPTY_LONGS,
-                outKey,
-                outRef.count(),
-                STAGE1_BASE_CORES,
-                STAGE1_STEP_TICKS,
-                STAGE1_FE_COST,
-                STAGE1_HEAT_HU,
-                STAGE1_RAM_MB
-        );
-    }
-
-    private static @Nullable RecipeEntry buildStage2Entry(
+    private static @Nullable RecipeEntry buildUnifiedRecipeEntry(
             RecipeHolder<?> holder,
             Recipe<?> recipe,
             Identifier recipeTypeId,
+            boolean isStage1BuiltIn,
+            NetworkState netState,
             ResourceVariantRegistry variants,
             RecipeIdAllocator recipeIds,
             KernelIdAllocator kernelIds,
+            Set<Short> registeredKernelIds,
             Collection<ResearchProfileDefinition> profiles,
             Map<Identifier, List<ResolvedProviderBinding>> bindingsByRecipeType,
             ExoticCostAdapterRegistry exoticAdapters,
@@ -424,8 +448,8 @@ public final class NetworkRecipeSyncService {
         Map<Long, Long> mergedInputs = new LinkedHashMap<>();
         List<Long> catalystList = new ArrayList<>();
         OutputRef outRef = null;
-        int baseStepTicks = 20;
-        long baseFeCost = 200L;
+        int baseStepTicks = isStage1BuiltIn ? STAGE1_STEP_TICKS : 20;
+        long baseFeCost = isStage1BuiltIn ? STAGE1_FE_COST : 200L;
 
         if (recipe instanceof WaferPressingRecipe wp) {
             // Reusable wafer press mask is strictly a catalyst (never consumed).
@@ -453,6 +477,12 @@ public final class NetworkRecipeSyncService {
             }
             baseStepTicks = Math.max(1, wp.ticks());
             baseFeCost = Math.max(0L, wp.fe());
+        } else if (recipe instanceof StonecutterRecipe sc) {
+            addCanonicalIngredient(sc.input(), 1L, variants, mergedInputs);
+            outRef = extractOutputFromDisplay(sc.display());
+            if (outRef == null) {
+                outRef = extractOutputFromSlotDisplay(sc.resultDisplay());
+            }
         } else if (recipe instanceof AbstractCookingRecipe cooking) {
             addCanonicalIngredient(cooking.input(), 1L, variants, mergedInputs);
             outRef = extractOutputFromDisplay(cooking.display());
@@ -483,8 +513,9 @@ public final class NetworkRecipeSyncService {
             return null;
         }
 
+        Identifier inferredStation = inferredStationForRecipeType(recipeTypeId);
         ResearchProfileDefinition profile = ResearchProfileResolver.resolve(
-                profiles, null, recipeTypeId, holder.id().identifier().getNamespace()
+                profiles, inferredStation, recipeTypeId, holder.id().identifier().getNamespace()
         ).orElse(null);
 
         applyPreservedCatalysts(profile, variants, mergedInputs, catalystList);
@@ -497,7 +528,15 @@ public final class NetworkRecipeSyncService {
 
         long boundGateId = findBoundGateId(bindingsByRecipeType.get(recipeTypeId), outRef.id());
         boolean virtualizable = isKernelVirtualizable(profile, exoticAdapters, scaling);
-        short kernelId = kernelIds.getOrAllocateKernelId(recipeTypeId);
+        Identifier canonicalStationId = resolveCanonicalStationId(profile, recipeTypeId);
+        short kernelId = kernelIds.getOrAllocateKernelId(canonicalStationId);
+
+        if (kernelId > 0 && profile != null && registeredKernelIds.add(kernelId)) {
+            EmulationKernelSpec spec = ResearchProfileResolver.toKernelSpec(
+                    kernelId, profile, scaling, exoticAdapters
+            );
+            netState.getResearchManager().applyConfigUpdate(spec, netState.getComputePool());
+        }
 
         if (shouldBlacklistRaw(false, mergedInputs.size(), outRef.count(), kernelId, boundGateId, virtualizable)) {
             return null;
@@ -510,9 +549,10 @@ public final class NetworkRecipeSyncService {
         }
         long[] catalysts = IngredientCanonicalResolver.uniqueValidKeys(catalystList);
 
+        int baseCores = isStage1BuiltIn ? STAGE1_BASE_CORES : 1;
         int tierBonus = (profile != null) ? Math.max(1, profile.complexityTier()) : 1;
-        int heatHu = Math.max(10, tierBonus * 25);
-        long ramMb = Math.max(16L, 16L * (long) tierBonus);
+        int heatHu = isStage1BuiltIn ? STAGE1_HEAT_HU : Math.max(10, tierBonus * 25);
+        long ramMb = isStage1BuiltIn ? STAGE1_RAM_MB : Math.max(16L, 16L * (long) tierBonus);
 
         String canonicalKey = holder.id().identifier().toString();
         int recipeId = recipeIds.getOrAllocateRecipeId(kernelId, canonicalKey);
@@ -529,7 +569,7 @@ public final class NetworkRecipeSyncService {
                 catalysts,
                 outKey,
                 outRef.count(),
-                1,
+                baseCores,
                 baseStepTicks,
                 baseFeCost,
                 heatHu,
@@ -539,9 +579,12 @@ public final class NetworkRecipeSyncService {
 
     private static int[] syncExtractorCatalog(
             RecipeTable table,
+            NetworkState netState,
             ResourceVariantRegistry variants,
             RecipeIdAllocator recipeIds,
             KernelIdAllocator kernelIds,
+            Set<Short> registeredKernelIds,
+            Set<String> seenRecipes,
             Collection<ResearchProfileDefinition> profiles,
             Map<Identifier, List<ResolvedProviderBinding>> bindingsByRecipeType,
             ExoticCostAdapterRegistry exoticAdapters,
@@ -553,7 +596,14 @@ public final class NetworkRecipeSyncService {
                 profiles, BS_CONDENSATE_EXTRACTOR, RT_CONDENSATE_EXTRACTING, "beyondstorage"
         ).orElse(null);
         boolean virtualizable = isKernelVirtualizable(profile, exoticAdapters, scaling);
-        short kernelId = kernelIds.getOrAllocateKernelId(BS_CONDENSATE_EXTRACTOR);
+        Identifier canonicalStationId = resolveCanonicalStationId(profile, RT_CONDENSATE_EXTRACTING);
+        short kernelId = kernelIds.getOrAllocateKernelId(canonicalStationId);
+        if (kernelId > 0 && profile != null && registeredKernelIds.add(kernelId)) {
+            EmulationKernelSpec spec = ResearchProfileResolver.toKernelSpec(
+                    kernelId, profile, scaling, exoticAdapters
+            );
+            netState.getResearchManager().applyConfigUpdate(spec, netState.getComputePool());
+        }
         int tierBonus = (profile != null) ? Math.max(1, profile.complexityTier()) : 1;
         int heatHu = Math.max(10, tierBonus * 25);
         long ramMb = Math.max(16L, 16L * (long) tierBonus);
@@ -587,7 +637,11 @@ public final class NetworkRecipeSyncService {
             }
             long[] catalysts = IngredientCanonicalResolver.uniqueValidKeys(catalystList);
 
-            String canonicalKey = BS_CONDENSATE_EXTRACTOR + "/" + rec.outputFluidId().getPath();
+            String canonicalKey = canonicalStationId + "/" + rec.outputFluidId().getPath();
+            String dedupeKey = outKey + "|" + canonicalKey;
+            if (!seenRecipes.add(dedupeKey)) {
+                continue;
+            }
             int recipeId = recipeIds.getOrAllocateRecipeId(kernelId, canonicalKey);
             if (recipeId <= 0) {
                 blacklisted++;

@@ -3,6 +3,7 @@ package de.mts.beyondstorage.neoforge.client.model;
 import com.mojang.blaze3d.platform.Transparency;
 import de.mts.beyondstorage.core.rack.RackModuleKind;
 import de.mts.beyondstorage.core.rack.ServerFrontVariant;
+import de.mts.beyondstorage.neoforge.block.RackStackPart;
 import de.mts.beyondstorage.neoforge.blockentity.RackRenderState;
 import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
 import de.mts.beyondstorage.neoforge.hardware.BezelCatalog;
@@ -104,13 +105,27 @@ public final class ServerRackModuleQuadBuilder {
     private ServerRackModuleQuadBuilder() {
     }
 
+    private static float clampModuleBottomY(RackStackPart stackPart, int baseU, float y0) {
+        if ((stackPart == RackStackPart.SINGLE || stackPart == RackStackPart.BOTTOM) && baseU == 0) {
+            return Math.max(y0, 0.28f / 16.0f);
+        }
+        return y0;
+    }
+
+    private static float clampModuleTopY(RackStackPart stackPart, int baseU, int heightU, float y1) {
+        if ((stackPart == RackStackPart.SINGLE || stackPart == RackStackPart.TOP) && baseU + heightU == 16) {
+            return Math.min(y1, 15.72f / 16.0f);
+        }
+        return y1;
+    }
+
     public static void appendModuleQuads(
             QuadCollection.Builder builder,
             Material.Baked modulesMaterial,
             Direction facing,
             RackRenderState.SlotVisual slot
     ) {
-        appendModuleQuads(builder, modulesMaterial, null, null, true, facing, slot);
+        appendModuleQuads(builder, modulesMaterial, null, null, true, facing, RackStackPart.MIDDLE, slot);
     }
 
     public static void appendModuleQuads(
@@ -120,7 +135,7 @@ public final class ServerRackModuleQuadBuilder {
             Direction facing,
             RackRenderState.SlotVisual slot
     ) {
-        appendModuleQuads(builder, modulesMaterial, emissiveMaterial, null, true, facing, slot);
+        appendModuleQuads(builder, modulesMaterial, emissiveMaterial, null, true, facing, RackStackPart.MIDDLE, slot);
     }
 
     public static void appendModuleQuads(
@@ -132,20 +147,33 @@ public final class ServerRackModuleQuadBuilder {
             Direction facing,
             RackRenderState.SlotVisual slot
     ) {
+        appendModuleQuads(builder, modulesMaterial, emissiveMaterial, frontModulesMaterial, powered, facing, RackStackPart.MIDDLE, slot);
+    }
+
+    public static void appendModuleQuads(
+            QuadCollection.Builder builder,
+            Material.Baked modulesMaterial,
+            Material.@Nullable Baked emissiveMaterial,
+            Material.@Nullable Baked frontModulesMaterial,
+            boolean powered,
+            Direction facing,
+            RackStackPart stackPart,
+            RackRenderState.SlotVisual slot
+    ) {
         if (slot.moduleKind() == RackModuleKind.TERMINAL) {
-            appendKvmQuads(builder, modulesMaterial, emissiveMaterial, facing, slot, KvmAnimationLogic.RETRACTED);
+            appendKvmQuads(builder, modulesMaterial, emissiveMaterial, facing, stackPart, slot, KvmAnimationLogic.RETRACTED);
             return;
         }
 
         MutableQuad mq = new MutableQuad();
-        float y0 = slot.baseU() / 16.0f;
-        float y1 = (slot.baseU() + slot.heightU()) / 16.0f;
+        float y0 = clampModuleBottomY(stackPart, slot.baseU(), slot.baseU() / 16.0f);
+        float y1 = clampModuleTopY(stackPart, slot.baseU(), slot.heightU(), (slot.baseU() + slot.heightU()) / 16.0f);
 
         boolean modularFrontServer = slot.moduleKind() == RackModuleKind.SERVER
                 && slot.frontVariant() != ServerFrontVariant.SXM
                 && slot.frontVariant() != ServerFrontVariant.BLADE;
 
-        // Open pull-out storage drawer: render hollow dark rack bay interior + telescoping rails.
+        // Open pull-out storage drawer: render hollow dark rack bay interior + telescoping rails (no bezel).
         if (modularFrontServer && slot.drawerOpen()) {
             appendHollowOpenBayQuads(builder, mq, modulesMaterial, facing, y0, y1);
             return;
@@ -404,7 +432,7 @@ public final class ServerRackModuleQuadBuilder {
         }
     }
 
-    private static void append3dBezelQuads(
+    public static void append3dBezelQuads(
             QuadCollection.Builder builder,
             MutableQuad mq,
             Material.Baked modulesMaterial,
@@ -416,6 +444,27 @@ public final class ServerRackModuleQuadBuilder {
             byte bezelKind,
             boolean ledLit
     ) {
+        append3dBezelQuads(builder, mq, modulesMaterial, emissiveMaterial, facing, y0, y1, heightU, bezelKind, ledLit, 0.0f);
+    }
+
+    public static void append3dBezelQuads(
+            QuadCollection.Builder builder,
+            MutableQuad mq,
+            Material.Baked modulesMaterial,
+            Material.@Nullable Baked emissiveMaterial,
+            Direction facing,
+            float y0,
+            float y1,
+            int heightU,
+            byte bezelKind,
+            boolean ledLit,
+            float zShift
+    ) {
+        float bezelFrontDepth = BEZEL_FRONT_DEPTH + zShift;
+        float bezelBackDepth = BEZEL_BACK_DEPTH + zShift;
+        float bezelEarDepth = BEZEL_EAR_DEPTH + zShift;
+        float bezelReliefDepth = BEZEL_RELIEF_DEPTH + zShift;
+        float bezelEmissiveDepth = BEZEL_EMISSIVE_DEPTH + zShift;
         int bu0;
         int bu1;
         int bBaseY;
@@ -471,60 +520,60 @@ public final class ServerRackModuleQuadBuilder {
         int bv0 = bBaseY + OFFSET_1_TO_4U[bh - 1];
         int bv1 = bv0 + bh * 2;
 
-        // 1. Cutout front face at Z = 0.55/16.
+        // 1. Cutout front face at Z = bezelFrontDepth.
         addSpriteFrontQuad(builder, mq, modulesMaterial, Transparency.TRANSPARENT, facing,
-                BODY_MIN_X, y0, BODY_MAX_X, y1, BEZEL_FRONT_DEPTH, bu0, bv0, bu1, bv1, 0xFFFFFFFF, false);
+                BODY_MIN_X, y0, BODY_MAX_X, y1, bezelFrontDepth, bu0, bv0, bu1, bv1, 0xFFFFFFFF, false);
 
-        // 2. Extruded thickness rims (Z = 0.55 .. 0.95/16) so angled views show solid 3D bezels.
+        // 2. Extruded thickness rims (Z = bezelFrontDepth .. bezelBackDepth) so angled views show solid 3D bezels.
         addLocalDepthBoxSidesOnly(builder, mq, modulesMaterial, facing,
-                BODY_MIN_X, y0, BEZEL_FRONT_DEPTH, BODY_MAX_X, y1, BEZEL_BACK_DEPTH, rimColor);
+                BODY_MIN_X, y0, bezelFrontDepth, BODY_MAX_X, y1, bezelBackDepth, rimColor);
 
-        // 3. Left & right 3D snap-latch ears (Z = 0.25 .. 0.55/16). Kept clear of top-right LED cutout.
+        // 3. Left & right 3D snap-latch ears (Z = bezelEarDepth .. bezelFrontDepth). Kept clear of top-right LED cutout.
         float h = y1 - y0;
         float earY0 = y0 + h * 0.14f;
         float earY1 = y1 - h * 0.14f;
         float rightEarY1 = (heightU == 1) ? (y0 + h * 0.56f) : (y1 - h * 0.28f);
         addLocalBox5Faces(builder, mq, modulesMaterial, facing,
-                1.0f / 16.0f, earY0, BEZEL_EAR_DEPTH, 1.38f / 16.0f, earY1, BEZEL_FRONT_DEPTH, rimColor);
+                1.0f / 16.0f, earY0, bezelEarDepth, 1.38f / 16.0f, earY1, bezelFrontDepth, rimColor);
         addLocalBox5Faces(builder, mq, modulesMaterial, facing,
-                14.62f / 16.0f, earY0, BEZEL_EAR_DEPTH, 15.0f / 16.0f, rightEarY1, BEZEL_FRONT_DEPTH, rimColor);
+                14.62f / 16.0f, earY0, bezelEarDepth, 15.0f / 16.0f, rightEarY1, bezelFrontDepth, rimColor);
 
-        // 4. Design-specific 3D relief bar/handle protruding forward (Z = 0.30 .. 0.55/16).
+        // 4. Design-specific 3D relief bar/handle protruding forward (Z = bezelReliefDepth .. bezelFrontDepth).
         switch (bezelKind) {
             case BezelCatalog.PROLINE -> addLocalBox5Faces(builder, mq, modulesMaterial, facing,
-                    1.8f / 16.0f, y0 + h * 0.22f, BEZEL_RELIEF_DEPTH, 2.6f / 16.0f, y1 - h * 0.22f, BEZEL_FRONT_DEPTH, reliefColor);
+                    1.8f / 16.0f, y0 + h * 0.22f, bezelReliefDepth, 2.6f / 16.0f, y1 - h * 0.22f, bezelFrontDepth, reliefColor);
             case BezelCatalog.POWEREDGE -> addLocalBox5Faces(builder, mq, modulesMaterial, facing,
-                    6.2f / 16.0f, y0 + h * 0.34f, BEZEL_RELIEF_DEPTH, 9.8f / 16.0f, y1 - h * 0.34f, BEZEL_FRONT_DEPTH, reliefColor);
+                    6.2f / 16.0f, y0 + h * 0.34f, bezelReliefDepth, 9.8f / 16.0f, y1 - h * 0.34f, bezelFrontDepth, reliefColor);
             case BezelCatalog.THINKSYS -> addLocalBox5Faces(builder, mq, modulesMaterial, facing,
-                    1.6f / 16.0f, y0 + h * 0.18f, BEZEL_RELIEF_DEPTH, 2.2f / 16.0f, y1 - h * 0.18f, BEZEL_FRONT_DEPTH, reliefColor);
+                    1.6f / 16.0f, y0 + h * 0.18f, bezelReliefDepth, 2.2f / 16.0f, y1 - h * 0.18f, bezelFrontDepth, reliefColor);
             case BezelCatalog.UNIFI_ALU -> addLocalBox5Faces(builder, mq, modulesMaterial, facing,
-                    2.5f / 16.0f, y1 - Math.min(0.32f / 16.0f, h * 0.26f), BEZEL_RELIEF_DEPTH,
-                    13.2f / 16.0f, y1 - 0.08f / 16.0f, BEZEL_FRONT_DEPTH, reliefColor);
+                    2.5f / 16.0f, y1 - Math.min(0.32f / 16.0f, h * 0.26f), bezelReliefDepth,
+                    13.2f / 16.0f, y1 - 0.08f / 16.0f, bezelFrontDepth, reliefColor);
             case BezelCatalog.OBSIDIAN_MESH -> addLocalBox5Faces(builder, mq, modulesMaterial, facing,
-                    2.5f / 16.0f, y0 + 0.08f / 16.0f, BEZEL_RELIEF_DEPTH,
-                    13.5f / 16.0f, y0 + Math.min(0.28f / 16.0f, h * 0.22f), BEZEL_FRONT_DEPTH, reliefColor);
+                    2.5f / 16.0f, y0 + 0.08f / 16.0f, bezelReliefDepth,
+                    13.5f / 16.0f, y0 + Math.min(0.28f / 16.0f, h * 0.22f), bezelFrontDepth, reliefColor);
             case BezelCatalog.SUPERMICRO -> {
                 addLocalBox5Faces(builder, mq, modulesMaterial, facing,
-                        1.45f / 16.0f, y0 + h * 0.25f, BEZEL_RELIEF_DEPTH, 1.95f / 16.0f, y1 - h * 0.25f, BEZEL_FRONT_DEPTH, reliefColor);
+                        1.45f / 16.0f, y0 + h * 0.25f, bezelReliefDepth, 1.95f / 16.0f, y1 - h * 0.25f, bezelFrontDepth, reliefColor);
                 addLocalBox5Faces(builder, mq, modulesMaterial, facing,
-                        14.05f / 16.0f, y0 + h * 0.25f, BEZEL_RELIEF_DEPTH, 14.55f / 16.0f, y0 + h * 0.62f, BEZEL_FRONT_DEPTH, reliefColor);
+                        14.05f / 16.0f, y0 + h * 0.25f, bezelReliefDepth, 14.55f / 16.0f, y0 + h * 0.62f, bezelFrontDepth, reliefColor);
             }
             case BezelCatalog.CISCO_UCS -> addLocalBox5Faces(builder, mq, modulesMaterial, facing,
-                    5.8f / 16.0f, y0 + h * 0.26f, BEZEL_RELIEF_DEPTH, 10.2f / 16.0f, y1 - h * 0.26f, BEZEL_FRONT_DEPTH, reliefColor);
+                    5.8f / 16.0f, y0 + h * 0.26f, bezelReliefDepth, 10.2f / 16.0f, y1 - h * 0.26f, bezelFrontDepth, reliefColor);
             case BezelCatalog.FUJITSU_PRIMERGY -> addLocalBox5Faces(builder, mq, modulesMaterial, facing,
-                    2.2f / 16.0f, y0 + h * 0.28f, BEZEL_RELIEF_DEPTH, 5.2f / 16.0f, y0 + h * 0.56f, BEZEL_FRONT_DEPTH, reliefColor);
+                    2.2f / 16.0f, y0 + h * 0.28f, bezelReliefDepth, 5.2f / 16.0f, y0 + h * 0.56f, bezelFrontDepth, reliefColor);
             case BezelCatalog.IBM_POWER -> addLocalBox5Faces(builder, mq, modulesMaterial, facing,
-                    1.8f / 16.0f, y0 + h * 0.16f, BEZEL_RELIEF_DEPTH, 2.7f / 16.0f, y1 - h * 0.16f, BEZEL_FRONT_DEPTH, reliefColor);
+                    1.8f / 16.0f, y0 + h * 0.16f, bezelReliefDepth, 2.7f / 16.0f, y1 - h * 0.16f, bezelFrontDepth, reliefColor);
             case BezelCatalog.APPLE_XSERVE -> addLocalBox5Faces(builder, mq, modulesMaterial, facing,
-                    3.2f / 16.0f, y0 + h * 0.42f, BEZEL_RELIEF_DEPTH, 12.6f / 16.0f, y0 + h * 0.58f, BEZEL_FRONT_DEPTH, reliefColor);
+                    3.2f / 16.0f, y0 + h * 0.42f, bezelReliefDepth, 12.6f / 16.0f, y0 + h * 0.58f, bezelFrontDepth, reliefColor);
             default -> {
             }
         }
 
-        // 5. Fullbright anti-Z-fighting cutout emissive overlay at Z = BEZEL_FRONT_DEPTH - 0.003f.
+        // 5. Fullbright anti-Z-fighting cutout emissive overlay at Z = bezelEmissiveDepth.
         if (ledLit && emissiveMaterial != null) {
             addSpriteFrontQuad(builder, mq, emissiveMaterial, Transparency.TRANSPARENT, facing,
-                    BODY_MIN_X, y0, BODY_MAX_X, y1, BEZEL_EMISSIVE_DEPTH, bu0, bv0, bu1, bv1, 0xFFFFFFFF, true);
+                    BODY_MIN_X, y0, BODY_MAX_X, y1, bezelEmissiveDepth, bu0, bv0, bu1, bv1, 0xFFFFFFFF, true);
         }
     }
 
@@ -538,7 +587,7 @@ public final class ServerRackModuleQuadBuilder {
             RackRenderState.SlotVisual slot,
             float deployProgress
     ) {
-        appendKvmQuads(builder, modulesMaterial, null, facing, slot, poseFromProgress(deployProgress));
+        appendKvmQuads(builder, modulesMaterial, null, facing, RackStackPart.MIDDLE, slot, poseFromProgress(deployProgress));
     }
 
     public static void appendKvmQuads(
@@ -549,7 +598,7 @@ public final class ServerRackModuleQuadBuilder {
             RackRenderState.SlotVisual slot,
             float deployProgress
     ) {
-        appendKvmQuads(builder, modulesMaterial, emissiveMaterial, facing, slot, poseFromProgress(deployProgress));
+        appendKvmQuads(builder, modulesMaterial, emissiveMaterial, facing, RackStackPart.MIDDLE, slot, poseFromProgress(deployProgress));
     }
 
     private static KvmAnimationLogic.KvmPose poseFromProgress(float deployProgress) {
@@ -562,11 +611,6 @@ public final class ServerRackModuleQuadBuilder {
         return KvmAnimationLogic.evaluateDeploy(deployProgress * KvmAnimationLogic.TOTAL_TICKS);
     }
 
-    /**
-     * Builds the overhauled 1U {@code rack_terminal} KVM console driven by {@link KvmAnimationLogic.KvmPose}:
-     * telescopic side rails, {@code 0.8 px} 3D keyboard tray sliding to {@code Z = -8.5 px},
-     * rear hinge block, and closed {@code 12.4x8.6x0.9 px} 3D display lid tilting to {@code 105°}.
-     */
     public static void appendKvmQuads(
             QuadCollection.Builder builder,
             Material.Baked modulesMaterial,
@@ -575,9 +619,27 @@ public final class ServerRackModuleQuadBuilder {
             RackRenderState.SlotVisual slot,
             KvmAnimationLogic.KvmPose pose
     ) {
+        appendKvmQuads(builder, modulesMaterial, emissiveMaterial, facing, RackStackPart.MIDDLE, slot, pose);
+    }
+
+    /**
+     * Builds the overhauled 1U {@code rack_terminal} KVM console driven by {@link KvmAnimationLogic.KvmPose}:
+     * telescopic side rails, {@code 0.8 px} 3D keyboard tray sliding to {@code Z = -13.0 px} with rear
+     * support deck bridging continuously to {@code Z = 2.0 px}, rear hinge block, and closed
+     * {@code 12.4x8.6x0.9 px} 3D display lid tilting to {@code 105°} strictly clear of {@code U + 1}.
+     */
+    public static void appendKvmQuads(
+            QuadCollection.Builder builder,
+            Material.Baked modulesMaterial,
+            Material.@Nullable Baked emissiveMaterial,
+            Direction facing,
+            RackStackPart stackPart,
+            RackRenderState.SlotVisual slot,
+            KvmAnimationLogic.KvmPose pose
+    ) {
         MutableQuad mq = new MutableQuad();
-        float y0 = slot.baseU() / 16.0f;
-        float y1 = (slot.baseU() + slot.heightU()) / 16.0f;
+        float y0 = clampModuleBottomY(stackPart, slot.baseU(), slot.baseU() / 16.0f);
+        float y1 = clampModuleTopY(stackPart, slot.baseU(), slot.heightU(), (slot.baseU() + slot.heightU()) / 16.0f);
 
         int ledColor = colorForLed(slot.ledState());
         boolean ledLit = slot.ledState() != RackRenderState.LED_OFF;
@@ -623,14 +685,14 @@ public final class ServerRackModuleQuadBuilder {
         }
 
         // Local North-facing coordinates: X in [1..15 px], Y upward from y0, front = -Z.
-        float frontZ = pose.frontZPx() / 16.0f;           // 1.0 px -> -8.5 px
-        float trayBackZ = frontZ + (9.6f / 16.0f);         // ~1.1 px when fully extended
+        float frontZ = pose.frontZPx() / 16.0f;                                          // 1.0 px -> -13.0 px
+        float trayBackZ = frontZ + (KvmAnimationLogic.TRAY_DEPTH_PX / 16.0f);            // -3.4 px when fully extended
         float railBackZ = 2.0f / 16.0f;
         float trayX0 = 1.5f / 16.0f;
         float trayX1 = 14.5f / 16.0f;
         float trayTopY = y0 + (0.8f / 16.0f);
 
-        // 1. Metallic telescopic side rails (0.5 x 0.6 px cross-section).
+        // 1. Metallic telescopic side rails spanning continuously from frontZ to Z = 2.0 px.
         addLocalBox6Faces(builder, mq, modulesMaterial, facing,
                 1.0f / 16.0f, y0 + 0.15f / 16.0f, frontZ,
                 1.5f / 16.0f, y0 + 0.75f / 16.0f, railBackZ, 0xFF94A3B8);
@@ -682,14 +744,22 @@ public final class ServerRackModuleQuadBuilder {
                 CELL_WHITE_X0, CELL_WHITE_Y0, CELL_WHITE_X1, CELL_WHITE_Y1,
                 0xFF3B4454, false, true);
 
+        // Rear extension support deck bridging trayBackZ cleanly back to Z = 2.0 px (no gap).
+        if (trayBackZ < railBackZ - 0.001f) {
+            addLocalBox6Faces(builder, mq, modulesMaterial, facing,
+                    trayX0, y0 + 0.05f / 16.0f, trayBackZ,
+                    trayX1, y0 + 0.55f / 16.0f, railBackZ, 0xFF1A1E26);
+        }
+
         // Front pull-handle lip on the keyboard drawer.
         addLocalBox5Faces(builder, mq, modulesMaterial, facing,
                 5.5f / 16.0f, y0 + 0.22f / 16.0f, frontZ - 0.28f / 16.0f,
                 10.5f / 16.0f, y0 + 0.62f / 16.0f, frontZ, 0xFF556175);
 
-        // 3. Rear hinge block anchoring the display lid.
-        float hingeZ0 = trayBackZ - (1.0f / 16.0f);
-        float hingeZ1 = trayBackZ - (0.2f / 16.0f);
+        // 3. Rear hinge block anchoring the display lid (matches KvmAnimationLogic.HINGE_OFFSET_FROM_FRONT_PX).
+        float hingeZ = frontZ + (KvmAnimationLogic.HINGE_OFFSET_FROM_FRONT_PX / 16.0f);
+        float hingeZ0 = hingeZ - (0.4f / 16.0f);
+        float hingeZ1 = hingeZ + (0.4f / 16.0f);
         addLocalBox6Faces(builder, mq, modulesMaterial, facing,
                 2.2f / 16.0f, trayTopY, hingeZ0,
                 13.8f / 16.0f, trayTopY + (0.45f / 16.0f), hingeZ1, 0xFF3B4454);
@@ -697,10 +767,9 @@ public final class ServerRackModuleQuadBuilder {
         // 4. Closed 12.4 x 8.6 x 0.9 px 3D display lid pivoting 0° -> 105° around rear hinge.
         float lidX0 = 1.8f / 16.0f;
         float lidX1 = 14.2f / 16.0f; // 12.4 px wide
-        float panelH = 8.6f / 16.0f;
-        float panelThick = 0.9f / 16.0f;
+        float panelH = KvmAnimationLogic.LID_HEIGHT_PX / 16.0f;
+        float panelThick = KvmAnimationLogic.LID_THICKNESS_PX / 16.0f;
         float hingeY = trayTopY + (0.22f / 16.0f);
-        float hingeZ = (hingeZ0 + hingeZ1) * 0.5f;
 
         float angleRad = (float) Math.toRadians(pose.angleDeg());
         float cosA = (float) Math.cos(angleRad);

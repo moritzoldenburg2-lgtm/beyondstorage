@@ -244,13 +244,13 @@ public final class ModModelProvider extends ModelProvider {
                 "#back_mesh", "#inner", "#back", "#inner", "#top", "#top"));
 
         if (hasBottom) {
-            // Bottom floor plate [1, 0, 1] -> [15, 0.5, 15]
-            elements.add(rackElement(1, 0, 1, 15, 0.5, 15,
+            // Bottom floor plate [1, 0, 1] -> [15, 0.25, 15]
+            elements.add(rackElement(1, 0, 1, 15, 0.25, 15,
                     "#inner", "#inner", "#inner", "#inner", "#inner", "#top"));
         }
         if (hasTop) {
-            // Top ceiling plate [1, 15.5, 1] -> [15, 16, 15]
-            elements.add(rackElement(1, 15.5, 1, 15, 16, 15,
+            // Top ceiling plate [1, 15.75, 1] -> [15, 16, 15]
+            elements.add(rackElement(1, 15.75, 1, 15, 16, 15,
                     "#inner", "#inner", "#inner", "#inner", "#top", "#inner"));
         }
 
@@ -1258,6 +1258,8 @@ public final class ModModelProvider extends ModelProvider {
         }).toString();
         String topTex = id("block/active_cooling_tower_top").toString();
         String flangeTex = id("block/active_cooling_tower_flange").toString();
+        String heatExTex = id("block/active_cooling_tower_heat_exchanger").toString();
+        String grilleTex = id("block/active_cooling_tower_grille").toString();
 
         JsonObject root = new JsonObject();
         root.addProperty("parent", "minecraft:block/block");
@@ -1266,6 +1268,8 @@ public final class ModModelProvider extends ModelProvider {
         textures.addProperty("side", sideTex);
         textures.addProperty("top", topTex);
         textures.addProperty("flange", flangeTex);
+        textures.addProperty("heat_exchanger", heatExTex);
+        textures.addProperty("grille", grilleTex);
         if (includeStaticFan) {
             textures.addProperty("fan", id("block/active_cooling_tower_fan_item").toString());
         }
@@ -1278,7 +1282,7 @@ public final class ModModelProvider extends ModelProvider {
         elements.add(cuboid(0, 2, 0, 2, 14, 2, "#flange"));
         elements.add(cuboid(14, 2, 0, 16, 14, 2, "#flange"));
 
-        // Four hollow tunnel walls (Z = 2..16), keeping [2..14, 2..14, 2..15] open for 3D BER rotor
+        // Four hollow tunnel walls (Z = 2..16), keeping [2..14, 2..14] open
         elements.add(rackElement(0, 0, 2, 16, 2, 16, "#flange", "#side", "#flange", "#side", "#top", "#top"));
         elements.add(rackElement(0, 14, 2, 16, 16, 16, "#flange", "#side", "#flange", "#side", "#top", "#top"));
 
@@ -1291,16 +1295,30 @@ public final class ModModelProvider extends ModelProvider {
         elements.add(westWall);
         elements.add(eastWall);
 
-        // Rear exhaust safety cross-grille (Z = 15..16)
-        elements.add(cuboid(7, 2, 15, 9, 14, 16, "#flange"));
-        elements.add(cuboid(2, 7, 15, 14, 9, 16, "#flange"));
+        // Internal dark heat-exchanger partition wall closing off front half (Z = 8.0..8.8, X = 1..15, Y = 1..15)
+        elements.add(cuboid(1, 1, 8.0, 15, 15, 8.8, "#heat_exchanger"));
+
+        // Orthogonal protective steel grille framing 4 symmetric fan windows (Z = 14.6..15.4)
+        // Outer perimeter frame
+        elements.add(cuboid(1.8, 1.8, 14.6, 14.2, 2.5, 15.4, "#grille"));
+        elements.add(cuboid(1.8, 13.5, 14.6, 14.2, 14.2, 15.4, "#grille"));
+        elements.add(cuboid(1.8, 2.5, 14.6, 2.5, 13.5, 15.4, "#grille"));
+        elements.add(cuboid(13.5, 2.5, 14.6, 14.2, 13.5, 15.4, "#grille"));
+        // 1 px center cross dividing rear into 4 symmetric fan windows
+        elements.add(cuboid(7.5, 2.5, 14.6, 8.5, 13.5, 15.4, "#grille"));
+        elements.add(cuboid(2.5, 7.5, 14.6, 13.5, 8.5, 15.4, "#grille"));
+        // Thin horizontal guard bar per quadrant centered across each fan window
+        elements.add(cuboid(2.5, 4.3, 14.7, 7.5, 4.7, 15.3, "#grille"));
+        elements.add(cuboid(8.5, 4.3, 14.7, 13.5, 4.7, 15.3, "#grille"));
+        elements.add(cuboid(2.5, 11.3, 14.7, 7.5, 11.7, 15.3, "#grille"));
+        elements.add(cuboid(8.5, 11.3, 14.7, 13.5, 11.7, 15.3, "#grille"));
 
         if (includeStaticFan) {
             JsonObject fanPlate = new JsonObject();
             JsonArray from = new JsonArray();
-            from.add(2); from.add(2); from.add(9);
+            from.add(2); from.add(2); from.add(10.5);
             JsonArray to = new JsonArray();
-            to.add(14); to.add(14); to.add(9.2);
+            to.add(14); to.add(14); to.add(10.7);
             fanPlate.add("from", from);
             fanPlate.add("to", to);
             JsonObject faces = new JsonObject();

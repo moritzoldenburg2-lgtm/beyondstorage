@@ -8,10 +8,10 @@ import org.jspecify.annotations.Nullable;
  * 1U {@code rack_terminal} KVM console.
  *
  * <ul>
- *     <li>Deploy ({@value #TOTAL_TICKS} ticks): slide out {@code Z = 1.0 -> -8.5 px} (ticks {@code 0..14}),
+ *     <li>Deploy ({@value #TOTAL_TICKS} ticks): slide out {@code Z = 1.0 -> -13.0 px} (ticks {@code 0..14}),
  *     then flip 3D display {@code 0° -> 105°} (ticks {@code 14..26}, emissive glow fades in during last {@value #SCREEN_FADE_TICKS} ticks).</li>
  *     <li>Retract ({@value #TOTAL_TICKS} ticks): fold 3D display {@code 105° -> 0°} (ticks {@code 0..12}),
- *     then slide closed tray back {@code Z = -8.5 -> 1.0 px} (ticks {@code 12..26}).</li>
+ *     then slide closed tray back {@code Z = -13.0 -> 1.0 px} (ticks {@code 12..26}).</li>
  * </ul>
  */
 public final class KvmAnimationLogic {
@@ -21,9 +21,15 @@ public final class KvmAnimationLogic {
     public static final int SCREEN_FADE_TICKS = 4;
 
     public static final float RETRACTED_FRONT_Z_PX = 1.0f;
-    public static final float DEPLOYED_FRONT_Z_PX = -8.5f;
-    public static final float SLIDE_TRAVEL_PX = RETRACTED_FRONT_Z_PX - DEPLOYED_FRONT_Z_PX; // 9.5 px
+    public static final float DEPLOYED_FRONT_Z_PX = -13.0f;
+    public static final float SLIDE_TRAVEL_PX = RETRACTED_FRONT_Z_PX - DEPLOYED_FRONT_Z_PX; // 14.0 px
     public static final float MAX_OPEN_ANGLE_DEG = 105.0f;
+
+    // Shared display-lid kinematics (pixels, local North-facing frame where -Z is outward into aisle).
+    public static final float TRAY_DEPTH_PX = 9.6f;
+    public static final float HINGE_OFFSET_FROM_FRONT_PX = 9.0f; // trayBackZ - 0.6 px
+    public static final float LID_HEIGHT_PX = 8.6f;
+    public static final float LID_THICKNESS_PX = 0.9f;
 
     public static final double MAX_INTERACTION_DISTANCE = 6.0;
     public static final double MAX_INTERACTION_DISTANCE_SQR = MAX_INTERACTION_DISTANCE * MAX_INTERACTION_DISTANCE;
@@ -155,5 +161,21 @@ public final class KvmAnimationLogic {
 
         float screenGlow = (t >= SCREEN_FADE_TICKS) ? 0.0f : Math.clamp(1.0f - (t / SCREEN_FADE_TICKS), 0.0f, 1.0f);
         return new KvmPose(progress, slide, frontZPx, angleDeg, screenGlow, flip);
+    }
+
+    /**
+     * Computes the maximum (rearmost, closest to {@code U + 1} rack bezel) Z coordinate in local
+     * pixels across all corners of the {@code 0.9 px} thick display lid for {@code pose}.
+     * Must remain strictly {@code <= -0.5f} when deployed and tilted ({@code angleDeg > 5°}).
+     */
+    public static float computeMaxDisplayZPx(KvmPose pose) {
+        float hingeZ = pose.frontZPx() + HINGE_OFFSET_FROM_FRONT_PX;
+        float angleRad = (float) Math.toRadians(pose.angleDeg());
+        float cosA = (float) Math.cos(angleRad);
+        float sinA = (float) Math.sin(angleRad);
+        float topZ = hingeZ - LID_HEIGHT_PX * cosA;
+        float fHingeZ = hingeZ - LID_THICKNESS_PX * sinA;
+        float fTopZ = topZ - LID_THICKNESS_PX * sinA;
+        return Math.max(Math.max(hingeZ, topZ), Math.max(fHingeZ, fTopZ));
     }
 }

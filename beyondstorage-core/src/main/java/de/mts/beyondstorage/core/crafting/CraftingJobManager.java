@@ -463,6 +463,64 @@ public final class CraftingJobManager {
         return count;
     }
 
+    /**
+     * Estimates the remaining execution ticks for the job in {@code slotIndex}, scaling remaining
+     * virtual steps by {@link ComputePoolState#getEffectiveBatchMultiplier()} and
+     * {@link ComputePoolState#getEffectiveComputeScale()} while keeping external gate nodes at
+     * {@code 1x}. Zero heap allocations.
+     */
+    public long estimateRemainingTicks(int slotIndex, ComputePoolState computePool) {
+        if (slotIndex < 0 || slotIndex >= this.slots.length) {
+            return 0L;
+        }
+        CraftingJobSlot slot = this.slots[slotIndex];
+        byte status = slot.status;
+        CompiledCraftingPlan plan = slot.plan;
+        if (plan == null
+                || status == JobStatus.IDLE
+                || status == JobStatus.COMPLETED
+                || status == JobStatus.CANCELLED) {
+            return 0L;
+        }
+        int idx = slot.currentNodeIndex;
+        int nodeCount = plan.getNodeCount();
+        if (idx < 0 || idx >= nodeCount) {
+            return 0L;
+        }
+
+        int batchMult = (computePool != null) ? Math.max(1, computePool.getEffectiveBatchMultiplier()) : 1;
+        double rawScale = (computePool != null) ? computePool.getEffectiveComputeScale() : 1.0;
+        double scale = rawScale > 0.0 ? rawScale : 1.0;
+
+        long total = 0L;
+        if (plan.getNodeKind(idx) == NodeExecutionKind.EXTERNAL_GATE) {
+            total = saturatingMultiply(plan.getNodeStepTicks(idx), Math.max(0L, slot.remainingBatchesInNode));
+        } else if (slot.remainingBatchesInNode > 0L) {
+            long curRoundTicks = Math.max(0L, (long) slot.currentStepTicksRemaining);
+            long extraBatches = (slot.remainingBatchesInNode > batchMult)
+                    ? (slot.remainingBatchesInNode - batchMult)
+                    : 0L;
+            long extraRounds = ceilDiv(extraBatches, batchMult);
+            long rawTicks = saturatingAdd(curRoundTicks, saturatingMultiply(plan.getNodeStepTicks(idx), extraRounds));
+            total = (rawTicks <= 0L) ? 0L : Math.max(1L, Math.round(rawTicks / scale));
+        }
+
+        for (int i = idx + 1; i < nodeCount; i++) {
+            long batches = plan.getNodeCraftBatches(i);
+            long stepTicks = plan.getNodeStepTicks(i);
+            long nodeDuration;
+            if (plan.getNodeKind(i) == NodeExecutionKind.EXTERNAL_GATE) {
+                nodeDuration = saturatingMultiply(stepTicks, batches);
+            } else {
+                long effectiveBatches = ceilDiv(batches, batchMult);
+                long rawTicks = saturatingMultiply(stepTicks, effectiveBatches);
+                nodeDuration = (rawTicks <= 0L) ? 0L : Math.max(1L, Math.round(rawTicks / scale));
+            }
+            total = saturatingAdd(total, nodeDuration);
+        }
+        return total;
+    }
+
     public long getRevision() {
         return this.revision;
     }
@@ -523,5 +581,24 @@ public final class CraftingJobManager {
             }
         }
         slot.clearEscrow();
+    }
+
+    private static long ceilDiv(long numerator, long denominator) {
+        if (numerator <= 0L) {
+            return 0L;
+        }
+        return (numerator - 1L) / denominator + 1L;
+    }
+
+    private static long saturatingAdd(long a, long b) {
+        long sum = a + b;
+        return (sum < 0L) ? Long.MAX_VALUE : sum;
+    }
+
+    private static long saturatingMultiply(long a, long b) {
+        if (a <= 0L || b <= 0L) {
+            return 0L;
+        }
+        return (a > Long.MAX_VALUE / b) ? Long.MAX_VALUE : (a * b);
     }
 }

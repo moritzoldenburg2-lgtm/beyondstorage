@@ -21,10 +21,27 @@ import java.util.Locale;
  * </ul>
  */
 public final class TerminalSearchFilter {
+    public static final int VIEW_ALL = 0;
+    public static final int VIEW_STOCK_ONLY = 1;
+    public static final int VIEW_CRAFTABLE = 2;
+
     private static final int KIND_PLAIN = 0;
     private static final int KIND_MOD = 1;
     private static final int KIND_TAG = 2;
     private static final int KIND_TOOLTIP = 3;
+
+    /**
+     * Evaluates Tab 0 view-mode visibility. In {@link #VIEW_STOCK_ONLY}, blank queries hide
+     * {@code amount <= 0} entries, while non-blank queries automatically surface matching
+     * zero-stock {@code craftable} entries (Cyan {@code +} marker).
+     */
+    public static boolean matchesViewMode(int viewMode, long amount, boolean craftable, boolean hasSearchQuery) {
+        return switch (viewMode) {
+            case VIEW_STOCK_ONLY -> amount > 0L || (hasSearchQuery && craftable);
+            case VIEW_CRAFTABLE -> craftable;
+            default -> true;
+        };
+    }
 
     public record SearchTarget(
             Identifier resourceId,

@@ -52,15 +52,24 @@ public final class ActiveCoolingTowerBlockEntityRenderer
     private static final int BLADE_EDGE = 0xFF94A3B8;
     private static final int FLUID_RING_COLOR = UiTokens.ACCENT_CYAN;
 
-    private static final float ROTOR_CENTER_Z_PX = 10.0f;
-    private static final float HUB_HALF_THICK_PX = 2.5f; // Z in [7.5 .. 12.5]
-    private static final float HUB_RADIUS_PX = 1.5f;
+    private static final float ROTOR_CENTER_Z_PX = 11.2f;
+    private static final float HUB_HALF_THICK_PX = 0.90f; // Hub Z in [10.3 .. 12.1], with 0.40 nose caps -> [9.9 .. 12.5]
+    private static final float NOSE_LEN_PX = 0.40f;
+    private static final float HUB_RADIUS_PX = 0.72f;
     private static final int BLADE_COUNT = 6;
     private static final float BLADE_PITCH_RAD = (float) Math.toRadians(28.0);
-    private static final float BLADE_INNER_R_PX = 1.4f;
-    private static final float BLADE_OUTER_R_PX = 5.7f;
-    private static final float BLADE_HALF_CHORD_PX = 0.90f;
-    private static final float BLADE_HALF_THICK_PX = 0.18f;
+    private static final float BLADE_INNER_R_PX = 0.68f;
+    private static final float BLADE_OUTER_R_PX = 2.35f;
+    private static final float BLADE_HALF_CHORD_PX = 0.42f;
+    private static final float BLADE_HALF_THICK_PX = 0.12f;
+
+    // 2x2 axial fan centers in block-local pixel space (strictly clear of [0..2]/[14..16] walls and [7.5..8.5] cross).
+    private static final float[][] FAN_CENTERS_PX = {
+            {4.5f, 4.5f},
+            {11.5f, 4.5f},
+            {4.5f, 11.5f},
+            {11.5f, 11.5f}
+    };
 
     public ActiveCoolingTowerBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -134,39 +143,44 @@ public final class ActiveCoolingTowerBlockEntityRenderer
             return;
         }
 
-        float angleRad = (float) Math.toRadians(state.angleDeg);
-        float cosRot = (float) Math.cos(angleRad);
-        float sinRot = (float) Math.sin(angleRad);
-
         QuadCollection.Builder builder = new QuadCollection.Builder();
         MutableQuad mq = new MutableQuad();
-
-        // Central octagonal hub (Z = 7.5 .. 12.5 px) + front/rear nose cap.
-        addOctagonalCylinder(builder, mq, whiteMat, state.facing, cosRot, sinRot,
-                HUB_RADIUS_PX, ROTOR_CENTER_Z_PX - HUB_HALF_THICK_PX, ROTOR_CENTER_Z_PX + HUB_HALF_THICK_PX,
-                HUB_COLOR, false);
-        addOctagonalCylinder(builder, mq, whiteMat, state.facing, cosRot, sinRot,
-                0.85f, ROTOR_CENTER_Z_PX - HUB_HALF_THICK_PX - 0.45f, ROTOR_CENTER_Z_PX - HUB_HALF_THICK_PX,
-                NOSE_COLOR, false);
-        addOctagonalCylinder(builder, mq, whiteMat, state.facing, cosRot, sinRot,
-                0.85f, ROTOR_CENTER_Z_PX + HUB_HALF_THICK_PX, ROTOR_CENTER_Z_PX + HUB_HALF_THICK_PX + 0.45f,
-                NOSE_COLOR, false);
-
-        // Emissive cyan hub ring in FLUID mode.
-        if (state.mode == CoolingTowerMode.FLUID) {
-            addHubRing(builder, mq, whiteMat, state.facing, cosRot, sinRot,
-                    1.55f, 1.92f, ROTOR_CENTER_Z_PX - 0.8f, ROTOR_CENTER_Z_PX + 0.8f,
-                    FLUID_RING_COLOR, true);
-        }
-
-        // 6 angled thick 3D blades evenly spaced at 60° intervals around the Z tunnel axis.
         float cosP = (float) Math.cos(BLADE_PITCH_RAD);
         float sinP = (float) Math.sin(BLADE_PITCH_RAD);
-        for (int i = 0; i < BLADE_COUNT; i++) {
-            float bladeAng = (float) (i * (Math.PI * 2.0 / BLADE_COUNT));
-            float cosB = (float) Math.cos(bladeAng);
-            float sinB = (float) Math.sin(bladeAng);
-            addPitchedBlade(builder, mq, whiteMat, state.facing, cosRot, sinRot, cosB, sinB, cosP, sinP);
+
+        for (int fanIdx = 0; fanIdx < FAN_CENTERS_PX.length; fanIdx++) {
+            float cx = FAN_CENTERS_PX[fanIdx][0];
+            float cy = FAN_CENTERS_PX[fanIdx][1];
+            float spinSign = (fanIdx == 1 || fanIdx == 2) ? -1.0f : 1.0f;
+            float angleRad = (float) Math.toRadians(state.angleDeg * spinSign + fanIdx * 15.0f);
+            float cosRot = (float) Math.cos(angleRad);
+            float sinRot = (float) Math.sin(angleRad);
+
+            // Compact octagonal hub (Z = 10.3 .. 12.1 px) + front/rear nose caps (Z = 9.9 .. 12.5 px).
+            addOctagonalCylinder(builder, mq, whiteMat, state.facing, cx, cy, cosRot, sinRot,
+                    HUB_RADIUS_PX, ROTOR_CENTER_Z_PX - HUB_HALF_THICK_PX, ROTOR_CENTER_Z_PX + HUB_HALF_THICK_PX,
+                    HUB_COLOR, false);
+            addOctagonalCylinder(builder, mq, whiteMat, state.facing, cx, cy, cosRot, sinRot,
+                    0.42f, ROTOR_CENTER_Z_PX - HUB_HALF_THICK_PX - NOSE_LEN_PX, ROTOR_CENTER_Z_PX - HUB_HALF_THICK_PX,
+                    NOSE_COLOR, false);
+            addOctagonalCylinder(builder, mq, whiteMat, state.facing, cx, cy, cosRot, sinRot,
+                    0.42f, ROTOR_CENTER_Z_PX + HUB_HALF_THICK_PX, ROTOR_CENTER_Z_PX + HUB_HALF_THICK_PX + NOSE_LEN_PX,
+                    NOSE_COLOR, false);
+
+            // Emissive cyan hub ring in FLUID mode.
+            if (state.mode == CoolingTowerMode.FLUID) {
+                addHubRing(builder, mq, whiteMat, state.facing, cx, cy, cosRot, sinRot,
+                        0.74f, 0.96f, ROTOR_CENTER_Z_PX - 0.45f, ROTOR_CENTER_Z_PX + 0.45f,
+                        FLUID_RING_COLOR, true);
+            }
+
+            // 6 angled thick 3D blades evenly spaced at 60° intervals around this rotor's Z axis.
+            for (int i = 0; i < BLADE_COUNT; i++) {
+                float bladeAng = (float) (i * (Math.PI * 2.0 / BLADE_COUNT));
+                float cosB = (float) Math.cos(bladeAng);
+                float sinB = (float) Math.sin(bladeAng);
+                addPitchedBlade(builder, mq, whiteMat, state.facing, cx, cy, cosRot, sinRot, cosB, sinB, cosP, sinP);
+            }
         }
 
         BlockStateModelPart rotorPart = new SimpleModelWrapper(builder.build(), true, whiteMat);
@@ -186,13 +200,11 @@ public final class ActiveCoolingTowerBlockEntityRenderer
             MutableQuad mq,
             Material.Baked mat,
             Direction facing,
+            float cx, float cy,
             float cosRot, float sinRot,
             float cosB, float sinB,
             float cosP, float sinP
     ) {
-        // Local blade frame: u = radial [BLADE_INNER_R_PX..BLADE_OUTER_R_PX],
-        // v = chord [-BLADE_HALF_CHORD_PX..+BLADE_HALF_CHORD_PX], w = thickness [-BLADE_HALF_THICK_PX..+BLADE_HALF_THICK_PX].
-        // Pitch around radial axis (u): (v, w) -> (v*cosP - w*sinP, v*sinP + w*cosP).
         float u0 = BLADE_INNER_R_PX;
         float u1 = BLADE_OUTER_R_PX;
         float v0 = -BLADE_HALF_CHORD_PX;
@@ -211,16 +223,16 @@ public final class ActiveCoolingTowerBlockEntityRenderer
         float[] p101 = bladePoint(u1, v0, w1, cosB, sinB, cosP, sinP);
 
         // Front & back broad blade faces
-        addRotorQuad(builder, mq, mat, facing, cosRot, sinRot, p000, p010, p110, p100, BLADE_DARK, false);
-        addRotorQuad(builder, mq, mat, facing, cosRot, sinRot, p101, p111, p011, p001, BLADE_DARK, false);
+        addRotorQuad(builder, mq, mat, facing, cx, cy, cosRot, sinRot, p000, p010, p110, p100, BLADE_DARK, false);
+        addRotorQuad(builder, mq, mat, facing, cx, cy, cosRot, sinRot, p101, p111, p011, p001, BLADE_DARK, false);
         // Leading edge highlight (+v side)
-        addRotorQuad(builder, mq, mat, facing, cosRot, sinRot, p010, p011, p111, p110, BLADE_EDGE, false);
+        addRotorQuad(builder, mq, mat, facing, cx, cy, cosRot, sinRot, p010, p011, p111, p110, BLADE_EDGE, false);
         // Trailing edge (-v side)
-        addRotorQuad(builder, mq, mat, facing, cosRot, sinRot, p100, p101, p001, p000, BLADE_DARK, false);
+        addRotorQuad(builder, mq, mat, facing, cx, cy, cosRot, sinRot, p100, p101, p001, p000, BLADE_DARK, false);
         // Outer tip (+u side)
-        addRotorQuad(builder, mq, mat, facing, cosRot, sinRot, p100, p110, p111, p101, BLADE_EDGE, false);
+        addRotorQuad(builder, mq, mat, facing, cx, cy, cosRot, sinRot, p100, p110, p111, p101, BLADE_EDGE, false);
         // Inner root (-u side)
-        addRotorQuad(builder, mq, mat, facing, cosRot, sinRot, p001, p011, p010, p000, BLADE_DARK, false);
+        addRotorQuad(builder, mq, mat, facing, cx, cy, cosRot, sinRot, p001, p011, p010, p000, BLADE_DARK, false);
     }
 
     private static float[] bladePoint(
@@ -241,6 +253,7 @@ public final class ActiveCoolingTowerBlockEntityRenderer
             MutableQuad mq,
             Material.Baked mat,
             Direction facing,
+            float cxPx, float cyPx,
             float cosRot, float sinRot,
             float radiusPx, float z0Px, float z1Px,
             int argb,
@@ -258,12 +271,12 @@ public final class ActiveCoolingTowerBlockEntityRenderer
         }
         for (int i = 0; i < sides; i++) {
             int j = (i + 1) % sides;
-            addRotorQuad(builder, mq, mat, facing, cosRot, sinRot, front[i], front[j], back[j], back[i], argb, emissive);
+            addRotorQuad(builder, mq, mat, facing, cxPx, cyPx, cosRot, sinRot, front[i], front[j], back[j], back[i], argb, emissive);
         }
         // Caps built from quad fans (0,1,2,3), (0,3,4,5), (0,5,6,7)
         for (int i = 1; i + 2 < sides; i += 2) {
-            addRotorQuad(builder, mq, mat, facing, cosRot, sinRot, front[0], front[i + 2], front[i + 1], front[i], argb, emissive);
-            addRotorQuad(builder, mq, mat, facing, cosRot, sinRot, back[0], back[i], back[i + 1], back[i + 2], argb, emissive);
+            addRotorQuad(builder, mq, mat, facing, cxPx, cyPx, cosRot, sinRot, front[0], front[i + 2], front[i + 1], front[i], argb, emissive);
+            addRotorQuad(builder, mq, mat, facing, cxPx, cyPx, cosRot, sinRot, back[0], back[i], back[i + 1], back[i + 2], argb, emissive);
         }
     }
 
@@ -272,6 +285,7 @@ public final class ActiveCoolingTowerBlockEntityRenderer
             MutableQuad mq,
             Material.Baked mat,
             Direction facing,
+            float cxPx, float cyPx,
             float cosRot, float sinRot,
             float innerR, float outerR,
             float z0Px, float z1Px,
@@ -294,9 +308,9 @@ public final class ActiveCoolingTowerBlockEntityRenderer
             float[] i11 = {c1 * innerR, s1 * innerR, z1Px};
             float[] i01 = {c0 * innerR, s0 * innerR, z1Px};
 
-            addRotorQuad(builder, mq, mat, facing, cosRot, sinRot, o00, o10, o11, o01, argb, emissive);
-            addRotorQuad(builder, mq, mat, facing, cosRot, sinRot, i00, i10, o10, o00, argb, emissive);
-            addRotorQuad(builder, mq, mat, facing, cosRot, sinRot, o01, o11, i11, i01, argb, emissive);
+            addRotorQuad(builder, mq, mat, facing, cxPx, cyPx, cosRot, sinRot, o00, o10, o11, o01, argb, emissive);
+            addRotorQuad(builder, mq, mat, facing, cxPx, cyPx, cosRot, sinRot, i00, i10, o10, o00, argb, emissive);
+            addRotorQuad(builder, mq, mat, facing, cxPx, cyPx, cosRot, sinRot, o01, o11, i11, i01, argb, emissive);
         }
     }
 
@@ -305,6 +319,7 @@ public final class ActiveCoolingTowerBlockEntityRenderer
             MutableQuad mq,
             Material.Baked mat,
             Direction facing,
+            float cxPx, float cyPx,
             float cosRot, float sinRot,
             float[] p0, float[] p1, float[] p2, float[] p3,
             int argb,
@@ -316,10 +331,10 @@ public final class ActiveCoolingTowerBlockEntityRenderer
                 .setShade(!emissive)
                 .setAmbientOcclusion(false)
                 .setLightEmission(emissive ? 15 : 0);
-        setRotorPos(mq, 0, facing, cosRot, sinRot, p0);
-        setRotorPos(mq, 1, facing, cosRot, sinRot, p1);
-        setRotorPos(mq, 2, facing, cosRot, sinRot, p2);
-        setRotorPos(mq, 3, facing, cosRot, sinRot, p3);
+        setRotorPos(mq, 0, facing, cxPx, cyPx, cosRot, sinRot, p0);
+        setRotorPos(mq, 1, facing, cxPx, cyPx, cosRot, sinRot, p1);
+        setRotorPos(mq, 2, facing, cxPx, cyPx, cosRot, sinRot, p2);
+        setRotorPos(mq, 3, facing, cxPx, cyPx, cosRot, sinRot, p3);
         mq.setUvFromSprite(0, UV_MIN, UV_MIN);
         mq.setUvFromSprite(1, UV_MIN, UV_MAX);
         mq.setUvFromSprite(2, UV_MAX, UV_MAX);
@@ -329,11 +344,11 @@ public final class ActiveCoolingTowerBlockEntityRenderer
     }
 
     private static void setRotorPos(
-            MutableQuad mq, int idx, Direction facing, float cosRot, float sinRot, float[] p
+            MutableQuad mq, int idx, Direction facing, float cxPx, float cyPx, float cosRot, float sinRot, float[] p
     ) {
-        // Rotate around local Z tunnel axis at (0, 0) in pixel space.
-        float rx = p[0] * cosRot - p[1] * sinRot;
-        float ry = p[0] * sinRot + p[1] * cosRot;
+        // Rotate around local Z axis of this rotor centered at (cxPx, cyPx) in pixel space.
+        float rx = (p[0] * cosRot - p[1] * sinRot) + (cxPx - 8.0f);
+        float ry = (p[0] * sinRot + p[1] * cosRot) + (cyPx - 8.0f);
         float dz = p[2] - 8.0f;
 
         // Rotate horizontal offset around block center (8, 8, 8) to align local NORTH (-Z) with facing.

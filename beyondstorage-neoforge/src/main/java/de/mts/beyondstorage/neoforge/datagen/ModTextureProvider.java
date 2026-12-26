@@ -142,6 +142,8 @@ public final class ModTextureProvider implements DataProvider {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/active_cooling_tower_top.png"), drawActiveCoolingTowerTop()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/active_cooling_tower_flange.png"), drawActiveCoolingTowerFlange()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/active_cooling_tower_fan_item.png"), drawActiveCoolingTowerFanItem()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/active_cooling_tower_heat_exchanger.png"), drawActiveCoolingTowerHeatExchanger()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/active_cooling_tower_grille.png"), drawActiveCoolingTowerGrille()));
             } else if ("network_cable".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/network_cable.png"), drawNetworkCable()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/network_cable_collar.png"), drawNetworkCableCollar()));
@@ -484,9 +486,19 @@ public final class ModTextureProvider implements DataProvider {
 
     private static BufferedImage drawRackTop() {
         BufferedImage img = blank();
-        drawBevelBox(img, ANTHRACITE, SLATE, STEEL);
+        // 100% mirror-symmetric across X (x <-> 15-x) and Y (y <-> 15-y)
+        fillRect(img, 0, 0, 16, 16, ANTHRACITE);
+        fillRect(img, 1, 1, 14, 14, STEEL);
+        fillRect(img, 2, 2, 12, 12, SLATE);
         fillRect(img, 3, 3, 10, 10, ANTHRACITE);
-        for (int y = 4; y <= 10; y += 2) {
+        // Symmetric corner micro-bolts
+        img.setRGB(1, 1, CERAMIC);
+        img.setRGB(14, 1, CERAMIC);
+        img.setRGB(1, 14, CERAMIC);
+        img.setRGB(14, 14, CERAMIC);
+        // Symmetric cooling vents (rows 4,6 and mirrored 9,11)
+        int[] ventRows = {4, 6, 9, 11};
+        for (int y : ventRows) {
             fillRect(img, 4, y, 8, 1, VOID_DARK);
         }
         return img;
@@ -1343,32 +1355,9 @@ public final class ModTextureProvider implements DataProvider {
 
     private static BufferedImage drawNetworkCableCollar() {
         BufferedImage img = blank();
-        // Brushed steel coupling cuff (#3B4454/#556175) with dark recessed ring & micro rivets
-        for (int y = 0; y < 16; y++) {
-            int rowColor = switch (y & 3) {
-                case 0 -> STEEL_LIGHT;
-                case 1 -> 0xFF424C5E;
-                default -> STEEL;
-            };
-            fillRect(img, 0, y, 16, 1, rowColor);
-        }
-        // Outer chamfer bevels
-        fillRect(img, 0, 0, 16, 1, 0xFF6B778C);
-        fillRect(img, 0, 15, 16, 1, ANTHRACITE);
-        fillRect(img, 0, 0, 1, 16, STEEL_LIGHT);
-        fillRect(img, 15, 0, 1, 16, ANTHRACITE);
-        // Dark recessed center coupling ring
-        fillRect(img, 1, 6, 14, 1, ANTHRACITE);
-        fillRect(img, 1, 7, 14, 2, PANEL_DARK);
-        fillRect(img, 1, 9, 14, 1, ANTHRACITE);
-        // Micro rivets with shadow dots
-        int[][] rivets = {{2, 2}, {13, 2}, {2, 12}, {13, 12}};
-        for (int[] r : rivets) {
-            img.setRGB(r[0], r[1], CERAMIC);
-            img.setRGB(r[0], r[1] + 1, VOID_DARK);
-        }
-        img.setRGB(2, 7, STEEL_LIGHT);
-        img.setRGB(13, 7, STEEL_LIGHT);
+        // Calm solid dark industrial steel: #232934 inner fill + 1 px #3B4454 border, zero speckle
+        fillRect(img, 0, 0, 16, 16, STEEL);
+        fillRect(img, 1, 1, 14, 14, SLATE);
         return img;
     }
 
@@ -2569,6 +2558,29 @@ public final class ModTextureProvider implements DataProvider {
         return img;
     }
 
+    private static BufferedImage drawActiveCoolingTowerHeatExchanger() {
+        BufferedImage img = blank();
+        // Dark internal radiator partition (#14181F base + #1A1E26 horizontal cooling fins)
+        fillRect(img, 0, 0, 16, 16, 0xFF14181F);
+        for (int y = 0; y < 16; y += 2) {
+            fillRect(img, 0, y, 16, 1, ANTHRACITE);
+        }
+        // Subtle vertical structural manifold ribs
+        fillRect(img, 0, 0, 1, 16, BG_DEEP);
+        fillRect(img, 15, 0, 1, 16, BG_DEEP);
+        fillRect(img, 7, 0, 2, 16, 0xFF11151C);
+        return img;
+    }
+
+    private static BufferedImage drawActiveCoolingTowerGrille() {
+        BufferedImage img = blank();
+        // Calm orthogonal protective steel grille (#525D70 / #5F6B80)
+        fillRect(img, 0, 0, 16, 16, 0xFF525D70);
+        fillRect(img, 0, 0, 16, 1, 0xFF5F6B80);
+        fillRect(img, 0, 15, 16, 1, 0xFF455062);
+        return img;
+    }
+
     private static CompletableFuture<?> saveText(CachedOutput cache, Path path, String content) {
         return CompletableFuture.runAsync(() -> {
             try {
@@ -2806,16 +2818,13 @@ public final class ModTextureProvider implements DataProvider {
         setPxAny(img, 2, 2, CERAMIC);
         setPxAny(img, 13, 2, CERAMIC);
 
-        // Cell (1,0): Brushed steel telescoping rail
-        fillRectAny(img, 16, 0, 16, 16, STEEL);
-        fillRectAny(img, 16, 0, 16, 2, 0xFF94A3B8);
-        fillRectAny(img, 16, 6, 16, 4, VOID_DARK);
-        fillRectAny(img, 16, 7, 16, 2, SLATE);
-        for (int x = 18; x < 32; x += 4) {
-            setPxAny(img, x, 7, CERAMIC);
-            setPxAny(img, x + 1, 8, STEEL_LIGHT);
-        }
-        fillRectAny(img, 16, 14, 16, 2, STEEL_LIGHT);
+        // Cell (1,0): Smooth brushed steel telescoping rail & front pull handle (zero pixel noise)
+        fillRectAny(img, 16, 0, 16, 16, 0xFF4B5568);
+        fillRectAny(img, 16, 0, 16, 1, 0xFF64748B);
+        fillRectAny(img, 16, 1, 16, 6, 0xFF556175);
+        fillRectAny(img, 16, 7, 16, 2, STEEL);
+        fillRectAny(img, 16, 9, 16, 6, 0xFF4B5568);
+        fillRectAny(img, 16, 15, 16, 1, STEEL);
 
         // Cell (2,0): Empty addressed bay well (#0C0E12)
         fillRectAny(img, 32, 0, 16, 16, SLATE);

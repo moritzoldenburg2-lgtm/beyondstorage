@@ -323,6 +323,55 @@ public final class CraftingPlanCoordinator {
     }
 
     /**
+     * Pins a ready {@link CompileStatus#OK} compiled plan into RAM without starting a crafting job.
+     *
+     * @return {@code true} if the plan was pinned (or was already backed by the pinned cache)
+     */
+    public boolean pinPlanOnly(long requestId, NetworkState netState) {
+        return pinPlanOnly(requestId, netState.getComputePool(), netState.getPinnedPlanCache());
+    }
+
+    /**
+     * Pins a ready {@link CompileStatus#OK} compiled plan into {@code pinnedCache} without starting a job.
+     * Updates the cached snapshot's {@code compiledFromPin} flag so subsequent previews report
+     * the pinned fast-path and {@link #confirmAndStartPlan} does not double-pin.
+     */
+    public boolean pinPlanOnly(
+            long requestId,
+            ComputePoolState computePool,
+            @Nullable PinnedPlanCache pinnedCache
+    ) {
+        if (pinnedCache == null) {
+            return false;
+        }
+        PlanRequestSnapshot snapshot = this.snapshots.get(requestId);
+        if (snapshot == null || !snapshot.ready() || snapshot.failed()) {
+            return false;
+        }
+        CompiledCraftingPlan plan = snapshot.plan();
+        if (plan == null || plan.getCompileStatus() != CompileStatus.OK) {
+            return false;
+        }
+        if (snapshot.compiledFromPin()) {
+            return true;
+        }
+        if (!pinnedCache.pin(plan, computePool)) {
+            return false;
+        }
+        PlanRequestSnapshot updated = PlanRequestSnapshot.fromCompiled(
+                requestId,
+                snapshot.networkId(),
+                plan,
+                true,
+                snapshot.compileTimeMs(),
+                snapshot.createdGameTick()
+        );
+        this.snapshots.replace(requestId, snapshot, updated);
+        this.futures.put(requestId, CompletableFuture.completedFuture(updated));
+        return true;
+    }
+
+    /**
      * Evicts all snapshots older than {@link #TTL_TICKS} ({@code 1,200} ticks / {@code 60 s}).
      *
      * @return number of expired snapshots evicted

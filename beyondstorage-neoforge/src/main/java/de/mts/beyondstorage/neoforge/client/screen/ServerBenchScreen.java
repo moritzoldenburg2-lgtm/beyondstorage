@@ -492,7 +492,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         ));
         this.telemetryRows.add(new TelemetryRow(
                 I18n.get("beyondstorage.ui.bench.insp_heat"),
-                UiNumberFormatter.formatThousands(p.idleHeatHu()) + "/" + UiNumberFormatter.formatThousands(p.maxHeatHu()),
+                UiNumberFormatter.formatCompact(p.idleHeatHu()) + " / " + UiNumberFormatter.formatCompact(p.maxHeatHu()) + " HU",
                 UiTokens.STATUS_CRIMSON
         ));
         if (p.internalFanCoolingHu() > 0) {
@@ -543,7 +543,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         ));
         this.telemetryRows.add(new TelemetryRow(
                 I18n.get("beyondstorage.ui.bench.insp_heat"),
-                UiNumberFormatter.formatThousands(b.idleHeatHu()) + "/" + UiNumberFormatter.formatThousands(b.maxHeatHu()),
+                UiNumberFormatter.formatCompact(b.idleHeatHu()) + " / " + UiNumberFormatter.formatCompact(b.maxHeatHu()) + " HU",
                 UiTokens.STATUS_CRIMSON
         ));
     }
@@ -572,7 +572,9 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
 
         int rightEdge = x + this.imageWidth - 6;
         rightEdge = StatusBadge.drawRight(g, this.font, rightEdge, y + 4, this.statusBadgeText, this.statusBadgeColor);
-        StatusBadge.drawRight(g, this.font, rightEdge, y + 4, this.modeBadgeText, this.modeBadgeColor);
+        if (!this.modeBadgeText.isEmpty() && !this.modeBadgeText.equals(this.statusBadgeText)) {
+            StatusBadge.drawRight(g, this.font, rightEdge, y + 4, this.modeBadgeText, this.modeBadgeColor);
+        }
 
         // Column 1 (Left): Base, Motherboard, Bezel & Front Modules
         SharpPanel.draw(g, x + LEFT_PANEL_X, y + LEFT_PANEL_Y, LEFT_PANEL_W, LEFT_PANEL_H,

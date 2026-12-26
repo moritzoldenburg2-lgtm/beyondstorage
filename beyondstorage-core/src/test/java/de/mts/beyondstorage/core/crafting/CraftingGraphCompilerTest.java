@@ -250,4 +250,122 @@ class CraftingGraphCompilerTest {
         assertEquals(ComplexityCalculator.calculateExponentialCpuCores(4, 3, 13_500),
                 plan.getNodeCoresRequired(0));
     }
+
+    @Test
+    void reversibleCompressionRingsDoNotBreakCompositeRecipes() {
+        long redstone = ResourceKey.pack(ResourceKind.ITEM, 12L);
+        long redstoneBlock = ResourceKey.pack(ResourceKind.ITEM, 13L);
+        long quartz = ResourceKey.pack(ResourceKind.ITEM, 14L);
+        long quartzBlock = ResourceKey.pack(ResourceKind.ITEM, 15L);
+        long accessPoint = ResourceKey.pack(ResourceKind.ITEM, 16L);
+        long ironOre = ResourceKey.pack(ResourceKind.ITEM, 17L);
+
+        RecipeTable recipes = new RecipeTable();
+        // Register decompression recipes BEFORE compression inverses to exercise counterpart reordering.
+        recipes.register(new RecipeEntry(1, (short) 0, 0L, new long[]{IRON_BLOCK}, new long[]{1}, IRON_INGOT, 9, 1, 2, 0L, 5, 4L));
+        recipes.register(new RecipeEntry(2, (short) 0, 0L, new long[]{redstoneBlock}, new long[]{1}, redstone, 9, 1, 2, 0L, 5, 4L));
+        recipes.register(new RecipeEntry(3, (short) 0, 0L, new long[]{quartzBlock}, new long[]{1}, quartz, 4, 1, 2, 0L, 5, 4L));
+        recipes.register(new RecipeEntry(4, (short) 0, 0L, new long[]{IRON_INGOT}, new long[]{9}, IRON_BLOCK, 1, 1, 2, 0L, 5, 4L));
+        recipes.register(new RecipeEntry(5, (short) 0, 0L, new long[]{redstone}, new long[]{9}, redstoneBlock, 1, 1, 2, 0L, 5, 4L));
+        recipes.register(new RecipeEntry(6, (short) 0, 0L, new long[]{quartz}, new long[]{4}, quartzBlock, 1, 1, 2, 0L, 5, 4L));
+        recipes.register(new RecipeEntry(7, (short) 0, 0L,
+                new long[]{IRON_INGOT, redstone, quartz}, new long[]{4, 2, 1}, accessPoint, 1, 1, 10, 0L, 10, 8L));
+
+        assertFalse(recipes.hasPositiveResourceCycle());
+
+        StoragePool storage = new StoragePool();
+        StoragePartition drive = new StoragePartition(1L, ResourceKind.ITEM, 10_000L, 10, 100);
+        storage.mount(drive);
+        storage.insert(IRON_INGOT, 4L, false);
+        storage.insert(redstone, 2L, false);
+        storage.insert(quartz, 1L, false);
+
+        ComputePoolState compute = new ComputePoolState();
+        compute.reconfigureTotals(8, 1, 0, 0, 4_096L, 1, 50L, 50L, 0);
+        ResearchManager research = new ResearchManager();
+        CraftingGraphCompiler compiler = new CraftingGraphCompiler();
+
+        // In stock -> OK.
+        CompiledCraftingPlan inStock = compiler.compile(1L, accessPoint, 1L, recipes, storage, compute, research);
+        assertEquals(CompileStatus.OK, inStock.getCompileStatus());
+        assertEquals(1, inStock.getNodeCount());
+        assertEquals(7, inStock.getNodeRecipeId(0));
+
+        // Out of stock -> MISSING_RAW_MATERIALS reporting missing Iron Ingot (never CYCLE_DETECTED).
+        storage.extract(IRON_INGOT, 4L, false);
+        storage.extract(redstone, 2L, false);
+        storage.extract(quartz, 1L, false);
+        CompiledCraftingPlan outOfStock = compiler.compile(2L, accessPoint, 1L, recipes, storage, compute, research);
+        assertEquals(CompileStatus.MISSING_RAW_MATERIALS, outOfStock.getCompileStatus());
+        long missingIron = 0L;
+        for (int i = 0; i < outOfStock.getRawInputCount(); i++) {
+            if (outOfStock.getRawInputKey(i) == IRON_INGOT) {
+                missingIron = outOfStock.getRawInputMissing(i);
+            }
+        }
+        assertEquals(4L, missingIron);
+
+        // Registering a non-decompression Iron Ingot recipe pushes decompression to the back.
+        RecipeTable ordered = new RecipeTable();
+        ordered.register(new RecipeEntry(10, (short) 0, 0L, new long[]{IRON_BLOCK}, new long[]{1}, IRON_INGOT, 9, 1, 2, 0L, 5, 4L));
+        ordered.register(new RecipeEntry(11, (short) 0, 0L, new long[]{ironOre}, new long[]{1}, IRON_INGOT, 1, 1, 2, 0L, 5, 4L));
+        // Before inverse compression recipe is registered, original order is preserved.
+        assertEquals(10, ordered.getRecipesForOutput(IRON_INGOT)[0]);
+        assertEquals(11, ordered.getRecipesForOutput(IRON_INGOT)[1]);
+        // Once inverse compression recipe is registered, decompression moves to the back.
+        ordered.register(new RecipeEntry(12, (short) 0, 0L, new long[]{IRON_INGOT}, new long[]{9}, IRON_BLOCK, 1, 1, 2, 0L, 5, 4L));
+        int[] reordered = ordered.getRecipesForOutput(IRON_INGOT);
+        assertEquals(2, reordered.length);
+        assertEquals(11, reordered[0]);
+        assertEquals(10, reordered[1]);
+        assertEquals(0, ordered.getRecipesForOutput(accessPoint).length);
+    }
+
+    @Test
+    void estimatedTotalTicksScalesWithGpuBatchMultiplierAndComputeScale() {
+        long outputItem = ResourceKey.pack(ResourceKind.ITEM, 40L);
+        long extOutput = ResourceKey.pack(ResourceKind.ITEM, 41L);
+
+        RecipeTable recipes = new RecipeTable();
+        recipes.register(new RecipeEntry(1, (short) 0, 0L, new long[]{RAW_DUST}, new long[]{1}, outputItem, 1, 1, 20, 0L, 10, 8L));
+        recipes.register(new RecipeEntry(2, (short) 0, 777L, new long[]{RAW_DUST}, new long[]{1}, extOutput, 1, 1, 20, 0L, 10, 8L));
+
+        StoragePool storage = new StoragePool();
+        storage.mount(new StoragePartition(1L, ResourceKind.ITEM, 10_000L, 10, 100));
+        storage.insert(RAW_DUST, 1_000L, false);
+
+        ComputePoolState compute = new ComputePoolState();
+        compute.reconfigureTotals(8, 1, 0, 0, 4_096L, 192, 1_000L, 50L, 0);
+        ResearchManager research = new ResearchManager();
+        CraftingGraphCompiler compiler = new CraftingGraphCompiler();
+
+        // 192 batches of a 20-tick virtual recipe at batchMultiplier = 192 -> 20 ticks (1s), not 3840.
+        CompiledCraftingPlan plan192 = compiler.compile(1L, outputItem, 192L, recipes, storage, compute, research);
+        assertEquals(CompileStatus.OK, plan192.getCompileStatus());
+        assertEquals(20L, plan192.getEstimatedTotalTicks());
+
+        // 193 batches -> 2 rounds -> 40 ticks.
+        CompiledCraftingPlan plan193 = compiler.compile(2L, outputItem, 193L, recipes, storage, compute, research);
+        assertEquals(CompileStatus.OK, plan193.getCompileStatus());
+        assertEquals(40L, plan193.getEstimatedTotalTicks());
+
+        // External gate recipe stays unbatched at 1x -> 192 * 20 = 3840 ticks.
+        CompiledCraftingPlan extPlan = compiler.compile(3L, extOutput, 192L, recipes, storage, compute, research);
+        assertEquals(CompileStatus.OK, extPlan.getCompileStatus());
+        assertEquals(3840L, extPlan.getEstimatedTotalTicks());
+
+        // CraftingJobManager.estimateRemainingTicks matches compiler estimate at start and shrinks with ticks.
+        CraftingJobManager jobs = new CraftingJobManager(1L, 4, storage, compute);
+        long jobId = jobs.startJob(plan192, storage, compute, recipes, research);
+        assertTrue(jobId > 0L);
+        assertEquals(20L, jobs.estimateRemainingTicks(0, compute));
+        jobs.tick(storage, compute, null, null, true);
+        assertEquals(19L, jobs.estimateRemainingTicks(0, compute));
+
+        // Thermal throttling (scale = 0.5): batchMult = floor(192 * 0.5) = 96 -> 2 rounds * 20 = 40 -> / 0.5 = 80 ticks.
+        compute.setEffectiveComputeScale(0.5);
+        CompiledCraftingPlan throttled = compiler.compile(4L, outputItem, 192L, recipes, storage, compute, research);
+        assertEquals(CompileStatus.OK, throttled.getCompileStatus());
+        assertEquals(80L, throttled.getEstimatedTotalTicks());
+    }
 }

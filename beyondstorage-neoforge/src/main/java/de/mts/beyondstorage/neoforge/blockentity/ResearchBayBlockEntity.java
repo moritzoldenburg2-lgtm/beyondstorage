@@ -238,9 +238,10 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
                     stationId, profiles, scaling, ExoticCostAdapterRegistry.SHARED, topo
             );
             List<ResearchStationBridge.DiscoveredStationRecipe> discovered =
-                    ResearchStationBridge.discoverRecipesForStation(
-                            serverLevel, stationId, eval.kernelSpec().getKernelId(), eval.profile(), scaling, runtime, topo
-                    );
+                    ResearchStationBridge.isStage2RecipeAnalysisTier(eval.researchTier())
+                            ? ResearchStationBridge.discoverRecipesForStation(
+                            serverLevel, stationId, eval.kernelSpec().getKernelId(), eval.profile(), scaling, runtime, topo)
+                            : List.of();
             ResearchStationBridge.registerKernelAndRecipes(netState, eval.kernelSpec(), discovered);
             this.cachedStationId = stationId;
             this.cachedRecipes = discovered;
@@ -464,13 +465,20 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
                 EmulationKernelSpec spec = eval.kernelSpec();
                 short kId = spec.getKernelId();
 
-                if (!previewStationId.equals(this.cachedStationId) || this.cachedRecipes.isEmpty()) {
-                    this.cachedRecipes = ResearchStationBridge.discoverRecipesForStation(
-                            serverLevel, previewStationId, kId, eval.profile(), scaling, runtime, topo
-                    );
+                boolean isStage2 = ResearchStationBridge.isStage2RecipeAnalysisTier(eval.researchTier());
+                if (isStage2) {
+                    if (!previewStationId.equals(this.cachedStationId) || this.cachedRecipes.isEmpty()) {
+                        this.cachedRecipes = ResearchStationBridge.discoverRecipesForStation(
+                                serverLevel, previewStationId, kId, eval.profile(), scaling, runtime, topo
+                        );
+                        this.cachedStationId = previewStationId;
+                    }
+                    ResearchStationBridge.registerKernelAndRecipes(netState, spec, this.cachedRecipes);
+                } else {
                     this.cachedStationId = previewStationId;
+                    this.cachedRecipes = List.of();
+                    ResearchStationBridge.registerKernelAndRecipes(netState, spec, List.of());
                 }
-                ResearchStationBridge.registerKernelAndRecipes(netState, spec, this.cachedRecipes);
 
                 previewEnergyClass = eval.energyClass();
                 previewTier = eval.researchTier();
@@ -495,28 +503,31 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
                     previewStartStatus = ResearchStartResult.OK;
                 }
 
-                for (ResearchStationBridge.DiscoveredStationRecipe dr : this.cachedRecipes) {
-                    if (recipeEntries.size() >= ResearchBayTelemetryPayload.MAX_RECIPE_ENTRIES) {
-                        break;
+                if (isStage2) {
+                    for (ResearchStationBridge.DiscoveredStationRecipe dr : this.cachedRecipes) {
+                        if (recipeEntries.size() >= ResearchBayTelemetryPayload.MAX_RECIPE_ENTRIES) {
+                            break;
+                        }
+                        boolean unlocked = rm.isRecipeUnlocked(kId, dr.recipeId());
+                        recipeEntries.add(new ResearchBayTelemetryPayload.RecipeUiEntry(
+                                kId,
+                                dr.recipeId(),
+                                dr.displayLabel(),
+                                dr.primaryOutputId().toString(),
+                                dr.outputAmount(),
+                                dr.requiredAnalysisGcu(),
+                                unlocked
+                        ));
                     }
-                    boolean unlocked = rm.isRecipeUnlocked(kId, dr.recipeId());
-                    recipeEntries.add(new ResearchBayTelemetryPayload.RecipeUiEntry(
-                            kId,
-                            dr.recipeId(),
-                            dr.displayLabel(),
-                            dr.primaryOutputId().toString(),
-                            dr.outputAmount(),
-                            dr.requiredAnalysisGcu(),
-                            unlocked
-                    ));
                 }
             } else if (!this.cachedRecipes.isEmpty()) {
                 // Keep showing recipes for the last scanned / cached Tier-2 station so players can
                 // analyze recipes right after the hardware preview block is consumed!
                 short cachedKId = this.cachedRecipes.getFirst().kernelId();
+                EmulationKernelSpec cachedSpec = rm.getKernelSpec(cachedKId);
                 if (rm.isKernelResearched(cachedKId)
-                        && rm.getKernelSpec(cachedKId) != null
-                        && rm.getKernelSpec(cachedKId).getResearchTier() == ResearchTier.TIER_2_RECIPE_ANALYSIS) {
+                        && cachedSpec != null
+                        && ResearchStationBridge.isStage2RecipeAnalysisTier(cachedSpec.getResearchTier())) {
                     for (ResearchStationBridge.DiscoveredStationRecipe dr : this.cachedRecipes) {
                         if (recipeEntries.size() >= ResearchBayTelemetryPayload.MAX_RECIPE_ENTRIES) {
                             break;

@@ -399,6 +399,18 @@ public final class TerminalMenu extends AbstractContainerMenu {
                     }
                 }
             }
+            case TerminalActionPayload.ACTION_PIN_CRAFT_PLAN -> {
+                if (runtime == null || netId <= 0L) {
+                    return;
+                }
+                long reqId = payload.primaryId();
+                if (reqId > 0L && reqId == this.activePlanRequestId) {
+                    if (runtime.terminalPinCraftPlan(netId, reqId)) {
+                        pushPlanPreviewIfChanged(serverPlayer, serverLevel);
+                        forcePushTelemetry();
+                    }
+                }
+            }
             case TerminalActionPayload.CANCEL_JOB -> {
                 if (runtime != null && netId > 0L && payload.primaryId() > 0L) {
                     if (runtime.cancelCraftingJob(netId, payload.primaryId())) {

@@ -61,7 +61,11 @@ public final class TopLoaderGridMenu extends AbstractContainerMenu {
 
     private boolean syncingMirror;
     private int activePortCount;
+    private int totalSasPorts;
+    private int usedSasPorts;
     private int remainingSasPorts;
+    private int totalControllerPorts;
+    private int installedSataSasDrives;
     private int ticksSinceLastPoll;
     private boolean initialSent;
     private boolean forceSync;
@@ -150,6 +154,50 @@ public final class TopLoaderGridMenu extends AbstractContainerMenu {
                 TopLoaderGridMenu.this.remainingSasPorts = Math.max(0, value);
             }
         });
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return TopLoaderGridMenu.this.totalSasPorts;
+            }
+
+            @Override
+            public void set(int value) {
+                TopLoaderGridMenu.this.totalSasPorts = Math.max(0, value);
+            }
+        });
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return TopLoaderGridMenu.this.usedSasPorts;
+            }
+
+            @Override
+            public void set(int value) {
+                TopLoaderGridMenu.this.usedSasPorts = Math.max(0, value);
+            }
+        });
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return TopLoaderGridMenu.this.totalControllerPorts;
+            }
+
+            @Override
+            public void set(int value) {
+                TopLoaderGridMenu.this.totalControllerPorts = Math.max(0, value);
+            }
+        });
+        addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return TopLoaderGridMenu.this.installedSataSasDrives;
+            }
+
+            @Override
+            public void set(int value) {
+                TopLoaderGridMenu.this.installedSataSasDrives = Math.max(0, value);
+            }
+        });
     }
 
     public BlockPos getDrawerPos() {
@@ -164,8 +212,24 @@ public final class TopLoaderGridMenu extends AbstractContainerMenu {
         return this.activePortCount;
     }
 
+    public int getTotalSasPorts() {
+        return this.totalSasPorts;
+    }
+
+    public int getUsedSasPorts() {
+        return this.usedSasPorts;
+    }
+
     public int getRemainingSasPorts() {
         return this.remainingSasPorts;
+    }
+
+    public int getTotalControllerPorts() {
+        return this.totalControllerPorts;
+    }
+
+    public int getInstalledSataSasDrives() {
+        return this.installedSataSasDrives;
     }
 
     @Override
@@ -173,7 +237,7 @@ public final class TopLoaderGridMenu extends AbstractContainerMenu {
         if (!AbstractContainerMenu.stillValid(this.access, player, ModBlocks.TOPLOADER_DRAWER.get())) {
             return false;
         }
-        if (this.drawerBe == null) {
+        if (this.drawerBe == null || this.drawerBe.isServerRetracting()) {
             return false;
         }
         return this.drawerBe.resolveParentRack(player.level()) != null;
@@ -235,7 +299,11 @@ public final class TopLoaderGridMenu extends AbstractContainerMenu {
             ServerRackBlockEntity.TopLoaderPortBudget budget =
                     this.rackBe.getTopLoaderPortBudget(serverLevel, this.baseU);
             this.activePortCount = budget.activeSataSasPorts();
+            this.totalSasPorts = budget.totalSasPorts();
+            this.usedSasPorts = budget.usedSasPorts();
             this.remainingSasPorts = budget.remainingSasPorts();
+            this.totalControllerPorts = budget.totalControllerPorts();
+            this.installedSataSasDrives = budget.installedSataSasDrives();
 
             ItemStack[] snapshot = this.rackBe.snapshotTopLoaderBayStacks(serverLevel, this.baseU);
             for (int i = 0; i < BAY_SLOT_COUNT; i++) {

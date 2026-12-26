@@ -43,6 +43,8 @@ public final class TopLoaderDrawerDynamicModel implements DynamicBlockStateModel
     public static final Material DRAWER_MATERIAL =
             new Material(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "block/toploader_drawer"));
     public static final Material FRONT_MODULES_MATERIAL = ServerRackDynamicModel.FRONT_MODULES_MATERIAL;
+    public static final Material MODULES_MATERIAL = ServerRackDynamicModel.MODULES_MATERIAL;
+    public static final Material EMISSIVE_MATERIAL = ServerRackDynamicModel.EMISSIVE_MATERIAL;
 
     private static final float ATLAS_W = 64.0f;
     private static final float ATLAS_H = 64.0f;
@@ -71,9 +73,13 @@ public final class TopLoaderDrawerDynamicModel implements DynamicBlockStateModel
 
     private static volatile Material.@Nullable Baked lastBakedDrawerMaterial;
     private static volatile Material.@Nullable Baked lastBakedFrontModulesMaterial;
+    private static volatile Material.@Nullable Baked lastBakedModulesMaterial;
+    private static volatile Material.@Nullable Baked lastBakedEmissiveMaterial;
 
     private final Material.Baked drawerMaterial;
     private final Material.Baked frontModulesMaterial;
+    private final Material.@Nullable Baked modulesMaterial;
+    private final Material.@Nullable Baked emissiveMaterial;
     private final Direction facing;
     private final int baseU;
     private final Map<TopLoaderRenderState, BlockStateModelPart> partCache = new ConcurrentHashMap<>();
@@ -84,12 +90,31 @@ public final class TopLoaderDrawerDynamicModel implements DynamicBlockStateModel
             Direction facing,
             int baseU
     ) {
+        this(drawerMaterial, frontModulesMaterial, null, null, facing, baseU);
+    }
+
+    public TopLoaderDrawerDynamicModel(
+            Material.Baked drawerMaterial,
+            Material.Baked frontModulesMaterial,
+            Material.@Nullable Baked modulesMaterial,
+            Material.@Nullable Baked emissiveMaterial,
+            Direction facing,
+            int baseU
+    ) {
         this.drawerMaterial = drawerMaterial;
         this.frontModulesMaterial = frontModulesMaterial;
+        this.modulesMaterial = modulesMaterial;
+        this.emissiveMaterial = emissiveMaterial;
         this.facing = facing;
         this.baseU = Math.clamp(baseU, TopLoaderGeometry.MIN_BASE_U, TopLoaderGeometry.MAX_BASE_U);
         lastBakedDrawerMaterial = drawerMaterial;
         lastBakedFrontModulesMaterial = frontModulesMaterial;
+        if (modulesMaterial != null) {
+            lastBakedModulesMaterial = modulesMaterial;
+        }
+        if (emissiveMaterial != null) {
+            lastBakedEmissiveMaterial = emissiveMaterial;
+        }
     }
 
     public static Material.@Nullable Baked getBakedDrawerMaterial() {
@@ -98,6 +123,14 @@ public final class TopLoaderDrawerDynamicModel implements DynamicBlockStateModel
 
     public static Material.@Nullable Baked getBakedFrontModulesMaterial() {
         return lastBakedFrontModulesMaterial;
+    }
+
+    public static Material.@Nullable Baked getBakedModulesMaterial() {
+        return (lastBakedModulesMaterial != null) ? lastBakedModulesMaterial : ServerRackDynamicModel.getBakedModulesMaterial();
+    }
+
+    public static Material.@Nullable Baked getBakedEmissiveMaterial() {
+        return (lastBakedEmissiveMaterial != null) ? lastBakedEmissiveMaterial : ServerRackDynamicModel.getBakedEmissiveMaterial();
     }
 
     @Override
@@ -153,7 +186,15 @@ public final class TopLoaderDrawerDynamicModel implements DynamicBlockStateModel
             return cached;
         }
         QuadCollection.Builder builder = new QuadCollection.Builder();
-        buildDrawerQuads(builder, this.drawerMaterial, this.frontModulesMaterial, this.facing, rs);
+        buildDrawerQuads(
+                builder,
+                this.drawerMaterial,
+                this.frontModulesMaterial,
+                (this.modulesMaterial != null) ? this.modulesMaterial : getBakedModulesMaterial(),
+                (this.emissiveMaterial != null) ? this.emissiveMaterial : getBakedEmissiveMaterial(),
+                this.facing,
+                rs
+        );
         BlockStateModelPart built = new SimpleModelWrapper(builder.build(), true, this.drawerMaterial);
         if (this.partCache.size() > MAX_CACHE_ENTRIES) {
             this.partCache.clear();
@@ -170,6 +211,26 @@ public final class TopLoaderDrawerDynamicModel implements DynamicBlockStateModel
             QuadCollection.Builder builder,
             Material.Baked drawerMaterial,
             Material.@Nullable Baked frontModulesMaterial,
+            Direction facing,
+            TopLoaderRenderState rs
+    ) {
+        buildDrawerQuads(
+                builder,
+                drawerMaterial,
+                frontModulesMaterial,
+                getBakedModulesMaterial(),
+                getBakedEmissiveMaterial(),
+                facing,
+                rs
+        );
+    }
+
+    public static void buildDrawerQuads(
+            QuadCollection.Builder builder,
+            Material.Baked drawerMaterial,
+            Material.@Nullable Baked frontModulesMaterial,
+            Material.@Nullable Baked modulesMaterial,
+            Material.@Nullable Baked emissiveMaterial,
             Direction facing,
             TopLoaderRenderState rs
     ) {
@@ -231,10 +292,24 @@ public final class TopLoaderDrawerDynamicModel implements DynamicBlockStateModel
                     CELL_WALL_X0, CELL_WALL_Y0, CELL_WALL_X1, CELL_WALL_Y1, 0xFFFFFFFF, 0, true);
         }
 
-        // Front edge pull handle bar protruding slightly forward (Z = 0.55..1.0 px)
+        // 3b. Attached 3D cosmetic server bezel mounted directly onto the extended drawer front face.
+        if (rs.bezelKind() != de.mts.beyondstorage.neoforge.hardware.BezelCatalog.NONE && modulesMaterial != null) {
+            ServerRackModuleQuadBuilder.append3dBezelQuads(
+                    builder, mq, modulesMaterial, emissiveMaterial, facing,
+                    y0, y1, TopLoaderGeometry.DRAWER_HEIGHT_U, rs.bezelKind(), rs.powered(), 0.0f
+            );
+        }
+
+        // Front edge pull handle bar protruding slightly forward (Z = 0.55..1.0 px, or clear of bezel)
+        float handleFrontZ = (rs.bezelKind() != de.mts.beyondstorage.neoforge.hardware.BezelCatalog.NONE)
+                ? (0.12f / 16.0f)
+                : (0.55f / 16.0f);
+        float handleBackZ = (rs.bezelKind() != de.mts.beyondstorage.neoforge.hardware.BezelCatalog.NONE)
+                ? (0.55f / 16.0f)
+                : bz0;
         addBox6Faces(builder, mq, drawerMaterial, facing,
-                5.5f / 16.0f, y0 + 0.35f / 16.0f, 0.55f / 16.0f,
-                10.5f / 16.0f, y0 + 0.90f / 16.0f, bz0,
+                5.5f / 16.0f, y0 + 0.35f / 16.0f, handleFrontZ,
+                10.5f / 16.0f, y0 + 0.90f / 16.0f, handleBackZ,
                 CELL_RAIL_X0, CELL_RAIL_Y0, CELL_RAIL_X1, CELL_RAIL_Y1, 0xFFFFFFFF);
 
         // 4. Left & right 0.5 px telescoping rails reaching back to Z = 16.
@@ -442,7 +517,9 @@ public final class TopLoaderDrawerDynamicModel implements DynamicBlockStateModel
             ModelDebugName debugName = () -> "beyondstorage:toploader_drawer_" + this.facing.getName() + "_u" + this.baseU;
             Material.Baked drawerMat = baker.materials().get(DRAWER_MATERIAL, debugName);
             Material.Baked frontMat = baker.materials().get(FRONT_MODULES_MATERIAL, debugName);
-            return new TopLoaderDrawerDynamicModel(drawerMat, frontMat, this.facing, this.baseU);
+            Material.Baked modulesMat = baker.materials().get(MODULES_MATERIAL, debugName);
+            Material.Baked emissiveMat = baker.materials().get(EMISSIVE_MATERIAL, debugName);
+            return new TopLoaderDrawerDynamicModel(drawerMat, frontMat, modulesMat, emissiveMat, this.facing, this.baseU);
         }
 
         @Override
