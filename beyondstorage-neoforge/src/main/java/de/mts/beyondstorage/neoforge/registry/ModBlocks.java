@@ -36,6 +36,10 @@ public final class ModBlocks {
     public static final DeferredBlock<de.mts.beyondstorage.neoforge.cabling.CableTrayBlock> CABLE_TRAY =
             BLOCKS.registerBlock("cable_tray", de.mts.beyondstorage.neoforge.cabling.CableTrayBlock::new,
                     p -> p.strength(2.5f).requiresCorrectToolForDrops().sound(net.minecraft.world.level.block.SoundType.METAL).noOcclusion());
+    // Placed by any of the 9 CableStrandItem items outside cable trays (no BlockItem, no recipe, no creative entry).
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.cabling.StandaloneCableBlock> STANDALONE_CABLE =
+            BLOCKS.registerBlock("standalone_cable", de.mts.beyondstorage.neoforge.cabling.StandaloneCableBlock::new,
+                    p -> p.noLootTable().strength(1.0f).sound(net.minecraft.world.level.block.SoundType.METAL).noOcclusion());
     public static final DeferredBlock<MachineGateBlock> MACHINE_GATE =
             BLOCKS.registerBlock("machine_gate", MachineGateBlock::new,
                     p -> p.strength(1.5f).noOcclusion());

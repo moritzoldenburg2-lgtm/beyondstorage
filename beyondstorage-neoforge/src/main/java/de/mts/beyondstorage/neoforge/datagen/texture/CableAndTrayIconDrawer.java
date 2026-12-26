@@ -34,48 +34,159 @@ public final class CableAndTrayIconDrawer {
     }
 
     /**
-     * 16x16 opaque galvanized perforated ladder tray block texture.
+     * 16x16 opaque datacenter anthracite / brushed steel perforated cable tray block texture
+     * with dark AO interior recess, crisp outer rail flanges, slotted rungs, and corner rivets.
      */
     public static BufferedImage drawCableTrayBlock() {
         BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
-        // Base brushed steel plate
+        int steelEdgeHi = 0xFF9FB0C4;
+        int steelRail = 0xFF6B7888;
+        int steelMid = 0xFF4F5B69;
+        int steelDark = 0xFF333B46;
+        int aoDeep = 0xFF14181E;
+        int channelBase = 0xFF212731;
+        int channelMid = 0xFF2A323E;
+        int slotHole = 0xFF0E1116;
+        int slotRim = 0xFF394352;
+        int rivetDark = 0xFF1A2029;
+        int rivetHi = 0xFF8392A6;
+
+        // Dark recessed interior channel with subtle brushed metallic grain
         for (int y = 0; y < 16; y++) {
             for (int x = 0; x < 16; x++) {
-                int grain = ((x * 7 + y * 13) % 3 == 0) ? METAL_LIGHT : METAL_BASE;
-                img.setRGB(x, y, grain);
+                int hash = (x * 11 + y * 17) & 7;
+                int c = (hash == 0) ? channelMid : ((hash == 3 || hash == 6) ? 0xFF1C222B : channelBase);
+                img.setRGB(x, y, c);
             }
         }
-        // Outer rails & bottom/top flanges
-        for (int i = 0; i < 16; i++) {
-            img.setRGB(i, 0, METAL_LIGHT);
-            img.setRGB(i, 1, METAL_BASE);
-            img.setRGB(i, 14, METAL_OUTER);
-            img.setRGB(i, 15, METAL_DARK);
-            img.setRGB(0, i, METAL_LIGHT);
-            img.setRGB(1, i, METAL_BASE);
-            img.setRGB(14, i, METAL_OUTER);
-            img.setRGB(15, i, METAL_DARK);
+        // Dark AO inner border around the recessed floor plate
+        for (int i = 2; i <= 13; i++) {
+            img.setRGB(i, 2, aoDeep);
+            img.setRGB(i, 13, aoDeep);
+            img.setRGB(2, i, aoDeep);
+            img.setRGB(13, i, aoDeep);
         }
-        // Horizontal rungs and recessed ventilation slots (3 bays)
-        int[] slotRows = {3, 4, 7, 8, 11, 12};
+        // Outer structural side rail flanges (high contrast industrial edge)
+        for (int i = 0; i < 16; i++) {
+            int grain = ((i * 5) % 4 == 0) ? steelMid : steelRail;
+            img.setRGB(i, 0, (i % 4 == 0) ? 0xFFB0C0D4 : steelEdgeHi);
+            img.setRGB(i, 1, grain);
+            img.setRGB(i, 14, steelDark);
+            img.setRGB(i, 15, 0xFF252C35);
+            img.setRGB(0, i, (i % 4 == 0) ? 0xFFB0C0D4 : steelEdgeHi);
+            img.setRGB(1, i, grain);
+            img.setRGB(14, i, steelDark);
+            img.setRGB(15, i, 0xFF252C35);
+        }
+        // Perforated ladder rungs and ventilation slot cutouts (3 horizontal bays)
+        int[] rungRows = {5, 6, 10, 11};
+        for (int y : rungRows) {
+            int rungTone = (y == 5 || y == 10) ? steelRail : steelMid;
+            for (int x = 2; x <= 13; x++) {
+                img.setRGB(x, y, ((x + y) % 5 == 0) ? 0xFF7D8C9F : rungTone);
+            }
+        }
+        int[] slotRows = {3, 4, 7, 8, 9, 12};
         for (int y : slotRows) {
             for (int x = 3; x <= 6; x++) {
-                img.setRGB(x, y, (y % 4 == 3) ? SLOT_DARK : SLOT_MID);
+                img.setRGB(x, y, (y == 4 || y == 9 || y == 12) ? slotRim : slotHole);
             }
             for (int x = 9; x <= 12; x++) {
-                img.setRGB(x, y, (y % 4 == 3) ? SLOT_DARK : SLOT_MID);
+                img.setRGB(x, y, (y == 4 || y == 9 || y == 12) ? slotRim : slotHole);
             }
         }
-        // Center spine bevel
+        // Center spine weld beam with bevel highlight
         for (int y = 2; y <= 13; y++) {
-            img.setRGB(7, y, METAL_OUTER);
-            img.setRGB(8, y, METAL_LIGHT);
+            img.setRGB(7, y, steelDark);
+            img.setRGB(8, y, steelRail);
         }
-        // Corner rivets
-        img.setRGB(1, 1, BOLT_DARK);
-        img.setRGB(14, 1, BOLT_DARK);
-        img.setRGB(1, 14, BOLT_DARK);
-        img.setRGB(14, 14, BOLT_DARK);
+        // Corner mounting rivets
+        img.setRGB(1, 1, rivetDark);
+        img.setRGB(14, 1, rivetHi);
+        img.setRGB(1, 14, rivetDark);
+        img.setRGB(14, 14, rivetDark);
+        return img;
+    }
+
+    /**
+     * Generates a tileable 16x16 opaque cable sheath texture mapped along {@code U = 0..15}
+     * (run length) and {@code V = 0..15} (cylindrical cross-section width).
+     */
+    public static BufferedImage drawCableSheathBlock(CableSpec spec) {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        int baseRgb = spec.jacketRgb();
+        boolean braided = spec.brushedSheath();
+        boolean isPower = spec.domain().isPower();
+        boolean is230v = "power_cable_230v".equals(spec.id());
+        boolean isDc = "power_cable_48v_dc".equals(spec.id());
+
+        for (int v = 0; v < 16; v++) {
+            // Cylindrical cross-section profile across V = 0..15
+            float profile;
+            if (v == 0 || v == 15) {
+                profile = 0.42f;
+            } else if (v == 1 || v == 14) {
+                profile = 0.65f;
+            } else if (v == 2 || v == 13) {
+                profile = 0.84f;
+            } else if (v == 4 || v == 5) {
+                profile = 1.24f; // specular ridge highlight
+            } else if (v == 3 || v == 6) {
+                profile = 1.10f;
+            } else if (v >= 10 && v <= 12) {
+                profile = 0.82f;
+            } else {
+                profile = 1.00f;
+            }
+
+            for (int u = 0; u < 16; u++) {
+                float factor = profile;
+                int rgb = baseRgb;
+
+                if (braided) {
+                    // Diagonal metallic braided mesh for DAC twinax and MPO/OSFP trunks
+                    int weave = ((u + v) & 3);
+                    int counter = ((u - v) & 3);
+                    if (weave == 0 || counter == 0) {
+                        factor *= 1.22f;
+                        rgb = blendRgb(rgb, 0x94A3B8, 0.28f);
+                    } else if (weave == 2 && counter == 2) {
+                        factor *= 0.76f;
+                    }
+                    // Subtle metallic clamp/ring every 8 px along run
+                    if (u == 0 || u == 8) {
+                        factor *= 0.72f;
+                    }
+                } else if (isPower) {
+                    // Heavy-duty ribbed industrial insulation with voltage stripe
+                    if (u % 4 == 0) {
+                        factor *= 0.80f;
+                    }
+                    if (is230v && v >= 7 && v <= 8 && (u % 8 < 5)) {
+                        rgb = 0x1F242C; // black safety tracer stripe on red 230V AC sheath
+                        factor = 1.05f;
+                    } else if (isDc && v == 7 && (u % 6 < 4)) {
+                        rgb = 0xF8FAFC; // crisp polarity dashed stripe on amber 48V DC sheath
+                        factor = 1.0f;
+                    }
+                } else {
+                    // Structured copper / fiber: longitudinal extruded sheath grain + meter bands
+                    if (u == 0 || u == 8) {
+                        factor *= 0.82f;
+                    } else if (u == 4 || u == 12) {
+                        factor *= 1.08f;
+                    }
+                    if (v == 8 && (u == 2 || u == 3 || u == 10 || u == 11)) {
+                        rgb = blendRgb(rgb, 0xE6ECF5, 0.35f);
+                    }
+                    if (((u * 3 + v * 5) & 7) == 0) {
+                        factor *= 0.93f;
+                    }
+                }
+
+                img.setRGB(u, v, scaleToArgb(rgb, factor));
+            }
+        }
         return img;
     }
 
@@ -339,6 +450,21 @@ public final class CableAndTrayIconDrawer {
         int r = Math.max(0, Math.round(((rgb >>> 16) & 0xFF) * factor));
         int g = Math.max(0, Math.round(((rgb >>> 8) & 0xFF) * factor));
         int b = Math.max(0, Math.round((rgb & 0xFF) * factor));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    private static int blendRgb(int rgbA, int rgbB, float t) {
+        float inv = 1.0f - t;
+        int r = Math.clamp(Math.round(((rgbA >>> 16) & 0xFF) * inv + ((rgbB >>> 16) & 0xFF) * t), 0, 255);
+        int g = Math.clamp(Math.round(((rgbA >>> 8) & 0xFF) * inv + ((rgbB >>> 8) & 0xFF) * t), 0, 255);
+        int b = Math.clamp(Math.round((rgbA & 0xFF) * inv + (rgbB & 0xFF) * t), 0, 255);
+        return (r << 16) | (g << 8) | b;
+    }
+
+    private static int scaleToArgb(int rgb, float factor) {
+        int r = Math.clamp(Math.round(((rgb >>> 16) & 0xFF) * factor), 14, 255);
+        int g = Math.clamp(Math.round(((rgb >>> 8) & 0xFF) * factor), 16, 255);
+        int b = Math.clamp(Math.round((rgb & 0xFF) * factor), 20, 255);
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 }

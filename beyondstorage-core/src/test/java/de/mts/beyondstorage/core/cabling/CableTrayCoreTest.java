@@ -25,15 +25,15 @@ class CableTrayCoreTest {
         assertNull(CablePalette.byId(null));
         assertNull(CablePalette.byId("nonexistent"));
 
-        assertSpec(1, "cat_6a_10g", StrandDomain.DATA_COPPER, 10_000L, 0x2563EB, 0.56f, false);
-        assertSpec(2, "cat_7_25g", StrandDomain.DATA_COPPER, 25_000L, 0xF97316, 0.58f, false);
-        assertSpec(3, "dac_100g", StrandDomain.DATA_DAC, 100_000L, 0x18181B, 0.62f, true);
-        assertSpec(4, "fiber_om4_100g", StrandDomain.DATA_FIBER_MM, 100_000L, 0x06B6D4, 0.50f, false);
-        assertSpec(5, "fiber_os2_100g", StrandDomain.DATA_FIBER_SM, 100_000L, 0xFACC15, 0.48f, false);
-        assertSpec(6, "mpo_400g", StrandDomain.DATA_FIBER_MPO, 400_000L, 0xD946EF, 0.78f, true);
-        assertSpec(7, "osfp_800g", StrandDomain.DATA_FIBER_MPO, 800_000L, 0xEC4899, 0.85f, true);
-        assertSpec(8, "power_cable_230v", StrandDomain.POWER_230V, 0L, 0xDC2626, 0.64f, false);
-        assertSpec(9, "power_cable_48v_dc", StrandDomain.POWER_48V_DC, 0L, 0xD97706, 0.60f, false);
+        assertSpec(1, "cat_6a_10g", StrandDomain.DATA_COPPER, 10_000L, 0x2563EB, 0.625f, false);
+        assertSpec(2, "cat_7_25g", StrandDomain.DATA_COPPER, 25_000L, 0xF97316, 0.625f, false);
+        assertSpec(3, "dac_100g", StrandDomain.DATA_DAC, 100_000L, 0x18181B, 0.750f, true);
+        assertSpec(4, "fiber_om4_100g", StrandDomain.DATA_FIBER_MM, 100_000L, 0x06B6D4, 0.625f, false);
+        assertSpec(5, "fiber_os2_100g", StrandDomain.DATA_FIBER_SM, 100_000L, 0xFACC15, 0.625f, false);
+        assertSpec(6, "mpo_400g", StrandDomain.DATA_FIBER_MPO, 400_000L, 0xD946EF, 0.875f, true);
+        assertSpec(7, "osfp_800g", StrandDomain.DATA_FIBER_MPO, 800_000L, 0xEC4899, 0.875f, true);
+        assertSpec(8, "power_cable_230v", StrandDomain.POWER_230V, 0L, 0xDC2626, 0.750f, false);
+        assertSpec(9, "power_cable_48v_dc", StrandDomain.POWER_48V_DC, 0L, 0xD97706, 0.750f, false);
     }
 
     @Test

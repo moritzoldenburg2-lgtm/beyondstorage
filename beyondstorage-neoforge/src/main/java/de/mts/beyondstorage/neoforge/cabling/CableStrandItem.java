@@ -99,40 +99,74 @@ public class CableStrandItem extends Item {
     public InteractionResult useOn(UseOnContext context) {
         Level level = context.getLevel();
         BlockPos pos = context.getClickedPos();
-        if (!(level.getBlockEntity(pos) instanceof CableTrayBlockEntity trayBe)) {
-            return InteractionResult.PASS;
-        }
         Player player = context.getPlayer();
         if (player == null) {
+            return InteractionResult.PASS;
+        }
+        if (level.getBlockEntity(pos) instanceof CableTrayBlockEntity trayBe) {
+            if (level.isClientSide()) {
+                return InteractionResult.SUCCESS;
+            }
+            InteractionHand hand = context.getHand();
+            ItemStack stack = context.getItemInHand();
+            Direction clickedFace = context.getClickedFace();
+
+            if (player.isShiftKeyDown()) {
+                return handlePullInteraction(level, pos, trayBe, player, hand, stack.getItem(), clickedFace);
+            }
+
+            // Single-block placement clears any stale pull anchor.
+            PENDING_PULLS.remove(player.getUUID());
+            int slot = trayBe.placeSingleStrand(this.paletteId, clickedFace);
+            if (slot < 0) {
+                player.sendOverlayMessage(Component.literal("Cable Tray full (8/8 lanes occupied)"));
+                return InteractionResult.SUCCESS;
+            }
+            if (!player.getAbilities().instabuild) {
+                stack.shrink(1);
+            }
+            level.playSound(null, pos, SoundEvents.METAL_PLACE, SoundSource.BLOCKS, 0.7f, 1.25f);
+            player.sendOverlayMessage(Component.literal(
+                    "Installed " + this.cableId + " in lane " + (slot + 1)
+                            + " (" + trayBe.countOccupiedStrands() + "/8)"
+            ));
+            return InteractionResult.SUCCESS;
+        }
+
+        // FIX 1: Standalone placement outside Cable Trays.
+        if (!player.isShiftKeyDown()) {
+            PENDING_PULLS.remove(player.getUUID());
+        }
+        net.minecraft.world.item.context.BlockPlaceContext placeCtx =
+                new net.minecraft.world.item.context.BlockPlaceContext(context);
+        if (!placeCtx.canPlace()) {
+            return InteractionResult.PASS;
+        }
+        BlockPos placePos = placeCtx.getClickedPos();
+        net.minecraft.world.level.block.Block standaloneBlock =
+                de.mts.beyondstorage.neoforge.registry.ModBlocks.STANDALONE_CABLE.get();
+        net.minecraft.world.level.block.state.BlockState initialState = standaloneBlock.defaultBlockState();
+        if (!level.isUnobstructed(initialState, placePos, net.minecraft.world.phys.shapes.CollisionContext.of(player))) {
             return InteractionResult.PASS;
         }
         if (level.isClientSide()) {
             return InteractionResult.SUCCESS;
         }
-
-        InteractionHand hand = context.getHand();
-        ItemStack stack = context.getItemInHand();
-        Direction clickedFace = context.getClickedFace();
-
-        if (player.isShiftKeyDown()) {
-            return handlePullInteraction(level, pos, trayBe, player, hand, stack.getItem(), clickedFace);
+        if (!level.setBlock(placePos, initialState, net.minecraft.world.level.block.Block.UPDATE_ALL)) {
+            return InteractionResult.FAIL;
         }
-
-        // Single-block placement clears any stale pull anchor.
-        PENDING_PULLS.remove(player.getUUID());
-        int slot = trayBe.placeSingleStrand(this.paletteId, clickedFace);
-        if (slot < 0) {
-            player.sendOverlayMessage(Component.literal("Cable Tray full (8/8 lanes occupied)"));
-            return InteractionResult.SUCCESS;
+        if (level.getBlockEntity(placePos) instanceof StandaloneCableBlockEntity cableBe) {
+            cableBe.setPaletteId(this.paletteId);
         }
+        if (standaloneBlock instanceof StandaloneCableBlock scb) {
+            scb.refreshConnectionsAndDockTrays(level, placePos);
+        }
+        level.updateNeighborsAt(placePos, standaloneBlock);
+        StandaloneCableBlockEntity.notifyTopologyChanged(level, placePos);
         if (!player.getAbilities().instabuild) {
-            stack.shrink(1);
+            context.getItemInHand().shrink(1);
         }
-        level.playSound(null, pos, SoundEvents.METAL_PLACE, SoundSource.BLOCKS, 0.7f, 1.25f);
-        player.sendOverlayMessage(Component.literal(
-                "Installed " + this.cableId + " in lane " + (slot + 1)
-                        + " (" + trayBe.countOccupiedStrands() + "/8)"
-        ));
+        level.playSound(null, placePos, SoundEvents.METAL_PLACE, SoundSource.BLOCKS, 0.7f, 1.15f);
         return InteractionResult.SUCCESS;
     }
 

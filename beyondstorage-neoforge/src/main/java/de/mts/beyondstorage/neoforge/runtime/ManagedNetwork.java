@@ -66,10 +66,14 @@ public final class ManagedNetwork {
         if (amount <= 0L) {
             return;
         }
-        this.pendingExternalFe.accumulateAndGet(amount, (curr, add) -> {
-            long sum = curr + add;
-            return (sum < 0L) ? Long.MAX_VALUE : sum;
-        });
+        for (; ; ) {
+            long curr = this.pendingExternalFe.get();
+            long sum = curr + amount;
+            long next = (sum < 0L) ? Long.MAX_VALUE : sum;
+            if (this.pendingExternalFe.compareAndSet(curr, next)) {
+                return;
+            }
+        }
     }
 
     public long harvestPendingExternalFe() {

@@ -34,6 +34,8 @@ public final class TrayRenderPlan {
             new float[0],
             new int[0],
             new byte[0],
+            new byte[0],
+            new byte[0],
             0,
             0,
             0,
@@ -45,6 +47,8 @@ public final class TrayRenderPlan {
     private final float[] boxes;
     private final int[] boxColors;
     private final byte[] boxFlags;
+    private final byte[] boxPaletteIds;
+    private final byte[] boxAxes;
     private final int boxCount;
     private final int hangerRodCount;
     private final int waterfallGrommetCount;
@@ -56,6 +60,34 @@ public final class TrayRenderPlan {
             float[] boxes,
             int[] boxColors,
             byte[] boxFlags,
+            int boxCount,
+            int hangerRodCount,
+            int waterfallGrommetCount,
+            int singleGlandCount,
+            int riserLadderCount,
+            int strandSegmentCount
+    ) {
+        this(
+                boxes,
+                boxColors,
+                boxFlags,
+                new byte[Math.max(0, boxCount)],
+                new byte[Math.max(0, boxCount)],
+                boxCount,
+                hangerRodCount,
+                waterfallGrommetCount,
+                singleGlandCount,
+                riserLadderCount,
+                strandSegmentCount
+        );
+    }
+
+    public TrayRenderPlan(
+            float[] boxes,
+            int[] boxColors,
+            byte[] boxFlags,
+            byte[] boxPaletteIds,
+            byte[] boxAxes,
             int boxCount,
             int hangerRodCount,
             int waterfallGrommetCount,
@@ -75,9 +107,17 @@ public final class TrayRenderPlan {
         if (boxFlags.length < boxCount) {
             throw new IllegalArgumentException("boxFlags array too small for boxCount=" + boxCount);
         }
+        if (boxPaletteIds.length < boxCount) {
+            throw new IllegalArgumentException("boxPaletteIds array too small for boxCount=" + boxCount);
+        }
+        if (boxAxes.length < boxCount) {
+            throw new IllegalArgumentException("boxAxes array too small for boxCount=" + boxCount);
+        }
         this.boxes = boxes;
         this.boxColors = boxColors;
         this.boxFlags = boxFlags;
+        this.boxPaletteIds = boxPaletteIds;
+        this.boxAxes = boxAxes;
         this.boxCount = boxCount;
         this.hangerRodCount = hangerRodCount;
         this.waterfallGrommetCount = waterfallGrommetCount;
@@ -140,6 +180,14 @@ public final class TrayRenderPlan {
 
     public byte flags(int index) {
         return this.boxFlags[index];
+    }
+
+    public byte paletteId(int index) {
+        return this.boxPaletteIds[index];
+    }
+
+    public byte axis(int index) {
+        return this.boxAxes[index];
     }
 
     public boolean hasFlag(int index, byte flag) {

@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "type": "beyondstorage:standalone_cable"
+    }
+  }
+}

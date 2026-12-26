@@ -173,6 +173,10 @@ public class CableTrayBlock extends Block implements EntityBlock {
             BlockState neighborState,
             RandomSource random
     ) {
+        if (level instanceof ServerLevel serverLevel
+                && serverLevel.getBlockEntity(pos) instanceof CableTrayBlockEntity selfTray) {
+            selfTray.tryAutoDockAdjacentEndpoints();
+        }
         boolean connect = canConnectSide(level, pos, direction);
         BooleanProperty prop = SIDE_PROPERTIES.get(direction);
         return state.getValue(prop) != connect ? state.setValue(prop, connect) : state;

@@ -2237,10 +2237,10 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                     return;
                 }
                 StoragePool pool = net.getState().getStoragePool();
-                boolean powered = net.getState().getPowerGrid().isPowered();
+                boolean powered = net.getState().isRackPowered(rack);
                 int curHeat = rack.getCurrentHeatHu(pool, rack.getExtraComputeHeatHu());
                 int maxHeat = rack.getMaxHeatHu(pool);
-                int cooling = rack.getTotalCoolingCapacityHu(powered);
+                int cooling = rack.getTotalCoolingCapacityHu(powered || rack.isTowerExternallyPowered());
                 double eff = rack.getThermalEfficiency(powered, curHeat);
                 poweredHolder[0] = powered;
                 throttledHolder[0] = powered && curHeat > cooling && curHeat > 0;

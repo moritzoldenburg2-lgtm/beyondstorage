@@ -40,6 +40,8 @@ public final class RackState {
     private long revision;
     private long topologyRevision;
     private byte openDrawerBaseU = -1;
+    private boolean powerIsolated;
+    private boolean towerExternallyPowered;
 
     public RackState(long rackId) {
         this.rackId = rackId;
@@ -474,6 +476,76 @@ public final class RackState {
 
     public double getLastEfficiency() {
         return this.lastEfficiency;
+    }
+
+    public boolean isPowerIsolated() {
+        return this.powerIsolated;
+    }
+
+    public boolean setPowerIsolated(boolean powerIsolated) {
+        if (this.powerIsolated == powerIsolated) {
+            return false;
+        }
+        this.powerIsolated = powerIsolated;
+        this.revision++;
+        this.topologyRevision++;
+        return true;
+    }
+
+    public boolean isTowerExternallyPowered() {
+        return this.towerExternallyPowered;
+    }
+
+    public boolean setTowerExternallyPowered(boolean externallyPowered) {
+        if (this.towerExternallyPowered == externallyPowered) {
+            return false;
+        }
+        this.towerExternallyPowered = externallyPowered;
+        this.revision++;
+        this.topologyRevision++;
+        return true;
+    }
+
+    public boolean isEffectivelyPowered(boolean networkPowered) {
+        return networkPowered && !this.powerIsolated;
+    }
+
+    public long getLocalFeDemand() {
+        long total = (this.hasCoolingTower && !this.towerExternallyPowered)
+                ? Math.max(0, this.externalTowerFePerTick)
+                : 0L;
+        final RackModuleSpec[] slots = this.slotsByBaseU;
+        for (int i = 0; i < CoreConstants.RACK_UNITS; i++) {
+            RackModuleSpec mod = slots[i];
+            if (mod != null) {
+                long sum = total + Math.max(0, mod.getFePerTick());
+                total = (sum < 0L) ? Long.MAX_VALUE : sum;
+            }
+        }
+        return total;
+    }
+
+    public boolean hasLocalPowerSource() {
+        final RackModuleSpec[] slots = this.slotsByBaseU;
+        for (int i = 0; i < CoreConstants.RACK_UNITS; i++) {
+            RackModuleSpec mod = slots[i];
+            if (mod != null && mod.getKind() == RackModuleKind.POWER
+                    && (mod.isCreativePower() || mod.getEnergyCapacityFe() > 0L)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean hasCreativePowerModule() {
+        final RackModuleSpec[] slots = this.slotsByBaseU;
+        for (int i = 0; i < CoreConstants.RACK_UNITS; i++) {
+            RackModuleSpec mod = slots[i];
+            if (mod != null && mod.getKind() == RackModuleKind.POWER && mod.isCreativePower()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public long getRevision() {

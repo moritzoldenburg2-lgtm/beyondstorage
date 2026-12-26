@@ -28,11 +28,11 @@ public final class TrayRenderPlanBuilder {
     public static final int THEME_DATACENTER_ANTHRACITE = 1;
     public static final int THEME_FIBER_RACEWAY_YELLOW = 2;
 
-    // U-channel bounds in block-local pixel units (0..16).
-    public static final float CHANNEL_MIN = 3.0f;
-    public static final float CHANNEL_MAX = 13.0f;
+    // U-channel bounds in block-local pixel units (0..16). Interior clear width is 10.0 px (3.0..13.0).
+    public static final float CHANNEL_MIN = 2.20f;
+    public static final float CHANNEL_MAX = 13.80f;
     public static final float WALL_THICK = 0.80f;
-    public static final float FLOOR_THICK = 0.85f;
+    public static final float FLOOR_THICK = 1.00f;
     public static final float FLANGE_OVERHANG = 0.13f;
     public static final float FLANGE_HEIGHT = 0.56f;
 
@@ -142,10 +142,17 @@ public final class TrayRenderPlanBuilder {
 
     /**
      * Vertical lane center in block-local pixels adjusted for {@code FLOOR} vs {@code CEILING} mount.
+     * Layer 0 center {@code 4.05 px} keeps even {@code 1.75 px} trunks strictly above the
+     * {@code 3.00 px} floor top ({@code minY = 3.175 px}); layer 1 center {@code 6.05 px} keeps a
+     * {@code 0.25 px} gap above layer 0 ({@code 4.925..5.175 px}).
      */
     public static float laneYPx(int slot, boolean ceilingMount) {
         int layer = (slot >> 2) & 1;
-        return (ceilingMount ? CEILING_OFFSET_Y : 0.0f) + 4.1f + layer * 1.9f;
+        return (ceilingMount ? CEILING_OFFSET_Y : 0.0f) + 4.05f + layer * 2.00f;
+    }
+
+    public static float trayFloorTopYPx(boolean ceilingMount) {
+        return channelMinY(ceilingMount) + FLOOR_THICK;
     }
 
     public static float channelMinY(boolean ceilingMount) {
@@ -242,11 +249,11 @@ public final class TrayRenderPlanBuilder {
             return;
         }
 
-        // Central tray junction floor plate + recessed cross rung
+        // Central tray junction floor plate + flush cross rung
         buf.addBox(CHANNEL_MIN, floor0, CHANNEL_MIN, CHANNEL_MAX, floor1, CHANNEL_MAX,
                 palette.steelRgb(), chFlags);
-        buf.addBox(CHANNEL_MIN + 0.64f, floor1, CHANNEL_MIN + 0.64f,
-                CHANNEL_MAX - 0.64f, floor1 + 0.24f, CHANNEL_MAX - 0.64f,
+        buf.addBox(CHANNEL_MIN + 0.64f, floor0 + 0.15f, CHANNEL_MIN + 0.64f,
+                CHANNEL_MAX - 0.64f, floor1, CHANNEL_MAX - 0.64f,
                 palette.rungRgb(), chFlags);
 
         if (!n) {
@@ -311,7 +318,7 @@ public final class TrayRenderPlanBuilder {
     ) {
         buf.addBox(x0, floor0, z0, x1, floor1, z1, palette.steelRgb(), chFlags);
         float midZ = 0.5f * (z0 + z1);
-        buf.addBox(x0 + wt, floor1, midZ - 0.40f, x1 - wt, floor1 + 0.28f, midZ + 0.40f,
+        buf.addBox(x0 + wt, floor0 + 0.15f, midZ - 0.40f, x1 - wt, floor1, midZ + 0.40f,
                 palette.rungRgb(), chFlags);
         appendTrayWallZ(buf, x0, x0 + wt, z0, z1, floor1, wallTop, palette, chFlags);
         appendTrayWallZ(buf, x1 - wt, x1, z0, z1, floor1, wallTop, palette, chFlags);
@@ -325,7 +332,7 @@ public final class TrayRenderPlanBuilder {
     ) {
         buf.addBox(x0, floor0, z0, x1, floor1, z1, palette.steelRgb(), chFlags);
         float midX = 0.5f * (x0 + x1);
-        buf.addBox(midX - 0.40f, floor1, z0 + wt, midX + 0.40f, floor1 + 0.28f, z1 - wt,
+        buf.addBox(midX - 0.40f, floor0 + 0.15f, z0 + wt, midX + 0.40f, floor1, z1 - wt,
                 palette.rungRgb(), chFlags);
         appendTrayWallX(buf, x0, x1, z0, z0 + wt, floor1, wallTop, palette, chFlags);
         appendTrayWallX(buf, x0, x1, z1 - wt, z1, floor1, wallTop, palette, chFlags);
@@ -544,8 +551,8 @@ public final class TrayRenderPlanBuilder {
                 float cLat = laneCoordPx(slot);
                 float cY = laneYPx(slot, ceil);
                 byte sFlags = strandFlags(spec);
-                addFaceBox(buf, ax, stubStart, stubEnd, cLat - rad, cLat + rad, cY - rad, cY + rad,
-                        spec.jacketRgb(), sFlags);
+                addStrandFaceBox(buf, ax, stubStart, stubEnd, cLat - rad, cLat + rad, cY - rad, cY + rad,
+                        spec.jacketRgb(), sFlags, (byte) spec.paletteId(), (byte) ax);
                 buf.strandSegmentCount++;
             }
         }
@@ -627,6 +634,7 @@ public final class TrayRenderPlanBuilder {
     ) {
         int rgb = spec.jacketRgb();
         float rad = spec.radiusPx();
+        byte pid = (byte) spec.paletteId();
         byte sFlags = strandFlags(spec);
         float cx = laneCoordPx(slot);
         float cy = laneYPx(slot, ceil);
@@ -644,7 +652,7 @@ public final class TrayRenderPlanBuilder {
         if (deg == 0) {
             float z0 = 3.84f;
             float z1 = 12.16f;
-            appendAxialBox(buf, 2, z0, z1, cx - rad, cx + rad, cy - rad, cy + rad, rgb, sFlags);
+            appendAxialStrandBox(buf, 2, z0, z1, cx - rad, cx + rad, cy - rad, cy + rad, rgb, sFlags, pid);
             appendStrippedEnd(buf, 2, z0, -1.0f, 1.15f, cx, cy, rad, strand.getDomain().isPower());
             appendStrippedEnd(buf, 2, z1, 1.0f, 1.15f, cx, cy, rad, strand.getDomain().isPower());
             return;
@@ -652,14 +660,18 @@ public final class TrayRenderPlanBuilder {
 
         if (deg == 1) {
             int dir = conn[0];
-            appendStrandArm(buf, input, slot, strand, dir, cx, cy, cz, rad, rgb, sFlags, ceil, floor0, wallTop);
+            buf.addStrandBox(cx - rad, cy - rad, cz - rad, cx + rad, cy + rad, cz + rad,
+                    rgb, sFlags, pid, (byte) axisOf(dir));
+            buf.strandSegmentCount++;
+            appendStrandArm(buf, input, slot, strand, dir, cx, cy, cz, rad, rgb, sFlags, pid, ceil, floor0, wallTop);
             int tailAxis = (dir == DIR_UP || dir == DIR_DOWN) ? 2 : axisOf(dir);
             float outSign = (dir == DIR_UP || dir == DIR_DOWN) ? 1.0f : -dirSign(dir);
             float ca = compAxis(cx, cy, cz, tailAxis);
             float cu = compU(cx, cy, cz, tailAxis);
             float cv = compV(cx, cy, cz, tailAxis);
+            float tStart = ca + outSign * rad;
             float tEnd = ca + outSign * 2.24f;
-            appendAxialBox(buf, tailAxis, ca - outSign * rad, tEnd, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
+            appendAxialStrandBox(buf, tailAxis, tStart, tEnd, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags, pid);
             appendStrippedEnd(buf, tailAxis, tEnd, outSign, 1.2f, cu, cv, rad, strand.getDomain().isPower());
             return;
         }
@@ -674,26 +686,27 @@ public final class TrayRenderPlanBuilder {
             int ax = axisOf(conn[0]);
             float cu = compU(cx, cy, cz, ax);
             float cv = compV(cx, cy, cz, ax);
-            appendAxialBox(buf, ax, 0.0f, 16.0f, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
+            appendAxialStrandBox(buf, ax, 0.0f, 16.0f, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags, pid);
             return;
         }
 
-        // Fast path: smooth 90-degree mitered bend within the same lane and mount height
+        // Fast path: sharp 90-degree orthogonal corner within the same lane and mount height
         if (deg == 2
                 && conn[0] != oppositeDir(conn[1])
                 && strand.getNeighborSlot(conn[0]) == slot
                 && strand.getNeighborSlot(conn[1]) == slot
                 && !needsHeightTransition(input, conn[0], ceil)
                 && !needsHeightTransition(input, conn[1], ceil)) {
-            appendSmoothVoxelBend(buf, cx, cy, cz, rad, conn[0], conn[1], rgb, sFlags);
+            appendOrthogonalBend(buf, cx, cy, cz, rad, conn[0], conn[1], rgb, sFlags, pid);
             return;
         }
 
-        // General case: center hub + per-direction routed arms (supports external exits, cross-lane jogs, risers)
-        buf.addBox(cx - rad, cy - rad, cz - rad, cx + rad, cy + rad, cz + rad, rgb, sFlags);
+        // General case: single square hub cube + flush non-overlapping orthogonal arms
+        buf.addStrandBox(cx - rad, cy - rad, cz - rad, cx + rad, cy + rad, cz + rad,
+                rgb, sFlags, pid, (byte) axisOf(conn[0]));
         buf.strandSegmentCount++;
         for (int i = 0; i < deg; i++) {
-            appendStrandArm(buf, input, slot, strand, conn[i], cx, cy, cz, rad, rgb, sFlags, ceil, floor0, wallTop);
+            appendStrandArm(buf, input, slot, strand, conn[i], cx, cy, cz, rad, rgb, sFlags, pid, ceil, floor0, wallTop);
         }
     }
 
@@ -713,6 +726,7 @@ public final class TrayRenderPlanBuilder {
             float rad,
             int rgb,
             byte sFlags,
+            byte pid,
             boolean ceil,
             float floor0,
             float wallTop
@@ -722,57 +736,93 @@ public final class TrayRenderPlanBuilder {
         float ca = compAxis(cx, cy, cz, ax);
         float cu = compU(cx, cy, cz, ax);
         float cv = compV(cx, cy, cz, ax);
+        float armStart = ca + s * rad;
 
         if (strand.isExternalExit(dir)) {
+            float stub = input.dockStubPx(dir);
             if (dir == DIR_UP) {
-                float topY = Math.max(wallTop, 15.2f);
-                appendAxialBox(buf, 1, cy, topY, cx - rad, cx + rad, cz - rad, cz + rad, rgb, sFlags);
+                float topY = 16.0f + stub;
+                appendAxialStrandBox(buf, 1, armStart, topY, cx - rad, cx + rad, cz - rad, cz + rad, rgb, sFlags, pid);
             } else if (dir == DIR_DOWN) {
-                appendAxialBox(buf, 1, 0.8f, cy, cx - rad, cx + rad, cz - rad, cz + rad, rgb, sFlags);
+                // Flush exit all the way down to y=0.0 (-dockStubPx), zero air gap above racks/towers.
+                float bottomY = -stub;
+                appendAxialStrandBox(buf, 1, bottomY, armStart, cx - rad, cx + rad, cz - rad, cz + rad, rgb, sFlags, pid);
             } else {
-                // Route collision-free in own lane X/Z via smooth bend into face grommet mouth
-                float tGland = s > 0 ? 15.4f : 0.6f;
-                float tExit = s > 0 ? 16.0f : 0.0f;
-                float bendPos = s > 0 ? 13.6f : 2.4f;
-                appendAxialBox(buf, ax, ca, bendPos, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
-                appendAxialBox(buf, ax, bendPos, tGland, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
-                appendAxialBox(buf, ax, tGland, tExit, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
+                float tExit = s > 0 ? (16.0f + stub) : -stub;
+                appendAxialStrandBox(buf, ax, armStart, tExit, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags, pid);
             }
             return;
         }
 
         int nbSlot = strand.getNeighborSlot(dir);
-        // Horizontal FLOOR <-> CEILING riser cable path using smooth mitered voxel bends
+        // Horizontal FLOOR <-> CEILING riser cable path using strictly orthogonal 90-degree prisms
         if (needsHeightTransition(input, dir, ceil)) {
             boolean nbCeil = input.isNeighborCeiling(dir);
             int targetSlot = (nbSlot >= 0) ? nbSlot : slot;
             float nbY = laneYPx(targetSlot, nbCeil);
-            float tRiser = s > 0 ? 14.9f : 1.1f;
+            float tRiser = s > 0 ? 14.5f : 1.5f;
             float tFace = s > 0 ? 16.0f : 0.0f;
             float midY = 0.5f * (cy + nbY);
+            float vertSign = (midY >= cy) ? 1.0f : -1.0f;
 
-            // Run horizontally along lane to riser face
-            appendAxialBox(buf, ax, ca, tRiser, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
-            // Smooth bend corner at lower/upper transition
+            // 1. Horizontal run along lane to outer face of lower/upper riser corner cube
+            float runEnd = tRiser - s * rad;
+            appendAxialStrandBox(buf, ax, armStart, runEnd, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags, pid);
+            // 2. Corner cube at (tRiser, cy)
             float bx = (ax == 0) ? tRiser : cx;
             float bz = (ax == 2) ? tRiser : cz;
-            int vertDir = (midY > cy) ? DIR_UP : DIR_DOWN;
-            appendCornerMiter(buf, bx, cy, bz, rad, oppositeDir(dir), vertDir, rgb, sFlags);
-            // Vertical riser climb to midpoint height (neighbor climbs the remaining half)
-            appendAxialBox(buf, 1, cy, midY, bx - rad, bx + rad, bz - rad, bz + rad, rgb, sFlags);
-            // Horizontal exit stub at midpoint height so opposing sides meet seamlessly
+            buf.addStrandBox(bx - rad, cy - rad, bz - rad, bx + rad, cy + rad, bz + rad,
+                    rgb, sFlags, pid, (byte) 1);
+            buf.strandSegmentCount++;
+            // 3. Vertical riser climb from outer face of corner cube to midY cube outer face
+            float vertStart = cy + vertSign * rad;
+            float vertEnd = midY - vertSign * rad;
+            if ((vertSign > 0 && vertStart < vertEnd) || (vertSign < 0 && vertStart > vertEnd)) {
+                appendAxialStrandBox(buf, 1, vertStart, vertEnd, bx - rad, bx + rad, bz - rad, bz + rad, rgb, sFlags, pid);
+            }
+            // 4. Midpoint corner cube bridging into horizontal face exit
+            buf.addStrandBox(bx - rad, midY - rad, bz - rad, bx + rad, midY + rad, bz + rad,
+                    rgb, sFlags, pid, (byte) ax);
+            buf.strandSegmentCount++;
+            // 5. Horizontal stub to face boundary (orthogonal jog if targetSlot differs laterally)
+            float exitStart = tRiser + s * rad;
             float midLat = (ax == 0) ? bz : bx;
             float targetLat = laneCoordPx(targetSlot);
-            float cMin = Math.min(midLat, targetLat) - rad;
-            float cMax = Math.max(midLat, targetLat) + rad;
-            if (ax == 0) {
-                buf.addBox(Math.min(tRiser, tFace), midY - rad, cMin, Math.max(tRiser, tFace), midY + rad, cMax,
-                        rgb, sFlags);
+            if (Math.abs(targetLat - midLat) > 0.01f) {
+                float latSign = (targetLat > midLat) ? 1.0f : -1.0f;
+                int latAxis = (ax == 0) ? 2 : 0;
+                float jogStart = midLat + latSign * rad;
+                float jogEnd = targetLat - latSign * rad;
+                if ((latSign > 0 && jogStart < jogEnd) || (latSign < 0 && jogStart > jogEnd)) {
+                    if (ax == 0) {
+                        appendAxialStrandBox(buf, latAxis, jogStart, jogEnd, tRiser - rad, tRiser + rad,
+                                midY - rad, midY + rad, rgb, sFlags, pid);
+                    } else {
+                        appendAxialStrandBox(buf, latAxis, jogStart, jogEnd, midY - rad, midY + rad,
+                                tRiser - rad, tRiser + rad, rgb, sFlags, pid);
+                    }
+                }
+                float tx = (ax == 0) ? tRiser : targetLat;
+                float tz = (ax == 2) ? tRiser : targetLat;
+                buf.addStrandBox(tx - rad, midY - rad, tz - rad, tx + rad, midY + rad, tz + rad,
+                        rgb, sFlags, pid, (byte) ax);
+                buf.strandSegmentCount++;
+                if (ax == 0) {
+                    appendAxialStrandBox(buf, 0, exitStart, tFace, midY - rad, midY + rad,
+                            targetLat - rad, targetLat + rad, rgb, sFlags, pid);
+                } else {
+                    appendAxialStrandBox(buf, 2, exitStart, tFace, targetLat - rad, targetLat + rad,
+                            midY - rad, midY + rad, rgb, sFlags, pid);
+                }
             } else {
-                buf.addBox(cMin, midY - rad, Math.min(tRiser, tFace), cMax, midY + rad, Math.max(tRiser, tFace),
-                        rgb, sFlags);
+                if (ax == 0) {
+                    appendAxialStrandBox(buf, 0, exitStart, tFace, midY - rad, midY + rad,
+                            bz - rad, bz + rad, rgb, sFlags, pid);
+                } else {
+                    appendAxialStrandBox(buf, 2, exitStart, tFace, bx - rad, bx + rad,
+                            midY - rad, midY + rad, rgb, sFlags, pid);
+                }
             }
-            buf.strandSegmentCount++;
             return;
         }
 
@@ -782,24 +832,89 @@ public final class TrayRenderPlanBuilder {
             float nbCz = laneCoordPx(nbSlot);
             float midU = 0.5f * (cu + compU(nbCx, nbCy, nbCz, ax));
             float midV = 0.5f * (cv + compV(nbCx, nbCy, nbCz, ax));
-            float tJog = s > 0 ? 13.76f : 2.24f;
+            float tJog = s > 0 ? 13.5f : 2.5f;
             float tFace = s > 0 ? 16.0f : 0.0f;
 
-            appendAxialBox(buf, ax, ca, tJog, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
-            appendAxialBox(buf, ax, tJog - 0.32f, tJog + 0.32f,
-                    Math.min(cu, midU) - rad, Math.max(cu, midU) + rad,
-                    Math.min(cv, midV) - rad, Math.max(cv, midV) + rad, rgb, sFlags);
-            appendAxialBox(buf, ax, tJog, tFace, midU - rad, midU + rad, midV - rad, midV + rad, rgb, sFlags);
+            // 1. Axial run from hub face to jog corner cube
+            float runEnd = tJog - s * rad;
+            appendAxialStrandBox(buf, ax, armStart, runEnd, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags, pid);
+
+            // 2. Orthogonal jog segments at tJog (full 2*rad cross-section, zero diagonal wedges)
+            float jx0 = (ax == 0) ? tJog : cu;
+            float jy0 = (ax == 0) ? cu : cv;
+            float jz0 = (ax == 2) ? tJog : cv;
+            float jx1 = (ax == 0) ? tJog : midU;
+            float jy1 = (ax == 0) ? midU : midV;
+            float jz1 = (ax == 2) ? tJog : midV;
+
+            float dLat = (ax == 0) ? Math.abs(jz1 - jz0) : Math.abs(jx1 - jx0);
+            float dY = Math.abs(jy1 - jy0);
+            if ((dLat > 0.01f && dLat < 2.0f * rad) || (dY > 0.01f && dY < 2.0f * rad)) {
+                // Tight step: single axis-aligned junction prism bridging [j0..j1] flush at tJog
+                buf.addStrandBox(
+                        Math.min(jx0, jx1) - rad, Math.min(jy0, jy1) - rad, Math.min(jz0, jz1) - rad,
+                        Math.max(jx0, jx1) + rad, Math.max(jy0, jy1) + rad, Math.max(jz0, jz1) + rad,
+                        rgb, sFlags, pid, (byte) ax);
+                buf.strandSegmentCount++;
+            } else {
+                buf.addStrandBox(jx0 - rad, jy0 - rad, jz0 - rad, jx0 + rad, jy0 + rad, jz0 + rad,
+                        rgb, sFlags, pid, (byte) ax);
+                buf.strandSegmentCount++;
+
+                // Lateral step (X or Z) if needed
+                if (dLat > 0.01f) {
+                    if (ax == 2) {
+                        float lxSign = (jx1 > jx0) ? 1.0f : -1.0f;
+                        float lx0 = jx0 + lxSign * rad;
+                        float lx1 = jx1 - lxSign * rad;
+                        if ((lxSign > 0 && lx0 < lx1) || (lxSign < 0 && lx0 > lx1)) {
+                            appendAxialStrandBox(buf, 0, lx0, lx1,
+                                    jy0 - rad, jy0 + rad, jz0 - rad, jz0 + rad, rgb, sFlags, pid);
+                        }
+                    } else {
+                        float lzSign = (jz1 > jz0) ? 1.0f : -1.0f;
+                        float lz0 = jz0 + lzSign * rad;
+                        float lz1 = jz1 - lzSign * rad;
+                        if ((lzSign > 0 && lz0 < lz1) || (lzSign < 0 && lz0 > lz1)) {
+                            appendAxialStrandBox(buf, 2, lz0, lz1,
+                                    jx0 - rad, jx0 + rad, jy0 - rad, jy0 + rad, rgb, sFlags, pid);
+                        }
+                    }
+                }
+                // Vertical step (Y) if needed
+                if (dY > 0.01f) {
+                    if (dLat > 0.01f) {
+                        buf.addStrandBox(jx1 - rad, jy0 - rad, jz1 - rad, jx1 + rad, jy0 + rad, jz1 + rad,
+                                rgb, sFlags, pid, (byte) 1);
+                        buf.strandSegmentCount++;
+                    }
+                    float lySign = (jy1 > jy0) ? 1.0f : -1.0f;
+                    float ly0 = jy0 + lySign * rad;
+                    float ly1 = jy1 - lySign * rad;
+                    if ((lySign > 0 && ly0 < ly1) || (lySign < 0 && ly0 > ly1)) {
+                        appendAxialStrandBox(buf, 1, ly0, ly1,
+                                jx1 - rad, jx1 + rad, jz1 - rad, jz1 + rad, rgb, sFlags, pid);
+                    }
+                }
+
+                buf.addStrandBox(jx1 - rad, jy1 - rad, jz1 - rad, jx1 + rad, jy1 + rad, jz1 + rad,
+                        rgb, sFlags, pid, (byte) ax);
+                buf.strandSegmentCount++;
+            }
+
+            // 3. Final orthogonal run from jog corner cube to block face
+            appendAxialStrandBox(buf, ax, tJog + s * rad, tFace, midU - rad, midU + rad, midV - rad, midV + rad,
+                    rgb, sFlags, pid);
             return;
         }
 
         float tFace = s > 0 ? 16.0f : 0.0f;
-        appendAxialBox(buf, ax, ca, tFace, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
+        appendAxialStrandBox(buf, ax, armStart, tFace, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags, pid);
     }
 
     /**
-     * Emits a smooth rounded 90-degree mitered elbow connecting two perpendicular directions
-     * around {@code (cx, cy, cz)} in block-local pixel coordinates.
+     * Emits a sharp 90-degree orthogonal corner connecting two perpendicular directions
+     * around {@code (cx, cy, cz)} using one flush square corner cube and two non-overlapping arms.
      */
     public static void appendSmoothVoxelBend(
             Buffer buf,
@@ -812,33 +927,10 @@ public final class TrayRenderPlanBuilder {
             int rgb,
             byte flags
     ) {
-        int ax1 = axisOf(d1);
-        int ax2 = axisOf(d2);
-        float s1 = dirSign(d1);
-        float s2 = dirSign(d2);
-        float c1 = compAxis(cx, cy, cz, ax1);
-        float c2 = compAxis(cx, cy, cz, ax2);
-
-        float arm1Start = c1 + s1 * (rad + 0.024f);
-        float arm1End = s1 > 0 ? 16.0f : 0.0f;
-        if ((s1 > 0 && arm1Start < arm1End) || (s1 < 0 && arm1Start > arm1End)) {
-            appendAxialBox(buf, ax1, arm1Start, arm1End,
-                    compU(cx, cy, cz, ax1) - rad, compU(cx, cy, cz, ax1) + rad,
-                    compV(cx, cy, cz, ax1) - rad, compV(cx, cy, cz, ax1) + rad, rgb, flags);
-        }
-
-        float arm2Start = c2 + s2 * (rad + 0.024f);
-        float arm2End = s2 > 0 ? 16.0f : 0.0f;
-        if ((s2 > 0 && arm2Start < arm2End) || (s2 < 0 && arm2Start > arm2End)) {
-            appendAxialBox(buf, ax2, arm2Start, arm2End,
-                    compU(cx, cy, cz, ax2) - rad, compU(cx, cy, cz, ax2) + rad,
-                    compV(cx, cy, cz, ax2) - rad, compV(cx, cy, cz, ax2) + rad, rgb, flags);
-        }
-
-        appendCornerMiter(buf, cx, cy, cz, rad, d1, d2, rgb, flags);
+        appendOrthogonalBend(buf, cx, cy, cz, rad, d1, d2, rgb, flags, (byte) 0);
     }
 
-    private static void appendCornerMiter(
+    private static void appendOrthogonalBend(
             Buffer buf,
             float cx,
             float cy,
@@ -847,52 +939,35 @@ public final class TrayRenderPlanBuilder {
             int d1,
             int d2,
             int rgb,
-            byte flags
+            byte flags,
+            byte pid
     ) {
         int ax1 = axisOf(d1);
         int ax2 = axisOf(d2);
-        int ax3 = 3 - ax1 - ax2;
-        if (ax3 < 0 || ax3 > 2 || ax1 == ax2) {
-            buf.addBox(cx - rad, cy - rad, cz - rad, cx + rad, cy + rad, cz + rad, rgb, flags);
-            buf.strandSegmentCount++;
-            return;
-        }
         float s1 = dirSign(d1);
         float s2 = dirSign(d2);
         float c1 = compAxis(cx, cy, cz, ax1);
         float c2 = compAxis(cx, cy, cz, ax2);
-        float c3 = compAxis(cx, cy, cz, ax3);
 
-        addLocalBendBox(buf, ax1, ax2, ax3, c1, c2, c3, s1, s2, -rad, rad, 0.20f * rad, rad, -rad, rad, rgb, flags);
-        addLocalBendBox(buf, ax1, ax2, ax3, c1, c2, c3, s1, s2, -0.65f * rad, rad, -0.35f * rad, 0.198f * rad, -rad, rad, rgb, flags);
-        addLocalBendBox(buf, ax1, ax2, ax3, c1, c2, c3, s1, s2, -0.35f * rad, rad, -0.65f * rad, -0.352f * rad, -rad, rad, rgb, flags);
-        addLocalBendBox(buf, ax1, ax2, ax3, c1, c2, c3, s1, s2, 0.20f * rad, rad, -rad, -0.652f * rad, -rad, rad, rgb, flags);
-    }
-
-    private static void addLocalBendBox(
-            Buffer buf,
-            int ax1, int ax2, int ax3,
-            float c1, float c2, float c3,
-            float s1, float s2,
-            float a0, float a1, float b0, float b1, float w0, float w1,
-            int rgb, byte flags
-    ) {
-        float pa0 = c1 + s1 * a0;
-        float pa1 = c1 + s1 * a1;
-        float pb0 = c2 + s2 * b0;
-        float pb1 = c2 + s2 * b1;
-        float minX = 0, minY = 0, minZ = 0, maxX = 0, maxY = 0, maxZ = 0;
-
-        float l1 = Math.min(pa0, pa1), h1 = Math.max(pa0, pa1);
-        float l2 = Math.min(pb0, pb1), h2 = Math.max(pb0, pb1);
-        float l3 = c3 + Math.min(w0, w1), h3 = c3 + Math.max(w0, w1);
-
-        if (ax1 == 0) { minX = l1; maxX = h1; } else if (ax1 == 1) { minY = l1; maxY = h1; } else { minZ = l1; maxZ = h1; }
-        if (ax2 == 0) { minX = l2; maxX = h2; } else if (ax2 == 1) { minY = l2; maxY = h2; } else { minZ = l2; maxZ = h2; }
-        if (ax3 == 0) { minX = l3; maxX = h3; } else if (ax3 == 1) { minY = l3; maxY = h3; } else { minZ = l3; maxZ = h3; }
-
-        buf.addBox(minX, minY, minZ, maxX, maxY, maxZ, rgb, flags);
+        // Flush square corner cube (2*rad x 2*rad x 2*rad)
+        buf.addStrandBox(cx - rad, cy - rad, cz - rad, cx + rad, cy + rad, cz + rad, rgb, flags, pid, (byte) ax1);
         buf.strandSegmentCount++;
+
+        float arm1Start = c1 + s1 * rad;
+        float arm1End = s1 > 0 ? 16.0f : 0.0f;
+        if ((s1 > 0 && arm1Start < arm1End) || (s1 < 0 && arm1Start > arm1End)) {
+            appendAxialStrandBox(buf, ax1, arm1Start, arm1End,
+                    compU(cx, cy, cz, ax1) - rad, compU(cx, cy, cz, ax1) + rad,
+                    compV(cx, cy, cz, ax1) - rad, compV(cx, cy, cz, ax1) + rad, rgb, flags, pid);
+        }
+
+        float arm2Start = c2 + s2 * rad;
+        float arm2End = s2 > 0 ? 16.0f : 0.0f;
+        if ((s2 > 0 && arm2Start < arm2End) || (s2 < 0 && arm2Start > arm2End)) {
+            appendAxialStrandBox(buf, ax2, arm2Start, arm2End,
+                    compU(cx, cy, cz, ax2) - rad, compU(cx, cy, cz, ax2) + rad,
+                    compV(cx, cy, cz, ax2) - rad, compV(cx, cy, cz, ax2) + rad, rgb, flags, pid);
+        }
     }
 
     private static void appendStrippedEnd(
@@ -960,18 +1035,40 @@ public final class TrayRenderPlanBuilder {
             byte flags
     ) {
         if (axis == 0) {
-            // X-axis face: u = Y, v = Z (lateral)
             buf.addBox(t0, y0, lat0, t1, y1, lat1, rgb, flags);
         } else {
-            // Z-axis face: u = X (lateral), v = Y
             buf.addBox(lat0, y0, t0, lat1, y1, t1, rgb, flags);
         }
     }
 
-    private static void appendAxialBox(
-            Buffer buf, int axis, float t0, float t1, float u0, float u1, float v0, float v1, int rgb, byte flags
+    private static void addStrandFaceBox(
+            Buffer buf,
+            int axis,
+            float t0, float t1,
+            float lat0, float lat1,
+            float y0, float y1,
+            int rgb,
+            byte flags,
+            byte pid,
+            byte runAxis
     ) {
-        if (appendAxialBoxNoCount(buf, axis, t0, t1, u0, u1, v0, v1, rgb, flags)) {
+        if (axis == 0) {
+            buf.addStrandBox(t0, y0, lat0, t1, y1, lat1, rgb, flags, pid, runAxis);
+        } else {
+            buf.addStrandBox(lat0, y0, t0, lat1, y1, t1, rgb, flags, pid, runAxis);
+        }
+    }
+
+    private static void appendAxialStrandBox(
+            Buffer buf, int axis, float t0, float t1, float u0, float u1, float v0, float v1,
+            int rgb, byte flags, byte pid
+    ) {
+        boolean added = switch (axis) {
+            case 0 -> buf.addStrandBox(t0, u0, v0, t1, u1, v1, rgb, flags, pid, (byte) 0);
+            case 1 -> buf.addStrandBox(u0, t0, v0, u1, t1, v1, rgb, flags, pid, (byte) 1);
+            default -> buf.addStrandBox(u0, v0, t0, u1, v1, t1, rgb, flags, pid, (byte) 2);
+        };
+        if (added) {
             buf.strandSegmentCount++;
         }
     }
@@ -1021,6 +1118,8 @@ public final class TrayRenderPlanBuilder {
         private float[] boxes;
         private int[] colors;
         private byte[] flags;
+        private byte[] paletteIds;
+        private byte[] axes;
         private int count;
         int hangerRodCount;
         int waterfallGrommetCount;
@@ -1033,9 +1132,18 @@ public final class TrayRenderPlanBuilder {
             this.boxes = new float[cap * TrayRenderPlan.BOX_STRIDE];
             this.colors = new int[cap];
             this.flags = new byte[cap];
+            this.paletteIds = new byte[cap];
+            this.axes = new byte[cap];
         }
 
         boolean addBox(float x0, float y0, float z0, float x1, float y1, float z1, int rgb, byte boxFlags) {
+            return addStrandBox(x0, y0, z0, x1, y1, z1, rgb, boxFlags, (byte) 0, (byte) 0);
+        }
+
+        boolean addStrandBox(
+                float x0, float y0, float z0, float x1, float y1, float z1,
+                int rgb, byte boxFlags, byte paletteId, byte axis
+        ) {
             float minX = Math.min(x0, x1);
             float maxX = Math.max(x0, x1);
             float minY = Math.min(y0, y1);
@@ -1055,6 +1163,8 @@ public final class TrayRenderPlanBuilder {
             this.boxes[base + 5] = maxZ;
             this.colors[this.count] = 0xFF000000 | (rgb & 0xFFFFFF);
             this.flags[this.count] = boxFlags;
+            this.paletteIds[this.count] = paletteId;
+            this.axes[this.count] = axis;
             this.count++;
             return true;
         }
@@ -1067,6 +1177,8 @@ public final class TrayRenderPlanBuilder {
             this.boxes = Arrays.copyOf(this.boxes, next * TrayRenderPlan.BOX_STRIDE);
             this.colors = Arrays.copyOf(this.colors, next);
             this.flags = Arrays.copyOf(this.flags, next);
+            this.paletteIds = Arrays.copyOf(this.paletteIds, next);
+            this.axes = Arrays.copyOf(this.axes, next);
         }
 
         TrayRenderPlan toPlan() {
@@ -1077,6 +1189,8 @@ public final class TrayRenderPlanBuilder {
                     Arrays.copyOf(this.boxes, this.count * TrayRenderPlan.BOX_STRIDE),
                     Arrays.copyOf(this.colors, this.count),
                     Arrays.copyOf(this.flags, this.count),
+                    Arrays.copyOf(this.paletteIds, this.count),
+                    Arrays.copyOf(this.axes, this.count),
                     this.count,
                     this.hangerRodCount,
                     this.waterfallGrommetCount,

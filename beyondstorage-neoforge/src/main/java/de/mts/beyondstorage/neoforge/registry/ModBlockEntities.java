@@ -49,6 +49,10 @@ public final class ModBlockEntities {
             BLOCK_ENTITIES.register("cable_tray",
                     () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity::new, ModBlocks.CABLE_TRAY.get()));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.cabling.StandaloneCableBlockEntity>> STANDALONE_CABLE =
+            BLOCK_ENTITIES.register("standalone_cable",
+                    () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.cabling.StandaloneCableBlockEntity::new, ModBlocks.STANDALONE_CABLE.get()));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.CondensateBasinBlockEntity>> CONDENSATE_BASIN =
             BLOCK_ENTITIES.register("condensate_basin",
                     () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.CondensateBasinBlockEntity::new, ModBlocks.CONDENSATE_BASIN.get()));
@@ -94,6 +98,21 @@ public final class ModBlockEntities {
                 Capabilities.Energy.BLOCK,
                 SERVER_RACK.get(),
                 ServerRackBlockEntity::getEnergyHandler
+        );
+        event.registerBlockEntity(
+                Capabilities.Energy.BLOCK,
+                ACTIVE_COOLING_TOWER.get(),
+                (be, side) -> be.getEnergyHandler()
+        );
+        event.registerBlockEntity(
+                Capabilities.Energy.BLOCK,
+                STANDALONE_CABLE.get(),
+                de.mts.beyondstorage.neoforge.cabling.StandaloneCableBlockEntity::getEnergyHandler
+        );
+        event.registerBlockEntity(
+                Capabilities.Energy.BLOCK,
+                CABLE_TRAY.get(),
+                de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity::getEnergyHandler
         );
         event.registerBlockEntity(
                 Capabilities.Fluid.BLOCK,

@@ -90,17 +90,21 @@ public final class CableTrayBlockEntityRenderer
 
         long version = be.getRenderCacheVersion();
         BlockState blockState = be.getBlockState();
+        Material.Baked trayMat = de.mts.beyondstorage.neoforge.client.model.CableMaterialAtlasHolder.getBakedTrayMaterial();
+        Material.Baked[] cableMats = de.mts.beyondstorage.neoforge.client.model.CableMaterialAtlasHolder.getBakedCableMaterials();
         Object rawCache = be.getClientRenderCache();
         if (rawCache instanceof BakedTrayCache cached
                 && cached.version == version
                 && cached.blockState == blockState
-                && cached.whiteMat == whiteMat) {
+                && cached.whiteMat == whiteMat
+                && cached.trayMat == trayMat
+                && cached.cableMats == cableMats) {
             state.visible = true;
             state.bakedParts = cached.parts;
             return;
         }
 
-        BakedTrayCache rebuilt = rebuildCache(be, blockState, version, whiteMat);
+        BakedTrayCache rebuilt = rebuildCache(be, blockState, version, whiteMat, trayMat, cableMats);
         be.setClientRenderCache(rebuilt, version);
         state.visible = true;
         state.bakedParts = rebuilt.parts;
@@ -135,7 +139,9 @@ public final class CableTrayBlockEntityRenderer
             CableTrayBlockEntity be,
             BlockState blockState,
             long version,
-            Material.Baked whiteMat
+            Material.Baked whiteMat,
+            Material.@Nullable Baked trayMat,
+            Material.@Nullable Baked @Nullable [] cableMats
     ) {
         boolean ceilingMount = be.getMountPosition().isCeiling();
         int themeOrdinal = be.getTheme().ordinal();
@@ -192,8 +198,8 @@ public final class CableTrayBlockEntityRenderer
                 dockStubs
         );
         TrayRenderPlan plan = TrayRenderPlanBuilder.build(input);
-        List<BlockStateModelPart> bakedParts = TrayVoxelQuadBaker.bake(plan, whiteMat);
-        return new BakedTrayCache(bakedParts, version, blockState, whiteMat);
+        List<BlockStateModelPart> bakedParts = TrayVoxelQuadBaker.bake(plan, whiteMat, trayMat, cableMats);
+        return new BakedTrayCache(bakedParts, version, blockState, whiteMat, trayMat, cableMats);
     }
 
     private static final class BakedTrayCache {
@@ -201,17 +207,23 @@ public final class CableTrayBlockEntityRenderer
         final long version;
         final BlockState blockState;
         final Material.Baked whiteMat;
+        final Material.@Nullable Baked trayMat;
+        final Material.@Nullable Baked @Nullable [] cableMats;
 
         BakedTrayCache(
                 List<BlockStateModelPart> parts,
                 long version,
                 BlockState blockState,
-                Material.Baked whiteMat
+                Material.Baked whiteMat,
+                Material.@Nullable Baked trayMat,
+                Material.@Nullable Baked @Nullable [] cableMats
         ) {
             this.parts = parts;
             this.version = version;
             this.blockState = blockState;
             this.whiteMat = whiteMat;
+            this.trayMat = trayMat;
+            this.cableMats = cableMats;
         }
     }
 }

@@ -61,4 +61,12 @@ public interface TopologyGraphAccess {
         }
         return true;
     }
+
+    /**
+     * Reports all {@code #beyondstorage:network_nodes} endpoints reachable from {@code pos}
+     * across pure DATA conductors (lane-isolated {@code cable_tray} strands and freestanding
+     * data {@code standalone_cable} runs). Power conductors must never bridge networks.
+     */
+    default void forEachBridgedNetworkNeighbor(NodePos pos, java.util.function.Consumer<NodePos> consumer) {
+    }
 }

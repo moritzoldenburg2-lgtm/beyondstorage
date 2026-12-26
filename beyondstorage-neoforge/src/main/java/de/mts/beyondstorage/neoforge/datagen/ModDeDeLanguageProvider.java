@@ -41,6 +41,7 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add(ModBlocks.ACTIVE_COOLING_TOWER.get(), "Aktiver Kühlturm");
         add(ModBlocks.NETWORK_CABLE.get(), "Netzwerkkabel");
         add(ModBlocks.CABLE_TRAY.get(), "Kabeltrasse");
+        add(ModBlocks.STANDALONE_CABLE.get(), "Strukturkabel");
         add(ModBlocks.MACHINE_GATE.get(), "Maschinen-Gate");
         add(ModBlocks.TERMINAL.get(), "Terminal");
         add(ModBlocks.ACCESS_POINT.get(), "Access Point");

@@ -144,12 +144,16 @@ public final class BeyondStorageRuntimeManager {
     private final NetworkTopologyService topology = new NetworkTopologyService();
     private final RackColumnManager rackColumnManager = new RackColumnManager();
     private final FabricTopologyManager fabricTopologyManager = new FabricTopologyManager();
+    private final de.mts.beyondstorage.neoforge.cabling.CablePowerNetworkManager cablePowerManager =
+            new de.mts.beyondstorage.neoforge.cabling.CablePowerNetworkManager();
+    private final Set<NodePos> knownCableConductors = new LinkedHashSet<>();
     private final de.mts.beyondstorage.neoforge.routing.RouterAclService routerAclService =
             new de.mts.beyondstorage.neoforge.routing.RouterAclService();
     private final BridgeCommandRingBuffer mainToWorker = new BridgeCommandRingBuffer(RING_BUFFER_CAPACITY);
     private final BridgeCommandRingBuffer workerToMain = new BridgeCommandRingBuffer(RING_BUFFER_CAPACITY);
     private final ReentrantLock simulationLock = new ReentrantLock();
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final ServerCableConductorAccess conductorAccess;
     private final ServerTopologyAccess worldAccess;
     private final Map<Long, LoadedGateEndpoint> loadedGates = new LinkedHashMap<>();
     private final Map<NodePos, Byte> lastCableStatusByPos = new LinkedHashMap<>();
@@ -182,7 +186,8 @@ public final class BeyondStorageRuntimeManager {
     private BeyondStorageRuntimeManager(MinecraftServer server, BeyondStorageSavedData savedData) {
         this.server = server;
         this.savedData = savedData;
-        this.worldAccess = new ServerTopologyAccess(server, this.topology);
+        this.conductorAccess = new ServerCableConductorAccess(server);
+        this.worldAccess = new ServerTopologyAccess(server, this.topology, this.conductorAccess);
         this.topology.setInterner(this.interner);
         this.topology.setRackBindingCallback(this::syncRackBlockEntityBinding);
         this.topology.setGateRemovedCallback(this::handleGateRemovedLocked);
@@ -453,6 +458,18 @@ public final class BeyondStorageRuntimeManager {
 
         // O(1) clean fast-path: returns in 1 boolean check when fabric topology is unchanged.
         this.fabricTopologyManager.tick(tick);
+
+        // Event-driven power graph compile (0 scans when !dirty) + zero-allocation FE distribution.
+        if (this.cablePowerManager.isDirty() && this.simulationLock.tryLock()) {
+            try {
+                this.cablePowerManager.rebuildIfDirty(
+                        this.topology, this.worldAccess, this.conductorAccess, this.knownCableConductors
+                );
+            } finally {
+                this.simulationLock.unlock();
+            }
+        }
+        this.cablePowerManager.tick();
 
         if (this.acceptingNewRequests.get() && (this.allRecipesDirty || !this.dirtyRecipeNetworks.isEmpty())) {
             syncDirtyRecipesOnMainThread();
@@ -1538,6 +1555,42 @@ public final class BeyondStorageRuntimeManager {
 
     public void markFabricDirty() {
         this.fabricTopologyManager.markDirty();
+        this.cablePowerManager.markDirty();
+    }
+
+    public int injectExternalCircuitFe(NodePos pos, int amount) {
+        return this.cablePowerManager.injectExternalFe(pos, amount);
+    }
+
+    public void onCableConductorMutated(ServerLevel level, BlockPos pos) {
+        NodePos gPos = NodePos.of(level.dimension(), pos);
+        runExclusiveBarrier(topo -> {
+            if (this.conductorAccess.isConductor(gPos)) {
+                this.knownCableConductors.add(gPos);
+            } else {
+                this.knownCableConductors.remove(gPos);
+            }
+            for (Direction dir : Direction.values()) {
+                NodePos nb = gPos.relative(dir);
+                if (this.conductorAccess.isConductor(nb)) {
+                    this.knownCableConductors.add(nb);
+                }
+            }
+            Set<NodePos> endpoints = new LinkedHashSet<>();
+            for (Direction dir : Direction.values()) {
+                NodePos nb = gPos.relative(dir);
+                if (this.worldAccess.isNetworkNode(nb)) {
+                    endpoints.add(nb);
+                }
+            }
+            de.mts.beyondstorage.neoforge.cabling.CableNetworkBridgeTracer.collectNearbyNetworkEndpoints(
+                    gPos, this.worldAccess, this.conductorAccess, endpoints
+            );
+            topo.onConductorBridgeChanged(endpoints, this.worldAccess);
+            this.cablePowerManager.markDirty();
+            this.fabricTopologyManager.markDirty();
+            rebuildTickSnapshot();
+        });
     }
 
     /**
@@ -4388,13 +4441,107 @@ public final class BeyondStorageRuntimeManager {
      * {@link TopologyGraphAccess} backed by live {@link ServerLevel} chunks with seamless fallback
      * to persisted {@link NetworkTopologyService} state for unloaded chunks.
      */
+    public static final class ServerCableConductorAccess
+            implements de.mts.beyondstorage.neoforge.cabling.CableConductorGraphAccess {
+        private final MinecraftServer server;
+
+        ServerCableConductorAccess(MinecraftServer server) {
+            this.server = server;
+        }
+
+        @Override
+        public de.mts.beyondstorage.core.cabling.@Nullable CableBundleNode getTrayBundleAt(NodePos pos) {
+            ServerLevel level = this.server.getLevel(pos.toDimensionKey());
+            if (level == null || !level.isLoaded(pos.toBlockPos())) {
+                return null;
+            }
+            return level.getBlockEntity(pos.toBlockPos())
+                    instanceof de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity tray
+                    ? tray.getBundleNode()
+                    : null;
+        }
+
+        @Override
+        public boolean isTraySideDisconnected(NodePos pos, int dir) {
+            ServerLevel level = this.server.getLevel(pos.toDimensionKey());
+            if (level == null || !level.isLoaded(pos.toBlockPos())) {
+                return true;
+            }
+            return level.getBlockEntity(pos.toBlockPos())
+                    instanceof de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity tray
+                    && tray.isSideDisconnected(Direction.from3DDataValue(dir));
+        }
+
+        @Override
+        public short getStandaloneCablePaletteAt(NodePos pos) {
+            ServerLevel level = this.server.getLevel(pos.toDimensionKey());
+            if (level == null || !level.isLoaded(pos.toBlockPos())) {
+                return de.mts.beyondstorage.core.cabling.CablePalette.EMPTY_PALETTE_ID;
+            }
+            return level.getBlockEntity(pos.toBlockPos())
+                    instanceof de.mts.beyondstorage.neoforge.cabling.StandaloneCableBlockEntity sc
+                    ? sc.getPaletteId()
+                    : de.mts.beyondstorage.core.cabling.CablePalette.EMPTY_PALETTE_ID;
+        }
+
+        @Override
+        public boolean isStandaloneSideDisconnected(NodePos pos, int dir) {
+            ServerLevel level = this.server.getLevel(pos.toDimensionKey());
+            if (level == null || !level.isLoaded(pos.toBlockPos())) {
+                return true;
+            }
+            return level.getBlockEntity(pos.toBlockPos())
+                    instanceof de.mts.beyondstorage.neoforge.cabling.StandaloneCableBlockEntity sc
+                    && sc.isSideDisconnected(Direction.from3DDataValue(dir));
+        }
+
+        @Override
+        public @Nullable NodePos getCoolingTowerCoupledRackPos(NodePos towerPos) {
+            ServerLevel level = this.server.getLevel(towerPos.toDimensionKey());
+            if (level == null || !level.isLoaded(towerPos.toBlockPos())) {
+                return null;
+            }
+            BlockPos bp = towerPos.toBlockPos();
+            BlockState state = level.getBlockState(bp);
+            if (!(state.getBlock() instanceof CoolingTowerBlock)) {
+                return null;
+            }
+            Direction facing = state.getValue(CoolingTowerBlock.FACING);
+            BlockPos candidate = bp.relative(facing);
+            if (level.isLoaded(candidate) && level.getBlockState(candidate).getBlock() instanceof ServerRackBlock) {
+                return NodePos.of(level.dimension(), candidate);
+            }
+            for (Direction dir : Direction.Plane.HORIZONTAL) {
+                BlockPos nb = bp.relative(dir);
+                if (level.isLoaded(nb)) {
+                    BlockState nbState = level.getBlockState(nb);
+                    if (nbState.getBlock() instanceof ServerRackBlock
+                            && nb.relative(nbState.getValue(ServerRackBlock.FACING).getOpposite()).equals(bp)) {
+                        return NodePos.of(level.dimension(), nb);
+                    }
+                }
+            }
+            return null;
+        }
+    }
+
     public static final class ServerTopologyAccess implements TopologyGraphAccess {
         private final MinecraftServer server;
         private final NetworkTopologyService topology;
+        private final de.mts.beyondstorage.neoforge.cabling.@Nullable CableConductorGraphAccess conductors;
 
         ServerTopologyAccess(MinecraftServer server, NetworkTopologyService topology) {
+            this(server, topology, null);
+        }
+
+        ServerTopologyAccess(
+                MinecraftServer server,
+                NetworkTopologyService topology,
+                de.mts.beyondstorage.neoforge.cabling.@Nullable CableConductorGraphAccess conductors
+        ) {
             this.server = server;
             this.topology = topology;
+            this.conductors = conductors;
         }
 
         @Override
@@ -4477,6 +4624,14 @@ public final class BeyondStorageRuntimeManager {
                 return false;
             }
             return this.topology.getGateMetaAt(pos, side) != null;
+        }
+
+        @Override
+        public void forEachBridgedNetworkNeighbor(NodePos pos, Consumer<NodePos> consumer) {
+            if (this.conductors != null) {
+                de.mts.beyondstorage.neoforge.cabling.CableNetworkBridgeTracer
+                        .traceBridgedNetworkNeighbors(pos, this, this.conductors, consumer);
+            }
         }
     }
 }

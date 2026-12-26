@@ -1022,6 +1022,11 @@ public final class NetworkTopologyService {
                     queue.add(next);
                 }
             }
+            world.forEachBridgedNetworkNeighbor(curr, bridgedNext -> {
+                if (visited.add(bridgedNext)) {
+                    queue.add(bridgedNext);
+                }
+            });
         }
 
         if (neighborNetIds.isEmpty() && !isRack) {
@@ -1287,6 +1292,101 @@ public final class NetworkTopologyService {
                     queue.add(next);
                 }
             }
+            world.forEachBridgedNetworkNeighbor(curr, bridgedNext -> {
+                if (visited.add(bridgedNext)) {
+                    queue.add(bridgedNext);
+                }
+            });
+        }
+    }
+
+    /**
+     * Event-driven merge/split evaluation invoked when a DATA strand in a {@code cable_tray} or
+     * a freestanding data {@code standalone_cable} is added, mutated, or removed.
+     */
+    public void onConductorBridgeChanged(Collection<NodePos> candidateEndpoints, TopologyGraphAccess world) {
+        if (candidateEndpoints == null || candidateEndpoints.isEmpty()) {
+            return;
+        }
+        // 1. Merge any distinct networks (and absorb unassigned nodes) now reachable across data conductors.
+        for (NodePos ep : candidateEndpoints) {
+            if (!world.isNetworkNode(ep)) {
+                continue;
+            }
+            TreeSet<Long> reachableNetIds = new TreeSet<>();
+            Set<NodePos> unassigned = new LinkedHashSet<>();
+            ArrayDeque<NodePos> queue = new ArrayDeque<>();
+            Set<NodePos> visited = new HashSet<>();
+            queue.add(ep);
+            visited.add(ep);
+
+            while (!queue.isEmpty()) {
+                NodePos curr = queue.poll();
+                Long currNetId = this.posToNetworkId.get(curr);
+                if (currNetId != null && this.networksById.containsKey(currNetId)) {
+                    reachableNetIds.add(currNetId);
+                } else {
+                    unassigned.add(curr);
+                }
+                for (Direction dir : Direction.values()) {
+                    NodePos next = curr.relative(dir);
+                    if (!visited.contains(next) && world.canConnect(curr, dir, next)) {
+                        visited.add(next);
+                        queue.add(next);
+                    }
+                }
+                world.forEachBridgedNetworkNeighbor(curr, bridgedNext -> {
+                    if (visited.add(bridgedNext)) {
+                        queue.add(bridgedNext);
+                    }
+                });
+            }
+
+            if (reachableNetIds.isEmpty()) {
+                continue;
+            }
+            long primaryId = reachableNetIds.first();
+            ManagedNetwork target = this.networksById.get(primaryId);
+            if (target == null) {
+                continue;
+            }
+            boolean mergedAny = false;
+            for (Long otherId : reachableNetIds) {
+                if (otherId == primaryId) {
+                    continue;
+                }
+                ManagedNetwork other = this.networksById.remove(otherId);
+                if (other != null) {
+                    mergeInto(target, other);
+                    mergedAny = true;
+                }
+            }
+            boolean absorbedAny = false;
+            for (NodePos uPos : unassigned) {
+                if (!this.posToNetworkId.containsKey(uPos)) {
+                    target.getMemberNodes().add(uPos);
+                    this.posToNetworkId.put(uPos, target.getNetworkId());
+                    absorbedAny = true;
+                }
+            }
+            if (mergedAny || absorbedAny) {
+                recomputeLinkPortsAndNotify(target);
+            }
+        }
+
+        // 2. Re-evaluate splits on every network touching any candidate endpoint.
+        Set<Long> affectedIds = new LinkedHashSet<>();
+        for (NodePos ep : candidateEndpoints) {
+            Long netId = this.posToNetworkId.get(ep);
+            if (netId != null && this.networksById.containsKey(netId)) {
+                affectedIds.add(netId);
+            }
+        }
+        for (Long netId : affectedIds) {
+            ManagedNetwork net = this.networksById.get(netId);
+            if (net != null) {
+                splitIfDisconnected(net, world);
+            }
         }
     }
 
@@ -1402,6 +1502,11 @@ public final class NetworkTopologyService {
                         queue.add(next);
                     }
                 }
+                world.forEachBridgedNetworkNeighbor(curr, bridgedNext -> {
+                    if (remaining.contains(bridgedNext) && visited.add(bridgedNext)) {
+                        queue.add(bridgedNext);
+                    }
+                });
             }
             components.add(comp);
         }

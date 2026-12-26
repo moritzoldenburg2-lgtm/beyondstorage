@@ -99,6 +99,10 @@ public final class BeyondStorageClient {
                 de.mts.beyondstorage.neoforge.client.model.TopLoaderDrawerDynamicModel.MODEL_ID,
                 de.mts.beyondstorage.neoforge.client.model.TopLoaderDrawerDynamicModel.Unbaked.MAP_CODEC
         );
+        event.registerModel(
+                de.mts.beyondstorage.neoforge.client.model.StandaloneCableDynamicModel.MODEL_ID,
+                de.mts.beyondstorage.neoforge.client.model.StandaloneCableDynamicModel.Unbaked.MAP_CODEC
+        );
     }
 
     private static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {

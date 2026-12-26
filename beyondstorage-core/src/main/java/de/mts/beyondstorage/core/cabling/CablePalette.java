@@ -13,23 +13,23 @@ public final class CablePalette {
     public static final short EMPTY_PALETTE_ID = 0;
 
     public static final CableSpec CAT_6A_10G = new CableSpec(
-            (short) 1, "cat_6a_10g", StrandDomain.DATA_COPPER, 10_000L, 0x2563EB, 0.56f, false);
+            (short) 1, "cat_6a_10g", StrandDomain.DATA_COPPER, 10_000L, 0x2563EB, 0.625f, false);
     public static final CableSpec CAT_7_25G = new CableSpec(
-            (short) 2, "cat_7_25g", StrandDomain.DATA_COPPER, 25_000L, 0xF97316, 0.58f, false);
+            (short) 2, "cat_7_25g", StrandDomain.DATA_COPPER, 25_000L, 0xF97316, 0.625f, false);
     public static final CableSpec DAC_100G = new CableSpec(
-            (short) 3, "dac_100g", StrandDomain.DATA_DAC, 100_000L, 0x18181B, 0.62f, true);
+            (short) 3, "dac_100g", StrandDomain.DATA_DAC, 100_000L, 0x18181B, 0.750f, true);
     public static final CableSpec FIBER_OM4_100G = new CableSpec(
-            (short) 4, "fiber_om4_100g", StrandDomain.DATA_FIBER_MM, 100_000L, 0x06B6D4, 0.50f, false);
+            (short) 4, "fiber_om4_100g", StrandDomain.DATA_FIBER_MM, 100_000L, 0x06B6D4, 0.625f, false);
     public static final CableSpec FIBER_OS2_100G = new CableSpec(
-            (short) 5, "fiber_os2_100g", StrandDomain.DATA_FIBER_SM, 100_000L, 0xFACC15, 0.48f, false);
+            (short) 5, "fiber_os2_100g", StrandDomain.DATA_FIBER_SM, 100_000L, 0xFACC15, 0.625f, false);
     public static final CableSpec MPO_400G = new CableSpec(
-            (short) 6, "mpo_400g", StrandDomain.DATA_FIBER_MPO, 400_000L, 0xD946EF, 0.78f, true);
+            (short) 6, "mpo_400g", StrandDomain.DATA_FIBER_MPO, 400_000L, 0xD946EF, 0.875f, true);
     public static final CableSpec OSFP_800G = new CableSpec(
-            (short) 7, "osfp_800g", StrandDomain.DATA_FIBER_MPO, 800_000L, 0xEC4899, 0.85f, true);
+            (short) 7, "osfp_800g", StrandDomain.DATA_FIBER_MPO, 800_000L, 0xEC4899, 0.875f, true);
     public static final CableSpec POWER_CABLE_230V = new CableSpec(
-            (short) 8, "power_cable_230v", StrandDomain.POWER_230V, 0L, 0xDC2626, 0.64f, false);
+            (short) 8, "power_cable_230v", StrandDomain.POWER_230V, 0L, 0xDC2626, 0.750f, false);
     public static final CableSpec POWER_CABLE_48V_DC = new CableSpec(
-            (short) 9, "power_cable_48v_dc", StrandDomain.POWER_48V_DC, 0L, 0xD97706, 0.60f, false);
+            (short) 9, "power_cable_48v_dc", StrandDomain.POWER_48V_DC, 0L, 0xD97706, 0.750f, false);
 
     private static final List<CableSpec> ALL_SPECS = List.of(
             CAT_6A_10G,

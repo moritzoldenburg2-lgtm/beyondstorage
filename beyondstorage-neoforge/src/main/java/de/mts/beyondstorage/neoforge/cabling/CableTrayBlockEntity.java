@@ -241,6 +241,76 @@ public class CableTrayBlockEntity extends BlockEntity {
         return -1;
     }
 
+    public boolean hasExternalExitOfCategory(Direction side, boolean power) {
+        int dir = side.get3DDataValue();
+        for (int slot = 0; slot < CableBundleNode.MAX_SLOTS; slot++) {
+            TrayStrand strand = this.bundleNode.getStrand(slot);
+            if (!strand.isEmpty() && strand.isExternalExit(dir) && strand.getDomain().isPower() == power) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean hasPowerExternalExitOnFace(@Nullable Direction side) {
+        return side != null && !isSideDisconnected(side) && hasExternalExitOfCategory(side, true);
+    }
+
+    /**
+     * Automatically matches or binds a tray strand exiting on {@code faceTowardsCable} for an
+     * adjacent {@link StandaloneCableBlockEntity} of matching domain category (power vs data).
+     */
+    public boolean autoBindOrMatchExternalCable(Direction faceTowardsCable, short paletteId) {
+        if (isSideDisconnected(faceTowardsCable)) {
+            return false;
+        }
+        CableSpec spec = CablePalette.byPaletteId(paletteId);
+        if (spec == null) {
+            return false;
+        }
+        boolean wantPower = spec.domain().isPower();
+        if (hasExternalExitOfCategory(faceTowardsCable, wantPower)) {
+            return true;
+        }
+        int dir = faceTowardsCable.get3DDataValue();
+        int maxExits = resolveMaxExternalExits(
+                this.level,
+                this.worldPosition.relative(faceTowardsCable),
+                faceTowardsCable.getOpposite(),
+                spec.domain()
+        );
+        // Prefer exact paletteId match, then same category (power/data) that is not already exiting here.
+        int bestSlot = -1;
+        for (int pass = 0; pass < 2 && bestSlot < 0; pass++) {
+            for (int slot = 0; slot < CableBundleNode.MAX_SLOTS; slot++) {
+                TrayStrand strand = this.bundleNode.getStrand(slot);
+                if (strand.isEmpty() || strand.isLinked(dir)) {
+                    continue;
+                }
+                if (strand.getDomain().isPower() != wantPower) {
+                    continue;
+                }
+                if (pass == 0 && strand.getCablePaletteId() != paletteId) {
+                    continue;
+                }
+                int currentExits = TrayPullPathfinder.countExternalExitsOnFace(this.bundleNode, dir);
+                if (currentExits < maxExits) {
+                    bestSlot = slot;
+                    break;
+                }
+            }
+        }
+        if (bestSlot < 0) {
+            return false;
+        }
+        int hint = TrayPullPathfinder.bindStrandToExternalExit(this.bundleNode, bestSlot, dir, maxExits);
+        if (hint >= 0) {
+            onStrandsMutated();
+            return true;
+        }
+        return false;
+    }
+
     public int countExternalExitsOnFace(Direction side) {
         return TrayPullPathfinder.countExternalExitsOnFace(this.bundleNode, side.get3DDataValue());
     }
@@ -262,9 +332,187 @@ public class CableTrayBlockEntity extends BlockEntity {
         );
     }
 
+    private net.neoforged.neoforge.transfer.energy.@Nullable EnergyHandler @Nullable [] faceEnergyHandlers;
+
     /**
-     * Places a single strand of {@code paletteId} into the first free lane. If {@code preferredFace}
-     * points toward an external endpoint that accepts an additional exit, binds that exit cleanly.
+     * Exposes a pre-allocated face-bound {@link net.neoforged.neoforge.transfer.energy.EnergyHandler}
+     * strictly on faces carrying at least one {@code POWER_*} strand external exit.
+     */
+    public net.neoforged.neoforge.transfer.energy.@Nullable EnergyHandler getEnergyHandler(@Nullable Direction side) {
+        if (!hasPowerExternalExitOnFace(side)) {
+            return null;
+        }
+        net.neoforged.neoforge.transfer.energy.EnergyHandler[] handlers = this.faceEnergyHandlers;
+        if (handlers == null) {
+            handlers = new net.neoforged.neoforge.transfer.energy.EnergyHandler[6];
+            for (int i = 0; i < 6; i++) {
+                final int faceIdx = i;
+                handlers[i] = new net.neoforged.neoforge.transfer.energy.EnergyHandler() {
+                    @Override
+                    public long getAmountAsLong() {
+                        return 0L;
+                    }
+
+                    @Override
+                    public long getCapacityAsLong() {
+                        return 1_000_000_000L;
+                    }
+
+                    @Override
+                    public int insert(int amount, net.neoforged.neoforge.transfer.transaction.TransactionContext tx) {
+                        net.neoforged.neoforge.transfer.TransferPreconditions.checkNonNegative(amount);
+                        if (amount == 0 || CableTrayBlockEntity.this.level == null) {
+                            return 0;
+                        }
+                        if (!hasPowerExternalExitOnFace(Direction.from3DDataValue(faceIdx))) {
+                            return 0;
+                        }
+                        StandaloneCableBlockEntity.ExternalEnergySink sink = trayEnergySinkCallback;
+                        return sink != null
+                                ? sink.receiveExternalFe(CableTrayBlockEntity.this.level, CableTrayBlockEntity.this.worldPosition, amount, false)
+                                : 0;
+                    }
+
+                    @Override
+                    public int extract(int amount, net.neoforged.neoforge.transfer.transaction.TransactionContext tx) {
+                        net.neoforged.neoforge.transfer.TransferPreconditions.checkNonNegative(amount);
+                        return 0;
+                    }
+                };
+            }
+            this.faceEnergyHandlers = handlers;
+        }
+        return handlers[side.get3DDataValue()];
+    }
+
+    private static volatile StandaloneCableBlockEntity.@Nullable ExternalEnergySink trayEnergySinkCallback;
+
+    public static void setExternalEnergySink(StandaloneCableBlockEntity.@Nullable ExternalEnergySink callback) {
+        trayEnergySinkCallback = callback;
+    }
+
+    private static final Direction[] AUTO_DOCK_ORDER = {
+            Direction.DOWN, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.UP
+    };
+
+    public boolean isValidExternalTarget(BlockPos nbPos, Direction dirFromTray, StrandDomain domain) {
+        if (this.level == null || !this.level.isLoaded(nbPos) || isSideDisconnected(dirFromTray)) {
+            return false;
+        }
+        BlockState nbState = this.level.getBlockState(nbPos);
+        if (nbState.isAir()) {
+            return false;
+        }
+        BlockEntity nbBe = this.level.getBlockEntity(nbPos);
+        if (nbBe instanceof CableTrayBlockEntity) {
+            return false;
+        }
+        if (nbBe instanceof StandaloneCableBlockEntity sc) {
+            return !sc.isSideDisconnected(dirFromTray.getOpposite()) && sc.isPowerCable() == domain.isPower();
+        }
+        if (domain.isPower()) {
+            return nbState.getBlock() instanceof de.mts.beyondstorage.neoforge.block.ServerRackBlock
+                    || nbState.getBlock() instanceof de.mts.beyondstorage.neoforge.block.ActiveCoolingTowerBlock
+                    || this.level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Energy.BLOCK,
+                            nbPos, dirFromTray.getOpposite()) != null;
+        }
+        if (nbState.getBlock() instanceof de.mts.beyondstorage.neoforge.block.ServerRackBlock) {
+            Direction rackFacing = nbState.getValue(de.mts.beyondstorage.neoforge.block.ServerRackBlock.FACING);
+            if (dirFromTray.getOpposite() == rackFacing.getOpposite()) {
+                BlockPos behind = nbPos.relative(rackFacing.getOpposite());
+                if (this.level.getBlockState(behind).getBlock() instanceof de.mts.beyondstorage.neoforge.block.CoolingTowerBlock) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (nbState.is(de.mts.beyondstorage.neoforge.registry.ModTags.Blocks.NETWORK_NODES)) {
+            if (nbBe instanceof de.mts.beyondstorage.neoforge.blockentity.NetworkCableBlockEntity netCable
+                    && netCable.hasAttachment(dirFromTray.getOpposite())) {
+                return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Resolves a valid external docking face for {@code paletteId}, preferring {@code preferredFace}
+     * if it points at a valid target and otherwise falling back to an adjacent dockable target
+     * (never binding phantom exits into air).
+     */
+    public @Nullable Direction resolveEffectiveExternalFace(@Nullable Direction preferredFace, short paletteId) {
+        CableSpec spec = CablePalette.byPaletteId(paletteId);
+        if (spec == null || this.level == null) {
+            return null;
+        }
+        StrandDomain domain = spec.domain();
+        if (preferredFace != null) {
+            BlockPos nbPos = this.worldPosition.relative(preferredFace);
+            if (isValidExternalTarget(nbPos, preferredFace, domain)) {
+                int maxExits = resolveMaxExternalExits(this.level, nbPos, preferredFace.getOpposite(), domain);
+                if (countExternalExitsOnFace(preferredFace) < maxExits) {
+                    return preferredFace;
+                }
+            }
+        }
+        for (Direction dir : AUTO_DOCK_ORDER) {
+            if (dir == preferredFace) {
+                continue;
+            }
+            BlockPos nbPos = this.worldPosition.relative(dir);
+            if (!isValidExternalTarget(nbPos, dir, domain)) {
+                continue;
+            }
+            int maxExits = resolveMaxExternalExits(this.level, nbPos, dir.getOpposite(), domain);
+            if (countExternalExitsOnFace(dir) < maxExits) {
+                return dir;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Checks waiting single-link strands and binds a second external exit if a matching target
+     * block (rack, cooling tower, FE block, or standalone cable) was placed adjacent to this tray.
+     */
+    public void tryAutoDockAdjacentEndpoints() {
+        if (this.level == null || this.level.isClientSide()) {
+            return;
+        }
+        boolean mutated = false;
+        for (int slot = 0; slot < CableBundleNode.MAX_SLOTS; slot++) {
+            TrayStrand strand = this.bundleNode.getStrand(slot);
+            if (strand.isEmpty() || strand.linkCount() >= 2) {
+                continue;
+            }
+            StrandDomain domain = strand.getDomain();
+            for (Direction dir : AUTO_DOCK_ORDER) {
+                int di = dir.get3DDataValue();
+                if (strand.isLinked(di) || isSideDisconnected(dir)) {
+                    continue;
+                }
+                BlockPos nbPos = this.worldPosition.relative(dir);
+                if (!isValidExternalTarget(nbPos, dir, domain)) {
+                    continue;
+                }
+                int maxExits = resolveMaxExternalExits(this.level, nbPos, dir.getOpposite(), domain);
+                int hint = TrayPullPathfinder.bindStrandToExternalExit(this.bundleNode, slot, di, maxExits);
+                if (hint >= 0) {
+                    mutated = true;
+                    break;
+                }
+            }
+        }
+        if (mutated) {
+            onStrandsMutated();
+        }
+    }
+
+    /**
+     * Places a single strand of {@code paletteId} into the first free lane. Automatically links
+     * up to two endpoints (neighbor tray strands of the same {@code paletteId} or valid external
+     * targets) without ever binding phantom exits into air.
      *
      * @return slot index ({@code 0..7}), or {@code -1} if full or invalid palette ID
      */
@@ -278,27 +526,91 @@ public class CableTrayBlockEntity extends BlockEntity {
             return -1;
         }
         this.bundleNode.placeStrand(slot, spec);
-        if (this.level != null && preferredFace != null && !isSideDisconnected(preferredFace)) {
-            BlockPos nbPos = this.worldPosition.relative(preferredFace);
-            if (this.level.isLoaded(nbPos)
-                    && !(this.level.getBlockEntity(nbPos) instanceof CableTrayBlockEntity)
-                    && !this.level.getBlockState(nbPos).isAir()) {
-                int maxExits = resolveMaxExternalExits(
-                        this.level,
-                        nbPos,
-                        preferredFace.getOpposite(),
-                        spec.domain()
-                );
-                TrayPullPathfinder.bindStrandToExternalExit(
-                        this.bundleNode,
-                        slot,
-                        preferredFace.get3DDataValue(),
-                        maxExits
-                );
+        TrayStrand strand = this.bundleNode.getStrand(slot);
+        int linkedCount = 0;
+
+        if (this.level != null) {
+            // 1. Prefer linking to an adjacent tray carrying an open matching-palette strand.
+            for (Direction dir : AUTO_DOCK_ORDER) {
+                if (linkedCount >= 2 || isSideDisconnected(dir)) {
+                    continue;
+                }
+                BlockPos nbPos = this.worldPosition.relative(dir);
+                if (!this.level.isLoaded(nbPos)) {
+                    continue;
+                }
+                if (this.level.getBlockEntity(nbPos) instanceof CableTrayBlockEntity nbTray
+                        && !nbTray.isSideDisconnected(dir.getOpposite())) {
+                    int backDir = dir.getOpposite().get3DDataValue();
+                    for (int nbSlot = 0; nbSlot < CableBundleNode.MAX_SLOTS; nbSlot++) {
+                        TrayStrand nbStrand = nbTray.getStrand(nbSlot);
+                        if (!nbStrand.isEmpty()
+                                && nbStrand.getCablePaletteId() == paletteId
+                                && !nbStrand.isLinked(backDir)
+                                && nbStrand.linkCount() < 2) {
+                            strand.setLink(dir.get3DDataValue(), (byte) nbSlot);
+                            nbStrand.setLink(backDir, (byte) slot);
+                            nbTray.onStrandsMutated();
+                            linkedCount++;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 2. Bind primary resolved external target face if still needing links.
+            if (linkedCount < 2) {
+                Direction primary = resolveEffectiveExternalFace(preferredFace, paletteId);
+                if (primary != null && !strand.isLinked(primary.get3DDataValue())) {
+                    BlockPos nbPos = this.worldPosition.relative(primary);
+                    int maxExits = resolveMaxExternalExits(this.level, nbPos, primary.getOpposite(), spec.domain());
+                    if (TrayPullPathfinder.bindStrandToExternalExit(
+                            this.bundleNode, slot, primary.get3DDataValue(), maxExits) >= 0) {
+                        linkedCount++;
+                    }
+                }
+            }
+
+            // 3. Bind a second valid external target (e.g. 1-block tray directly between two racks).
+            if (linkedCount < 2) {
+                for (Direction dir : AUTO_DOCK_ORDER) {
+                    if (linkedCount >= 2) {
+                        break;
+                    }
+                    int di = dir.get3DDataValue();
+                    if (strand.isLinked(di) || isSideDisconnected(dir)) {
+                        continue;
+                    }
+                    BlockPos nbPos = this.worldPosition.relative(dir);
+                    if (!isValidExternalTarget(nbPos, dir, spec.domain())) {
+                        continue;
+                    }
+                    int maxExits = resolveMaxExternalExits(this.level, nbPos, dir.getOpposite(), spec.domain());
+                    if (TrayPullPathfinder.bindStrandToExternalExit(this.bundleNode, slot, di, maxExits) >= 0) {
+                        linkedCount++;
+                    }
+                }
             }
         }
+
         onStrandsMutated();
+        refreshAdjacentStandaloneCables(this.level, this.worldPosition);
         return slot;
+    }
+
+    private static void refreshAdjacentStandaloneCables(@Nullable Level level, BlockPos pos) {
+        if (level == null || level.isClientSide()) {
+            return;
+        }
+        for (Direction dir : Direction.values()) {
+            BlockPos nbPos = pos.relative(dir);
+            if (level.isLoaded(nbPos)) {
+                BlockState nbState = level.getBlockState(nbPos);
+                if (nbState.getBlock() instanceof StandaloneCableBlock scb) {
+                    scb.refreshConnectionsAndDockTrays(level, nbPos);
+                }
+            }
+        }
     }
 
     /**
@@ -389,10 +701,30 @@ public class CableTrayBlockEntity extends BlockEntity {
             @Nullable Direction startExternalDir,
             @Nullable Direction endExternalDir
     ) {
+        Direction resolvedStart = startExternalDir;
+        Direction resolvedEnd = endExternalDir;
+        if (path != null && path.length > 0) {
+            BlockPos startPos = unpackPos(path[0]);
+            if (level.isLoaded(startPos) && level.getBlockEntity(startPos) instanceof CableTrayBlockEntity startTray) {
+                resolvedStart = startTray.resolveEffectiveExternalFace(startExternalDir, paletteId);
+            }
+            BlockPos endPos = unpackPos(path[path.length - 1]);
+            if (level.isLoaded(endPos) && level.getBlockEntity(endPos) instanceof CableTrayBlockEntity endTray) {
+                resolvedEnd = endTray.resolveEffectiveExternalFace(endExternalDir, paletteId);
+            }
+        }
         LevelTrayGridAccess grid = new LevelTrayGridAccess(level);
-        int startDir = startExternalDir != null ? startExternalDir.get3DDataValue() : -1;
-        int endDir = endExternalDir != null ? endExternalDir.get3DDataValue() : -1;
-        return TrayPullPathfinder.commitPulledStrandPath(path, paletteId, requestedCount, startDir, endDir, grid);
+        int startDir = resolvedStart != null ? resolvedStart.get3DDataValue() : -1;
+        int endDir = resolvedEnd != null ? resolvedEnd.get3DDataValue() : -1;
+        TrayPullPathfinder.PullResult result =
+                TrayPullPathfinder.commitPulledStrandPath(path, paletteId, requestedCount, startDir, endDir, grid);
+        if (result.isSuccess() && path != null && path.length > 0) {
+            refreshAdjacentStandaloneCables(level, unpackPos(path[0]));
+            if (path.length > 1) {
+                refreshAdjacentStandaloneCables(level, unpackPos(path[path.length - 1]));
+            }
+        }
+        return result;
     }
 
     public static boolean areTwoNodesAlreadyConnected(Level level, BlockPos nodeA, BlockPos nodeB) {

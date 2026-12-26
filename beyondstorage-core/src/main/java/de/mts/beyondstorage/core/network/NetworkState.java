@@ -369,7 +369,9 @@ public final class NetworkState {
         final long coolantKey = this.dielectricCoolantKey;
         for (int i = 0; i < rCount; i++) {
             RackState rack = rackArr[i];
-            if (!rack.hasCoolingTower() || !powered) {
+            boolean rackPowered = powered && !rack.isPowerIsolated();
+            boolean towerPowered = rackPowered || rack.isTowerExternallyPowered();
+            if (!rack.hasCoolingTower() || !towerPowered) {
                 changed |= rack.updateExternalCoolingState(CoolingMode.OFF, 0);
             } else if (isBatchTick) {
                 int batchMb = rack.getExternalCoolantBatchMb();
@@ -404,13 +406,15 @@ public final class NetworkState {
         int targetSeen = 0;
         for (int i = 0; i < rCount; i++) {
             RackState rack = rackArr[i];
+            boolean rackPowered = powered && !rack.isPowerIsolated();
+            boolean towerPowered = rackPowered || rack.isTowerExternallyPowered();
             int craftHeatShare = 0;
             if (totalCraftingHeat > 0 && (computeRackCount == 0 || rack.hasComputeOrGpuModules())) {
                 craftHeatShare = heatPerRack + (targetSeen < heatRemainder ? 1 : 0);
                 targetSeen++;
             }
             int extraHeat = saturatingAddInt(rack.getExtraComputeHeatHu(), craftHeatShare);
-            changed |= rack.updateThermalSnapshot(this.storagePool, powered, extraHeat);
+            changed |= rack.updateThermalSnapshot(this.storagePool, rackPowered || (towerPowered && rack.getActiveExternalCoolingHu() > 0 && !rack.isPowerIsolated()), extraHeat);
             if (rack.hasComputeOrGpuModules()) {
                 effSum += rack.getLastEfficiency();
             }
@@ -422,6 +426,7 @@ public final class NetworkState {
         final double[] lastEffArr = this.lastConfiguredRackEff;
         for (int i = 0; i < rCount; i++) {
             RackState rack = rackArr[i];
+            boolean rackPowered = powered && !rack.isPowerIsolated();
             double rackEff = rack.getLastEfficiency();
             if (powerChanged || Double.compare(rackEff, lastEffArr[i]) != 0) {
                 lastEffArr[i] = rackEff;
@@ -430,7 +435,7 @@ public final class NetworkState {
                     if (mod != null && mod.getKind() == RackModuleKind.SERVER) {
                         long maxBw = mod.getMaxStorageBwUnitsPerTick();
                         if (maxBw > 0L) {
-                            long effectiveBw = !powered ? 0L : (long) Math.floor((double) maxBw * rackEff);
+                            long effectiveBw = !rackPowered ? 0L : (long) Math.floor((double) maxBw * rackEff);
                             this.storagePool.configureServerBandwidth(mod.getModuleId(), effectiveBw);
                         }
                     }
@@ -642,6 +647,10 @@ public final class NetworkState {
         return this.hasCreativePower;
     }
 
+    public boolean isRackPowered(RackState rack) {
+        return rack != null && rack.isEffectivelyPowered(this.powerGrid.isPowered());
+    }
+
     public long getRevision() {
         return this.revision;
     }
@@ -688,7 +697,8 @@ public final class NetworkState {
 
         for (int i = 0; i < rCount; i++) {
             RackState rack = rackArr[i];
-            if (rack.hasCoolingTower()) {
+            boolean isolated = rack.isPowerIsolated();
+            if (!isolated && rack.hasCoolingTower() && !rack.isTowerExternallyPowered()) {
                 feDemand = saturatingAdd(feDemand, rack.getExternalTowerFePerTick());
             }
             for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
@@ -696,13 +706,15 @@ public final class NetworkState {
                 if (mod == null) {
                     continue;
                 }
-                feDemand = saturatingAdd(feDemand, mod.getFePerTick());
+                if (!isolated) {
+                    feDemand = saturatingAdd(feDemand, mod.getFePerTick());
+                }
                 portsUsed = saturatingAddInt(portsUsed, mod.getPortsConsumed());
                 byte kind = mod.getKind();
                 if (kind == RackModuleKind.SWITCH) {
                     portsProvided = saturatingAddInt(portsProvided, mod.getPortsProvided());
                     bwPerTick = saturatingAdd(bwPerTick, mod.getBandwidthPerTick());
-                } else if (kind == RackModuleKind.POWER) {
+                } else if (kind == RackModuleKind.POWER && !isolated) {
                     upsCap = saturatingAdd(upsCap, mod.getEnergyCapacityFe());
                     upsIo = saturatingAdd(upsIo, mod.getEnergyIoPerTick());
                     if (mod.isCreativePower()) {

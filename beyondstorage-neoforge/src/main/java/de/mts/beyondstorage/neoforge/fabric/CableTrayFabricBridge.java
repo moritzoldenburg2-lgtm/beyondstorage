@@ -147,6 +147,84 @@ public final class CableTrayFabricBridge {
     private record CanonicalCollection(List<AggregatedLinkEdge> edges, Set<SourceKey> traversedTrays) {
     }
 
+    public static void onStandaloneCableChanged(Level level, BlockPos pos) {
+        if (level.isClientSide()) {
+            return;
+        }
+        // Refresh any adjacent cable trays whose runs may dock into this standalone cable.
+        for (Direction dir : Direction.values()) {
+            BlockPos nbPos = pos.relative(dir);
+            if (level.isLoaded(nbPos) && level.getBlockEntity(nbPos) instanceof CableTrayBlockEntity) {
+                onTrayTopologyChanged(level, nbPos);
+            }
+        }
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime != null) {
+            runtime.markFabricDirty();
+        }
+    }
+
+    private record EndpointResolution(BlockPos pos, long effectiveCapacityMbps) {
+    }
+
+    private static @Nullable EndpointResolution resolveEndpointThroughStandalone(
+            Level level,
+            BlockPos firstStepPos,
+            Direction cameFromDir,
+            long initialCapacityMbps
+    ) {
+        if (!level.isLoaded(firstStepPos)) {
+            return new EndpointResolution(firstStepPos, initialCapacityMbps);
+        }
+        if (!(level.getBlockEntity(firstStepPos) instanceof de.mts.beyondstorage.neoforge.cabling.StandaloneCableBlockEntity)) {
+            return new EndpointResolution(firstStepPos, initialCapacityMbps);
+        }
+        BlockPos curPos = firstStepPos;
+        Direction prevDir = cameFromDir;
+        long minMbps = initialCapacityMbps;
+        Set<BlockPos> seen = new HashSet<>();
+        for (int hop = 0; hop < MAX_TRACE_HOPS; hop++) {
+            if (!seen.add(curPos) || !level.isLoaded(curPos)) {
+                return null;
+            }
+            if (!(level.getBlockEntity(curPos) instanceof de.mts.beyondstorage.neoforge.cabling.StandaloneCableBlockEntity sc)) {
+                return new EndpointResolution(curPos, minMbps);
+            }
+            de.mts.beyondstorage.core.cabling.CableSpec spec = sc.getSpec();
+            if (spec == null || !spec.domain().isData()) {
+                return null;
+            }
+            minMbps = Math.min(minMbps, spec.capacityMbps());
+            BlockPos nextPos = null;
+            Direction nextPrev = null;
+            for (Direction dir : Direction.values()) {
+                if (dir == prevDir || sc.isSideDisconnected(dir)) {
+                    continue;
+                }
+                BlockPos cand = curPos.relative(dir);
+                if (!level.isLoaded(cand)) {
+                    continue;
+                }
+                if (level.getBlockEntity(cand) instanceof de.mts.beyondstorage.neoforge.cabling.StandaloneCableBlockEntity other
+                        && other.isDataCable() && !other.isSideDisconnected(dir.getOpposite())) {
+                    nextPos = cand;
+                    nextPrev = dir.getOpposite();
+                    break;
+                }
+                if (level.getBlockState(cand).getBlock() instanceof de.mts.beyondstorage.neoforge.block.ServerRackBlock
+                        || level.getBlockState(cand).is(de.mts.beyondstorage.neoforge.registry.ModTags.Blocks.NETWORK_NODES)) {
+                    return new EndpointResolution(cand, minMbps);
+                }
+            }
+            if (nextPos == null) {
+                return null;
+            }
+            curPos = nextPos;
+            prevDir = nextPrev;
+        }
+        return null;
+    }
+
     private static CanonicalCollection collectCanonicalEdgesFromTray(
             Level level,
             String dimKey,
@@ -187,10 +265,17 @@ public final class CableTrayFabricBridge {
                 }
                 traversed.addAll(runTrays);
 
-                BlockPos startEndpointPos = originPos.relative(Direction.from3DDataValue(dir));
-                BlockPos endEndpointPos = farEnd.trayPos.relative(Direction.from3DDataValue(farEnd.externalDir));
-                long packedStart = CableTrayBlockEntity.packPos(startEndpointPos);
-                long packedEnd = CableTrayBlockEntity.packPos(endEndpointPos);
+                Direction startDir = Direction.from3DDataValue(dir);
+                Direction endDir = Direction.from3DDataValue(farEnd.externalDir);
+                EndpointResolution startRes = resolveEndpointThroughStandalone(
+                        level, originPos.relative(startDir), startDir.getOpposite(), capacityMbps);
+                EndpointResolution endRes = resolveEndpointThroughStandalone(
+                        level, farEnd.trayPos.relative(endDir), endDir.getOpposite(), capacityMbps);
+                if (startRes == null || endRes == null) {
+                    continue;
+                }
+                long packedStart = CableTrayBlockEntity.packPos(startRes.pos());
+                long packedEnd = CableTrayBlockEntity.packPos(endRes.pos());
                 if (packedStart == packedEnd) {
                     continue;
                 }
@@ -199,6 +284,7 @@ public final class CableTrayFabricBridge {
                 if (nodeA == nodeB) {
                     continue;
                 }
+                long effectiveMbps = Math.min(startRes.effectiveCapacityMbps(), endRes.effectiveCapacityMbps());
                 EndpointPair pair = nodeA < nodeB ? new EndpointPair(nodeA, nodeB) : new EndpointPair(nodeB, nodeA);
                 if (lagByPair == null) {
                     lagByPair = new LinkedHashMap<>();
@@ -208,7 +294,7 @@ public final class CableTrayFabricBridge {
                         p -> new AggregatedLinkEdge(p.nodeA(), p.nodeB())
                 );
                 // Enforces AggregatedLinkEdge.MAX_LAG_MEMBERS (8) automatically.
-                edge.addMember(capacityMbps);
+                edge.addMember(effectiveMbps);
             }
         }
 

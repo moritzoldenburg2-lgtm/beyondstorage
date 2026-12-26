@@ -403,9 +403,9 @@ public final class RackDirectInteractionService {
         NetworkState state = net.getState();
         state.forceRefreshTopology();
         StoragePool pool = state.getStoragePool();
-        boolean powered = state.getPowerGrid().isPowered();
+        boolean powered = state.isRackPowered(rack);
         int currentHeat = rack.getCurrentHeatHu(pool, rack.getExtraComputeHeatHu());
-        int coolingCap = rack.getTotalCoolingCapacityHu(powered);
+        int coolingCap = rack.getTotalCoolingCapacityHu(powered || rack.isTowerExternallyPowered());
         boolean throttled = powered && currentHeat > coolingCap && currentHeat > 0;
 
         int sanitizedKvmMask = 0;
@@ -470,8 +470,9 @@ public final class RackDirectInteractionService {
         for (int i = 0; i < state.getRackCount(); i++) {
             RackState r = state.getRackAt(i);
             if (r.getModuleAtBaseU(baseU) == spec) {
+                powered = state.isRackPowered(r);
                 currentHeat = r.getCurrentHeatHu(pool, r.getExtraComputeHeatHu());
-                coolingCap = r.getTotalCoolingCapacityHu(powered);
+                coolingCap = r.getTotalCoolingCapacityHu(powered || r.isTowerExternallyPowered());
                 break;
             }
         }

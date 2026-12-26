@@ -151,6 +151,13 @@ public final class ModTextureProvider implements DataProvider {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cable_white.png"), drawCableWhite()));
             } else if ("cable_tray".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cable_tray.png"), CableAndTrayIconDrawer.drawCableTrayBlock()));
+                for (de.mts.beyondstorage.core.cabling.CableSpec spec : de.mts.beyondstorage.core.cabling.CablePalette.allSpecs()) {
+                    tasks.add(savePng(
+                            cachedOutput,
+                            texturesRoot.resolve("block/cable_" + spec.id() + ".png"),
+                            CableAndTrayIconDrawer.drawCableSheathBlock(spec)
+                    ));
+                }
             } else if ("machine_gate".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/machine_gate.png"), drawMachineGateSide()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/machine_gate_plate.png"), drawMachineGatePlate()));

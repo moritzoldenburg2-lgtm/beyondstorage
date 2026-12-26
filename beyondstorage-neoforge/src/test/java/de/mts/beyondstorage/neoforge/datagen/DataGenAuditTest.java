@@ -50,7 +50,7 @@ class DataGenAuditTest {
     private static final Path GENERATED_ROOT = Path.of("src/generated/resources");
 
     private static final List<String> GAMEPLAY_BLOCKS = List.of(
-            "server_rack", "toploader_drawer", "cooling_tower", "active_cooling_tower", "network_cable", "cable_tray", "machine_gate", "terminal", "access_point",
+            "server_rack", "toploader_drawer", "cooling_tower", "active_cooling_tower", "network_cable", "cable_tray", "standalone_cable", "machine_gate", "terminal", "access_point",
             "server_bench", "research_bay", "wafer_press", "condensate_extractor",
             "silica_matrix", "silicon_stalactite", "condensate_basin", "silicate_ore", "deepslate_silicate_ore",
             "creative_item_pool", "creative_item_drain"
@@ -922,12 +922,12 @@ class DataGenAuditTest {
 
     @Test
     void lootTablesWorldgenModelsTexturesAndLangAreComplete() throws IOException {
-        // 1. Loot tables for all 16 non-proxy gameplay blocks (toploader_drawer has NO loot table)
+        // 1. Loot tables for all non-proxy gameplay blocks (toploader_drawer and standalone_cable have NO loot tables)
         Path lootDir = GENERATED_ROOT.resolve("data/beyondstorage/loot_table/blocks");
         for (String block : GAMEPLAY_BLOCKS) {
             Path file = lootDir.resolve(block + ".json");
-            if ("toploader_drawer".equals(block)) {
-                assertFalse(Files.exists(file), "Technical proxy block toploader_drawer must NOT have a loot table");
+            if ("toploader_drawer".equals(block) || "standalone_cable".equals(block)) {
+                assertFalse(Files.exists(file), "Block " + block + " must NOT have a loot table");
             } else {
                 assertTrue(Files.isRegularFile(file), "Missing loot table for block: " + block);
             }
@@ -978,10 +978,10 @@ class DataGenAuditTest {
         }
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/neoforge/biome_modifier/add_silicate_ores.json")));
 
-        // 3. Blockstates (20 gameplay + 3 fluid blocks = 23) and client item defs (738)
+        // 3. Blockstates (21 gameplay + 3 fluid blocks = 24) and client item defs (738)
         Path blockstatesDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
         List<Path> blockstates = listJsonFiles(blockstatesDir);
-        assertEquals(23, blockstates.size(), "Expected 23 blockstates (20 gameplay + 3 fluid blocks)");
+        assertEquals(24, blockstates.size(), "Expected 24 blockstates (21 gameplay + 3 fluid blocks)");
         for (String block : GAMEPLAY_BLOCKS) {
             assertTrue(Files.isRegularFile(blockstatesDir.resolve(block + ".json")), "Missing blockstate: " + block);
         }
@@ -999,8 +999,12 @@ class DataGenAuditTest {
         assertEquals(738, itemDefs.size(), "Expected 738 client item definitions (220 legacy + 518 catalog SKUs)");
         assertFalse(Files.exists(itemsDir.resolve("toploader_drawer.json")),
                 "Technical proxy block toploader_drawer must NOT have a client item definition");
+        assertFalse(Files.exists(itemsDir.resolve("standalone_cable.json")),
+                "standalone_cable must NOT have a separate client item definition");
         assertFalse(Files.exists(GENERATED_ROOT.resolve("data/beyondstorage/recipe/toploader_drawer.json")),
                 "Technical proxy block toploader_drawer must NOT have a recipe");
+        assertFalse(Files.exists(GENERATED_ROOT.resolve("data/beyondstorage/recipe/standalone_cable.json")),
+                "standalone_cable must NOT have a recipe");
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/recipe/power_module_16u.json")),
                 "power_module_16u must have a survival recipe");
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/recipe/cable_tray.json")),
@@ -1084,6 +1088,16 @@ class DataGenAuditTest {
                 "item/machine_gate.png",
                 "block/network_cable_collar.png",
                 "block/cable_white.png",
+                "block/cable_tray.png",
+                "block/cable_cat_6a_10g.png",
+                "block/cable_cat_7_25g.png",
+                "block/cable_dac_100g.png",
+                "block/cable_fiber_om4_100g.png",
+                "block/cable_fiber_os2_100g.png",
+                "block/cable_mpo_400g.png",
+                "block/cable_osfp_800g.png",
+                "block/cable_power_cable_230v.png",
+                "block/cable_power_cable_48v_dc.png",
                 "block/machine_gate_plate.png",
                 "block/access_point_side.png"
         )) {
@@ -1196,6 +1210,8 @@ class DataGenAuditTest {
                 "creative_item_drain must be listed in beyondstorage:network_nodes block tag");
         assertFalse(networkNodesTag.contains("beyondstorage:cable_tray"),
                 "cable_tray must NOT be listed in beyondstorage:network_nodes block tag");
+        assertFalse(networkNodesTag.contains("beyondstorage:standalone_cable"),
+                "standalone_cable must NOT be listed in beyondstorage:network_nodes block tag");
     }
 
     @Test

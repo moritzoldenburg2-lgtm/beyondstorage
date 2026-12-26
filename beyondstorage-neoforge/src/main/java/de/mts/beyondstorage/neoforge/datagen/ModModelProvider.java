@@ -80,6 +80,9 @@ public final class ModModelProvider extends ModelProvider {
         // 3b. Cable Tray (dynamic BER geometry + particle model + 3D U-channel item model)
         registerCableTray(blockModels);
 
+        // 3c. Standalone Cable (dynamic chunk-mesh model, no BlockItem)
+        registerStandaloneCable(blockModels);
+
         // 4. Machine Gate (6-way clamp + neck x 4 status LEDs; flat bus icon item model)
         registerMachineGate(blockModels);
         itemModels.generateFlatItem(ModItems.MACHINE_GATE.get(), ModelTemplates.FLAT_ITEM);
@@ -122,6 +125,7 @@ public final class ModModelProvider extends ModelProvider {
                     || block == ModBlocks.ACTIVE_COOLING_TOWER.get()
                     || block == ModBlocks.NETWORK_CABLE.get()
                     || block == ModBlocks.CABLE_TRAY.get()
+                    || block == ModBlocks.STANDALONE_CABLE.get()
                     || block == ModBlocks.MACHINE_GATE.get()
                     || block == ModBlocks.ACCESS_POINT.get()
                     || block == ModBlocks.CONDENSATE_EXTRACTOR.get()
@@ -379,6 +383,17 @@ public final class ModModelProvider extends ModelProvider {
         }
         blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(tray).with(dispatch));
         blockModels.registerSimpleItemModel(tray, invId);
+    }
+
+    private void registerStandaloneCable(BlockModelGenerators blockModels) {
+        Block cable = ModBlocks.STANDALONE_CABLE.get();
+        blockModels.blockStateOutput.accept(
+                MultiVariantGenerator.dispatch(
+                        cable,
+                        MultiVariant.of(new CustomBlockStateModelBuilder.Simple(
+                                new de.mts.beyondstorage.neoforge.client.model.StandaloneCableDynamicModel.Unbaked()))
+                )
+        );
     }
 
     private static JsonObject buildCableTrayParticleModel(String trayTex) {

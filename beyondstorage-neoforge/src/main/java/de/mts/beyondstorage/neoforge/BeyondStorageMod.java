@@ -45,6 +45,7 @@ public class BeyondStorageMod {
                 de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog.allSwitchLinkSpecs()
         );
         de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity.setTypeSupplier(ModBlockEntities.CABLE_TRAY);
+        de.mts.beyondstorage.neoforge.cabling.StandaloneCableBlockEntity.setTypeSupplier(ModBlockEntities.STANDALONE_CABLE);
         de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity.setCableItemResolver(id -> {
             String path = de.mts.beyondstorage.neoforge.cabling.CableTypeRegistry.getItemPath(id);
             if (path == null) {
@@ -64,7 +65,19 @@ public class BeyondStorageMod {
             };
         });
         de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity.setOnTopologyChangedListener(
-                de.mts.beyondstorage.neoforge.fabric.CableTrayFabricBridge::onTrayTopologyChanged
+                de.mts.beyondstorage.neoforge.runtime.CableTopologyCoordinator::onTrayChanged
+        );
+        de.mts.beyondstorage.neoforge.cabling.StandaloneCableBlockEntity.setOnTopologyChangedListener(
+                de.mts.beyondstorage.neoforge.runtime.CableTopologyCoordinator::onStandaloneChanged
+        );
+        de.mts.beyondstorage.neoforge.cabling.StandaloneCableBlockEntity.setExternalEnergySink(
+                de.mts.beyondstorage.neoforge.runtime.CableTopologyCoordinator::receiveExternalFeAtCable
+        );
+        de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity.setExternalEnergySink(
+                de.mts.beyondstorage.neoforge.runtime.CableTopologyCoordinator::receiveExternalFeAtTray
+        );
+        de.mts.beyondstorage.neoforge.blockentity.ActiveCoolingTowerBlockEntity.setExternalEnergySink(
+                de.mts.beyondstorage.neoforge.runtime.CableTopologyCoordinator::receiveExternalFeAtTower
         );
         ModCreativeTabs.register(modEventBus);
         ModDatapackRegistries.register(modEventBus);
