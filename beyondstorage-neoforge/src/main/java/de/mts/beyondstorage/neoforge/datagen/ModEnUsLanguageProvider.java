@@ -641,6 +641,39 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.rack.badge_creative", "CREATIVE POWER");
         add("beyondstorage.ui.power.infinite", "INFINITE");
         add("beyondstorage.tooltip.power.creative_infinite", "CREATIVE · INFINITE FE/t");
+
+        // Addon: Creative Benchmark Blocks
+        add("beyondstorage.ui.benchmark.creative_badge", "CREATIVE");
+        add("beyondstorage.ui.benchmark.mode.pool", "SOURCE");
+        add("beyondstorage.ui.benchmark.mode.drain", "VOID DRAIN");
+        add("beyondstorage.ui.benchmark.net_prefix", "NET #%s");
+        add("beyondstorage.ui.benchmark.standalone", "STANDALONE");
+        add("beyondstorage.ui.benchmark.section_throughput", "LIVE THROUGHPUT");
+        add("beyondstorage.ui.benchmark.section_filter", "TARGET FILTER");
+        add("beyondstorage.ui.benchmark.kpi_rate", "RATE");
+        add("beyondstorage.ui.benchmark.kpi_peak", "PEAK");
+        add("beyondstorage.ui.benchmark.kpi_total", "TOTAL");
+        add("beyondstorage.ui.benchmark.btn_clear", "CLEAR");
+        add("beyondstorage.ui.benchmark.btn_reset", "RESET");
+        add("beyondstorage.ui.benchmark.direct_on", "DIRECT CABLE: ON");
+        add("beyondstorage.ui.benchmark.direct_off", "DIRECT CABLE: OFF");
+        add("beyondstorage.ui.benchmark.label_cap", "RATE CAP:");
+        add("beyondstorage.ui.benchmark.wildcard_all", "Wildcard (All items)");
+        add("beyondstorage.ui.benchmark.pool_empty_hint", "Set filter item");
+        add("beyondstorage.ui.benchmark.status.idle", "IDLE");
+        add("beyondstorage.ui.benchmark.status.nominal", "NOMINAL");
+        add("beyondstorage.ui.benchmark.status.switch_bw", "SWITCH BW LIMIT");
+        add("beyondstorage.ui.benchmark.status.drive_bw", "DRIVE BW LIMIT");
+        add("beyondstorage.ui.benchmark.status.storage_full", "STORAGE FULL");
+        add("beyondstorage.ui.benchmark.status.storage_empty", "STORAGE EMPTY");
+        add("beyondstorage.ui.benchmark.status.rate_capped", "RATE CAPPED");
+        add("beyondstorage.ui.benchmark.status.no_power", "NO POWER");
+        add("beyondstorage.ui.benchmark.status.port_deficit", "PORT DEFICIT");
+        add("beyondstorage.ui.benchmark.status.capability_active", "PIPE ACTIVE");
+        add("beyondstorage.tooltip.benchmark.creative_header", "CREATIVE · BENCHMARK TOOL");
+        add("beyondstorage.tooltip.benchmark.pool_desc", "Infinite virtual item source (Ingress)");
+        add("beyondstorage.tooltip.benchmark.drain_desc", "Infinite item void drain (Egress)");
+        add("beyondstorage.tooltip.benchmark.zero_overhead", "0 Switch-Ports · 0 FE/t");
     }
 
     static String humanize(String path) {

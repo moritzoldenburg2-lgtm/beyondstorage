@@ -52,7 +52,8 @@ class DataGenAuditTest {
     private static final List<String> GAMEPLAY_BLOCKS = List.of(
             "server_rack", "toploader_drawer", "cooling_tower", "active_cooling_tower", "network_cable", "machine_gate", "terminal", "access_point",
             "server_bench", "research_bay", "wafer_press", "condensate_extractor",
-            "silica_matrix", "silicon_stalactite", "condensate_basin", "silicate_ore", "deepslate_silicate_ore"
+            "silica_matrix", "silicon_stalactite", "condensate_basin", "silicate_ore", "deepslate_silicate_ore",
+            "creative_item_pool", "creative_item_drain"
     );
 
     private static final List<String> FLUID_IDS = List.of(
@@ -65,7 +66,9 @@ class DataGenAuditTest {
             "beyondstorage:server_3u",
             "beyondstorage:server_4u",
             "beyondstorage:silicon_stalactite",
-            "beyondstorage:power_module_creative_8u"
+            "beyondstorage:power_module_creative_8u",
+            "beyondstorage:creative_item_pool",
+            "beyondstorage:creative_item_drain"
     );
 
     private static final List<String> EXPECTED_RESEARCH_PROFILES = List.of(
@@ -544,7 +547,38 @@ class DataGenAuditTest {
             "beyondstorage.ui.toploader.tooltip_no_port",
             "beyondstorage.ui.rack.badge_creative",
             "beyondstorage.ui.power.infinite",
-            "beyondstorage.tooltip.power.creative_infinite"
+            "beyondstorage.tooltip.power.creative_infinite",
+            "beyondstorage.ui.benchmark.creative_badge",
+            "beyondstorage.ui.benchmark.mode.pool",
+            "beyondstorage.ui.benchmark.mode.drain",
+            "beyondstorage.ui.benchmark.net_prefix",
+            "beyondstorage.ui.benchmark.standalone",
+            "beyondstorage.ui.benchmark.section_throughput",
+            "beyondstorage.ui.benchmark.section_filter",
+            "beyondstorage.ui.benchmark.kpi_rate",
+            "beyondstorage.ui.benchmark.kpi_peak",
+            "beyondstorage.ui.benchmark.kpi_total",
+            "beyondstorage.ui.benchmark.btn_clear",
+            "beyondstorage.ui.benchmark.btn_reset",
+            "beyondstorage.ui.benchmark.direct_on",
+            "beyondstorage.ui.benchmark.direct_off",
+            "beyondstorage.ui.benchmark.label_cap",
+            "beyondstorage.ui.benchmark.wildcard_all",
+            "beyondstorage.ui.benchmark.pool_empty_hint",
+            "beyondstorage.ui.benchmark.status.idle",
+            "beyondstorage.ui.benchmark.status.nominal",
+            "beyondstorage.ui.benchmark.status.switch_bw",
+            "beyondstorage.ui.benchmark.status.drive_bw",
+            "beyondstorage.ui.benchmark.status.storage_full",
+            "beyondstorage.ui.benchmark.status.storage_empty",
+            "beyondstorage.ui.benchmark.status.rate_capped",
+            "beyondstorage.ui.benchmark.status.no_power",
+            "beyondstorage.ui.benchmark.status.port_deficit",
+            "beyondstorage.ui.benchmark.status.capability_active",
+            "beyondstorage.tooltip.benchmark.creative_header",
+            "beyondstorage.tooltip.benchmark.pool_desc",
+            "beyondstorage.tooltip.benchmark.drain_desc",
+            "beyondstorage.tooltip.benchmark.zero_overhead"
     );
 
     private static Identifier id(String path) {
@@ -886,6 +920,15 @@ class DataGenAuditTest {
         assertFalse(apLoot.contains("network_id"), "access_point loot table must never leak network_id");
         assertFalse(apLoot.contains("networkId"), "access_point loot table must never leak networkId");
 
+        for (String benchBlock : List.of("creative_item_pool", "creative_item_drain")) {
+            String benchLoot = Files.readString(lootDir.resolve(benchBlock + ".json"), StandardCharsets.UTF_8);
+            assertTrue(benchLoot.contains("beyondstorage:creative_benchmark_config"),
+                    benchBlock + " loot table must copy beyondstorage:creative_benchmark_config");
+            assertFalse(benchLoot.contains("network_id"), benchBlock + " loot table must never leak network_id");
+            assertFalse(benchLoot.contains("networkId"), benchBlock + " loot table must never leak networkId");
+            assertFalse(benchLoot.contains("throughput"), benchBlock + " loot table must never leak throughput");
+        }
+
         String stalactiteLoot = Files.readString(lootDir.resolve("silicon_stalactite.json"), StandardCharsets.UTF_8);
         assertTrue(stalactiteLoot.contains("\"age\": \"2\""), "silicon_stalactite must require age == 2");
         assertTrue(stalactiteLoot.contains("beyondstorage:raw_silicate"), "silicon_stalactite must drop raw_silicate");
@@ -903,10 +946,10 @@ class DataGenAuditTest {
         }
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/neoforge/biome_modifier/add_silicate_ores.json")));
 
-        // 3. Blockstates (17 gameplay + 3 fluid blocks = 20) and client item defs (208)
+        // 3. Blockstates (19 gameplay + 3 fluid blocks = 22) and client item defs (210)
         Path blockstatesDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
         List<Path> blockstates = listJsonFiles(blockstatesDir);
-        assertEquals(20, blockstates.size(), "Expected 20 blockstates (17 gameplay + 3 fluid blocks)");
+        assertEquals(22, blockstates.size(), "Expected 22 blockstates (19 gameplay + 3 fluid blocks)");
         for (String block : GAMEPLAY_BLOCKS) {
             assertTrue(Files.isRegularFile(blockstatesDir.resolve(block + ".json")), "Missing blockstate: " + block);
         }
@@ -921,7 +964,7 @@ class DataGenAuditTest {
 
         Path itemsDir = GENERATED_ROOT.resolve("assets/beyondstorage/items");
         List<Path> itemDefs = listJsonFiles(itemsDir);
-        assertEquals(208, itemDefs.size(), "Expected 208 client item definitions");
+        assertEquals(210, itemDefs.size(), "Expected 210 client item definitions");
         assertFalse(Files.exists(itemsDir.resolve("toploader_drawer.json")),
                 "Technical proxy block toploader_drawer must NOT have a client item definition");
         assertFalse(Files.exists(GENERATED_ROOT.resolve("data/beyondstorage/recipe/toploader_drawer.json")),
@@ -930,6 +973,10 @@ class DataGenAuditTest {
                 "power_module_16u must have a survival recipe");
         assertFalse(Files.exists(GENERATED_ROOT.resolve("data/beyondstorage/recipe/power_module_creative_8u.json")),
                 "power_module_creative_8u must NOT have a recipe");
+        assertFalse(Files.exists(GENERATED_ROOT.resolve("data/beyondstorage/recipe/creative_item_pool.json")),
+                "creative_item_pool must NOT have a recipe");
+        assertFalse(Files.exists(GENERATED_ROOT.resolve("data/beyondstorage/recipe/creative_item_drain.json")),
+                "creative_item_drain must NOT have a recipe");
 
         // 4. Every beyondstorage: texture referenced by any model JSON exists as a valid 16x16 PNG
         Path modelsDir = GENERATED_ROOT.resolve("assets/beyondstorage/models");
@@ -1098,6 +1145,10 @@ class DataGenAuditTest {
         );
         assertTrue(networkNodesTag.contains("beyondstorage:research_bay"),
                 "research_bay must be listed in beyondstorage:network_nodes block tag");
+        assertTrue(networkNodesTag.contains("beyondstorage:creative_item_pool"),
+                "creative_item_pool must be listed in beyondstorage:network_nodes block tag");
+        assertTrue(networkNodesTag.contains("beyondstorage:creative_item_drain"),
+                "creative_item_drain must be listed in beyondstorage:network_nodes block tag");
     }
 
     @Test

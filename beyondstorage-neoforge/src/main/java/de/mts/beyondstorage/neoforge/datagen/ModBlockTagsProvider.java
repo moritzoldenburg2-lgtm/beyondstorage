@@ -37,7 +37,9 @@ public final class ModBlockTagsProvider extends BlockTagsProvider {
                 ModBlocks.SILICON_STALACTITE.get(),
                 ModBlocks.CONDENSATE_BASIN.get(),
                 ModBlocks.SILICATE_ORE.get(),
-                ModBlocks.DEEPSLATE_SILICATE_ORE.get()
+                ModBlocks.DEEPSLATE_SILICATE_ORE.get(),
+                ModBlocks.CREATIVE_ITEM_POOL.get(),
+                ModBlocks.CREATIVE_ITEM_DRAIN.get()
         );
 
         tag(BlockTags.NEEDS_STONE_TOOL).add(
@@ -76,7 +78,9 @@ public final class ModBlockTagsProvider extends BlockTagsProvider {
                 ModBlocks.ACCESS_POINT.get(),
                 ModBlocks.CONDENSATE_EXTRACTOR.get(),
                 ModBlocks.RESEARCH_BAY.get(),
-                ModBlocks.SERVER_BENCH.get()
+                ModBlocks.SERVER_BENCH.get(),
+                ModBlocks.CREATIVE_ITEM_POOL.get(),
+                ModBlocks.CREATIVE_ITEM_DRAIN.get()
         );
     }
 }

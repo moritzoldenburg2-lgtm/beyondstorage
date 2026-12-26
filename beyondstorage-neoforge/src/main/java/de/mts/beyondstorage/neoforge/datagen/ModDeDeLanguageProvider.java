@@ -48,6 +48,8 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add(ModBlocks.CONDENSATE_BASIN.get(), "Kondensat-Becken");
         add(ModBlocks.SILICATE_ORE.get(), "Silikaterz");
         add(ModBlocks.DEEPSLATE_SILICATE_ORE.get(), "Tiefenschiefer-Silikaterz");
+        add(ModBlocks.CREATIVE_ITEM_POOL.get(), "Kreativ-Item-Pool");
+        add(ModBlocks.CREATIVE_ITEM_DRAIN.get(), "Kreativ-Item-Drain");
 
         // Fluid blocks
         add(ModFluids.LIQUID_MONOSILICON_BLOCK.get(), "Flüssiges Monosilizium");
@@ -624,6 +626,39 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.rack.badge_creative", "KREATIV-STROM");
         add("beyondstorage.ui.power.infinite", "UNENDLICH");
         add("beyondstorage.tooltip.power.creative_infinite", "KREATIV · UNENDLICH FE/t");
+
+        // Addon: Creative Benchmark Blocks
+        add("beyondstorage.ui.benchmark.creative_badge", "KREATIV");
+        add("beyondstorage.ui.benchmark.mode.pool", "QUELLE");
+        add("beyondstorage.ui.benchmark.mode.drain", "VOID-DRAIN");
+        add("beyondstorage.ui.benchmark.net_prefix", "NETZ #%s");
+        add("beyondstorage.ui.benchmark.standalone", "ISOLIERT");
+        add("beyondstorage.ui.benchmark.section_throughput", "LIVE-DURCHSATZ");
+        add("beyondstorage.ui.benchmark.section_filter", "ZIELFILTER");
+        add("beyondstorage.ui.benchmark.kpi_rate", "RATE");
+        add("beyondstorage.ui.benchmark.kpi_peak", "PEAK");
+        add("beyondstorage.ui.benchmark.kpi_total", "GESAMT");
+        add("beyondstorage.ui.benchmark.btn_clear", "LEEREN");
+        add("beyondstorage.ui.benchmark.btn_reset", "RESET");
+        add("beyondstorage.ui.benchmark.direct_on", "DIREKTKABEL: AN");
+        add("beyondstorage.ui.benchmark.direct_off", "DIREKTKABEL: AUS");
+        add("beyondstorage.ui.benchmark.label_cap", "LIMIT:");
+        add("beyondstorage.ui.benchmark.wildcard_all", "Wildcard (Alle Items)");
+        add("beyondstorage.ui.benchmark.pool_empty_hint", "Filter-Item setzen");
+        add("beyondstorage.ui.benchmark.status.idle", "BEREIT");
+        add("beyondstorage.ui.benchmark.status.nominal", "NOMINAL");
+        add("beyondstorage.ui.benchmark.status.switch_bw", "SWITCH-BW-LIMIT");
+        add("beyondstorage.ui.benchmark.status.drive_bw", "DRIVE-BW-LIMIT");
+        add("beyondstorage.ui.benchmark.status.storage_full", "SPEICHER VOLL");
+        add("beyondstorage.ui.benchmark.status.storage_empty", "SPEICHER LEER");
+        add("beyondstorage.ui.benchmark.status.rate_capped", "LIMITIERT");
+        add("beyondstorage.ui.benchmark.status.no_power", "KEIN STROM");
+        add("beyondstorage.ui.benchmark.status.port_deficit", "PORT-DEFIZIT");
+        add("beyondstorage.ui.benchmark.status.capability_active", "PIPE AKTIV");
+        add("beyondstorage.tooltip.benchmark.creative_header", "KREATIV · BENCHMARK-WERKZEUG");
+        add("beyondstorage.tooltip.benchmark.pool_desc", "Unendliche virtuelle Item-Quelle (Ingress)");
+        add("beyondstorage.tooltip.benchmark.drain_desc", "Unendlicher Item-Void-Drain (Egress)");
+        add("beyondstorage.tooltip.benchmark.zero_overhead", "0 Switch-Ports · 0 FE/t");
     }
 
     private static String translateItem(String path) {

@@ -346,4 +346,33 @@ public final class ClientPayloadHandlers {
     public static void clearServerBenchCache() {
         cachedServerBenchTelemetry = null;
     }
+
+    private static de.mts.beyondstorage.neoforge.network.@Nullable CreativeBenchmarkTelemetryPayload cachedBenchmarkTelemetry;
+
+    public static void handleCreativeBenchmarkTelemetry(
+            de.mts.beyondstorage.neoforge.network.CreativeBenchmarkTelemetryPayload payload,
+            IPayloadContext context
+    ) {
+        cachedBenchmarkTelemetry = payload;
+        de.mts.beyondstorage.neoforge.client.renderer.CreativeBenchmarkHudOverlay.applyTelemetry(payload);
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof de.mts.beyondstorage.neoforge.client.screen.CreativeBenchmarkScreen screen
+                && screen.getMenu().getBlockPos().equals(payload.pos())) {
+            screen.applyTelemetry(payload);
+        }
+    }
+
+    public static de.mts.beyondstorage.neoforge.network.@Nullable CreativeBenchmarkTelemetryPayload consumeCachedBenchmarkTelemetry(
+            BlockPos pos
+    ) {
+        de.mts.beyondstorage.neoforge.network.CreativeBenchmarkTelemetryPayload cached = cachedBenchmarkTelemetry;
+        return (cached != null && cached.pos().equals(pos)) ? cached : null;
+    }
+
+    public static void clearBenchmarkCache(BlockPos pos) {
+        de.mts.beyondstorage.neoforge.network.CreativeBenchmarkTelemetryPayload cached = cachedBenchmarkTelemetry;
+        if (cached != null && cached.pos().equals(pos)) {
+            cachedBenchmarkTelemetry = null;
+        }
+    }
 }

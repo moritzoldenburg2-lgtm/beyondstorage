@@ -69,6 +69,14 @@ public final class ModBlockEntities {
             BLOCK_ENTITIES.register("toploader_drawer",
                     () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.TopLoaderDrawerBlockEntity::new, ModBlocks.TOPLOADER_DRAWER.get()));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.CreativeItemPoolBlockEntity>> CREATIVE_ITEM_POOL =
+            BLOCK_ENTITIES.register("creative_item_pool",
+                    () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.CreativeItemPoolBlockEntity::new, ModBlocks.CREATIVE_ITEM_POOL.get()));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.CreativeItemDrainBlockEntity>> CREATIVE_ITEM_DRAIN =
+            BLOCK_ENTITIES.register("creative_item_drain",
+                    () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.CreativeItemDrainBlockEntity::new, ModBlocks.CREATIVE_ITEM_DRAIN.get()));
+
     private ModBlockEntities() {
     }
 
@@ -107,6 +115,16 @@ public final class ModBlockEntities {
                 Capabilities.Item.BLOCK,
                 WAFER_PRESS.get(),
                 (be, side) -> be.getAutomationItemHandler()
+        );
+        event.registerBlockEntity(
+                Capabilities.Item.BLOCK,
+                CREATIVE_ITEM_POOL.get(),
+                (be, side) -> be.getCapabilityItemHandler()
+        );
+        event.registerBlockEntity(
+                Capabilities.Item.BLOCK,
+                CREATIVE_ITEM_DRAIN.get(),
+                (be, side) -> be.getCapabilityItemHandler()
         );
     }
 }

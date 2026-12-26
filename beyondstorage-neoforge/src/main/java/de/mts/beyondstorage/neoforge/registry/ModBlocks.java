@@ -81,6 +81,14 @@ public final class ModBlocks {
             BLOCKS.registerSimpleBlock("deepslate_silicate_ore",
                     p -> p.strength(4.5f).requiresCorrectToolForDrops());
 
+    // Creative Benchmark Blocks (2, no recipe, 0 Switch-Ports, 0 FE/t)
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.CreativeItemPoolBlock> CREATIVE_ITEM_POOL =
+            BLOCKS.registerBlock("creative_item_pool", de.mts.beyondstorage.neoforge.block.CreativeItemPoolBlock::new,
+                    p -> p.strength(3.0f));
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.CreativeItemDrainBlock> CREATIVE_ITEM_DRAIN =
+            BLOCKS.registerBlock("creative_item_drain", de.mts.beyondstorage.neoforge.block.CreativeItemDrainBlock::new,
+                    p -> p.strength(3.0f));
+
     private ModBlocks() {
     }
 

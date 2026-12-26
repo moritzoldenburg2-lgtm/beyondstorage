@@ -2082,6 +2082,65 @@ public final class BeyondStorageRuntimeManager {
         return (id == null) ? 0L : id;
     }
 
+    public long internItemResource(
+            net.neoforged.neoforge.transfer.item.ItemResource resource,
+            net.minecraft.core.HolderLookup.Provider registries
+    ) {
+        return this.variantRegistry.internItemResource(resource, registries);
+    }
+
+    /**
+     * Executes one non-blocking direct-cable benchmark step while holding {@code simulationLock}.
+     *
+     * @return {@code -1L} when the lock is contended, {@code 0L} when standalone, or the attached
+     *         {@code networkId > 0L}.
+     */
+    public long tryRunBenchmarkStep(
+            NodePos pos,
+            byte mode,
+            long filterKey,
+            int maxItemsPerTick,
+            de.mts.beyondstorage.neoforge.benchmark.CreativeBenchmarkEngine engine
+    ) {
+        if (!this.simulationLock.tryLock()) {
+            return -1L;
+        }
+        try {
+            ManagedNetwork net = this.topology.getNetworkAt(pos);
+            if (net == null) {
+                engine.executeDirectPoolPush(null, filterKey, maxItemsPerTick);
+                return 0L;
+            }
+            NetworkState state = net.getState();
+            long transferred = (mode == de.mts.beyondstorage.neoforge.benchmark.BenchmarkMode.DRAIN_SINK)
+                    ? engine.executeDirectDrainPull(state, filterKey, maxItemsPerTick)
+                    : engine.executeDirectPoolPush(state, filterKey, maxItemsPerTick);
+            if (transferred > 0L) {
+                this.savedData.setDirty();
+            }
+            return net.getNetworkId();
+        } finally {
+            this.simulationLock.unlock();
+        }
+    }
+
+    /**
+     * Non-blocking lookup of the network ID attached to {@code pos}.
+     *
+     * @return {@code -1L} when contended, {@code 0L} when standalone, or {@code networkId > 0L}.
+     */
+    public long tryLookupBenchmarkNetworkId(NodePos pos) {
+        if (!this.simulationLock.tryLock()) {
+            return -1L;
+        }
+        try {
+            ManagedNetwork net = this.topology.getNetworkAt(pos);
+            return (net == null) ? 0L : net.getNetworkId();
+        } finally {
+            this.simulationLock.unlock();
+        }
+    }
+
     public long insertItemIntoNetwork(long networkId, ItemStack stack, net.minecraft.core.HolderLookup.Provider registries) {
         if (networkId <= 0L || stack.isEmpty()) {
             return 0L;

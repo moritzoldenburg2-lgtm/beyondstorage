@@ -61,5 +61,8 @@ public final class ModNetworking {
         registrar.playToClient(TopLoaderGridTelemetryPayload.TYPE, TopLoaderGridTelemetryPayload.STREAM_CODEC);
         registrar.playToServer(TopLoaderInspectPayload.Request.TYPE, TopLoaderInspectPayload.Request.STREAM_CODEC, TopLoaderInspectPayload.Request::handleOnServer);
         registrar.playToClient(TopLoaderInspectPayload.TYPE, TopLoaderInspectPayload.STREAM_CODEC);
+        registrar.playToClient(CreativeBenchmarkTelemetryPayload.TYPE, CreativeBenchmarkTelemetryPayload.STREAM_CODEC);
+        registrar.playToServer(CreativeBenchmarkActionPayload.TYPE, CreativeBenchmarkActionPayload.STREAM_CODEC, CreativeBenchmarkActionPayload::handleOnServer);
+        registrar.playToServer(CreativeBenchmarkInspectRequestPayload.TYPE, CreativeBenchmarkInspectRequestPayload.STREAM_CODEC, CreativeBenchmarkInspectRequestPayload::handleOnServer);
     }
 }

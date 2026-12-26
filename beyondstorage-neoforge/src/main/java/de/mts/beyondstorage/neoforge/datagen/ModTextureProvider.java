@@ -202,6 +202,10 @@ public final class ModTextureProvider implements DataProvider {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/silicate_ore.png"), OreAndWorldIconDrawer.drawSilicateOre()));
             } else if ("deepslate_silicate_ore".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/deepslate_silicate_ore.png"), OreAndWorldIconDrawer.drawDeepslateSilicateOre()));
+            } else if ("creative_item_pool".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/creative_item_pool.png"), drawCreativeBenchmarkBlock(true)));
+            } else if ("creative_item_drain".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/creative_item_drain.png"), drawCreativeBenchmarkBlock(false)));
             } else {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/" + path + ".png"), drawMachineBlock(path)));
             }
@@ -2986,6 +2990,67 @@ public final class ModTextureProvider implements DataProvider {
         fillRectAny(img, 16, 47, 16, 1, VOID_DARK);
         fillRectAny(img, 16, 32, 1, 16, STEEL);
         fillRectAny(img, 31, 32, 1, 16, STEEL);
+
+        return img;
+    }
+
+    private static BufferedImage drawCreativeBenchmarkBlock(boolean isPoolSource) {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        // Anthracite outer housing + brushed steel frame
+        fillRectAny(img, 0, 0, 16, 16, ANTHRACITE);
+        fillRectAny(img, 1, 1, 14, 14, SLATE);
+        fillRectAny(img, 2, 2, 12, 12, PANEL_DARK);
+        fillRectAny(img, 3, 3, 10, 10, VOID_DARK);
+
+        // Violet/Rose creative corner caps
+        int creativeViolet = PHOTONIC;
+        int creativeRose = 0xFFF43F5E;
+        int[][] corners = {{0, 0}, {14, 0}, {0, 14}, {14, 14}};
+        for (int[] c : corners) {
+            fillRectAny(img, c[0], c[1], 2, 2, creativeViolet);
+        }
+        img.setRGB(1, 1, creativeRose);
+        img.setRGB(14, 1, creativeRose);
+        img.setRGB(1, 14, creativeRose);
+        img.setRGB(14, 14, creativeRose);
+
+        // Steel border ticks at mid-edges
+        fillRectAny(img, 6, 0, 4, 1, STEEL_LIGHT);
+        fillRectAny(img, 6, 15, 4, 1, STEEL);
+        fillRectAny(img, 0, 6, 1, 4, STEEL_LIGHT);
+        fillRectAny(img, 15, 6, 1, 4, STEEL);
+
+        if (isPoolSource) {
+            // Cyan outward emitter core
+            fillRectAny(img, 4, 4, 8, 8, COOLANT_DIM);
+            fillRectAny(img, 5, 5, 6, 6, COOLANT);
+            fillRectAny(img, 6, 6, 4, 4, LED_CYAN);
+            fillRectAny(img, 7, 7, 2, 2, 0xFFE6ECF5);
+            // Outward cardinal chevrons
+            img.setRGB(7, 2, LED_CYAN);
+            img.setRGB(8, 2, LED_CYAN);
+            img.setRGB(7, 13, LED_CYAN);
+            img.setRGB(8, 13, LED_CYAN);
+            img.setRGB(2, 7, LED_CYAN);
+            img.setRGB(2, 8, LED_CYAN);
+            img.setRGB(13, 7, LED_CYAN);
+            img.setRGB(13, 8, LED_CYAN);
+        } else {
+            // Amber/crimson inward void funnel core
+            fillRectAny(img, 4, 4, 8, 8, LED_AMBER);
+            fillRectAny(img, 5, 5, 6, 6, LED_CRIMSON);
+            fillRectAny(img, 6, 6, 4, 4, 0xFF3F0D14);
+            fillRectAny(img, 7, 7, 2, 2, VOID_DARK);
+            // Inward cardinal funnel markers
+            img.setRGB(7, 2, LED_AMBER);
+            img.setRGB(8, 2, LED_AMBER);
+            img.setRGB(7, 13, LED_AMBER);
+            img.setRGB(8, 13, LED_AMBER);
+            img.setRGB(2, 7, LED_AMBER);
+            img.setRGB(2, 8, LED_AMBER);
+            img.setRGB(13, 7, LED_AMBER);
+            img.setRGB(13, 8, LED_AMBER);
+        }
 
         return img;
     }

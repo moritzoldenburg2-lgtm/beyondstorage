@@ -49,6 +49,9 @@ public final class ModMenus {
     public static final DeferredHolder<MenuType<?>, MenuType<de.mts.beyondstorage.neoforge.menu.TopLoaderGridMenu>> TOPLOADER_GRID =
             MENUS.register("toploader_grid", () -> IMenuTypeExtension.create(de.mts.beyondstorage.neoforge.menu.TopLoaderGridMenu::new));
 
+    public static final DeferredHolder<MenuType<?>, MenuType<de.mts.beyondstorage.neoforge.menu.CreativeBenchmarkMenu>> CREATIVE_BENCHMARK =
+            MENUS.register("creative_benchmark", () -> IMenuTypeExtension.create(de.mts.beyondstorage.neoforge.menu.CreativeBenchmarkMenu::new));
+
     private ModMenus() {
     }
 

@@ -61,10 +61,12 @@ public final class BeyondStorageClient {
         );
         de.mts.beyondstorage.neoforge.block.ServerRackBlock.setClientKvmDeployCallback(ClientRackAnimationTracker::scheduleKvmOpen);
         modEventBus.addListener(de.mts.beyondstorage.neoforge.client.renderer.TopLoaderClientOverlay::onRegisterGuiLayers);
+        modEventBus.addListener(de.mts.beyondstorage.neoforge.client.renderer.CreativeBenchmarkHudOverlay::onRegisterGuiLayers);
         NeoForge.EVENT_BUS.addListener(ClientRackAnimationTracker::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.TopLoaderDrawerBlockEntityRenderer::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.TopLoaderClientOverlay::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.TopLoaderClientOverlay::onExtractBlockOutline);
+        NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.CreativeBenchmarkHudOverlay::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(RackFrontHighlightRenderer::onExtractBlockOutline);
         NeoForge.EVENT_BUS.addListener(CableBusHighlightRenderer::onExtractBlockOutline);
         NeoForge.EVENT_BUS.addListener(AccessPointRangeRenderer::onExtractLevelRenderState);
@@ -129,6 +131,7 @@ public final class BeyondStorageClient {
         event.register(ModMenus.RESEARCH_BAY.get(), de.mts.beyondstorage.neoforge.client.screen.ResearchBayScreen::new);
         event.register(ModMenus.ROUTER_CONFIG.get(), de.mts.beyondstorage.neoforge.client.screen.RouterConfigScreen::new);
         event.register(ModMenus.TOPLOADER_GRID.get(), de.mts.beyondstorage.neoforge.client.screen.TopLoaderGridScreen::new);
+        event.register(ModMenus.CREATIVE_BENCHMARK.get(), de.mts.beyondstorage.neoforge.client.screen.CreativeBenchmarkScreen::new);
     }
 
     private static void onRegisterClientPayloads(RegisterClientPayloadHandlersEvent event) {
@@ -162,6 +165,7 @@ public final class BeyondStorageClient {
         event.register(de.mts.beyondstorage.neoforge.network.TopLoaderGridTelemetryPayload.TYPE, ClientPayloadHandlers::handleTopLoaderGridTelemetry);
         event.register(de.mts.beyondstorage.neoforge.network.TopLoaderInspectPayload.TYPE, ClientPayloadHandlers::handleTopLoaderInspect);
         event.register(de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload.TYPE, ClientPayloadHandlers::handleServerBenchTelemetry);
+        event.register(de.mts.beyondstorage.neoforge.network.CreativeBenchmarkTelemetryPayload.TYPE, ClientPayloadHandlers::handleCreativeBenchmarkTelemetry);
     }
 
     private static void onRegisterFluidModels(RegisterFluidModelsEvent event) {

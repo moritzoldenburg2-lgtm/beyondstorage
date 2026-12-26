@@ -16,6 +16,8 @@
     "beyondstorage:silicon_stalactite",
     "beyondstorage:condensate_basin",
     "beyondstorage:silicate_ore",
-    "beyondstorage:deepslate_silicate_ore"
+    "beyondstorage:deepslate_silicate_ore",
+    "beyondstorage:creative_item_pool",
+    "beyondstorage:creative_item_drain"
   ]
 }

@@ -45,6 +45,8 @@ public final class ModBlockLootSubProvider extends BlockLootSubProvider {
                 ModDataComponents.PRESS_MASK.get(), ModDataComponents.FLUID_TANK.get()));
         add(ModBlocks.CONDENSATE_EXTRACTOR.get(), block -> copyComponentsDrop(block, ModDataComponents.EXTRACTOR_CORES.get()));
         add(ModBlocks.CONDENSATE_BASIN.get(), block -> copyComponentsDrop(block, ModDataComponents.FLUID_TANK.get()));
+        add(ModBlocks.CREATIVE_ITEM_POOL.get(), block -> copyComponentsDrop(block, ModDataComponents.CREATIVE_BENCHMARK_CONFIG.get()));
+        add(ModBlocks.CREATIVE_ITEM_DRAIN.get(), block -> copyComponentsDrop(block, ModDataComponents.CREATIVE_BENCHMARK_CONFIG.get()));
 
         // Early-game silicon stalactite: drops 1x raw_silicate strictly at age == 2 (no Fortune)
         add(ModBlocks.SILICON_STALACTITE.get(), block -> LootTable.lootTable()

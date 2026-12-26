@@ -48,6 +48,8 @@ public final class ModItems {
     public static final DeferredItem<BlockItem> CONDENSATE_BASIN = ITEMS.registerSimpleBlockItem(ModBlocks.CONDENSATE_BASIN);
     public static final DeferredItem<BlockItem> SILICATE_ORE = ITEMS.registerSimpleBlockItem(ModBlocks.SILICATE_ORE);
     public static final DeferredItem<BlockItem> DEEPSLATE_SILICATE_ORE = ITEMS.registerSimpleBlockItem(ModBlocks.DEEPSLATE_SILICATE_ORE);
+    public static final DeferredItem<BlockItem> CREATIVE_ITEM_POOL = ITEMS.registerSimpleBlockItem(ModBlocks.CREATIVE_ITEM_POOL);
+    public static final DeferredItem<BlockItem> CREATIVE_ITEM_DRAIN = ITEMS.registerSimpleBlockItem(ModBlocks.CREATIVE_ITEM_DRAIN);
 
     // -------------------------------------------------------------------------
     // Fluid Buckets (3)
@@ -317,6 +319,7 @@ public final class ModItems {
             SWITCH_B_T1, SWITCH_B_T2, SWITCH_B_T3, SWITCH_B_T4, SWITCH_B_T5, SWITCH_B_T6,
             ROUTER_MODULE, RACK_TERMINAL, COOLING_MODULE_2U,
             POWER_MODULE_2U, POWER_MODULE_4U, POWER_MODULE_8U, POWER_MODULE_16U, POWER_MODULE_CREATIVE_8U,
+            CREATIVE_ITEM_POOL, CREATIVE_ITEM_DRAIN,
             // 4. Peripherie & Upgrades (8)
             NETWORK_TABLET,
             AP_TRANSCEIVER_T2, AP_TRANSCEIVER_T3, AP_TRANSCEIVER_T4,

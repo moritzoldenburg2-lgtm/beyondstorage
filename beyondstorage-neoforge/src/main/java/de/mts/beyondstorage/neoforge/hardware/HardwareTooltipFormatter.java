@@ -211,6 +211,36 @@ public final class HardwareTooltipFormatter {
                 )));
                 return lines;
             }
+            if ("creative_item_pool".equals(itemId.getPath())) {
+                lines.add(TooltipLine.single(
+                        tr.translate("beyondstorage.tooltip.benchmark.creative_header"),
+                        UiTokens.CREATIVE_VIOLET
+                ));
+                lines.add(TooltipLine.single(
+                        tr.translate("beyondstorage.tooltip.benchmark.pool_desc"),
+                        UiTokens.ACCENT_CYAN
+                ));
+                lines.add(TooltipLine.single(
+                        tr.translate("beyondstorage.tooltip.benchmark.zero_overhead"),
+                        UiTokens.TEXT_SECONDARY
+                ));
+                return lines;
+            }
+            if ("creative_item_drain".equals(itemId.getPath())) {
+                lines.add(TooltipLine.single(
+                        tr.translate("beyondstorage.tooltip.benchmark.creative_header"),
+                        UiTokens.CREATIVE_VIOLET
+                ));
+                lines.add(TooltipLine.single(
+                        tr.translate("beyondstorage.tooltip.benchmark.drain_desc"),
+                        UiTokens.STATUS_AMBER
+                ));
+                lines.add(TooltipLine.single(
+                        tr.translate("beyondstorage.tooltip.benchmark.zero_overhead"),
+                        UiTokens.TEXT_SECONDARY
+                ));
+                return lines;
+            }
             if (data.drivePartitionId() > 0L) {
                 lines.add(TooltipLine.single(
                         tr.translate("beyondstorage.tooltip.drive.partition", data.drivePartitionId()),

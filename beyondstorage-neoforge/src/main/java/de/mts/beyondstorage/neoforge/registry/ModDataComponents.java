@@ -80,6 +80,11 @@ public final class ModDataComponents {
                     .persistent(Codec.LONG)
                     .networkSynchronized(ByteBufCodecs.VAR_LONG));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<de.mts.beyondstorage.neoforge.component.CreativeBenchmarkComponent>> CREATIVE_BENCHMARK_CONFIG =
+            DATA_COMPONENTS.registerComponentType("creative_benchmark_config", builder -> builder
+                    .persistent(de.mts.beyondstorage.neoforge.component.CreativeBenchmarkComponent.CODEC)
+                    .networkSynchronized(de.mts.beyondstorage.neoforge.component.CreativeBenchmarkComponent.STREAM_CODEC));
+
     private ModDataComponents() {
     }
 
