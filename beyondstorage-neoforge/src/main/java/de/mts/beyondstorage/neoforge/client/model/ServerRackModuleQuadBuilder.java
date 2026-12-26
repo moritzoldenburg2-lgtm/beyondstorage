@@ -88,6 +88,19 @@ public final class ServerRackModuleQuadBuilder {
     private static final float BEZEL_RELIEF_DEPTH = 0.30f / 16.0f;
     private static final float BEZEL_EMISSIVE_DEPTH = BEZEL_FRONT_DEPTH - 0.003f;
 
+    public static final float FRONT_ATLAS_W = 64.0f;
+    public static final float FRONT_ATLAS_H = 64.0f;
+    private static final int FRONT_COL_A_X0 = 2, FRONT_COL_A_X1 = 30;
+    private static final int FRONT_COL_B_X0 = 34, FRONT_COL_B_X1 = 62;
+    private static final int FRONT_BLANK_Y0 = 1, FRONT_BLANK_Y1 = 3;
+    private static final int FRONT_BAY_LFF_Y0 = 5, FRONT_BAY_LFF_Y1 = 7;
+    private static final int FRONT_BAY_SFF_Y0 = 9, FRONT_BAY_SFF_Y1 = 11;
+    private static final int FRONT_BAY_NVME_Y0 = 13, FRONT_BAY_NVME_Y1 = 15;
+    private static final int FRONT_FAN_1U_Y0 = 17, FRONT_FAN_1U_Y1 = 19;
+    private static final int FRONT_FAN_2U_Y0 = 21, FRONT_FAN_2U_Y1 = 25;
+    private static final int FRONT_FAN_3U_Y0 = 27, FRONT_FAN_3U_Y1 = 33;
+    private static final int FRONT_FAN_4U_Y0 = 35, FRONT_FAN_4U_Y1 = 43;
+
     private ServerRackModuleQuadBuilder() {
     }
 
@@ -97,13 +110,25 @@ public final class ServerRackModuleQuadBuilder {
             Direction facing,
             RackRenderState.SlotVisual slot
     ) {
-        appendModuleQuads(builder, modulesMaterial, null, facing, slot);
+        appendModuleQuads(builder, modulesMaterial, null, null, true, facing, slot);
     }
 
     public static void appendModuleQuads(
             QuadCollection.Builder builder,
             Material.Baked modulesMaterial,
             Material.@Nullable Baked emissiveMaterial,
+            Direction facing,
+            RackRenderState.SlotVisual slot
+    ) {
+        appendModuleQuads(builder, modulesMaterial, emissiveMaterial, null, true, facing, slot);
+    }
+
+    public static void appendModuleQuads(
+            QuadCollection.Builder builder,
+            Material.Baked modulesMaterial,
+            Material.@Nullable Baked emissiveMaterial,
+            Material.@Nullable Baked frontModulesMaterial,
+            boolean powered,
             Direction facing,
             RackRenderState.SlotVisual slot
     ) {
@@ -115,6 +140,16 @@ public final class ServerRackModuleQuadBuilder {
         MutableQuad mq = new MutableQuad();
         float y0 = slot.baseU() / 16.0f;
         float y1 = (slot.baseU() + slot.heightU()) / 16.0f;
+
+        boolean modularFrontServer = slot.moduleKind() == RackModuleKind.SERVER
+                && slot.frontVariant() != ServerFrontVariant.SXM
+                && slot.frontVariant() != ServerFrontVariant.BLADE;
+
+        // Open pull-out storage drawer: render hollow dark rack bay interior + telescoping rails.
+        if (modularFrontServer && slot.drawerOpen()) {
+            appendHollowOpenBayQuads(builder, mq, modulesMaterial, facing, y0, y1);
+            return;
+        }
 
         // World-space bounds rotated from North-facing [1, baseU, 1] -> [15, baseU + h, 15].
         float x0 = BODY_MIN_X, x1 = BODY_MAX_X;
@@ -141,6 +176,9 @@ public final class ServerRackModuleQuadBuilder {
         int v1px;
         int heightU = slot.heightU();
         boolean hasFrontStrip = true;
+        boolean usedStitchedFront = modularFrontServer
+                && frontModulesMaterial != null
+                && !slot.frontModuleKinds().isEmpty();
 
         switch (slot.moduleKind()) {
             case RackModuleKind.SERVER -> {
@@ -228,14 +266,21 @@ public final class ServerRackModuleQuadBuilder {
         }
 
         // Layer 1: Opaque module frontplate (depth 1.00 px).
-        addSpriteFrontQuad(builder, mq, modulesMaterial, Transparency.NONE, facing,
-                BODY_MIN_X, y0, BODY_MAX_X, y1, FRONT_DEPTH, u0px, v0px, u1px, v1px, 0xFFFFFFFF, false);
+        if (usedStitchedFront) {
+            appendFrontModuleStripQuads(
+                    builder, mq, frontModulesMaterial, facing,
+                    y0, heightU, slot.frontModuleKinds(), powered, FRONT_DEPTH
+            );
+        } else {
+            addSpriteFrontQuad(builder, mq, modulesMaterial, Transparency.NONE, facing,
+                    BODY_MIN_X, y0, BODY_MAX_X, y1, FRONT_DEPTH, u0px, v0px, u1px, v1px, 0xFFFFFFFF, false);
+        }
 
         int ledColor = colorForLed(slot.ledState());
         boolean ledLit = slot.ledState() != RackRenderState.LED_OFF;
 
         // Layer 2: Emissive module atlas overlay (depth 0.96 px, cutout, fullbright).
-        if (ledLit && emissiveMaterial != null && hasFrontStrip) {
+        if (ledLit && emissiveMaterial != null && hasFrontStrip && !usedStitchedFront) {
             addSpriteFrontQuad(builder, mq, emissiveMaterial, Transparency.TRANSPARENT, facing,
                     BODY_MIN_X, y0, BODY_MAX_X, y1, MODULE_EMISSIVE_DEPTH, u0px, v0px, u1px, v1px, 0xFFFFFFFF, true);
         }
@@ -1010,6 +1055,115 @@ public final class ServerRackModuleQuadBuilder {
         float v0 = (v0px + UV_INSET) / ATLAS_H;
         float v1 = (v1px - UV_INSET) / ATLAS_H;
         // Vertex order of setCubeFaceFromSpriteCoords: 0=(L,T), 1=(L,B), 2=(R,B), 3=(R,T).
+        mq.setUvFromSprite(0, u0, v0);
+        mq.setUvFromSprite(1, u0, v1);
+        mq.setUvFromSprite(2, u1, v1);
+        mq.setUvFromSprite(3, u1, v0);
+    }
+
+    private static void appendHollowOpenBayQuads(
+            QuadCollection.Builder builder,
+            MutableQuad mq,
+            Material.Baked modulesMaterial,
+            Direction facing,
+            float y0,
+            float y1
+    ) {
+        float x0 = BODY_MIN_X;
+        float x1 = BODY_MAX_X;
+        float zBack = 14.5f / 16.0f;
+        float zFront = BODY_MIN_Z;
+        float wallInner = 0.002f;
+
+        // Dark recessed rear wall inside rack facing forward (-Z)
+        addRotatedLocalQuad(builder, mq, modulesMaterial, facing,
+                x1, y1, zBack, x1, y0, zBack, x0, y0, zBack, x0, y1, zBack,
+                CELL_WHITE_X0, CELL_WHITE_Y0, CELL_WHITE_X1, CELL_WHITE_Y1, 0xFF0A0C10, 0, true);
+        // Inner ceiling facing down (-Y)
+        addRotatedLocalQuad(builder, mq, modulesMaterial, facing,
+                x0, y1 - wallInner, zBack, x0, y1 - wallInner, zFront, x1, y1 - wallInner, zFront, x1, y1 - wallInner, zBack,
+                CELL_WHITE_X0, CELL_WHITE_Y0, CELL_WHITE_X1, CELL_WHITE_Y1, 0xFF101319, 0, true);
+        // Inner floor facing up (+Y)
+        addRotatedLocalQuad(builder, mq, modulesMaterial, facing,
+                x0, y0 + wallInner, zFront, x0, y0 + wallInner, zBack, x1, y0 + wallInner, zBack, x1, y0 + wallInner, zFront,
+                CELL_WHITE_X0, CELL_WHITE_Y0, CELL_WHITE_X1, CELL_WHITE_Y1, 0xFF101319, 0, true);
+        // Inner left wall facing right (+X)
+        addRotatedLocalQuad(builder, mq, modulesMaterial, facing,
+                x0 + wallInner, y1, zBack, x0 + wallInner, y0, zBack, x0 + wallInner, y0, zFront, x0 + wallInner, y1, zFront,
+                CELL_WHITE_X0, CELL_WHITE_Y0, CELL_WHITE_X1, CELL_WHITE_Y1, 0xFF151920, 0, true);
+        // Inner right wall facing left (-X)
+        addRotatedLocalQuad(builder, mq, modulesMaterial, facing,
+                x1 - wallInner, y1, zFront, x1 - wallInner, y0, zFront, x1 - wallInner, y0, zBack, x1 - wallInner, y1, zBack,
+                CELL_WHITE_X0, CELL_WHITE_Y0, CELL_WHITE_X1, CELL_WHITE_Y1, 0xFF151920, 0, true);
+
+        // Left & right brushed steel telescoping slide rails inside open bay
+        float railY0 = y0 + (1.5f / 16.0f);
+        float railY1 = Math.min(y1 - (0.5f / 16.0f), y0 + (2.5f / 16.0f));
+        float railZ0 = 0.75f / 16.0f;
+        float railZ1 = 14.0f / 16.0f;
+        addLocalBox6Faces(builder, mq, modulesMaterial, facing,
+                x0 + wallInner, railY0, railZ0, x0 + (0.6f / 16.0f), railY1, railZ1, 0xFF64748B);
+        addLocalBox6Faces(builder, mq, modulesMaterial, facing,
+                x1 - (0.6f / 16.0f), railY0, railZ0, x1 - wallInner, railY1, railZ1, 0xFF64748B);
+    }
+
+    /**
+     * Appends stitched front-module strips from the {@code 64x64} animated
+     * {@code block/rack_front_modules} atlas across {@code X = [1..15 px]},
+     * {@code Y = [baseY .. baseY + heightU / 16]}.
+     */
+    public static void appendFrontModuleStripQuads(
+            QuadCollection.Builder builder,
+            MutableQuad mq,
+            Material.Baked frontModulesMaterial,
+            Direction facing,
+            float baseY,
+            int heightU,
+            java.util.List<Byte> rawKinds,
+            boolean powered,
+            float depth
+    ) {
+        java.util.List<FrontModuleStitcher.FrontStrip> strips =
+                FrontModuleStitcher.stitchEncoded(heightU, rawKinds);
+        for (FrontModuleStitcher.FrontStrip strip : strips) {
+            float bottom = baseY + (strip.startRow() / 16.0f);
+            float top = baseY + ((strip.startRow() + strip.spanRows()) / 16.0f);
+            boolean isFan = switch (strip.kind()) {
+                case FAN_1U, FAN_2U, FAN_3U, FAN_4U -> true;
+                default -> false;
+            };
+            int u0px = (isFan && !powered) ? FRONT_COL_B_X0 : FRONT_COL_A_X0;
+            int u1px = (isFan && !powered) ? FRONT_COL_B_X1 : FRONT_COL_A_X1;
+            int v0px;
+            int v1px;
+            switch (strip.kind()) {
+                case BAY_LFF -> { v0px = FRONT_BAY_LFF_Y0; v1px = FRONT_BAY_LFF_Y1; }
+                case BAY_SFF -> { v0px = FRONT_BAY_SFF_Y0; v1px = FRONT_BAY_SFF_Y1; }
+                case BAY_NVME -> { v0px = FRONT_BAY_NVME_Y0; v1px = FRONT_BAY_NVME_Y1; }
+                case FAN_1U -> { v0px = FRONT_FAN_1U_Y0; v1px = FRONT_FAN_1U_Y1; }
+                case FAN_2U -> { v0px = FRONT_FAN_2U_Y0; v1px = FRONT_FAN_2U_Y1; }
+                case FAN_3U -> { v0px = FRONT_FAN_3U_Y0; v1px = FRONT_FAN_3U_Y1; }
+                case FAN_4U -> { v0px = FRONT_FAN_4U_Y0; v1px = FRONT_FAN_4U_Y1; }
+                default -> { v0px = FRONT_BLANK_Y0; v1px = FRONT_BLANK_Y1; }
+            }
+            mq.reset()
+                    .setSprite(frontModulesMaterial, Transparency.NONE)
+                    .setCubeFaceFromSpriteCoords(facing, BODY_MIN_X, bottom, BODY_MAX_X, top, depth)
+                    .setColor(0xFFFFFFFF)
+                    .setShade(true)
+                    .setAmbientOcclusion(true)
+                    .setLightEmission(0);
+            applyFrontAtlasPxUvs(mq, u0px, v0px, u1px, v1px);
+            mq.recomputeNormals(false);
+            builder.addUnculledFace(mq.toBakedQuad());
+        }
+    }
+
+    private static void applyFrontAtlasPxUvs(MutableQuad mq, float u0px, float v0px, float u1px, float v1px) {
+        float u0 = (u0px + UV_INSET) / FRONT_ATLAS_W;
+        float u1 = (u1px - UV_INSET) / FRONT_ATLAS_W;
+        float v0 = (v0px + UV_INSET) / FRONT_ATLAS_H;
+        float v1 = (v1px - UV_INSET) / FRONT_ATLAS_H;
         mq.setUvFromSprite(0, u0, v0);
         mq.setUvFromSprite(1, u0, v1);
         mq.setUvFromSprite(2, u1, v1);

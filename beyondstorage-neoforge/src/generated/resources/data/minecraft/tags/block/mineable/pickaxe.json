@@ -1,6 +1,7 @@
 {
   "values": [
     "beyondstorage:server_rack",
+    "beyondstorage:toploader_drawer",
     "beyondstorage:cooling_tower",
     "beyondstorage:active_cooling_tower",
     "beyondstorage:network_cable",

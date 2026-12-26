@@ -124,6 +124,11 @@ public final class ModTextureProvider implements DataProvider {
                 RackModuleAtlases atlases = drawRackModulesAtlases();
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/rack_modules.png"), atlases.base()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/rack_modules_emissive.png"), atlases.emissive()));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/rack_front_modules.png"), drawRackFrontModulesAtlas()));
+                tasks.add(saveText(cachedOutput, texturesRoot.resolve("block/rack_front_modules.png.mcmeta"),
+                        "{\"animation\":{\"frametime\":2,\"width\":64,\"height\":64}}\n"));
+            } else if ("toploader_drawer".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/toploader_drawer.png"), drawTopLoaderDrawerAtlas()));
             } else if ("cooling_tower".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_side.png"), drawCoolingTowerSide()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cooling_tower_top.png"), drawCoolingTowerTop()));
@@ -2561,6 +2566,319 @@ public final class ModTextureProvider implements DataProvider {
         setPxAny(img, 12, 3, 0xFF94A3B8);
         setPxAny(img, 3, 12, 0xFF94A3B8);
         setPxAny(img, 12, 12, 0xFF94A3B8);
+        return img;
+    }
+
+    private static CompletableFuture<?> saveText(CachedOutput cache, Path path, String content) {
+        return CompletableFuture.runAsync(() -> {
+            try {
+                byte[] bytes = content.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                MessageDigest sha1 = MessageDigest.getInstance("SHA-1");
+                cache.writeIfNeeded(path, bytes, HashCode.fromBytes(sha1.digest(bytes)));
+            } catch (IOException | NoSuchAlgorithmException e) {
+                throw new RuntimeException("Failed to write metadata " + path, e);
+            }
+        });
+    }
+
+    /**
+     * Generates {@code block/rack_front_modules.png} ({@code 64x256} = 4 vertical animation frames
+     * of {@code 64x64}).
+     *
+     * <p>Inside each {@code 64x64} frame:
+     * <ul>
+     *     <li>Col A ({@code X = 2..30}, 28 px wide): {@code BLANK} ({@code Y=1..3}),
+     *         {@code BAY_LFF} ({@code Y=5..7}), {@code BAY_SFF} ({@code Y=9..11}),
+     *         {@code BAY_NVME} ({@code Y=13..15}), {@code FAN_1U} ({@code Y=17..19}),
+     *         {@code FAN_2U} ({@code Y=21..25}, 4f), {@code FAN_3U} ({@code Y=27..33}, 4f),
+     *         {@code FAN_4U} ({@code Y=35..43}, 4f).</li>
+     *     <li>Col B ({@code X = 34..62}, 28 px wide): stationary unpowered {@code FAN_1U..FAN_4U}
+     *         (identical across all 4 frames).</li>
+     * </ul>
+     * Every strip receives 1 px top/bottom and 2 px left/right mipmap edge-repeat padding.
+     */
+    private static BufferedImage drawRackFrontModulesAtlas() {
+        BufferedImage img = blank(64, 256);
+        final int w = 28;
+        final int colA = 2;
+        final int colB = 34;
+
+        for (int frame = 0; frame < 4; frame++) {
+            int fy = frame * 64;
+
+            // BLANK (Y = 1..3)
+            drawFrontBlank(img, colA, fy + 1, w, 2);
+            padStrip(img, colA, fy + 1, w, 2);
+
+            // BAY_LFF (Y = 5..7) — 4 wide 3.5" caddies
+            drawFrontBayLff(img, colA, fy + 5, w, 2);
+            padStrip(img, colA, fy + 5, w, 2);
+
+            // BAY_SFF (Y = 9..11) — 8 vertical 2.5" caddies
+            drawFrontBaySff(img, colA, fy + 9, w, 2);
+            padStrip(img, colA, fy + 9, w, 2);
+
+            // BAY_NVME (Y = 13..15) — 8 U.2 NVMe bays w/ cyan LED dots
+            drawFrontBayNvme(img, colA, fy + 13, w, 2);
+            padStrip(img, colA, fy + 13, w, 2);
+
+            // FAN_1U (Y = 17..19) — 6 narrow horizontal 40mm high-pressure intake slits
+            drawFrontFan1u(img, colA, fy + 17, w, 2, frame, true);
+            padStrip(img, colA, fy + 17, w, 2);
+            drawFrontFan1u(img, colB, fy + 17, w, 2, 0, false);
+            padStrip(img, colB, fy + 17, w, 2);
+
+            // FAN_2U (Y = 21..25) — 4 square 80mm fan cages
+            drawFrontFanMultiU(img, colA, fy + 21, w, 4, 4, frame, true);
+            padStrip(img, colA, fy + 21, w, 4);
+            drawFrontFanMultiU(img, colB, fy + 21, w, 4, 4, 0, false);
+            padStrip(img, colB, fy + 21, w, 4);
+
+            // FAN_3U (Y = 27..33) — 3 large 120mm fans
+            drawFrontFanMultiU(img, colA, fy + 27, w, 6, 3, frame, true);
+            padStrip(img, colA, fy + 27, w, 6);
+            drawFrontFanMultiU(img, colB, fy + 27, w, 6, 3, 0, false);
+            padStrip(img, colB, fy + 27, w, 6);
+
+            // FAN_4U (Y = 35..43) — 3 massive 140mm rotors
+            drawFrontFanMultiU(img, colA, fy + 35, w, 8, 3, frame, true);
+            padStrip(img, colA, fy + 35, w, 8);
+            drawFrontFanMultiU(img, colB, fy + 35, w, 8, 3, 0, false);
+            padStrip(img, colB, fy + 35, w, 8);
+        }
+        return img;
+    }
+
+    private static void drawFrontBlank(BufferedImage img, int x0, int y0, int w, int h) {
+        fillRectAny(img, x0, y0, w, h, ANTHRACITE);
+        fillRectAny(img, x0, y0, w, 1, SLATE);
+        fillRectAny(img, x0, y0 + h - 1, w, 1, PANEL_DARK);
+        fillRectAny(img, x0, y0, 1, h, STEEL);
+        fillRectAny(img, x0 + w - 1, y0, 1, h, STEEL);
+        // Subtle brushed horizontal highlight
+        fillRectAny(img, x0 + 3, y0, w - 6, 1, 0xFF28303D);
+        // Corner mounting screws
+        setPxAny(img, x0 + 1, y0, CERAMIC);
+        setPxAny(img, x0 + w - 2, y0, CERAMIC);
+        setPxAny(img, x0 + 1, y0 + h - 1, STEEL_LIGHT);
+        setPxAny(img, x0 + w - 2, y0 + h - 1, STEEL_LIGHT);
+    }
+
+    private static void drawFrontBayLff(BufferedImage img, int x0, int y0, int w, int h) {
+        fillRectAny(img, x0, y0, w, h, VOID_DARK);
+        fillRectAny(img, x0, y0, 1, h, STEEL);
+        fillRectAny(img, x0 + w - 1, y0, 1, h, STEEL);
+        // 4 wide 3.5" LFF caddy segments with steel latch tabs
+        for (int c = 0; c < 4; c++) {
+            int cx = x0 + 2 + c * 6;
+            fillRectAny(img, cx, y0, 5, h, SLATE);
+            fillRectAny(img, cx, y0, 1, h, STEEL_LIGHT);
+            setPxAny(img, cx + 1, y0, CERAMIC);
+            fillRectAny(img, cx + 2, y0, 2, 1, PANEL_DARK);
+            fillRectAny(img, cx + 1, y0 + 1, 4, 1, ANTHRACITE);
+            setPxAny(img, cx + 4, y0, STEEL);
+        }
+    }
+
+    private static void drawFrontBaySff(BufferedImage img, int x0, int y0, int w, int h) {
+        fillRectAny(img, x0, y0, w, h, VOID_DARK);
+        fillRectAny(img, x0, y0, 1, h, STEEL);
+        fillRectAny(img, x0 + w - 1, y0, 1, h, STEEL);
+        // 8 narrow vertical 2.5" SFF caddies
+        for (int c = 0; c < 8; c++) {
+            int cx = x0 + 2 + c * 3;
+            fillRectAny(img, cx, y0, 2, h, SLATE);
+            setPxAny(img, cx, y0, STEEL_LIGHT);
+            setPxAny(img, cx, y0 + 1, ANTHRACITE);
+            setPxAny(img, cx + 1, y0, CERAMIC);
+            setPxAny(img, cx + 1, y0 + 1, PANEL_DARK);
+        }
+    }
+
+    private static void drawFrontBayNvme(BufferedImage img, int x0, int y0, int w, int h) {
+        fillRectAny(img, x0, y0, w, h, VOID_DARK);
+        fillRectAny(img, x0, y0, 1, h, STEEL_LIGHT);
+        fillRectAny(img, x0 + w - 1, y0, 1, h, STEEL_LIGHT);
+        // 8 U.2 NVMe segments w/ cyan status LED dots (#22D3EE)
+        for (int c = 0; c < 8; c++) {
+            int cx = x0 + 2 + c * 3;
+            fillRectAny(img, cx, y0, 2, h, PANEL_DARK);
+            setPxAny(img, cx, y0, STEEL);
+            setPxAny(img, cx + 1, y0, LED_CYAN);
+            setPxAny(img, cx, y0 + 1, SLATE);
+            setPxAny(img, cx + 1, y0 + 1, ANTHRACITE);
+        }
+    }
+
+    private static void drawFrontFan1u(BufferedImage img, int x0, int y0, int w, int h, int frame, boolean powered) {
+        fillRectAny(img, x0, y0, w, h, ANTHRACITE);
+        fillRectAny(img, x0, y0, 1, h, STEEL);
+        fillRectAny(img, x0 + w - 1, y0, 1, h, STEEL);
+        // 6 narrow horizontal 40mm high-pressure intake slits + dark turbine shadow
+        for (int c = 0; c < 6; c++) {
+            int sx = x0 + 2 + c * 4;
+            fillRectAny(img, sx, y0, 3, h, VOID_DARK);
+            int shimmer = powered ? ((frame + c) % 2 == 0 ? STEEL_LIGHT : STEEL) : PANEL_DARK;
+            int shadow = powered ? SLATE : PANEL_DARK;
+            setPxAny(img, sx + (frame % 3), y0, shimmer);
+            setPxAny(img, sx + ((frame + 1) % 3), y0 + 1, shadow);
+        }
+    }
+
+    private static void drawFrontFanMultiU(
+            BufferedImage img,
+            int x0,
+            int y0,
+            int w,
+            int h,
+            int fanCount,
+            int frame,
+            boolean powered
+    ) {
+        fillRectAny(img, x0, y0, w, h, ANTHRACITE);
+        fillRectAny(img, x0, y0, w, 1, STEEL_LIGHT);
+        fillRectAny(img, x0, y0 + h - 1, w, 1, VOID_DARK);
+        fillRectAny(img, x0, y0, 1, h, STEEL);
+        fillRectAny(img, x0 + w - 1, y0, 1, h, STEEL);
+
+        int innerW = w - 2;
+        int cellW = innerW / fanCount;
+        int startX = x0 + 1 + (innerW - cellW * fanCount) / 2;
+        int bladeColor = powered ? STEEL_LIGHT : SLATE;
+        int bladeDark = powered ? STEEL : PANEL_DARK;
+        int hubColor = powered ? LED_CYAN : STEEL;
+
+        for (int i = 0; i < fanCount; i++) {
+            int fx = startX + i * cellW;
+            int padX = (cellW >= 8) ? 1 : 0;
+            int boxX = fx + padX;
+            int boxW = cellW - padX * 2;
+            fillRectAny(img, boxX, y0, boxW, h, VOID_DARK);
+            // Cage border
+            fillRectAny(img, boxX, y0, 1, h, SLATE);
+            fillRectAny(img, boxX + boxW - 1, y0, 1, h, SLATE);
+
+            // Rotating rotor cross blades inside cage
+            double cx = boxX + (boxW - 1) * 0.5;
+            double cy = y0 + (h - 1) * 0.5;
+            double angle = (frame % 4) * (Math.PI / 4.0);
+            double cos = Math.cos(angle);
+            double sin = Math.sin(angle);
+            double rad = Math.min(boxW, h) * 0.45;
+            for (int y = y0; y < y0 + h; y++) {
+                for (int x = boxX; x < boxX + boxW; x++) {
+                    double dx = x - cx;
+                    double dy = y - cy;
+                    double dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist <= rad) {
+                        double rx = dx * cos - dy * sin;
+                        double ry = dx * sin + dy * cos;
+                        if (Math.abs(rx) < 0.8 || Math.abs(ry) < 0.8) {
+                            setPxAny(img, x, y, (rx + ry >= 0) ? bladeColor : bladeDark);
+                        }
+                    }
+                }
+            }
+            // Center rotor hub
+            setPxAny(img, (int) Math.round(cx), (int) Math.round(cy), hubColor);
+        }
+    }
+
+    /**
+     * Generates {@code block/toploader_drawer.png} ({@code 64x64} static atlas divided into
+     * {@code 16x16} cells).
+     */
+    private static BufferedImage drawTopLoaderDrawerAtlas() {
+        BufferedImage img = blank(64, 64);
+
+        // Fill base with dark anthracite
+        fillRectAny(img, 0, 0, 64, 64, ANTHRACITE);
+
+        // Cell (0,0): Drawer tray outer wall
+        fillRectAny(img, 0, 0, 16, 16, ANTHRACITE);
+        fillRectAny(img, 0, 0, 16, 1, STEEL_LIGHT);
+        fillRectAny(img, 0, 1, 16, 1, STEEL);
+        fillRectAny(img, 0, 14, 16, 1, SLATE);
+        fillRectAny(img, 0, 15, 16, 1, VOID_DARK);
+        for (int y = 4; y <= 11; y += 3) {
+            fillRectAny(img, 1, y, 14, 1, PANEL_DARK);
+        }
+        setPxAny(img, 2, 2, CERAMIC);
+        setPxAny(img, 13, 2, CERAMIC);
+
+        // Cell (1,0): Brushed steel telescoping rail
+        fillRectAny(img, 16, 0, 16, 16, STEEL);
+        fillRectAny(img, 16, 0, 16, 2, 0xFF94A3B8);
+        fillRectAny(img, 16, 6, 16, 4, VOID_DARK);
+        fillRectAny(img, 16, 7, 16, 2, SLATE);
+        for (int x = 18; x < 32; x += 4) {
+            setPxAny(img, x, 7, CERAMIC);
+            setPxAny(img, x + 1, 8, STEEL_LIGHT);
+        }
+        fillRectAny(img, 16, 14, 16, 2, STEEL_LIGHT);
+
+        // Cell (2,0): Empty addressed bay well (#0C0E12)
+        fillRectAny(img, 32, 0, 16, 16, SLATE);
+        fillRectAny(img, 33, 1, 14, 14, VOID_DARK);
+        fillRectAny(img, 34, 2, 12, 12, 0xFF0A0C10);
+        // Subtle recessed guide ribs & gold backplane pins
+        fillRectAny(img, 34, 12, 12, 1, 0xFF1F2631);
+        for (int x = 36; x <= 42; x += 3) {
+            setPxAny(img, x, 13, GOLD);
+        }
+
+        // Cell (3,0): Unaddressed blank bay well (#1E242E)
+        fillRectAny(img, 48, 0, 16, 16, PANEL_DARK);
+        fillRectAny(img, 49, 1, 14, 14, 0xFF1E242E);
+        fillRectAny(img, 49, 1, 14, 1, STEEL);
+        for (int i = 2; i < 14; i += 4) {
+            setPxAny(img, 48 + i, i, SLATE);
+            setPxAny(img, 48 + Math.min(14, i + 1), i, SLATE);
+        }
+
+        // Cell (0,1): Brushed silver HDD caddy (#9AA3B0)
+        fillRectAny(img, 0, 16, 16, 16, SLATE);
+        fillRectAny(img, 1, 17, 14, 14, CERAMIC);
+        fillRectAny(img, 1, 17, 14, 2, 0xFFCBD5E1);
+        fillRectAny(img, 1, 29, 14, 2, 0xFF64748B);
+        fillRectAny(img, 3, 21, 10, 6, 0xFF838D9C);
+        fillRectAny(img, 4, 22, 8, 1, 0xFFB0B8C4);
+        fillRectAny(img, 4, 25, 8, 1, STEEL);
+
+        // Cell (1,1): Anthracite SATA SSD caddy (#232934)
+        fillRectAny(img, 16, 16, 16, 16, PANEL_DARK);
+        fillRectAny(img, 17, 17, 14, 14, SLATE);
+        fillRectAny(img, 17, 17, 14, 2, STEEL);
+        fillRectAny(img, 17, 29, 14, 2, VOID_DARK);
+        fillRectAny(img, 19, 21, 10, 6, ANTHRACITE);
+        fillRectAny(img, 20, 22, 8, 1, STEEL_LIGHT);
+        fillRectAny(img, 20, 25, 8, 1, COOLANT_DIM);
+
+        // Cell (2,1): Deep anthracite SAS SSD caddy (#1A1E26)
+        fillRectAny(img, 32, 16, 16, 16, VOID_DARK);
+        fillRectAny(img, 33, 17, 14, 14, ANTHRACITE);
+        fillRectAny(img, 33, 17, 14, 2, STEEL_LIGHT);
+        fillRectAny(img, 33, 29, 14, 2, 0xFF0A0C10);
+        fillRectAny(img, 35, 21, 10, 6, PANEL_DARK);
+        fillRectAny(img, 36, 22, 8, 1, CERAMIC);
+        fillRectAny(img, 36, 24, 3, 1, LED_CYAN);
+        fillRectAny(img, 41, 24, 3, 1, LED_EMERALD);
+
+        // Cell (3,1): Pure white tintable cell (for T1-T6 handles & emissive Emerald LED)
+        fillRectAny(img, 48, 16, 16, 16, 0xFFFFFFFF);
+
+        // Cell (0,2): Dark hollow rack bay interior
+        fillRectAny(img, 0, 32, 16, 16, 0xFF0A0C10);
+        fillRectAny(img, 0, 32, 1, 16, PANEL_DARK);
+        fillRectAny(img, 15, 32, 1, 16, PANEL_DARK);
+
+        // Cell (1,2): Drawer top frame bezel steel
+        fillRectAny(img, 16, 32, 16, 16, ANTHRACITE);
+        fillRectAny(img, 16, 32, 16, 1, STEEL_LIGHT);
+        fillRectAny(img, 16, 47, 16, 1, VOID_DARK);
+        fillRectAny(img, 16, 32, 1, 16, STEEL);
+        fillRectAny(img, 31, 32, 1, 16, STEEL);
+
         return img;
     }
 }

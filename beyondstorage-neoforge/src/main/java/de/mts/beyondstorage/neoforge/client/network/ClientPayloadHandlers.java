@@ -279,4 +279,39 @@ public final class ClientPayloadHandlers {
     public static void clearRouterCache(BlockPos rackPos, int routerBaseU) {
         cachedRouterTelemetry.remove(new RouterKey(rackPos, routerBaseU));
     }
+
+    private static de.mts.beyondstorage.neoforge.network.@Nullable TopLoaderGridTelemetryPayload cachedTopLoaderTelemetry;
+
+    public static void handleTopLoaderGridTelemetry(
+            de.mts.beyondstorage.neoforge.network.TopLoaderGridTelemetryPayload payload,
+            IPayloadContext context
+    ) {
+        cachedTopLoaderTelemetry = payload;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof de.mts.beyondstorage.neoforge.client.screen.TopLoaderGridScreen screen
+                && screen.getMenu().getDrawerPos().equals(payload.drawerPos())) {
+            screen.applyTelemetry(payload);
+        }
+    }
+
+    public static de.mts.beyondstorage.neoforge.network.@Nullable TopLoaderGridTelemetryPayload consumeCachedTopLoaderTelemetry(
+            BlockPos drawerPos
+    ) {
+        de.mts.beyondstorage.neoforge.network.TopLoaderGridTelemetryPayload cached = cachedTopLoaderTelemetry;
+        return (cached != null && cached.drawerPos().equals(drawerPos)) ? cached : null;
+    }
+
+    public static void clearTopLoaderCache(BlockPos drawerPos) {
+        de.mts.beyondstorage.neoforge.network.TopLoaderGridTelemetryPayload cached = cachedTopLoaderTelemetry;
+        if (cached != null && cached.drawerPos().equals(drawerPos)) {
+            cachedTopLoaderTelemetry = null;
+        }
+    }
+
+    public static void handleTopLoaderInspect(
+            de.mts.beyondstorage.neoforge.network.TopLoaderInspectPayload payload,
+            IPayloadContext context
+    ) {
+        de.mts.beyondstorage.neoforge.client.renderer.TopLoaderClientOverlay.applyInspectPayload(payload);
+    }
 }

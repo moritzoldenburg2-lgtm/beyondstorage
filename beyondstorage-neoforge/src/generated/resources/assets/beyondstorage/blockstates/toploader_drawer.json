@@ -1,0 +1,247 @@
+{
+  "variants": {
+    "base_u=0,facing=east": {
+      "type": "beyondstorage:toploader_drawer",
+      "facing": "east"
+    },
+    "base_u=0,facing=north": {
+      "type": "beyondstorage:toploader_drawer"
+    },
+    "base_u=0,facing=south": {
+      "type": "beyondstorage:toploader_drawer",
+      "facing": "south"
+    },
+    "base_u=0,facing=west": {
+      "type": "beyondstorage:toploader_drawer",
+      "facing": "west"
+    },
+    "base_u=1,facing=east": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 1,
+      "facing": "east"
+    },
+    "base_u=1,facing=north": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 1
+    },
+    "base_u=1,facing=south": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 1,
+      "facing": "south"
+    },
+    "base_u=1,facing=west": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 1,
+      "facing": "west"
+    },
+    "base_u=10,facing=east": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 10,
+      "facing": "east"
+    },
+    "base_u=10,facing=north": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 10
+    },
+    "base_u=10,facing=south": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 10,
+      "facing": "south"
+    },
+    "base_u=10,facing=west": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 10,
+      "facing": "west"
+    },
+    "base_u=11,facing=east": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 11,
+      "facing": "east"
+    },
+    "base_u=11,facing=north": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 11
+    },
+    "base_u=11,facing=south": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 11,
+      "facing": "south"
+    },
+    "base_u=11,facing=west": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 11,
+      "facing": "west"
+    },
+    "base_u=12,facing=east": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 12,
+      "facing": "east"
+    },
+    "base_u=12,facing=north": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 12
+    },
+    "base_u=12,facing=south": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 12,
+      "facing": "south"
+    },
+    "base_u=12,facing=west": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 12,
+      "facing": "west"
+    },
+    "base_u=2,facing=east": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 2,
+      "facing": "east"
+    },
+    "base_u=2,facing=north": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 2
+    },
+    "base_u=2,facing=south": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 2,
+      "facing": "south"
+    },
+    "base_u=2,facing=west": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 2,
+      "facing": "west"
+    },
+    "base_u=3,facing=east": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 3,
+      "facing": "east"
+    },
+    "base_u=3,facing=north": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 3
+    },
+    "base_u=3,facing=south": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 3,
+      "facing": "south"
+    },
+    "base_u=3,facing=west": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 3,
+      "facing": "west"
+    },
+    "base_u=4,facing=east": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 4,
+      "facing": "east"
+    },
+    "base_u=4,facing=north": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 4
+    },
+    "base_u=4,facing=south": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 4,
+      "facing": "south"
+    },
+    "base_u=4,facing=west": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 4,
+      "facing": "west"
+    },
+    "base_u=5,facing=east": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 5,
+      "facing": "east"
+    },
+    "base_u=5,facing=north": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 5
+    },
+    "base_u=5,facing=south": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 5,
+      "facing": "south"
+    },
+    "base_u=5,facing=west": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 5,
+      "facing": "west"
+    },
+    "base_u=6,facing=east": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 6,
+      "facing": "east"
+    },
+    "base_u=6,facing=north": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 6
+    },
+    "base_u=6,facing=south": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 6,
+      "facing": "south"
+    },
+    "base_u=6,facing=west": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 6,
+      "facing": "west"
+    },
+    "base_u=7,facing=east": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 7,
+      "facing": "east"
+    },
+    "base_u=7,facing=north": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 7
+    },
+    "base_u=7,facing=south": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 7,
+      "facing": "south"
+    },
+    "base_u=7,facing=west": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 7,
+      "facing": "west"
+    },
+    "base_u=8,facing=east": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 8,
+      "facing": "east"
+    },
+    "base_u=8,facing=north": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 8
+    },
+    "base_u=8,facing=south": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 8,
+      "facing": "south"
+    },
+    "base_u=8,facing=west": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 8,
+      "facing": "west"
+    },
+    "base_u=9,facing=east": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 9,
+      "facing": "east"
+    },
+    "base_u=9,facing=north": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 9
+    },
+    "base_u=9,facing=south": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 9,
+      "facing": "south"
+    },
+    "base_u=9,facing=west": {
+      "type": "beyondstorage:toploader_drawer",
+      "base_u": 9,
+      "facing": "west"
+    }
+  }
+}

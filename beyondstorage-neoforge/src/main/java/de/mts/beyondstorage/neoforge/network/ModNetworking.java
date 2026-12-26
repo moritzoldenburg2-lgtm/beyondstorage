@@ -56,5 +56,9 @@ public final class ModNetworking {
         registrar.playToClient(RouterConfigTelemetryPayload.TYPE, RouterConfigTelemetryPayload.STREAM_CODEC);
         registrar.playToServer(RouterConfigActionPayload.TYPE, RouterConfigActionPayload.STREAM_CODEC, RouterConfigActionPayload::handleOnServer);
         registrar.playToServer(KvmOpenTerminalPayload.TYPE, KvmOpenTerminalPayload.STREAM_CODEC, KvmOpenTerminalPayload::handleOnServer);
+        registrar.playToServer(TopLoaderActionPayload.TYPE, TopLoaderActionPayload.STREAM_CODEC, TopLoaderActionPayload::handleOnServer);
+        registrar.playToClient(TopLoaderGridTelemetryPayload.TYPE, TopLoaderGridTelemetryPayload.STREAM_CODEC);
+        registrar.playToServer(TopLoaderInspectPayload.Request.TYPE, TopLoaderInspectPayload.Request.STREAM_CODEC, TopLoaderInspectPayload.Request::handleOnServer);
+        registrar.playToClient(TopLoaderInspectPayload.TYPE, TopLoaderInspectPayload.STREAM_CODEC);
     }
 }

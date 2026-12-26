@@ -563,6 +563,21 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.tooltip.card.sas_ports", "+%s SAS Ports (SAS / SATA / HDD)");
         add("beyondstorage.tooltip.card.nvme_lanes", "+%s U.2 NVMe Lanes");
         add("beyondstorage.tooltip.card.nvme_carrier", "+%s Internal M.2 NVMe Bays (self-wired)");
+
+        // Phase 3.0B1-B: Top-Loader Storage Drawer UI & messages
+        add("beyondstorage.ui.rack.btn_extend_drawer", "[EXTEND DRAWER]");
+        add("beyondstorage.ui.rack.btn_retract_drawer", "[RETRACT DRAWER]");
+        add("beyondstorage.ui.rack.badge_drawer_open", "DRAWER OPEN (+25% HEAT)");
+        add("beyondstorage.ui.toploader.title", "4U STORAGE CLUSTER — TOP-LOADER");
+        add("beyondstorage.ui.toploader.btn_retract", "[RETRACT]");
+        add("beyondstorage.ui.toploader.msg_aisle_blocked", "Aisle in front of rack is blocked — 1 block clearance required");
+        add("beyondstorage.ui.toploader.msg_no_port", "Bay #%s: No active SAS/SATA port — install HBA card");
+        add("beyondstorage.ui.toploader.msg_nvme_rejected", "NVMe drives cannot be installed in Top-Loader bays");
+        add("beyondstorage.ui.toploader.msg_invalid_drive", "Only HDD, SATA SSD, or SAS SSD drives fit in Top-Loader bays");
+        add("beyondstorage.ui.toploader.msg_sas_port_required", "No free SAS port for SAS SSD — install SAS HBA");
+        add("beyondstorage.ui.toploader.hud_empty", "Bay #%s: Empty");
+        add("beyondstorage.ui.toploader.hud_no_port", "Bay #%s: No SAS/SATA Port");
+        add("beyondstorage.ui.toploader.tooltip_no_port", "Requires additional SAS/SATA HBA ports");
     }
 
     static String humanize(String path) {

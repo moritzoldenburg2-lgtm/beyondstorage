@@ -138,7 +138,10 @@ public record RackRenderState(
             byte ledState,
             float fillRatio,
             byte bezelKind,
-            byte switchTier
+            byte switchTier,
+            List<Byte> frontModuleKinds,
+            boolean pulloutCapable,
+            boolean drawerOpen
     ) {
         public static final Codec<SlotVisual> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.intRange(0, CoreConstants.RACK_UNITS - 1).fieldOf("base_u").forGetter(SlotVisual::baseU),
@@ -150,7 +153,10 @@ public record RackRenderState(
                 Codec.BYTE.optionalFieldOf("led", LED_OFF).forGetter(SlotVisual::ledState),
                 Codec.FLOAT.optionalFieldOf("fill", 0.0f).forGetter(SlotVisual::fillRatio),
                 Codec.BYTE.optionalFieldOf("bezel", (byte) 0).forGetter(SlotVisual::bezelKind),
-                Codec.BYTE.optionalFieldOf("switch_tier", (byte) 0).forGetter(SlotVisual::switchTier)
+                Codec.BYTE.optionalFieldOf("switch_tier", (byte) 0).forGetter(SlotVisual::switchTier),
+                Codec.BYTE.listOf(0, 4).optionalFieldOf("front_kinds", List.of()).forGetter(SlotVisual::frontModuleKinds),
+                Codec.BOOL.optionalFieldOf("pullout", false).forGetter(SlotVisual::pulloutCapable),
+                Codec.BOOL.optionalFieldOf("drawer_open", false).forGetter(SlotVisual::drawerOpen)
         ).apply(instance, SlotVisual::new));
 
         public SlotVisual(
@@ -163,11 +169,31 @@ public record RackRenderState(
                 byte ledState,
                 float fillRatio
         ) {
-            this(baseU, heightU, moduleKind, frontVariant, switchVariant, tierAccentArgb, ledState, fillRatio, (byte) 0, (byte) 0);
+            this(baseU, heightU, moduleKind, frontVariant, switchVariant, tierAccentArgb, ledState, fillRatio,
+                    (byte) 0, (byte) 0, List.of(), false, false);
+        }
+
+        public SlotVisual(
+                int baseU,
+                int heightU,
+                byte moduleKind,
+                byte frontVariant,
+                byte switchVariant,
+                int tierAccentArgb,
+                byte ledState,
+                float fillRatio,
+                byte bezelKind,
+                byte switchTier
+        ) {
+            this(baseU, heightU, moduleKind, frontVariant, switchVariant, tierAccentArgb, ledState, fillRatio,
+                    bezelKind, switchTier, List.of(), false, false);
         }
 
         public SlotVisual {
             fillRatio = quantizeFillRatio(fillRatio);
+            frontModuleKinds = (frontModuleKinds == null || frontModuleKinds.isEmpty())
+                    ? List.of()
+                    : List.copyOf(frontModuleKinds);
         }
 
         public SlotVisual withBezelKind(byte bezelKind) {
@@ -184,7 +210,42 @@ public record RackRenderState(
                     this.ledState,
                     this.fillRatio,
                     bezelKind,
-                    this.switchTier
+                    this.switchTier,
+                    this.frontModuleKinds,
+                    this.pulloutCapable,
+                    this.drawerOpen
+            );
+        }
+
+        public SlotVisual withVisualMetadata(
+                byte bezelKind,
+                List<Byte> frontModuleKinds,
+                boolean pulloutCapable,
+                boolean drawerOpen
+        ) {
+            List<Byte> normalized = (frontModuleKinds == null || frontModuleKinds.isEmpty())
+                    ? List.of()
+                    : List.copyOf(frontModuleKinds);
+            if (this.bezelKind == bezelKind
+                    && this.frontModuleKinds.equals(normalized)
+                    && this.pulloutCapable == pulloutCapable
+                    && this.drawerOpen == drawerOpen) {
+                return this;
+            }
+            return new SlotVisual(
+                    this.baseU,
+                    this.heightU,
+                    this.moduleKind,
+                    this.frontVariant,
+                    this.switchVariant,
+                    this.tierAccentArgb,
+                    this.ledState,
+                    this.fillRatio,
+                    bezelKind,
+                    this.switchTier,
+                    normalized,
+                    pulloutCapable,
+                    drawerOpen
             );
         }
     }

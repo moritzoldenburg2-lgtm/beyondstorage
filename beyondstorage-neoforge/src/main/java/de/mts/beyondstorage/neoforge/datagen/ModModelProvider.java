@@ -108,6 +108,9 @@ public final class ModModelProvider extends ModelProvider {
         // 13. Research Bay (open glass scanner chamber, facing x scanning)
         registerResearchBay(blockModels);
 
+        // 13b. Top-Loader Storage Drawer (proxy block: facing x base_u 0..12, no BlockItem)
+        registerTopLoaderDrawer(blockModels);
+
         // 14. Remaining trivial cube gameplay blocks
         for (DeferredHolder<Block, ? extends Block> entry : ModBlocks.BLOCKS.getEntries()) {
             Block block = entry.get();
@@ -124,7 +127,8 @@ public final class ModModelProvider extends ModelProvider {
                     || block == ModBlocks.CONDENSATE_BASIN.get()
                     || block == ModBlocks.WAFER_PRESS.get()
                     || block == ModBlocks.SERVER_BENCH.get()
-                    || block == ModBlocks.RESEARCH_BAY.get()) {
+                    || block == ModBlocks.RESEARCH_BAY.get()
+                    || block == ModBlocks.TOPLOADER_DRAWER.get()) {
                 continue;
             }
             blockModels.createTrivialCube(block);
@@ -931,6 +935,26 @@ public final class ModModelProvider extends ModelProvider {
         elements.add(rackElement(14, 4, 0, 16, 13, 13, "#front", "#side", "#side", "#inner", "#inner", "#inner"));
         root.add("elements", elements);
         return root;
+    }
+
+    private void registerTopLoaderDrawer(BlockModelGenerators blockModels) {
+        Block drawer = ModBlocks.TOPLOADER_DRAWER.get();
+        PropertyDispatch.C2<MultiVariant, Direction, Integer> dispatch =
+                PropertyDispatch.initial(
+                        de.mts.beyondstorage.neoforge.block.TopLoaderDrawerBlock.FACING,
+                        de.mts.beyondstorage.neoforge.block.TopLoaderDrawerBlock.BASE_U
+                );
+        for (Direction facing : Direction.Plane.HORIZONTAL) {
+            for (int baseU = de.mts.beyondstorage.neoforge.block.TopLoaderGeometry.MIN_BASE_U;
+                 baseU <= de.mts.beyondstorage.neoforge.block.TopLoaderGeometry.MAX_BASE_U;
+                 baseU++) {
+                dispatch.select(facing, baseU, MultiVariant.of(new CustomBlockStateModelBuilder.Simple(
+                        new de.mts.beyondstorage.neoforge.client.model.TopLoaderDrawerDynamicModel.Unbaked(facing, baseU)
+                )));
+            }
+        }
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(drawer).with(dispatch));
+        // Technical proxy block has NO BlockItem and NO item model.
     }
 
     private void registerSwitches(ItemModelGenerators itemModels) {

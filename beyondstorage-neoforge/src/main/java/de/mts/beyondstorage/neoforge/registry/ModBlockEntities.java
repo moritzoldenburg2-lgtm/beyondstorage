@@ -65,6 +65,10 @@ public final class ModBlockEntities {
             BLOCK_ENTITIES.register("active_cooling_tower",
                     () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.ActiveCoolingTowerBlockEntity::new, ModBlocks.ACTIVE_COOLING_TOWER.get()));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.TopLoaderDrawerBlockEntity>> TOPLOADER_DRAWER =
+            BLOCK_ENTITIES.register("toploader_drawer",
+                    () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.TopLoaderDrawerBlockEntity::new, ModBlocks.TOPLOADER_DRAWER.get()));
+
     private ModBlockEntities() {
     }
 

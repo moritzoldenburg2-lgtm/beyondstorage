@@ -32,6 +32,7 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
 
         // Gameplay blocks
         add(ModBlocks.SERVER_RACK.get(), "Server-Rack");
+        add(ModBlocks.TOPLOADER_DRAWER.get(), "Top-Loader-Schublade");
         add(ModBlocks.COOLING_TOWER.get(), "Kühlturm");
         add(ModBlocks.ACTIVE_COOLING_TOWER.get(), "Aktiver Kühlturm");
         add(ModBlocks.NETWORK_CABLE.get(), "Netzwerkkabel");
@@ -547,6 +548,21 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.tooltip.card.sas_ports", "+%s SAS-Ports (SAS / SATA / HDD)");
         add("beyondstorage.tooltip.card.nvme_lanes", "+%s U.2-NVMe-Lanes");
         add("beyondstorage.tooltip.card.nvme_carrier", "+%s interne M.2-NVMe-Bays (eigene Anbindung)");
+
+        // Phase 3.0B1-B: Top-Loader Storage Drawer UI & messages
+        add("beyondstorage.ui.rack.btn_extend_drawer", "[SCHUBLADE AUSFAHREN]");
+        add("beyondstorage.ui.rack.btn_retract_drawer", "[SCHUBLADE EINFAHREN]");
+        add("beyondstorage.ui.rack.badge_drawer_open", "SCHUBLADE OFFEN (+25% HITZE)");
+        add("beyondstorage.ui.toploader.title", "4U-STORAGE-CLUSTER — TOP-LOADER");
+        add("beyondstorage.ui.toploader.btn_retract", "[EINFAHREN]");
+        add("beyondstorage.ui.toploader.msg_aisle_blocked", "Gang vor dem Rack blockiert — 1 Block Platz nötig");
+        add("beyondstorage.ui.toploader.msg_no_port", "Bay #%s: Kein aktiver SAS/SATA-Port — HBA-Karte einbauen");
+        add("beyondstorage.ui.toploader.msg_nvme_rejected", "NVMe-Laufwerke passen nicht in Top-Loader-Bays");
+        add("beyondstorage.ui.toploader.msg_invalid_drive", "Nur HDD-, SATA-SSD- oder SAS-SSD-Laufwerke passen hier");
+        add("beyondstorage.ui.toploader.msg_sas_port_required", "Kein freier SAS-Port für SAS-SSD — SAS-HBA einbauen");
+        add("beyondstorage.ui.toploader.hud_empty", "Bay #%s: Leer");
+        add("beyondstorage.ui.toploader.hud_no_port", "Bay #%s: Kein SAS/SATA-Port");
+        add("beyondstorage.ui.toploader.tooltip_no_port", "Benötigt zusätzliche SAS/SATA-HBA-Ports");
     }
 
     private static String translateItem(String path) {

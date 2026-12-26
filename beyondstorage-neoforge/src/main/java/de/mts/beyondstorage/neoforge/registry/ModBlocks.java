@@ -42,6 +42,12 @@ public final class ModBlocks {
     public static final DeferredBlock<AccessPointBlock> ACCESS_POINT =
             BLOCKS.registerBlock("access_point", AccessPointBlock::new,
                     p -> p.strength(2.0f).noOcclusion());
+    // Technical proxy block for extended 4U top-loader drawers (intentionally NO BlockItem, recipe, or creative entry).
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.TopLoaderDrawerBlock> TOPLOADER_DRAWER =
+            BLOCKS.registerBlock("toploader_drawer", de.mts.beyondstorage.neoforge.block.TopLoaderDrawerBlock::new,
+                    p -> p.noLootTable().noOcclusion().dynamicShape()
+                            .pushReaction(net.minecraft.world.level.material.PushReaction.DESTROY)
+                            .strength(2.0f));
 
     // Workstations & Processing (4)
     public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.ServerBenchBlock> SERVER_BENCH =

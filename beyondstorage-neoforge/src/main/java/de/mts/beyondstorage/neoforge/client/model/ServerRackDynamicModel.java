@@ -36,19 +36,23 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
             new Material(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "block/rack_modules"));
     public static final Material EMISSIVE_MATERIAL =
             new Material(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "block/rack_modules_emissive"));
+    public static final Material FRONT_MODULES_MATERIAL =
+            new Material(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "block/rack_front_modules"));
 
     private static final int MAX_CACHE_ENTRIES = 512;
     private static volatile Material.@Nullable Baked lastBakedModulesMaterial;
     private static volatile Material.@Nullable Baked lastBakedEmissiveMaterial;
+    private static volatile Material.@Nullable Baked lastBakedFrontModulesMaterial;
 
     private final BlockStateModelPart framePart;
     private final Material.Baked modulesMaterial;
     private final Material.@Nullable Baked emissiveMaterial;
+    private final Material.@Nullable Baked frontModulesMaterial;
     private final Direction facing;
     private final Map<RackRenderState, BlockStateModelPart> modulesPartCache = new ConcurrentHashMap<>();
 
     public ServerRackDynamicModel(BlockStateModelPart framePart, Material.Baked modulesMaterial, Direction facing) {
-        this(framePart, modulesMaterial, null, facing);
+        this(framePart, modulesMaterial, null, null, facing);
     }
 
     public ServerRackDynamicModel(
@@ -57,12 +61,24 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
             Material.@Nullable Baked emissiveMaterial,
             Direction facing
     ) {
+        this(framePart, modulesMaterial, emissiveMaterial, null, facing);
+    }
+
+    public ServerRackDynamicModel(
+            BlockStateModelPart framePart,
+            Material.Baked modulesMaterial,
+            Material.@Nullable Baked emissiveMaterial,
+            Material.@Nullable Baked frontModulesMaterial,
+            Direction facing
+    ) {
         this.framePart = framePart;
         this.modulesMaterial = modulesMaterial;
         this.emissiveMaterial = emissiveMaterial;
+        this.frontModulesMaterial = frontModulesMaterial;
         this.facing = facing;
         lastBakedModulesMaterial = modulesMaterial;
         lastBakedEmissiveMaterial = emissiveMaterial;
+        lastBakedFrontModulesMaterial = frontModulesMaterial;
     }
 
     public static Material.@Nullable Baked getBakedModulesMaterial() {
@@ -71,6 +87,10 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
 
     public static Material.@Nullable Baked getBakedEmissiveMaterial() {
         return lastBakedEmissiveMaterial;
+    }
+
+    public static Material.@Nullable Baked getBakedFrontModulesMaterial() {
+        return lastBakedFrontModulesMaterial;
     }
 
     @Override
@@ -128,7 +148,8 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
                 );
             } else {
                 ServerRackModuleQuadBuilder.appendModuleQuads(
-                        builder, this.modulesMaterial, this.emissiveMaterial, this.facing, slot
+                        builder, this.modulesMaterial, this.emissiveMaterial,
+                        this.frontModulesMaterial, rs.powered(), this.facing, slot
                 );
             }
             builtCount++;
@@ -159,7 +180,8 @@ public final class ServerRackDynamicModel implements DynamicBlockStateModel {
             ModelDebugName debugName = () -> "beyondstorage:server_rack_" + this.facing.getName();
             Material.Baked modulesMat = baker.materials().get(MODULES_MATERIAL, debugName);
             Material.Baked emissiveMat = baker.materials().get(EMISSIVE_MATERIAL, debugName);
-            return new ServerRackDynamicModel(framePart, modulesMat, emissiveMat, this.facing);
+            Material.Baked frontModulesMat = baker.materials().get(FRONT_MODULES_MATERIAL, debugName);
+            return new ServerRackDynamicModel(framePart, modulesMat, emissiveMat, frontModulesMat, this.facing);
         }
 
         @Override

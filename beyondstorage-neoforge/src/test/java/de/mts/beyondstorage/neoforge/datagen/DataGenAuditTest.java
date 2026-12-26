@@ -50,7 +50,7 @@ class DataGenAuditTest {
     private static final Path GENERATED_ROOT = Path.of("src/generated/resources");
 
     private static final List<String> GAMEPLAY_BLOCKS = List.of(
-            "server_rack", "cooling_tower", "active_cooling_tower", "network_cable", "machine_gate", "terminal", "access_point",
+            "server_rack", "toploader_drawer", "cooling_tower", "active_cooling_tower", "network_cable", "machine_gate", "terminal", "access_point",
             "server_bench", "research_bay", "wafer_press", "condensate_extractor",
             "silica_matrix", "silicon_stalactite", "condensate_basin", "silicate_ore", "deepslate_silicate_ore"
     );
@@ -527,7 +527,20 @@ class DataGenAuditTest {
             "beyondstorage.tooltip.card.sata_ports",
             "beyondstorage.tooltip.card.sas_ports",
             "beyondstorage.tooltip.card.nvme_lanes",
-            "beyondstorage.tooltip.card.nvme_carrier"
+            "beyondstorage.tooltip.card.nvme_carrier",
+            "beyondstorage.ui.rack.btn_extend_drawer",
+            "beyondstorage.ui.rack.btn_retract_drawer",
+            "beyondstorage.ui.rack.badge_drawer_open",
+            "beyondstorage.ui.toploader.title",
+            "beyondstorage.ui.toploader.btn_retract",
+            "beyondstorage.ui.toploader.msg_aisle_blocked",
+            "beyondstorage.ui.toploader.msg_no_port",
+            "beyondstorage.ui.toploader.msg_nvme_rejected",
+            "beyondstorage.ui.toploader.msg_invalid_drive",
+            "beyondstorage.ui.toploader.msg_sas_port_required",
+            "beyondstorage.ui.toploader.hud_empty",
+            "beyondstorage.ui.toploader.hud_no_port",
+            "beyondstorage.ui.toploader.tooltip_no_port"
     );
 
     private static Identifier id(String path) {
@@ -826,11 +839,15 @@ class DataGenAuditTest {
 
     @Test
     void lootTablesWorldgenModelsTexturesAndLangAreComplete() throws IOException {
-        // 1. Loot tables for all 15 gameplay blocks
+        // 1. Loot tables for all 16 non-proxy gameplay blocks (toploader_drawer has NO loot table)
         Path lootDir = GENERATED_ROOT.resolve("data/beyondstorage/loot_table/blocks");
         for (String block : GAMEPLAY_BLOCKS) {
             Path file = lootDir.resolve(block + ".json");
-            assertTrue(Files.isRegularFile(file), "Missing loot table for block: " + block);
+            if ("toploader_drawer".equals(block)) {
+                assertFalse(Files.exists(file), "Technical proxy block toploader_drawer must NOT have a loot table");
+            } else {
+                assertTrue(Files.isRegularFile(file), "Missing loot table for block: " + block);
+            }
         }
         String serverRackLoot = Files.readString(lootDir.resolve("server_rack.json"), StandardCharsets.UTF_8);
         assertTrue(serverRackLoot.contains("beyondstorage:rack_contents"), "server_rack loot table must copy beyondstorage:rack_contents");
@@ -869,20 +886,29 @@ class DataGenAuditTest {
         }
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/neoforge/biome_modifier/add_silicate_ores.json")));
 
-        // 3. Blockstates (16 gameplay + 3 fluid blocks = 19) and client item defs (206)
+        // 3. Blockstates (17 gameplay + 3 fluid blocks = 20) and client item defs (206)
         Path blockstatesDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
         List<Path> blockstates = listJsonFiles(blockstatesDir);
-        assertEquals(19, blockstates.size(), "Expected 19 blockstates (16 gameplay + 3 fluid blocks)");
+        assertEquals(20, blockstates.size(), "Expected 20 blockstates (17 gameplay + 3 fluid blocks)");
         for (String block : GAMEPLAY_BLOCKS) {
             assertTrue(Files.isRegularFile(blockstatesDir.resolve(block + ".json")), "Missing blockstate: " + block);
         }
         for (String fluid : FLUID_IDS) {
             assertTrue(Files.isRegularFile(blockstatesDir.resolve(fluid + ".json")), "Missing fluid blockstate: " + fluid);
         }
+        JsonObject drawerBs = readJson(blockstatesDir.resolve("toploader_drawer.json"));
+        assertEquals(4 * 13, drawerBs.getAsJsonObject("variants").size(),
+                "toploader_drawer blockstate must cover 4 facings x 13 base_u values");
+        assertTrue(drawerBs.toString().contains("beyondstorage:toploader_drawer"),
+                "toploader_drawer blockstate must reference its dynamic model");
 
         Path itemsDir = GENERATED_ROOT.resolve("assets/beyondstorage/items");
         List<Path> itemDefs = listJsonFiles(itemsDir);
         assertEquals(206, itemDefs.size(), "Expected 206 client item definitions");
+        assertFalse(Files.exists(itemsDir.resolve("toploader_drawer.json")),
+                "Technical proxy block toploader_drawer must NOT have a client item definition");
+        assertFalse(Files.exists(GENERATED_ROOT.resolve("data/beyondstorage/recipe/toploader_drawer.json")),
+                "Technical proxy block toploader_drawer must NOT have a recipe");
 
         // 4. Every beyondstorage: texture referenced by any model JSON exists as a valid 16x16 PNG
         Path modelsDir = GENERATED_ROOT.resolve("assets/beyondstorage/models");
@@ -925,6 +951,27 @@ class DataGenAuditTest {
             assertEquals(256, atlasImg.getWidth(), "Expected 256px width for " + atlasRel);
             assertEquals(128, atlasImg.getHeight(), "Expected 128px height for " + atlasRel);
         }
+        // Verify Phase 3.0B1-B front modules animated atlas (64x256 + .mcmeta) and top-loader drawer atlas (64x64).
+        Path frontAtlas = texturesRoot.resolve("block/rack_front_modules.png");
+        assertTrue(Files.isRegularFile(frontAtlas), "Missing block/rack_front_modules.png");
+        BufferedImage frontImg = ImageIO.read(frontAtlas.toFile());
+        assertNotNull(frontImg);
+        assertEquals(64, frontImg.getWidth(), "Expected 64px width for rack_front_modules.png");
+        assertEquals(256, frontImg.getHeight(), "Expected 256px height for rack_front_modules.png (4x 64x64 frames)");
+        Path frontMcmeta = texturesRoot.resolve("block/rack_front_modules.png.mcmeta");
+        assertTrue(Files.isRegularFile(frontMcmeta), "Missing block/rack_front_modules.png.mcmeta");
+        String mcmetaText = Files.readString(frontMcmeta, StandardCharsets.UTF_8);
+        assertTrue(mcmetaText.contains("\"frametime\":2"), "Expected frametime 2 in rack_front_modules.png.mcmeta");
+        assertTrue(mcmetaText.contains("\"width\":64") && mcmetaText.contains("\"height\":64"),
+                "Expected 64x64 frame dimensions in rack_front_modules.png.mcmeta");
+
+        Path drawerAtlas = texturesRoot.resolve("block/toploader_drawer.png");
+        assertTrue(Files.isRegularFile(drawerAtlas), "Missing block/toploader_drawer.png");
+        BufferedImage drawerImg = ImageIO.read(drawerAtlas.toFile());
+        assertNotNull(drawerImg);
+        assertEquals(64, drawerImg.getWidth(), "Expected 64px width for toploader_drawer.png");
+        assertEquals(64, drawerImg.getHeight(), "Expected 64px height for toploader_drawer.png");
+
         // Verify dynamic-model and standalone BlockItem 16x16 textures exist.
         for (String requiredTex : List.of(
                 "item/machine_gate.png",

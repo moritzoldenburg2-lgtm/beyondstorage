@@ -56,8 +56,15 @@ public final class BeyondStorageClient {
         modEventBus.addListener(de.mts.beyondstorage.neoforge.datagen.ModDataGenerators::registerClientProviders);
 
         ServerRackBlockEntity.setClientAnimationRegistrar(ClientRackAnimationTracker::track);
+        de.mts.beyondstorage.neoforge.blockentity.TopLoaderDrawerBlockEntity.setClientAnimationRegistrar(
+                de.mts.beyondstorage.neoforge.client.renderer.TopLoaderDrawerBlockEntityRenderer::trackAnimation
+        );
         de.mts.beyondstorage.neoforge.block.ServerRackBlock.setClientKvmDeployCallback(ClientRackAnimationTracker::scheduleKvmOpen);
+        modEventBus.addListener(de.mts.beyondstorage.neoforge.client.renderer.TopLoaderClientOverlay::onRegisterGuiLayers);
         NeoForge.EVENT_BUS.addListener(ClientRackAnimationTracker::onClientTickPost);
+        NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.TopLoaderDrawerBlockEntityRenderer::onClientTickPost);
+        NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.TopLoaderClientOverlay::onClientTickPost);
+        NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.TopLoaderClientOverlay::onExtractBlockOutline);
         NeoForge.EVENT_BUS.addListener(RackFrontHighlightRenderer::onExtractBlockOutline);
         NeoForge.EVENT_BUS.addListener(CableBusHighlightRenderer::onExtractBlockOutline);
         NeoForge.EVENT_BUS.addListener(AccessPointRangeRenderer::onExtractLevelRenderState);
@@ -81,10 +88,18 @@ public final class BeyondStorageClient {
                 de.mts.beyondstorage.neoforge.client.model.CondensateExtractorDynamicModel.MODEL_ID,
                 de.mts.beyondstorage.neoforge.client.model.CondensateExtractorDynamicModel.Unbaked.MAP_CODEC
         );
+        event.registerModel(
+                de.mts.beyondstorage.neoforge.client.model.TopLoaderDrawerDynamicModel.MODEL_ID,
+                de.mts.beyondstorage.neoforge.client.model.TopLoaderDrawerDynamicModel.Unbaked.MAP_CODEC
+        );
     }
 
     private static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.SERVER_RACK.get(), ServerRackBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(
+                ModBlockEntities.TOPLOADER_DRAWER.get(),
+                de.mts.beyondstorage.neoforge.client.renderer.TopLoaderDrawerBlockEntityRenderer::new
+        );
         event.registerBlockEntityRenderer(
                 ModBlockEntities.ACTIVE_COOLING_TOWER.get(),
                 de.mts.beyondstorage.neoforge.client.renderer.ActiveCoolingTowerBlockEntityRenderer::new
@@ -113,6 +128,7 @@ public final class BeyondStorageClient {
         event.register(ModMenus.SERVER_BENCH.get(), de.mts.beyondstorage.neoforge.client.screen.ServerBenchScreen::new);
         event.register(ModMenus.RESEARCH_BAY.get(), de.mts.beyondstorage.neoforge.client.screen.ResearchBayScreen::new);
         event.register(ModMenus.ROUTER_CONFIG.get(), de.mts.beyondstorage.neoforge.client.screen.RouterConfigScreen::new);
+        event.register(ModMenus.TOPLOADER_GRID.get(), de.mts.beyondstorage.neoforge.client.screen.TopLoaderGridScreen::new);
     }
 
     private static void onRegisterClientPayloads(RegisterClientPayloadHandlersEvent event) {
@@ -143,6 +159,8 @@ public final class BeyondStorageClient {
         event.register(de.mts.beyondstorage.neoforge.network.WaferPressTelemetryPayload.TYPE, ClientPayloadHandlers::handleWaferPressTelemetry);
         event.register(de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload.TYPE, ClientPayloadHandlers::handleResearchBayTelemetry);
         event.register(de.mts.beyondstorage.neoforge.network.RouterConfigTelemetryPayload.TYPE, ClientPayloadHandlers::handleRouterConfigTelemetry);
+        event.register(de.mts.beyondstorage.neoforge.network.TopLoaderGridTelemetryPayload.TYPE, ClientPayloadHandlers::handleTopLoaderGridTelemetry);
+        event.register(de.mts.beyondstorage.neoforge.network.TopLoaderInspectPayload.TYPE, ClientPayloadHandlers::handleTopLoaderInspect);
     }
 
     private static void onRegisterFluidModels(RegisterFluidModelsEvent event) {

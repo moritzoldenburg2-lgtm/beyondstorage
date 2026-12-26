@@ -90,6 +90,7 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
     private @Nullable FlatButton networkOverviewButton;
     private @Nullable FlatButton openTerminalButton;
     private @Nullable FlatButton openRouterButton;
+    private @Nullable FlatButton toggleDrawerButton;
 
     // Carried item preview cache (recomputed only when carried stack changes).
     private ItemStack lastCarriedRef = ItemStack.EMPTY;
@@ -168,6 +169,17 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
         this.openRouterButton.visible = false;
         this.openRouterButton.active = false;
 
+        this.toggleDrawerButton = addRenderableWidget(new FlatButton(
+                this.leftPos + RIGHT_X + 4,
+                this.topPos + INSPECTOR_Y + INSPECTOR_H - 15,
+                RIGHT_W - 8,
+                12,
+                Component.literal(I18n.get("beyondstorage.ui.rack.btn_extend_drawer")),
+                this::toggleSelectedDrawer
+        ));
+        this.toggleDrawerButton.visible = false;
+        this.toggleDrawerButton.active = false;
+
         RackTelemetryPayload cached = ClientPayloadHandlers.consumeCachedTelemetry(this.menu.getRackPos());
         if (cached != null) {
             applyTelemetry(cached);
@@ -180,11 +192,17 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
     private void refreshOpenTerminalButton() {
         boolean showTerminal = false;
         boolean showRouter = false;
+        boolean showDrawer = false;
+        boolean drawerOpen = false;
         if (!this.networkOverlayOpen && this.selectedBaseU >= 0 && this.selectedBaseU < CoreConstants.RACK_UNITS) {
             CachedModuleView v = this.moduleByBaseU[this.selectedBaseU];
             if (v != null) {
                 showTerminal = (v.entry().moduleKind() == RackModuleKind.TERMINAL);
                 showRouter = (v.entry().moduleKind() == RackModuleKind.ROUTER);
+                if (this.telemetry != null && this.telemetry.isPulloutCapableAt(this.selectedBaseU)) {
+                    showDrawer = true;
+                    drawerOpen = this.telemetry.isDrawerOpenAt(this.selectedBaseU);
+                }
             }
         }
         if (this.openTerminalButton != null) {
@@ -194,6 +212,26 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
         if (this.openRouterButton != null) {
             this.openRouterButton.visible = showRouter;
             this.openRouterButton.active = showRouter;
+        }
+        if (this.toggleDrawerButton != null) {
+            this.toggleDrawerButton.visible = showDrawer;
+            this.toggleDrawerButton.active = showDrawer;
+            this.toggleDrawerButton.setMessage(Component.literal(I18n.get(
+                    drawerOpen
+                            ? "beyondstorage.ui.rack.btn_retract_drawer"
+                            : "beyondstorage.ui.rack.btn_extend_drawer"
+            )));
+        }
+    }
+
+    private void toggleSelectedDrawer() {
+        if (this.selectedBaseU >= 0) {
+            ClientPacketDistributor.sendToServer(new RackActionPayload(
+                    this.menu.getRackPos(),
+                    RackActionPayload.ACTION_TOGGLE_DRAWER,
+                    this.selectedBaseU,
+                    false
+            ));
         }
     }
 
@@ -824,19 +862,36 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
         g.horizontalLine(px + 1, px + RIGHT_W - 2, py + 12, UiTokens.GRID_LINE_SUBTLE);
 
         int rowY = py + 15;
-        int maxRows = (view.footerHint() != null) ? 4 : 5;
+        boolean showDrawerBadge = (this.telemetry != null && this.telemetry.isDrawerOpenAt(inspectedBaseU));
+        boolean reserveDrawerButton = (this.selectedBaseU == inspectedBaseU
+                && this.toggleDrawerButton != null
+                && this.toggleDrawerButton.visible);
+        int maxRows = (view.footerHint() != null || reserveDrawerButton) ? 3 : 5;
+        if (showDrawerBadge) {
+            StatusBadge.drawRight(
+                    g,
+                    this.font,
+                    px + RIGHT_W - 4,
+                    py + 14,
+                    I18n.get("beyondstorage.ui.rack.badge_drawer_open"),
+                    UiTokens.STATUS_AMBER
+            );
+        }
         int drawn = 0;
         for (CachedRow row : view.rows()) {
             if (drawn >= maxRows) {
                 break;
             }
             g.text(this.font, row.label(), px + 4, rowY, UiTokens.TEXT_SECONDARY, false);
+            int valueRightX = (drawn == 0 && showDrawerBadge)
+                    ? px + RIGHT_W - 8 - StatusBadge.measureWidth(this.font, I18n.get("beyondstorage.ui.rack.badge_drawer_open"))
+                    : px + RIGHT_W - 4;
             int vw = this.font.width(row.value());
-            g.text(this.font, row.value(), px + RIGHT_W - 4 - vw, rowY, row.valueColor(), false);
+            g.text(this.font, row.value(), valueRightX - vw, rowY, row.valueColor(), false);
             rowY += 9;
             drawn++;
         }
-        if (view.footerHint() != null) {
+        if (view.footerHint() != null && !reserveDrawerButton) {
             g.text(this.font, clipToWidth(view.footerHint(), RIGHT_W - 8), px + 4, py + INSPECTOR_H - 10, UiTokens.STATUS_AMBER, false);
         }
     }

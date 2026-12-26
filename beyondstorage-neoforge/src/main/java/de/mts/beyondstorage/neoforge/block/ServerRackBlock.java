@@ -60,6 +60,14 @@ public class ServerRackBlock extends Block implements EntityBlock {
         }
         Level level = event.getLevel();
         BlockState state = level.getBlockState(event.getPos());
+        if (state.getBlock() instanceof TopLoaderDrawerBlock) {
+            Player player = event.getEntity();
+            if (player.isSecondaryUseActive()) {
+                event.setUseBlock(TriState.TRUE);
+                event.setUseItem(TriState.FALSE);
+            }
+            return;
+        }
         if (!(state.getBlock() instanceof ServerRackBlock)) {
             return;
         }
@@ -157,6 +165,12 @@ public class ServerRackBlock extends Block implements EntityBlock {
                     && backState.getValue(CoolingTowerBlock.COOLING_MODE) != CoolingTowerMode.OFF) {
                 level.setBlock(backPos, backState.setValue(CoolingTowerBlock.COOLING_MODE, CoolingTowerMode.OFF), Block.UPDATE_CLIENTS);
             }
+        }
+        // Idempotent fail-safe: remove any orphaned toploader_drawer proxy directly in front of this rack.
+        BlockPos frontPos = pos.relative(state.getValue(FACING));
+        if (level.isLoaded(frontPos)
+                && level.getBlockState(frontPos).getBlock() instanceof TopLoaderDrawerBlock) {
+            level.setBlock(frontPos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
         }
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
     }
@@ -292,6 +306,10 @@ public class ServerRackBlock extends Block implements EntityBlock {
                     return InteractionResult.SUCCESS;
                 }
                 case EXTRACT_MODULE -> {
+                    if (rackBe.isPulloutCapableAtBaseU(baseU)) {
+                        rackBe.toggleTopLoaderDrawer(serverLevel, player, baseU);
+                        return InteractionResult.SUCCESS;
+                    }
                     ItemStack extracted = rackBe.tryExtractModuleToHand(serverLevel, player, fh.targetU());
                     if (!extracted.isEmpty()) {
                         serverLevel.playSound(null, pos, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.45f, 1.35f);

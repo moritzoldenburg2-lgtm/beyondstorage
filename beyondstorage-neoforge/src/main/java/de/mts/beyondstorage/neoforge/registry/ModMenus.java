@@ -46,6 +46,9 @@ public final class ModMenus {
     public static final DeferredHolder<MenuType<?>, MenuType<de.mts.beyondstorage.neoforge.menu.RouterConfigMenu>> ROUTER_CONFIG =
             MENUS.register("router_config", () -> IMenuTypeExtension.create(de.mts.beyondstorage.neoforge.menu.RouterConfigMenu::new));
 
+    public static final DeferredHolder<MenuType<?>, MenuType<de.mts.beyondstorage.neoforge.menu.TopLoaderGridMenu>> TOPLOADER_GRID =
+            MENUS.register("toploader_grid", () -> IMenuTypeExtension.create(de.mts.beyondstorage.neoforge.menu.TopLoaderGridMenu::new));
+
     private ModMenus() {
     }
 

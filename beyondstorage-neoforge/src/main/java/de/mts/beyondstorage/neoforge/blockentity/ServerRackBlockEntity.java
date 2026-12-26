@@ -5,17 +5,31 @@ import de.mts.beyondstorage.core.CoreConstants;
 import de.mts.beyondstorage.core.rack.RackModuleKind;
 import de.mts.beyondstorage.core.rack.RackModuleSpec;
 import de.mts.beyondstorage.core.rack.RackState;
+import de.mts.beyondstorage.core.storage.StoragePartition;
+import de.mts.beyondstorage.core.storage.StoragePool;
 import de.mts.beyondstorage.neoforge.block.CoolingTowerBlock;
 import de.mts.beyondstorage.neoforge.block.ServerRackBlock;
+import de.mts.beyondstorage.neoforge.block.TopLoaderDrawerBlock;
+import de.mts.beyondstorage.neoforge.block.TopLoaderGeometry;
+import de.mts.beyondstorage.neoforge.client.model.FrontModuleStitcher;
 import de.mts.beyondstorage.neoforge.component.RackContentsComponent;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
+import de.mts.beyondstorage.neoforge.data.hardware.HardwareCategory;
+import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
 import de.mts.beyondstorage.neoforge.hardware.BezelCatalog;
+import de.mts.beyondstorage.neoforge.hardware.DriveStackingLogic;
 import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
+import de.mts.beyondstorage.neoforge.hardware.HardwareProfileValidator;
+import de.mts.beyondstorage.neoforge.hardware.HardwareValidationResult;
+import de.mts.beyondstorage.neoforge.hardware.ResolvedServerProfile;
 import de.mts.beyondstorage.neoforge.hardware.ScalingSnapshot;
 import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine;
 import de.mts.beyondstorage.neoforge.menu.ServerRackMenu;
 import de.mts.beyondstorage.neoforge.network.RackTelemetryPayload;
+import de.mts.beyondstorage.neoforge.network.TopLoaderGridTelemetryPayload;
+import de.mts.beyondstorage.neoforge.network.TopLoaderInspectPayload;
 import de.mts.beyondstorage.neoforge.registry.ModBlockEntities;
+import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModDataComponents;
 import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
 import de.mts.beyondstorage.neoforge.runtime.ManagedNetwork;
@@ -29,6 +43,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -39,6 +54,7 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -50,7 +66,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
@@ -105,6 +123,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     private final long[] moduleIdsByBaseU = new long[CoreConstants.RACK_UNITS];
     private int occupiedMask;
     private int kvmDeployedMask;
+    private int openDrawerBaseU = -1;
 
     // Server & client synced chunk-mesh snapshot.
     private RackRenderState renderState = RackRenderState.EMPTY;
@@ -234,7 +253,47 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     private RackRenderState decorateWithBezels(RackRenderState rs) {
-        return (rs == null) ? RackRenderState.EMPTY : rs.withBezelKinds(computeBezelKindsByBaseU());
+        if (rs == null) {
+            return RackRenderState.EMPTY;
+        }
+        byte[] bezelKinds = computeBezelKindsByBaseU();
+        List<RackRenderState.SlotVisual> slots = rs.slots();
+        if (slots.isEmpty()) {
+            return rs;
+        }
+        boolean isServer = (this.level != null && !this.level.isClientSide());
+        HardwareLookup lookup = isServer ? HardwareLookup.fromRegistry(this.level.registryAccess()) : null;
+
+        boolean changed = false;
+        ArrayList<RackRenderState.SlotVisual> updated = null;
+        for (int i = 0; i < slots.size(); i++) {
+            RackRenderState.SlotVisual slot = slots.get(i);
+            int bU = slot.baseU();
+            byte bezel = (bU >= 0 && bU < bezelKinds.length) ? bezelKinds[bU] : BezelCatalog.NONE;
+            RackRenderState.SlotVisual next;
+            if (isServer && bU >= 0 && bU < CoreConstants.RACK_UNITS && !this.modulesByBaseU[bU].isEmpty()) {
+                ServerHardwareComponent hw = this.modulesByBaseU[bU].get(ModDataComponents.SERVER_HARDWARE.get());
+                List<Byte> frontKinds = (hw != null && slot.moduleKind() == RackModuleKind.SERVER)
+                        ? FrontModuleStitcher.encodeRawKinds(slot.heightU(), hw.frontModules())
+                        : List.of();
+                boolean pullout = (hw != null && lookup != null) && isPulloutCapable(hw, lookup);
+                boolean drawerOpen = (this.openDrawerBaseU == bU) && pullout;
+                next = slot.withVisualMetadata(bezel, frontKinds, pullout, drawerOpen);
+            } else {
+                next = slot.withBezelKind(bezel);
+            }
+            if (next != slot) {
+                if (!changed) {
+                    updated = new ArrayList<>(slots);
+                    changed = true;
+                }
+                updated.set(i, next);
+            }
+        }
+        if (!changed) {
+            return rs;
+        }
+        return new RackRenderState(updated, rs.powered(), rs.throttled(), rs.animatingBaseU(), rs.kvmDeployedMask());
     }
 
     /**
@@ -245,14 +304,17 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         RackRenderState normalized = decorateWithBezels(
                 (nextState == null) ? RackRenderState.EMPTY : nextState.withoutAnimating()
         );
-        if (Objects.equals(this.renderState, normalized)) {
-            return;
+        boolean changed = !Objects.equals(this.renderState, normalized);
+        if (changed) {
+            this.renderState = normalized;
+            this.animMode = ANIM_NONE;
+            this.animSlot = null;
+            setChanged();
+            syncToClients(Block.UPDATE_ALL);
         }
-        this.renderState = normalized;
-        this.animMode = ANIM_NONE;
-        this.animSlot = null;
-        setChanged();
-        syncToClients(Block.UPDATE_ALL);
+        if (this.level instanceof ServerLevel serverLevel && this.openDrawerBaseU >= 0) {
+            syncOpenTopLoaderIfPresent(serverLevel, false);
+        }
     }
 
     private void commitRenderStateWithAnimation(
@@ -262,7 +324,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     ) {
         byte[] bezelKinds = computeBezelKindsByBaseU();
         RackRenderState base = (nextState == null) ? RackRenderState.EMPTY : nextState.withoutAnimating();
-        this.renderState = base.withBezelKinds(bezelKinds);
+        this.renderState = decorateWithBezels(base);
         if (mode != ANIM_NONE && slotVisual != null) {
             int bU = slotVisual.baseU();
             byte bezelKind = (mode == ANIM_EXTRACT)
@@ -512,11 +574,15 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                     net, rackState, exportModuleDataArray(), this.heightByBaseU, this.kvmDeployedMask
             );
         });
+        reconcileOpenTopLoaderWithWorld(serverLevel, lookup);
         this.renderState = decorateWithBezels(updatedRenderState[0]);
         this.animMode = ANIM_NONE;
         this.animSlot = null;
         setChanged();
         syncToClients(Block.UPDATE_ALL);
+        if (this.openDrawerBaseU >= 0) {
+            syncOpenTopLoaderIfPresent(serverLevel, false);
+        }
     }
 
     private long populateRackStateFromLocal(
@@ -595,12 +661,14 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                         : 0;
             }
         };
+        int pulloutMask = computePulloutMask(serverLevel);
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
             return new RackTelemetryPayload(
                     this.worldPosition, 0L, this.rackId, false, this.occupiedMask, false, false,
                     0, 0, 0, 0, 0, false, (byte) 0, 100, List.of(),
-                    0, 0, 0, 0, 0, 0, 0L, 0L, 0L, 0L, 0L, 0L, false, 0L, 0L, 0L, 0L, 0L
+                    0, 0, 0, 0, 0, 0, 0L, 0L, 0L, 0L, 0L, 0L, false, 0L, 0L, 0L, 0L, 0L,
+                    false, pulloutMask, this.openDrawerBaseU
             );
         }
         return runtime.buildRackTelemetryPayload(
@@ -610,7 +678,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                 accessor,
                 lookup,
                 scaling
-        );
+        ).withTopLoaderState(pulloutMask, this.openDrawerBaseU);
     }
 
     /**
@@ -717,6 +785,9 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         int localBase = findBaseUAt(targetU);
         if (localBase < 0) {
             return ItemStack.EMPTY;
+        }
+        if (localBase == this.openDrawerBaseU) {
+            retractDrawerImmediate(serverLevel);
         }
 
         NodePos gPos = NodePos.of(serverLevel.dimension(), this.worldPosition);
@@ -919,6 +990,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
      * from {@link BeyondStorageRuntimeManager} (triggering unmount + anchor failover + split).
      */
     public void prepareForBlockBreak(ServerLevel serverLevel) {
+        retractDrawerImmediate(serverLevel);
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
             return;
@@ -997,6 +1069,9 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
 
     @Override
     protected void collectImplicitComponents(DataComponentMap.Builder components) {
+        if (this.level instanceof ServerLevel serverLevel) {
+            retractDrawerImmediate(serverLevel);
+        }
         super.collectImplicitComponents(components);
         RackContentsComponent contents = buildRackContentsComponent();
         if (!contents.entries().isEmpty()) {
@@ -1104,6 +1179,14 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                 registrar.accept(this);
             }
         }
+        int syncedOpen = -1;
+        for (RackRenderState.SlotVisual slot : this.renderState.slots()) {
+            if (slot.drawerOpen()) {
+                syncedOpen = slot.baseU();
+                break;
+            }
+        }
+        this.openDrawerBaseU = syncedOpen;
         requestModelDataUpdate();
         BlockState state = getBlockState();
         this.level.sendBlockUpdated(this.worldPosition, state, state, Block.UPDATE_CLIENTS | Block.UPDATE_IMMEDIATE);
@@ -1114,6 +1197,750 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             BlockState state = getBlockState();
             this.level.sendBlockUpdated(this.worldPosition, state, state, flags);
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 3.0B1-B: Top-Loader 4U Storage Cluster Drawer Lifecycle & Hot-Swap
+    // -------------------------------------------------------------------------
+
+    public record TopLoaderPortBudget(int activeSataSasPorts, int totalSasPorts, int usedSasPorts) {
+        public int remainingSasPorts() {
+            return Math.max(0, this.totalSasPorts - this.usedSasPorts);
+        }
+    }
+
+    public int getOpenDrawerBaseU() {
+        return this.openDrawerBaseU;
+    }
+
+    public boolean isPulloutCapableAtBaseU(int targetU) {
+        int baseU = findBaseUAt(targetU);
+        if (baseU < 0) {
+            return false;
+        }
+        if (this.level != null && !this.level.isClientSide()) {
+            ItemStack stack = this.modulesByBaseU[baseU];
+            if (stack.isEmpty()) {
+                return false;
+            }
+            ServerHardwareComponent hw = stack.get(ModDataComponents.SERVER_HARDWARE.get());
+            return hw != null && isPulloutCapable(hw, HardwareLookup.fromRegistry(this.level.registryAccess()));
+        }
+        RackRenderState.SlotVisual slot = this.renderState.findSlotAtU(baseU);
+        return slot != null && slot.pulloutCapable();
+    }
+
+    private static boolean isPulloutCapable(ServerHardwareComponent hw, HardwareLookup lookup) {
+        return lookup.findByItem(hw.chassisId())
+                .map(def -> def.compatibility().pulloutCapable())
+                .orElse(false);
+    }
+
+    private int computePulloutMask(ServerLevel serverLevel) {
+        HardwareLookup lookup = HardwareLookup.fromRegistry(serverLevel.registryAccess());
+        int mask = 0;
+        for (int baseU = 0; baseU < CoreConstants.RACK_UNITS; baseU++) {
+            ItemStack stack = this.modulesByBaseU[baseU];
+            if (stack.isEmpty()) {
+                continue;
+            }
+            ServerHardwareComponent hw = stack.get(ModDataComponents.SERVER_HARDWARE.get());
+            if (hw != null && isPulloutCapable(hw, lookup)) {
+                mask |= (1 << baseU);
+            }
+        }
+        return mask;
+    }
+
+    public boolean isValidOpenTopLoaderAt(Level level, int baseU) {
+        if (baseU < TopLoaderGeometry.MIN_BASE_U || baseU > TopLoaderGeometry.MAX_BASE_U) {
+            return false;
+        }
+        if (this.openDrawerBaseU != baseU) {
+            return false;
+        }
+        ItemStack stack = this.modulesByBaseU[baseU];
+        if (stack.isEmpty()) {
+            return false;
+        }
+        ServerHardwareComponent hw = stack.get(ModDataComponents.SERVER_HARDWARE.get());
+        if (hw == null) {
+            return false;
+        }
+        if (level.isClientSide()) {
+            RackRenderState.SlotVisual slot = this.renderState.findSlotAtU(baseU);
+            return slot != null && slot.pulloutCapable() && slot.drawerOpen();
+        }
+        return isPulloutCapable(hw, HardwareLookup.fromRegistry(level.registryAccess()));
+    }
+
+    public static TopLoaderPortBudget computeTopLoaderPortBudget(
+            @Nullable ServerHardwareComponent hw,
+            @Nullable HardwareLookup lookup
+    ) {
+        de.mts.beyondstorage.neoforge.block.TopLoaderLogic.TopLoaderPortBudget b =
+                de.mts.beyondstorage.neoforge.block.TopLoaderLogic.computeTopLoaderPortBudget(hw, lookup);
+        return new TopLoaderPortBudget(b.activeSataSasPorts(), b.totalSasPorts(), b.usedSasPorts());
+    }
+
+    public static int[] assignStableBayIndices(List<ServerHardwareComponent.DriveRef> drives) {
+        return de.mts.beyondstorage.neoforge.block.TopLoaderLogic.assignStableBayIndices(drives);
+    }
+
+    public static List<ServerHardwareComponent.DriveRef> normalizeDriveBayIndices(
+            List<ServerHardwareComponent.DriveRef> drives
+    ) {
+        return de.mts.beyondstorage.neoforge.block.TopLoaderLogic.normalizeDriveBayIndices(drives);
+    }
+
+    public static boolean isNvmeDrive(@Nullable Identifier driveItemId, @Nullable HardwareLookup lookup) {
+        return de.mts.beyondstorage.neoforge.block.TopLoaderLogic.isNvmeDrive(driveItemId, lookup);
+    }
+
+    public static boolean isSasDrive(@Nullable Identifier driveItemId, @Nullable HardwareLookup lookup) {
+        return de.mts.beyondstorage.neoforge.block.TopLoaderLogic.isSasDrive(driveItemId, lookup);
+    }
+
+    public static boolean isAllowedTopLoaderDrive(@Nullable Identifier driveItemId, @Nullable HardwareLookup lookup) {
+        return de.mts.beyondstorage.neoforge.block.TopLoaderLogic.isAllowedTopLoaderDrive(driveItemId, lookup);
+    }
+
+    /**
+     * Validates inserting {@code driveItemId} into empty top-loader bay {@code slotIndex}.
+     *
+     * @return {@code null} if allowed, or the translation key of the rejection reason.
+     */
+    public static @Nullable String validateTopLoaderDriveInsert(
+            TopLoaderPortBudget budget,
+            int slotIndex,
+            @Nullable Identifier driveItemId,
+            @Nullable HardwareLookup lookup
+    ) {
+        return de.mts.beyondstorage.neoforge.block.TopLoaderLogic.validateTopLoaderDriveInsert(
+                new de.mts.beyondstorage.neoforge.block.TopLoaderLogic.TopLoaderPortBudget(
+                        budget.activeSataSasPorts(), budget.totalSasPorts(), budget.usedSasPorts()
+                ),
+                slotIndex,
+                driveItemId,
+                lookup
+        );
+    }
+
+    public static TopLoaderRenderState buildTopLoaderRenderState(
+            int baseU,
+            boolean powered,
+            @Nullable ServerHardwareComponent hw,
+            @Nullable HardwareLookup lookup
+    ) {
+        return de.mts.beyondstorage.neoforge.block.TopLoaderLogic.buildTopLoaderRenderState(baseU, powered, hw, lookup);
+    }
+
+    private void reconcileOpenTopLoaderWithWorld(ServerLevel serverLevel, HardwareLookup lookup) {
+        Direction facing = getBlockState().getValue(ServerRackBlock.FACING);
+        BlockPos frontPos = this.worldPosition.relative(facing);
+        if (!serverLevel.isLoaded(frontPos)) {
+            this.openDrawerBaseU = -1;
+            return;
+        }
+        BlockState frontState = serverLevel.getBlockState(frontPos);
+        if (!(frontState.getBlock() instanceof TopLoaderDrawerBlock)
+                || !(serverLevel.getBlockEntity(frontPos) instanceof TopLoaderDrawerBlockEntity drawerBe)) {
+            this.openDrawerBaseU = -1;
+            return;
+        }
+        int drawerBaseU = drawerBe.getBaseU();
+        boolean valid = drawerBaseU >= TopLoaderGeometry.MIN_BASE_U
+                && drawerBaseU <= TopLoaderGeometry.MAX_BASE_U
+                && !this.modulesByBaseU[drawerBaseU].isEmpty()
+                && this.modulesByBaseU[drawerBaseU].get(ModDataComponents.SERVER_HARDWARE.get()) != null
+                && isPulloutCapable(this.modulesByBaseU[drawerBaseU].get(ModDataComponents.SERVER_HARDWARE.get()), lookup);
+        if (!valid) {
+            this.openDrawerBaseU = -1;
+            serverLevel.setBlock(frontPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            return;
+        }
+        this.openDrawerBaseU = drawerBaseU;
+        drawerBe.setParentBinding(this.worldPosition, drawerBaseU);
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime != null) {
+            NodePos gPos = NodePos.of(serverLevel.dimension(), this.worldPosition);
+            runtime.runExclusiveBarrier(topo -> {
+                ManagedNetwork net = topo.getNetworkAt(gPos);
+                Long rId = topo.getRackIdAt(gPos);
+                if (net != null && rId != null) {
+                    RackState rack = net.getState().getRack(rId);
+                    if (rack != null && rack.getModuleAtBaseU(drawerBaseU) != null) {
+                        rack.setOpenDrawerBaseU(drawerBaseU);
+                    }
+                }
+            });
+        }
+    }
+
+    public boolean toggleTopLoaderDrawer(ServerLevel serverLevel, Player player, int targetU) {
+        int baseU = findBaseUAt(targetU);
+        if (baseU < 0) {
+            return false;
+        }
+        if (this.openDrawerBaseU == baseU) {
+            return retractDrawer(serverLevel, player);
+        }
+        return extendDrawer(serverLevel, player, baseU);
+    }
+
+    public boolean extendDrawer(ServerLevel serverLevel, @Nullable Player player, int targetU) {
+        int baseU = findBaseUAt(targetU);
+        if (baseU < TopLoaderGeometry.MIN_BASE_U || baseU > TopLoaderGeometry.MAX_BASE_U) {
+            return false;
+        }
+        ItemStack stack = this.modulesByBaseU[baseU];
+        if (stack.isEmpty()) {
+            return false;
+        }
+        ServerHardwareComponent hw = stack.get(ModDataComponents.SERVER_HARDWARE.get());
+        HardwareLookup lookup = HardwareLookup.fromRegistry(serverLevel.registryAccess());
+        if (hw == null || !isPulloutCapable(hw, lookup)) {
+            return false;
+        }
+
+        Direction facing = getBlockState().getValue(ServerRackBlock.FACING);
+        BlockPos frontPos = this.worldPosition.relative(facing);
+
+        if (this.openDrawerBaseU == baseU
+                && serverLevel.getBlockState(frontPos).is(ModBlocks.TOPLOADER_DRAWER.get())) {
+            return true;
+        }
+
+        // Retract any other open drawer on this same rack first.
+        if (this.openDrawerBaseU >= 0) {
+            retractDrawerImmediate(serverLevel);
+        }
+
+        BlockState existingFront = serverLevel.getBlockState(frontPos);
+        if (!existingFront.canBeReplaced()) {
+            if (player != null) {
+                player.sendOverlayMessage(
+                        Component.translatable("beyondstorage.ui.toploader.msg_aisle_blocked")
+                                .withStyle(ChatFormatting.GOLD)
+                );
+            }
+            return false;
+        }
+
+        BlockState drawerState = ModBlocks.TOPLOADER_DRAWER.get().defaultBlockState()
+                .setValue(TopLoaderDrawerBlock.FACING, facing)
+                .setValue(TopLoaderDrawerBlock.BASE_U, baseU);
+        if (!serverLevel.setBlock(frontPos, drawerState, Block.UPDATE_ALL)) {
+            return false;
+        }
+
+        this.openDrawerBaseU = baseU;
+        setOpenDrawerOnCoreRack(serverLevel, baseU);
+
+        if (serverLevel.getBlockEntity(frontPos) instanceof TopLoaderDrawerBlockEntity drawerBe) {
+            drawerBe.setParentBinding(this.worldPosition, baseU);
+            TopLoaderRenderState drawerVisual = buildTopLoaderRenderState(baseU, this.renderState.powered(), hw, lookup);
+            drawerBe.setRenderStateFromParent(drawerVisual, true);
+        }
+
+        this.renderState = decorateWithBezels(this.renderState);
+        setChanged();
+        syncToClients(Block.UPDATE_ALL);
+        serverLevel.playSound(null, this.worldPosition, SoundEvents.IRON_DOOR_OPEN, SoundSource.BLOCKS, 0.5f, 0.9f);
+        return true;
+    }
+
+    public boolean retractDrawer(ServerLevel serverLevel, @Nullable Player player) {
+        if (this.openDrawerBaseU < 0) {
+            return false;
+        }
+        retractDrawerImmediate(serverLevel);
+        serverLevel.playSound(null, this.worldPosition, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 0.5f, 0.85f);
+        return true;
+    }
+
+    public void retractDrawerImmediate(ServerLevel serverLevel) {
+        int prevBaseU = this.openDrawerBaseU;
+        this.openDrawerBaseU = -1;
+        setOpenDrawerOnCoreRack(serverLevel, -1);
+
+        Direction facing = getBlockState().getValue(ServerRackBlock.FACING);
+        BlockPos frontPos = this.worldPosition.relative(facing);
+        if (serverLevel.isLoaded(frontPos) && serverLevel.getBlockState(frontPos).is(ModBlocks.TOPLOADER_DRAWER.get())) {
+            serverLevel.setBlock(frontPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        }
+
+        if (prevBaseU >= 0) {
+            this.renderState = decorateWithBezels(this.renderState);
+            setChanged();
+            syncToClients(Block.UPDATE_ALL);
+        }
+    }
+
+    public void onDrawerClosedOrDestroyed(ServerLevel serverLevel, int drawerBaseU) {
+        if (this.openDrawerBaseU != drawerBaseU && drawerBaseU >= 0) {
+            return;
+        }
+        this.openDrawerBaseU = -1;
+        setOpenDrawerOnCoreRack(serverLevel, -1);
+        this.renderState = decorateWithBezels(this.renderState);
+        setChanged();
+        syncToClients(Block.UPDATE_ALL);
+    }
+
+    private void setOpenDrawerOnCoreRack(ServerLevel serverLevel, int baseU) {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
+            return;
+        }
+        NodePos gPos = NodePos.of(serverLevel.dimension(), this.worldPosition);
+        runtime.runExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetworkAt(gPos);
+            Long rId = topo.getRackIdAt(gPos);
+            if (net != null && rId != null) {
+                RackState rack = net.getState().getRack(rId);
+                if (rack != null) {
+                    rack.setOpenDrawerBaseU(baseU);
+                }
+            }
+        });
+    }
+
+    public void syncOpenTopLoaderIfPresent(ServerLevel serverLevel, boolean triggerExtendAnim) {
+        int baseU = this.openDrawerBaseU;
+        if (baseU < TopLoaderGeometry.MIN_BASE_U || baseU > TopLoaderGeometry.MAX_BASE_U) {
+            return;
+        }
+        Direction facing = getBlockState().getValue(ServerRackBlock.FACING);
+        BlockPos frontPos = this.worldPosition.relative(facing);
+        if (!serverLevel.isLoaded(frontPos)
+                || !(serverLevel.getBlockEntity(frontPos) instanceof TopLoaderDrawerBlockEntity drawerBe)) {
+            return;
+        }
+        ItemStack stack = this.modulesByBaseU[baseU];
+        ServerHardwareComponent hw = stack.isEmpty() ? null : stack.get(ModDataComponents.SERVER_HARDWARE.get());
+        HardwareLookup lookup = HardwareLookup.fromRegistry(serverLevel.registryAccess());
+        TopLoaderRenderState next = buildTopLoaderRenderState(baseU, this.renderState.powered(), hw, lookup);
+        drawerBe.setRenderStateFromParent(next, triggerExtendAnim);
+    }
+
+    public TopLoaderPortBudget getTopLoaderPortBudget(ServerLevel serverLevel, int baseU) {
+        if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS || this.modulesByBaseU[baseU].isEmpty()) {
+            return new TopLoaderPortBudget(0, 0, 0);
+        }
+        ServerHardwareComponent hw = this.modulesByBaseU[baseU].get(ModDataComponents.SERVER_HARDWARE.get());
+        return computeTopLoaderPortBudget(hw, HardwareLookup.fromRegistry(serverLevel.registryAccess()));
+    }
+
+    public ItemStack[] snapshotTopLoaderBayStacks(ServerLevel serverLevel, int baseU) {
+        ItemStack[] bays = new ItemStack[TopLoaderGeometry.BAY_COUNT];
+        Arrays.fill(bays, ItemStack.EMPTY);
+        if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS || this.modulesByBaseU[baseU].isEmpty()) {
+            return bays;
+        }
+        ServerHardwareComponent hw = this.modulesByBaseU[baseU].get(ModDataComponents.SERVER_HARDWARE.get());
+        if (hw == null) {
+            return bays;
+        }
+        List<ServerHardwareComponent.DriveRef> drives = hw.drives();
+        int[] assigned = assignStableBayIndices(drives);
+        for (int i = 0; i < drives.size(); i++) {
+            int bay = assigned[i];
+            if (bay < 0 || bay >= TopLoaderGeometry.BAY_COUNT) {
+                continue;
+            }
+            bays[bay] = buildDriveItemStack(drives.get(i));
+        }
+        return bays;
+    }
+
+    private static ItemStack buildDriveItemStack(ServerHardwareComponent.DriveRef ref) {
+        Item item = BuiltInRegistries.ITEM.getValue(ref.driveItemId());
+        if (item == null || item == Items.AIR) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack out = new ItemStack(item, 1);
+        if (ref.partitionId() > 0L) {
+            out.set(ModDataComponents.DRIVE_PARTITION.get(), ref.partitionId());
+            out.set(DataComponents.MAX_STACK_SIZE, DriveStackingLogic.BOUND_DRIVE_MAX_STACK);
+        }
+        return out;
+    }
+
+    public void handleTopLoaderBayClick(
+            ServerLevel serverLevel,
+            ServerPlayer player,
+            int baseU,
+            int slotIndex,
+            InteractionHand hand
+    ) {
+        if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS || this.modulesByBaseU[baseU].isEmpty()) {
+            return;
+        }
+        TopLoaderPortBudget budget = getTopLoaderPortBudget(serverLevel, baseU);
+        if (slotIndex < 0 || slotIndex >= TopLoaderGeometry.BAY_COUNT || slotIndex >= budget.activeSataSasPorts()) {
+            player.sendOverlayMessage(
+                    Component.translatable("beyondstorage.ui.toploader.msg_no_port", slotIndex + 1)
+                            .withStyle(ChatFormatting.RED)
+            );
+            return;
+        }
+        ItemStack held = player.getItemInHand(hand);
+        ItemStack[] currentBays = snapshotTopLoaderBayStacks(serverLevel, baseU);
+        boolean occupied = !currentBays[slotIndex].isEmpty();
+
+        if (occupied) {
+            if (!held.isEmpty()) {
+                return;
+            }
+            ItemStack extracted = tryExtractDriveFromBay(serverLevel, baseU, slotIndex);
+            if (!extracted.isEmpty()) {
+                player.setItemInHand(hand, extracted);
+                serverLevel.playSound(null, this.worldPosition, SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.35f, 1.4f);
+            }
+            return;
+        }
+
+        if (held.isEmpty()) {
+            return;
+        }
+        Identifier driveId = BuiltInRegistries.ITEM.getKey(held.getItem());
+        HardwareLookup lookup = HardwareLookup.fromRegistry(serverLevel.registryAccess());
+        String errKey = validateTopLoaderDriveInsert(budget, slotIndex, driveId, lookup);
+        if (errKey != null) {
+            player.sendOverlayMessage(Component.translatable(errKey).withStyle(ChatFormatting.RED));
+            return;
+        }
+        boolean consumeOne = !player.getAbilities().instabuild;
+        if (tryInsertDriveIntoBay(serverLevel, player, baseU, slotIndex, held, consumeOne)) {
+            serverLevel.playSound(null, this.worldPosition, SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 0.35f, 1.4f);
+        }
+    }
+
+    public boolean tryInsertDriveIntoBay(
+            ServerLevel serverLevel,
+            @Nullable Player player,
+            int baseU,
+            int slotIndex,
+            ItemStack sourceStack,
+            boolean consumeOne
+    ) {
+        if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS || sourceStack.isEmpty()) {
+            return false;
+        }
+        ItemStack serverStack = this.modulesByBaseU[baseU];
+        if (serverStack.isEmpty()) {
+            return false;
+        }
+        ServerHardwareComponent hw = serverStack.get(ModDataComponents.SERVER_HARDWARE.get());
+        if (hw == null) {
+            return false;
+        }
+        HardwareLookup lookup = HardwareLookup.fromRegistry(serverLevel.registryAccess());
+        ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
+        TopLoaderPortBudget budget = computeTopLoaderPortBudget(hw, lookup);
+        Identifier driveId = BuiltInRegistries.ITEM.getKey(sourceStack.getItem());
+
+        String errKey = validateTopLoaderDriveInsert(budget, slotIndex, driveId, lookup);
+        if (errKey != null) {
+            if (player != null) {
+                player.sendOverlayMessage(Component.translatable(errKey).withStyle(ChatFormatting.RED));
+            }
+            return false;
+        }
+
+        List<ServerHardwareComponent.DriveRef> normalized = normalizeDriveBayIndices(hw.drives());
+        for (ServerHardwareComponent.DriveRef ref : normalized) {
+            if (ref.bayIndex() == slotIndex) {
+                return false;
+            }
+        }
+
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
+            return false;
+        }
+
+        Long incomingPidObj = sourceStack.get(ModDataComponents.DRIVE_PARTITION.get());
+        long incomingPid = (incomingPidObj != null) ? incomingPidObj : 0L;
+        NodePos gPos = NodePos.of(serverLevel.dimension(), this.worldPosition);
+        boolean[] successHolder = {false};
+        RackRenderState[] nextRenderHolder = new RackRenderState[1];
+
+        runtime.runExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetworkAt(gPos);
+            Long rId = topo.getRackIdAt(gPos);
+            if (net == null || rId == null) {
+                return;
+            }
+            RackState rack = net.getState().getRack(rId);
+            if (rack == null) {
+                return;
+            }
+
+            long pid = incomingPid;
+            if (pid <= 0L || topo.isPartitionAssignedToAnyRack(pid)) {
+                pid = topo.allocatePartitionId();
+            }
+            if (topo.getPartition(pid) == null) {
+                HardwareDefinition driveDef = lookup.findByItem(driveId).orElse(null);
+                byte kind = de.mts.beyondstorage.core.resource.ResourceKind.ITEM;
+                long cap = 4_000L;
+                int idleHu = 1;
+                int maxHu = 2;
+                if (driveDef != null && driveDef.parsedCategory().orElse(null) == HardwareCategory.DRIVE) {
+                    kind = "fluid".equals(driveDef.stats().driveKind().orElse("item"))
+                            ? de.mts.beyondstorage.core.resource.ResourceKind.FLUID
+                            : de.mts.beyondstorage.core.resource.ResourceKind.ITEM;
+                    cap = Math.max(1L, Math.round((double) driveDef.stats().driveCapacity() * scaling.driveCapacityMultiplier()));
+                    idleHu = Math.max(0, (int) Math.round((double) driveDef.stats().idleHeatHu() * scaling.heatGenerationMultiplier()));
+                    maxHu = Math.max(idleHu, (int) Math.round((double) driveDef.stats().loadHeatHu() * scaling.heatGenerationMultiplier()));
+                }
+                topo.registerPartition(new StoragePartition(pid, kind, cap, idleHu, maxHu));
+            }
+
+            List<ServerHardwareComponent.DriveRef> nextDrives = new ArrayList<>(normalized);
+            nextDrives.add(new ServerHardwareComponent.DriveRef(driveId, pid, slotIndex));
+            ServerHardwareComponent nextHw = hw.withDrives(nextDrives);
+
+            HardwareValidationResult res = HardwareProfileValidator.validate(nextHw, lookup, scaling);
+            if (!res.valid()) {
+                return;
+            }
+            long moduleId = (this.moduleIdsByBaseU[baseU] > 0L)
+                    ? this.moduleIdsByBaseU[baseU]
+                    : topo.allocateModuleId();
+            this.moduleIdsByBaseU[baseU] = moduleId;
+            RackModuleSpec nextSpec = res.profile().orElseThrow().toRackModuleSpec(moduleId);
+
+            int prevOpen = rack.getOpenDrawerBaseU();
+            rack.removeAt(baseU);
+            rack.place(baseU, nextSpec);
+            rack.setOpenDrawerBaseU(prevOpen);
+
+            StoragePool pool = net.getState().getStoragePool();
+            topo.mountRackPartitions(rack, pool);
+            topo.recomputeLinkPortsAndNotify(net);
+
+            serverStack.set(ModDataComponents.SERVER_HARDWARE.get(), nextHw);
+            nextRenderHolder[0] = RackDirectInteractionService.buildRackRenderState(
+                    net, rack, exportModuleDataArray(), this.heightByBaseU, this.kvmDeployedMask
+            );
+            successHolder[0] = true;
+        });
+
+        if (!successHolder[0]) {
+            return false;
+        }
+        if (consumeOne) {
+            sourceStack.shrink(1);
+        }
+        this.renderState = decorateWithBezels(nextRenderHolder[0]);
+        setChanged();
+        syncToClients(Block.UPDATE_ALL);
+        syncOpenTopLoaderIfPresent(serverLevel, false);
+        return true;
+    }
+
+    public ItemStack tryExtractDriveFromBay(ServerLevel serverLevel, int baseU, int slotIndex) {
+        if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS || slotIndex < 0 || slotIndex >= TopLoaderGeometry.BAY_COUNT) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack serverStack = this.modulesByBaseU[baseU];
+        if (serverStack.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        ServerHardwareComponent hw = serverStack.get(ModDataComponents.SERVER_HARDWARE.get());
+        if (hw == null) {
+            return ItemStack.EMPTY;
+        }
+        List<ServerHardwareComponent.DriveRef> normalized = normalizeDriveBayIndices(hw.drives());
+        int removeIdx = -1;
+        for (int i = 0; i < normalized.size(); i++) {
+            if (normalized.get(i).bayIndex() == slotIndex) {
+                removeIdx = i;
+                break;
+            }
+        }
+        if (removeIdx < 0) {
+            return ItemStack.EMPTY;
+        }
+        ServerHardwareComponent.DriveRef removedRef = normalized.get(removeIdx);
+        List<ServerHardwareComponent.DriveRef> nextDrives = new ArrayList<>(normalized);
+        nextDrives.remove(removeIdx);
+        ServerHardwareComponent nextHw = hw.withDrives(nextDrives);
+
+        HardwareLookup lookup = HardwareLookup.fromRegistry(serverLevel.registryAccess());
+        ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
+            return ItemStack.EMPTY;
+        }
+
+        NodePos gPos = NodePos.of(serverLevel.dimension(), this.worldPosition);
+        boolean[] successHolder = {false};
+        RackRenderState[] nextRenderHolder = new RackRenderState[1];
+
+        runtime.runExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetworkAt(gPos);
+            Long rId = topo.getRackIdAt(gPos);
+            if (net == null || rId == null) {
+                return;
+            }
+            RackState rack = net.getState().getRack(rId);
+            if (rack == null) {
+                return;
+            }
+            HardwareValidationResult res = HardwareProfileValidator.validate(nextHw, lookup, scaling);
+            if (!res.valid()) {
+                return;
+            }
+            long moduleId = (this.moduleIdsByBaseU[baseU] > 0L)
+                    ? this.moduleIdsByBaseU[baseU]
+                    : topo.allocateModuleId();
+            this.moduleIdsByBaseU[baseU] = moduleId;
+            RackModuleSpec nextSpec = res.profile().orElseThrow().toRackModuleSpec(moduleId);
+
+            int prevOpen = rack.getOpenDrawerBaseU();
+            rack.removeAt(baseU);
+            rack.place(baseU, nextSpec);
+            rack.setOpenDrawerBaseU(prevOpen);
+
+            // Unmount removed partition WITHOUT deleting its offloaded SavedData contents.
+            StoragePool pool = net.getState().getStoragePool();
+            if (removedRef.partitionId() > 0L) {
+                pool.unmount(removedRef.partitionId());
+            }
+            topo.mountRackPartitions(rack, pool);
+            topo.recomputeLinkPortsAndNotify(net);
+
+            serverStack.set(ModDataComponents.SERVER_HARDWARE.get(), nextHw);
+            nextRenderHolder[0] = RackDirectInteractionService.buildRackRenderState(
+                    net, rack, exportModuleDataArray(), this.heightByBaseU, this.kvmDeployedMask
+            );
+            successHolder[0] = true;
+        });
+
+        if (!successHolder[0]) {
+            return ItemStack.EMPTY;
+        }
+        this.renderState = decorateWithBezels(nextRenderHolder[0]);
+        setChanged();
+        syncToClients(Block.UPDATE_ALL);
+        syncOpenTopLoaderIfPresent(serverLevel, false);
+        return buildDriveItemStack(removedRef);
+    }
+
+    public @Nullable TopLoaderInspectPayload buildTopLoaderInspectPayload(
+            ServerLevel serverLevel,
+            BlockPos drawerPos,
+            int baseU
+    ) {
+        if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS || this.modulesByBaseU[baseU].isEmpty()) {
+            return null;
+        }
+        ServerHardwareComponent hw = this.modulesByBaseU[baseU].get(ModDataComponents.SERVER_HARDWARE.get());
+        if (hw == null) {
+            return null;
+        }
+        HardwareLookup lookup = HardwareLookup.fromRegistry(serverLevel.registryAccess());
+        TopLoaderPortBudget budget = computeTopLoaderPortBudget(hw, lookup);
+        List<ServerHardwareComponent.DriveRef> normalized = normalizeDriveBayIndices(hw.drives());
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        long[] revHolder = {0L};
+        List<TopLoaderInspectPayload.BayInspectEntry> entries = new ArrayList<>(normalized.size());
+
+        if (runtime != null) {
+            runtime.runExclusiveBarrier(topo -> {
+                NodePos gPos = NodePos.of(serverLevel.dimension(), this.worldPosition);
+                ManagedNetwork net = topo.getNetworkAt(gPos);
+                Long rId = topo.getRackIdAt(gPos);
+                if (net != null && rId != null) {
+                    RackState rack = net.getState().getRack(rId);
+                    if (rack != null) {
+                        revHolder[0] = rack.getRevision();
+                    }
+                }
+                for (ServerHardwareComponent.DriveRef ref : normalized) {
+                    if (ref.bayIndex() < 0 || ref.bayIndex() >= TopLoaderGeometry.BAY_COUNT) {
+                        continue;
+                    }
+                    StoragePartition part = topo.getPartition(ref.partitionId());
+                    long used = (part != null) ? part.getUsedAmount() : 0L;
+                    long cap = (part != null) ? part.getCapacity() : 0L;
+                    entries.add(new TopLoaderInspectPayload.BayInspectEntry(
+                            (byte) ref.bayIndex(),
+                            ref.driveItemId(),
+                            used,
+                            cap
+                    ));
+                }
+            });
+        }
+        return new TopLoaderInspectPayload(drawerPos, revHolder[0], budget.activeSataSasPorts(), entries);
+    }
+
+    public @Nullable TopLoaderGridTelemetryPayload buildTopLoaderGridTelemetry(
+            ServerLevel serverLevel,
+            BlockPos drawerPos,
+            int baseU
+    ) {
+        if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS || this.modulesByBaseU[baseU].isEmpty()) {
+            return null;
+        }
+        ServerHardwareComponent hw = this.modulesByBaseU[baseU].get(ModDataComponents.SERVER_HARDWARE.get());
+        if (hw == null) {
+            return null;
+        }
+        HardwareLookup lookup = HardwareLookup.fromRegistry(serverLevel.registryAccess());
+        TopLoaderPortBudget budget = computeTopLoaderPortBudget(hw, lookup);
+        boolean[] poweredHolder = {false};
+        boolean[] throttledHolder = {false};
+        int[] effHolder = {100};
+        int[] curHeatHolder = {0};
+        int[] maxHeatHolder = {0};
+
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime != null) {
+            NodePos gPos = NodePos.of(serverLevel.dimension(), this.worldPosition);
+            runtime.runExclusiveBarrier(topo -> {
+                ManagedNetwork net = topo.getNetworkAt(gPos);
+                Long rId = topo.getRackIdAt(gPos);
+                if (net == null || rId == null) {
+                    return;
+                }
+                RackState rack = net.getState().getRack(rId);
+                if (rack == null) {
+                    return;
+                }
+                StoragePool pool = net.getState().getStoragePool();
+                boolean powered = net.getState().getPowerGrid().isPowered();
+                int curHeat = rack.getCurrentHeatHu(pool, rack.getExtraComputeHeatHu());
+                int maxHeat = rack.getMaxHeatHu(pool);
+                int cooling = rack.getTotalCoolingCapacityHu(powered);
+                double eff = rack.getThermalEfficiency(powered, curHeat);
+                poweredHolder[0] = powered;
+                throttledHolder[0] = powered && curHeat > cooling && curHeat > 0;
+                effHolder[0] = (int) Math.clamp(Math.round(eff * 100.0), 10L, 100L);
+                curHeatHolder[0] = curHeat;
+                maxHeatHolder[0] = maxHeat;
+            });
+        }
+
+        return new TopLoaderGridTelemetryPayload(
+                drawerPos,
+                this.worldPosition,
+                baseU,
+                poweredHolder[0],
+                throttledHolder[0],
+                effHolder[0],
+                curHeatHolder[0],
+                maxHeatHolder[0],
+                budget.activeSataSasPorts(),
+                budget.totalSasPorts(),
+                budget.usedSasPorts(),
+                hw.drives().size()
+        );
     }
 
     /**

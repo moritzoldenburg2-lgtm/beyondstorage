@@ -187,6 +187,11 @@ public final class ServerRackMenu extends AbstractContainerMenu {
             if (this.rackBe.isRouterModuleAt(targetU)) {
                 RouterConfigMenu.open(serverPlayer, this.rackBe, this.rackBe.findBaseUAt(targetU));
             }
+        } else if (action == RackActionPayload.ACTION_TOGGLE_DRAWER) {
+            if (this.rackBe.isPulloutCapableAtBaseU(targetU)) {
+                this.rackBe.toggleTopLoaderDrawer(serverLevel, serverPlayer, targetU);
+                forcePushTelemetry();
+            }
         }
     }
 
