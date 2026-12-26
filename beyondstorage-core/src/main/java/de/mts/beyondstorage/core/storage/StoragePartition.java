@@ -233,6 +233,42 @@ public final class StoragePartition {
         this.entryCount = 0;
     }
 
+    int collectDistinctNonEmptyKeys(long[] outKeys, int found) {
+        final int limit = outKeys.length;
+        if (found >= limit || this.entryCount == 0 || this.usedAmount <= 0L) {
+            return found;
+        }
+        final long[] k = this.keys;
+        final long[] a = this.amounts;
+        final int targetEntries = this.entryCount;
+        int visitedEntries = 0;
+        for (int i = 0, len = k.length; i < len; i++) {
+            long key = k[i];
+            if (key != ResourceKey.EMPTY) {
+                visitedEntries++;
+                if (a[i] > 0L && !containsKey(outKeys, found, key)) {
+                    outKeys[found++] = key;
+                    if (found >= limit) {
+                        return found;
+                    }
+                }
+                if (visitedEntries >= targetEntries) {
+                    break;
+                }
+            }
+        }
+        return found;
+    }
+
+    private static boolean containsKey(long[] arr, int len, long key) {
+        for (int i = 0; i < len; i++) {
+            if (arr[i] == key) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Restores a persisted {@code (key, amount)} entry without clamping against {@link #getCapacity()},
      * preventing data loss if server config multipliers were reduced between restarts.

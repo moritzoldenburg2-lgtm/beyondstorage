@@ -62,12 +62,21 @@ class ZeroAllocationStorageTest {
         }
 
         Accumulator visitor = new Accumulator();
+        long[] distinctScratch = new long[16];
+        long[] srvUsedScratch = new long[4];
+        long[] srvCapScratch = new long[4];
 
         // Warm up JIT and class initialization so steady-state execution performs no lazy allocations.
-        long sink = runWorkload(pool, itemPartition, fluidPartition, itemKeys, fluidKeys, visitor, WARMUP_ITERATIONS);
+        long sink = runWorkload(
+                pool, itemPartition, fluidPartition, itemKeys, fluidKeys, visitor,
+                distinctScratch, srvUsedScratch, srvCapScratch, WARMUP_ITERATIONS
+        );
 
         long before = threadBean.getCurrentThreadAllocatedBytes();
-        sink ^= runWorkload(pool, itemPartition, fluidPartition, itemKeys, fluidKeys, visitor, MEASURED_ITERATIONS);
+        sink ^= runWorkload(
+                pool, itemPartition, fluidPartition, itemKeys, fluidKeys, visitor,
+                distinctScratch, srvUsedScratch, srvCapScratch, MEASURED_ITERATIONS
+        );
         long after = threadBean.getCurrentThreadAllocatedBytes();
 
         long allocatedBytes = after - before;
@@ -82,6 +91,9 @@ class ZeroAllocationStorageTest {
             long[] itemKeys,
             long[] fluidKeys,
             Accumulator visitor,
+            long[] distinctScratch,
+            long[] srvUsedScratch,
+            long[] srvCapScratch,
             int iterations
     ) {
         long sink = 0L;
@@ -120,10 +132,15 @@ class ZeroAllocationStorageTest {
             sink += pool.getTotalUsed(ResourceKind.FLUID);
             sink += itemPartition.getCurrentHeatHu();
             sink += fluidPartition.getCurrentHeatHu();
+            sink += pool.getPartition(1L).getUsedAmount();
+            sink += pool.getServerIndex(101L);
 
-            // Run forEach and refreshPriorityOrder periodically inside the measured loop.
+            // Run O(1)/O(P) utilities, forEach, and refreshPriorityOrder periodically inside the measured loop.
             if ((i & 63) == 0) {
                 pool.refreshPriorityOrder();
+                pool.aggregateAllServerStorage(srvUsedScratch, srvCapScratch);
+                sink += srvUsedScratch[0] + srvCapScratch[0];
+                sink += pool.collectDistinctKeys(ResourceKind.ITEM, distinctScratch);
                 visitor.reset();
                 itemPartition.forEach(visitor);
                 fluidPartition.forEach(visitor);

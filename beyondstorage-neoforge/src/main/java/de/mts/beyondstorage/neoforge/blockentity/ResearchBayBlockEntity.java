@@ -77,6 +77,12 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
     private @Nullable Identifier cachedStationId;
     private List<ResearchStationBridge.DiscoveredStationRecipe> cachedRecipes = List.of();
 
+    // Revision-gated cache for multi-machine Stage-2 UI recipe entries across 5-tick telemetry polls.
+    private long cachedStage2NetId = -1L;
+    private long cachedStage2RecipeVer = -1L;
+    private long cachedStage2ResearchRev = -1L;
+    private List<ResearchBayTelemetryPayload.RecipeUiEntry> cachedStage2Entries = List.of();
+
     // Client-synced state for BER holographic preview & laser sweep.
     private ItemStack clientPreviewStack = ItemStack.EMPTY;
     private boolean clientScanning;
@@ -404,19 +410,37 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
         ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
         NodePos gPos = NodePos.of(serverLevel.dimension(), this.worldPosition);
 
-        // Ensure the network's RecipeTable is populated on first open without waiting for a Terminal open.
-        Long targetNetId = runtime.resolveNetworkIdAt(gPos);
-        if (targetNetId != null && targetNetId > 0L) {
-            Boolean emptyTable = runtime.withExclusiveBarrier(topo -> {
-                ManagedNetwork net = topo.getNetwork(targetNetId);
-                return net != null && net.getState().getRecipeTable().size() == 0;
-            });
-            if (Boolean.TRUE.equals(emptyTable)) {
-                runtime.triggerRecipeSync(targetNetId);
-            }
+        long[] needsInitialRecipeSyncNetId = {0L};
+        ResearchBayTelemetryPayload payload = buildTelemetryUnderBarrier(
+                serverLevel, runtime, gPos, previewStationId, profiles, scaling, needsInitialRecipeSyncNetId, true
+        );
+        if (needsInitialRecipeSyncNetId[0] > 0L) {
+            // First open before any terminal/recipe sync: populate RecipeTable once, then snapshot.
+            runtime.triggerRecipeSync(needsInitialRecipeSyncNetId[0]);
+            needsInitialRecipeSyncNetId[0] = 0L;
+            payload = buildTelemetryUnderBarrier(
+                    serverLevel, runtime, gPos, previewStationId, profiles, scaling, needsInitialRecipeSyncNetId, false
+            );
         }
 
-        ResearchBayTelemetryPayload payload = runtime.withExclusiveBarrier(topo -> {
+        if (payload == null) {
+            return emptyTelemetry();
+        }
+        setScanningBlockState(serverLevel, payload.jobActive() && this.ownedActiveJob);
+        return payload;
+    }
+
+    private @Nullable ResearchBayTelemetryPayload buildTelemetryUnderBarrier(
+            ServerLevel serverLevel,
+            BeyondStorageRuntimeManager runtime,
+            NodePos gPos,
+            @Nullable Identifier previewStationId,
+            List<ResearchProfileDefinition> profiles,
+            ScalingSnapshot scaling,
+            long[] outNeedsSyncNetId,
+            boolean checkEmptyRecipeTable
+    ) {
+        return runtime.withExclusiveBarrier(topo -> {
             topo.upsertResearchBay(gPos);
             ManagedNetwork net = topo.getNetworkAt(gPos);
             if (net == null) {
@@ -424,7 +448,11 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
             }
 
             NetworkState netState = net.getState();
-            netState.forceRefreshTopology();
+            if (checkEmptyRecipeTable && netState.getRecipeTable().size() == 0) {
+                outNeedsSyncNetId[0] = net.getNetworkId();
+                return null;
+            }
+
             ComputePoolState pool = netState.getComputePool();
             ResearchManager rm = netState.getResearchManager();
 
@@ -536,15 +564,24 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
                 }
             }
 
-            // Collect ALL Stage-2 recipes across every researched (LOADED or UNLOADED) Stage-2 machine kernel!
-            List<ResearchBayTelemetryPayload.RecipeUiEntry> recipeEntries = new ArrayList<>(
-                    ResearchStationBridge.collectResearchedStage2Recipes(
-                            netState, topo, runtime.getVariantRegistry(), profiles, scaling
-                    )
-            );
-            // If an unresearched Stage-2 station is currently in the preview slot and no Stage-2 kernels
-            // have been researched yet, also preview its Stage-2 recipes (disabled until kernel researched).
-            if (unresearchedPreviewStage2Kernel > 0 && recipeEntries.isEmpty()) {
+            // Collect Stage-2 recipes across every researched Stage-2 machine kernel, cached by network/table/research revisions!
+            long curNetId = net.getNetworkId();
+            long curRecipeVer = netState.getRecipeTable().getVersion();
+            long curResearchRev = rm.getRevision();
+            if (curNetId != this.cachedStage2NetId
+                    || curRecipeVer != this.cachedStage2RecipeVer
+                    || curResearchRev != this.cachedStage2ResearchRev) {
+                this.cachedStage2Entries = ResearchStationBridge.collectResearchedStage2Recipes(
+                        netState, topo, runtime.getVariantRegistry(), profiles, scaling
+                );
+                this.cachedStage2NetId = curNetId;
+                this.cachedStage2RecipeVer = curRecipeVer;
+                this.cachedStage2ResearchRev = curResearchRev;
+            }
+
+            List<ResearchBayTelemetryPayload.RecipeUiEntry> recipeEntries;
+            if (unresearchedPreviewStage2Kernel > 0 && this.cachedStage2Entries.isEmpty()) {
+                recipeEntries = new ArrayList<>(Math.min(this.cachedRecipes.size(), ResearchBayTelemetryPayload.MAX_RECIPE_ENTRIES));
                 for (ResearchStationBridge.DiscoveredStationRecipe dr : this.cachedRecipes) {
                     if (recipeEntries.size() >= ResearchBayTelemetryPayload.MAX_RECIPE_ENTRIES) {
                         break;
@@ -560,6 +597,8 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
                             false
                     ));
                 }
+            } else {
+                recipeEntries = this.cachedStage2Entries;
             }
 
             // Researched / registered kernels list for Sub-Tab 2
@@ -619,12 +658,6 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
                     kernelEntries
             );
         });
-
-        if (payload == null) {
-            return emptyTelemetry();
-        }
-        setScanningBlockState(serverLevel, payload.jobActive() && this.ownedActiveJob);
-        return payload;
     }
 
     private ResearchBayTelemetryPayload emptyTelemetry() {

@@ -35,6 +35,10 @@ public final class ResearchBayBlockEntityRenderer
     private static final int LASER_PLANE_ARGB = 0xAA22D3EE;
     private static final int LASER_CORE_ARGB = 0xFF22D3EE;
 
+    private static final float PX = 1.0f / 16.0f;
+    private static Material.@Nullable Baked cachedWhiteMat;
+    private static @Nullable List<BlockStateModelPart> cachedLaserParts;
+
     private final ItemModelResolver itemModelResolver;
 
     public ResearchBayBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
@@ -106,26 +110,36 @@ public final class ResearchBayBlockEntityRenderer
         if (state.scanning) {
             Material.Baked whiteMat = CondensateBasinBlockEntityRenderer.getWhiteBakedMaterial();
             if (whiteMat != null) {
-                QuadCollection.Builder laser = new QuadCollection.Builder();
-                float ly = state.laserYPx;
-                // Wide translucent cyan optical sweep plane
-                CondensateBasinBlockEntityRenderer.appendBox(laser, whiteMat,
-                        2.5f, ly - 0.15f, 2.5f, 13.5f, ly + 0.15f, 13.5f, LASER_PLANE_ARGB);
-                // Bright central scan core band
-                CondensateBasinBlockEntityRenderer.appendBox(laser, whiteMat,
-                        2.5f, ly - 0.06f, 7.6f, 13.5f, ly + 0.06f, 8.4f, LASER_CORE_ARGB);
-                BlockStateModelPart laserPart = new SimpleModelWrapper(laser.build(), true, whiteMat);
+                List<BlockStateModelPart> laserParts = getOrBakeLaser(whiteMat);
+                poseStack.pushPose();
+                poseStack.translate(0.0f, state.laserYPx * PX, 0.0f);
                 collector.submitBlockModel(
                         poseStack,
                         RenderTypes.translucentMovingBlock(),
-                        List.of(laserPart),
+                        laserParts,
                         EMPTY_TINTS,
                         0x00F000F0,
                         OverlayTexture.NO_OVERLAY,
                         0
                 );
+                poseStack.popPose();
             }
         }
+    }
+
+    private static List<BlockStateModelPart> getOrBakeLaser(Material.Baked whiteMat) {
+        if (cachedWhiteMat != whiteMat || cachedLaserParts == null) {
+            QuadCollection.Builder laser = new QuadCollection.Builder();
+            // Wide translucent cyan optical sweep plane centered at y = 0
+            CondensateBasinBlockEntityRenderer.appendBox(laser, whiteMat,
+                    2.5f, -0.15f, 2.5f, 13.5f, 0.15f, 13.5f, LASER_PLANE_ARGB);
+            // Bright central scan core band centered at y = 0
+            CondensateBasinBlockEntityRenderer.appendBox(laser, whiteMat,
+                    2.5f, -0.06f, 7.6f, 13.5f, 0.06f, 8.4f, LASER_CORE_ARGB);
+            cachedLaserParts = List.of(new SimpleModelWrapper(laser.build(), true, whiteMat));
+            cachedWhiteMat = whiteMat;
+        }
+        return cachedLaserParts;
     }
 
     public static final class BayRenderState extends BlockEntityRenderState {

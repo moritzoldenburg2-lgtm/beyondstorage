@@ -136,7 +136,6 @@ public final class ResearchBayMenu extends AbstractContainerMenu {
         if (this.bayBe == null || !(serverPlayer.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        this.bayBe.refreshScanningStateFromRuntime(serverLevel);
         ResearchBayTelemetryPayload payload = this.bayBe.buildTelemetry(serverLevel);
         if (!this.initialSent || !Objects.equals(payload, this.lastSentPayload)) {
             this.initialSent = true;

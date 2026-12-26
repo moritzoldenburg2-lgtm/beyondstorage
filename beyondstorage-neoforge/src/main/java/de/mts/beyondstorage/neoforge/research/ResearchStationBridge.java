@@ -376,8 +376,12 @@ public final class ResearchStationBridge {
         return List.copyOf(out);
     }
 
+    private static final java.util.Map<Registry<ResearchProfileDefinition>, List<ResearchProfileDefinition>> PROFILE_CACHE =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
     /**
-     * Loads all datapack {@link ResearchProfileDefinition} entries from the server level's registry access.
+     * Loads all datapack {@link ResearchProfileDefinition} entries from the server level's registry access,
+     * caching the immutable snapshot per registry instance (automatically invalidated on datapack reload).
      */
     public static List<ResearchProfileDefinition> loadProfiles(ServerLevel level) {
         Optional<Registry<ResearchProfileDefinition>> opt =
@@ -385,7 +389,14 @@ public final class ResearchStationBridge {
         if (opt.isEmpty()) {
             return List.of();
         }
-        return opt.get().stream().toList();
+        Registry<ResearchProfileDefinition> reg = opt.get();
+        List<ResearchProfileDefinition> cached = PROFILE_CACHE.get(reg);
+        if (cached != null) {
+            return cached;
+        }
+        List<ResearchProfileDefinition> loaded = List.copyOf(reg.stream().toList());
+        PROFILE_CACHE.put(reg, loaded);
+        return loaded;
     }
 
     /**

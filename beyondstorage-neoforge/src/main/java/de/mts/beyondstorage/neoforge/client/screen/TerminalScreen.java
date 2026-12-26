@@ -1125,9 +1125,13 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         for (TerminalComputeDeltaPayload.ActiveJobView j : payload.activeJobs()) {
             ItemStack icon = resolveIcon(j.targetKind(), j.targetId(), null);
             String name = clipToWidth(resolveDisplayName(j.targetKind(), j.targetId(), icon)
-                    + " ×" + UiNumberFormatter.formatCompact(j.targetAmount()), 114);
-            String eta = UiNumberFormatter.formatDurationTicks(j.etaTicks());
-            String nodes = "V:" + j.virtualNodeCount() + " E:" + j.externalNodeCount();
+                    + " ×" + UiNumberFormatter.formatCompact(j.targetAmount()), 108);
+            String eta = clipToWidth(UiNumberFormatter.formatDurationTicks(j.etaTicks()), 34);
+            int cores = Math.max(1, j.activeCores());
+            String computeInfo = (j.allocatedRamMb() > 0L)
+                    ? clipToWidth(cores + "C " + UiNumberFormatter.formatRamMb(j.allocatedRamMb()), 66)
+                    : clipToWidth(cores + "C V:" + j.virtualNodeCount() + " E:" + j.externalNodeCount(), 66);
+            int computeColor = (cores > 1) ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_SECONDARY;
             String badge;
             int badgeColor;
             if (j.status() == JobStatus.CHUNK_PAUSED) {
@@ -1140,7 +1144,9 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 badge = I18n.get("beyondstorage.ui.terminal.job_running");
                 badgeColor = UiTokens.ACCENT_CYAN;
             }
-            this.cachedActiveJobs.add(new CachedActiveJob(j.jobId(), icon, name, j.progress(), eta, nodes, badge, badgeColor));
+            this.cachedActiveJobs.add(new CachedActiveJob(
+                    j.jobId(), icon, name, j.progress(), eta, computeInfo, computeColor, badge, badgeColor
+            ));
         }
         this.jobsScroll = Math.clamp(this.jobsScroll, 0, Math.max(0, this.cachedActiveJobs.size() - JOBS_VISIBLE));
 
@@ -1955,9 +1961,9 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                     g.fakeItem(j.icon, jpx + 4, rowY - 2);
                 }
                 g.text(this.font, j.label, jpx + 22, rowY + 2, UiTokens.TEXT_PRIMARY, false);
-                TelemetryBar.drawSimple(g, jpx + 146, rowY + 3, 58, 6, j.progress, j.badgeColor);
-                g.text(this.font, j.eta, jpx + 208, rowY + 2, UiTokens.TEXT_SECONDARY, false);
-                g.text(this.font, j.nodes, jpx + 246, rowY + 2, UiTokens.TEXT_SECONDARY, false);
+                TelemetryBar.drawSimple(g, jpx + 134, rowY + 3, 46, 6, j.progress, j.badgeColor);
+                g.text(this.font, j.eta, jpx + 184, rowY + 2, UiTokens.TEXT_SECONDARY, false);
+                g.text(this.font, j.computeInfo, jpx + 222, rowY + 2, j.computeColor, false);
                 StatusBadge.draw(g, this.font, jpx + 290, rowY + 1, j.badge, j.badgeColor);
                 drawInlineBtn(g, jpx + JOBS_BTN_CANCEL_X - INNER_X, rowY + 1, 34, 11, this.lblBtnCancel, UiTokens.STATUS_CRIMSON, mouseX, mouseY);
                 rowY += JOBS_ROW_H;
@@ -2921,7 +2927,8 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             String label,
             float progress,
             String eta,
-            String nodes,
+            String computeInfo,
+            int computeColor,
             String badge,
             int badgeColor
     ) {

@@ -3093,7 +3093,9 @@ public final class BeyondStorageRuntimeManager {
                         progress,
                         eta,
                         vNodes,
-                        eNodes
+                        eNodes,
+                        Math.max(1, slot.getActiveWorkers()),
+                        slot.getReservedRamMb()
                 ));
             }
 
@@ -3209,6 +3211,14 @@ public final class BeyondStorageRuntimeManager {
             NetworkTopologyService.PortBreakdown pb = topo.computePortBreakdown(managed);
             long feDemand = state.getTotalFeDemand();
 
+            // Single O(P) pass aggregating used/capacity for all registered servers (replaces S * 2 * O(P) scans).
+            int registeredServerCount = pool.getServerCount();
+            long[] aggUsedBySrv = (registeredServerCount > 0) ? new long[registeredServerCount] : null;
+            long[] aggCapBySrv = (registeredServerCount > 0) ? new long[registeredServerCount] : null;
+            if (registeredServerCount > 0) {
+                pool.aggregateAllServerStorage(aggUsedBySrv, aggCapBySrv);
+            }
+
             List<de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.RackHealthView> racks =
                     new ArrayList<>(state.getRackCount());
             List<de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.ServerUtilizationView> servers =
@@ -3265,8 +3275,16 @@ public final class BeyondStorageRuntimeManager {
                     if (srvBwCap <= 0L && mod.getMaxStorageBwUnitsPerTick() > 0L) {
                         srvBwCap = !powered ? 0L : (long) Math.floor((double) mod.getMaxStorageBwUnitsPerTick() * eff);
                     }
-                    long srvStorageUsed = pool.getServerStorageUsed(moduleId);
-                    long srvStorageCap = pool.getServerStorageCapacity(moduleId);
+                    int srvIdx = pool.getServerIndex(moduleId);
+                    long srvStorageUsed;
+                    long srvStorageCap;
+                    if (srvIdx >= 0 && aggUsedBySrv != null) {
+                        srvStorageUsed = aggUsedBySrv[srvIdx];
+                        srvStorageCap = aggCapBySrv[srvIdx];
+                    } else {
+                        srvStorageUsed = (mod.getPartitionIds().length > 0) ? pool.getServerStorageUsed(moduleId) : 0L;
+                        srvStorageCap = (mod.getPartitionIds().length > 0) ? pool.getServerStorageCapacity(moduleId) : 0L;
+                    }
 
                     int srvCurHeat = powered ? mod.getIdleHeatHu() : 0;
                     int srvMaxHeat = mod.getMaxHeatHu();

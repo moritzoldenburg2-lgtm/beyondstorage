@@ -71,6 +71,10 @@ public final class ActiveCoolingTowerBlockEntityRenderer
             {11.5f, 11.5f}
     };
 
+    private static Material.@Nullable Baked cachedWhiteMat;
+    private static @Nullable List<BlockStateModelPart> cachedRotorNormal;
+    private static @Nullable List<BlockStateModelPart> cachedRotorFluid;
+
     public ActiveCoolingTowerBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
 
@@ -142,66 +146,92 @@ public final class ActiveCoolingTowerBlockEntityRenderer
         if (whiteMat == null) {
             return;
         }
+        List<BlockStateModelPart> rotorParts = getOrBakeUnitRotor(whiteMat, state.mode == CoolingTowerMode.FLUID);
 
-        QuadCollection.Builder builder = new QuadCollection.Builder();
-        MutableQuad mq = new MutableQuad();
-        float cosP = (float) Math.cos(BLADE_PITCH_RAD);
-        float sinP = (float) Math.sin(BLADE_PITCH_RAD);
+        poseStack.pushPose();
+        if (state.facing != Direction.NORTH) {
+            poseStack.translate(0.5f, 0.5f, 0.5f);
+            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(facingYawDeg(state.facing)));
+            poseStack.translate(-0.5f, -0.5f, -0.5f);
+        }
 
         for (int fanIdx = 0; fanIdx < FAN_CENTERS_PX.length; fanIdx++) {
             float cx = FAN_CENTERS_PX[fanIdx][0];
             float cy = FAN_CENTERS_PX[fanIdx][1];
             float spinSign = (fanIdx == 1 || fanIdx == 2) ? -1.0f : 1.0f;
-            float angleRad = (float) Math.toRadians(state.angleDeg * spinSign + fanIdx * 15.0f);
-            float cosRot = (float) Math.cos(angleRad);
-            float sinRot = (float) Math.sin(angleRad);
+            float rotDeg = state.angleDeg * spinSign + fanIdx * 15.0f;
 
-            // Compact octagonal hub (Z = 10.3 .. 12.1 px) + front/rear nose caps (Z = 9.9 .. 12.5 px).
-            addOctagonalCylinder(builder, mq, whiteMat, state.facing, cx, cy, cosRot, sinRot,
-                    HUB_RADIUS_PX, ROTOR_CENTER_Z_PX - HUB_HALF_THICK_PX, ROTOR_CENTER_Z_PX + HUB_HALF_THICK_PX,
-                    HUB_COLOR, false);
-            addOctagonalCylinder(builder, mq, whiteMat, state.facing, cx, cy, cosRot, sinRot,
-                    0.42f, ROTOR_CENTER_Z_PX - HUB_HALF_THICK_PX - NOSE_LEN_PX, ROTOR_CENTER_Z_PX - HUB_HALF_THICK_PX,
-                    NOSE_COLOR, false);
-            addOctagonalCylinder(builder, mq, whiteMat, state.facing, cx, cy, cosRot, sinRot,
-                    0.42f, ROTOR_CENTER_Z_PX + HUB_HALF_THICK_PX, ROTOR_CENTER_Z_PX + HUB_HALF_THICK_PX + NOSE_LEN_PX,
-                    NOSE_COLOR, false);
-
-            // Emissive cyan hub ring in FLUID mode.
-            if (state.mode == CoolingTowerMode.FLUID) {
-                addHubRing(builder, mq, whiteMat, state.facing, cx, cy, cosRot, sinRot,
-                        0.74f, 0.96f, ROTOR_CENTER_Z_PX - 0.45f, ROTOR_CENTER_Z_PX + 0.45f,
-                        FLUID_RING_COLOR, true);
-            }
-
-            // 6 angled thick 3D blades evenly spaced at 60° intervals around this rotor's Z axis.
-            for (int i = 0; i < BLADE_COUNT; i++) {
-                float bladeAng = (float) (i * (Math.PI * 2.0 / BLADE_COUNT));
-                float cosB = (float) Math.cos(bladeAng);
-                float sinB = (float) Math.sin(bladeAng);
-                addPitchedBlade(builder, mq, whiteMat, state.facing, cx, cy, cosRot, sinRot, cosB, sinB, cosP, sinP);
-            }
+            poseStack.pushPose();
+            poseStack.translate(cx * PX, cy * PX, ROTOR_CENTER_Z_PX * PX);
+            poseStack.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(rotDeg));
+            collector.submitBlockModel(
+                    poseStack,
+                    RenderTypes.cutoutMovingBlock(),
+                    rotorParts,
+                    EMPTY_TINTS,
+                    state.lightCoords,
+                    OverlayTexture.NO_OVERLAY,
+                    0
+            );
+            poseStack.popPose();
         }
 
-        BlockStateModelPart rotorPart = new SimpleModelWrapper(builder.build(), true, whiteMat);
-        collector.submitBlockModel(
-                poseStack,
-                RenderTypes.cutoutMovingBlock(),
-                List.of(rotorPart),
-                EMPTY_TINTS,
-                state.lightCoords,
-                OverlayTexture.NO_OVERLAY,
-                0
-        );
+        poseStack.popPose();
+    }
+
+    static float facingYawDeg(Direction facing) {
+        return switch (facing) {
+            case SOUTH -> 180.0f;
+            case EAST -> -90.0f;
+            case WEST -> 90.0f;
+            default -> 0.0f;
+        };
+    }
+
+    private static List<BlockStateModelPart> getOrBakeUnitRotor(Material.Baked whiteMat, boolean fluidMode) {
+        if (cachedWhiteMat != whiteMat || cachedRotorNormal == null || cachedRotorFluid == null) {
+            cachedRotorNormal = List.of(bakeUnitRotor(whiteMat, false));
+            cachedRotorFluid = List.of(bakeUnitRotor(whiteMat, true));
+            cachedWhiteMat = whiteMat;
+        }
+        return fluidMode ? cachedRotorFluid : cachedRotorNormal;
+    }
+
+    /**
+     * Bakes a single 6-blade 3D rotor centered at local origin {@code (0, 0, 0)} (so it can be
+     * translated and rotated cleanly per fan via {@link PoseStack} with zero per-frame allocations).
+     */
+    private static BlockStateModelPart bakeUnitRotor(Material.Baked whiteMat, boolean withFluidRing) {
+        QuadCollection.Builder builder = new QuadCollection.Builder();
+        MutableQuad mq = new MutableQuad();
+        float cosP = (float) Math.cos(BLADE_PITCH_RAD);
+        float sinP = (float) Math.sin(BLADE_PITCH_RAD);
+
+        // Compact octagonal hub (local Z = -0.90 .. +0.90 px) + front/rear nose caps (local Z = -1.30 .. +1.30 px).
+        addOctagonalCylinder(builder, mq, whiteMat,
+                HUB_RADIUS_PX, -HUB_HALF_THICK_PX, HUB_HALF_THICK_PX, HUB_COLOR, false);
+        addOctagonalCylinder(builder, mq, whiteMat,
+                0.42f, -HUB_HALF_THICK_PX - NOSE_LEN_PX, -HUB_HALF_THICK_PX, NOSE_COLOR, false);
+        addOctagonalCylinder(builder, mq, whiteMat,
+                0.42f, HUB_HALF_THICK_PX, HUB_HALF_THICK_PX + NOSE_LEN_PX, NOSE_COLOR, false);
+
+        if (withFluidRing) {
+            addHubRing(builder, mq, whiteMat, 0.74f, 0.96f, -0.45f, 0.45f, FLUID_RING_COLOR, true);
+        }
+
+        for (int i = 0; i < BLADE_COUNT; i++) {
+            float bladeAng = (float) (i * (Math.PI * 2.0 / BLADE_COUNT));
+            float cosB = (float) Math.cos(bladeAng);
+            float sinB = (float) Math.sin(bladeAng);
+            addPitchedBlade(builder, mq, whiteMat, cosB, sinB, cosP, sinP);
+        }
+        return new SimpleModelWrapper(builder.build(), true, whiteMat);
     }
 
     private static void addPitchedBlade(
             QuadCollection.Builder builder,
             MutableQuad mq,
             Material.Baked mat,
-            Direction facing,
-            float cx, float cy,
-            float cosRot, float sinRot,
             float cosB, float sinB,
             float cosP, float sinP
     ) {
@@ -223,16 +253,16 @@ public final class ActiveCoolingTowerBlockEntityRenderer
         float[] p101 = bladePoint(u1, v0, w1, cosB, sinB, cosP, sinP);
 
         // Front & back broad blade faces
-        addRotorQuad(builder, mq, mat, facing, cx, cy, cosRot, sinRot, p000, p010, p110, p100, BLADE_DARK, false);
-        addRotorQuad(builder, mq, mat, facing, cx, cy, cosRot, sinRot, p101, p111, p011, p001, BLADE_DARK, false);
+        addLocalRotorQuad(builder, mq, mat, p000, p010, p110, p100, BLADE_DARK, false);
+        addLocalRotorQuad(builder, mq, mat, p101, p111, p011, p001, BLADE_DARK, false);
         // Leading edge highlight (+v side)
-        addRotorQuad(builder, mq, mat, facing, cx, cy, cosRot, sinRot, p010, p011, p111, p110, BLADE_EDGE, false);
+        addLocalRotorQuad(builder, mq, mat, p010, p011, p111, p110, BLADE_EDGE, false);
         // Trailing edge (-v side)
-        addRotorQuad(builder, mq, mat, facing, cx, cy, cosRot, sinRot, p100, p101, p001, p000, BLADE_DARK, false);
+        addLocalRotorQuad(builder, mq, mat, p100, p101, p001, p000, BLADE_DARK, false);
         // Outer tip (+u side)
-        addRotorQuad(builder, mq, mat, facing, cx, cy, cosRot, sinRot, p100, p110, p111, p101, BLADE_EDGE, false);
+        addLocalRotorQuad(builder, mq, mat, p100, p110, p111, p101, BLADE_EDGE, false);
         // Inner root (-u side)
-        addRotorQuad(builder, mq, mat, facing, cx, cy, cosRot, sinRot, p001, p011, p010, p000, BLADE_DARK, false);
+        addLocalRotorQuad(builder, mq, mat, p001, p011, p010, p000, BLADE_DARK, false);
     }
 
     private static float[] bladePoint(
@@ -244,17 +274,13 @@ public final class ActiveCoolingTowerBlockEntityRenderer
         float pw = v * sinP + w * cosP;
         float rx = u * cosB - pv * sinB;
         float ry = u * sinB + pv * cosB;
-        float rz = ROTOR_CENTER_Z_PX + pw;
-        return new float[]{rx, ry, rz};
+        return new float[]{rx, ry, pw};
     }
 
     private static void addOctagonalCylinder(
             QuadCollection.Builder builder,
             MutableQuad mq,
             Material.Baked mat,
-            Direction facing,
-            float cxPx, float cyPx,
-            float cosRot, float sinRot,
             float radiusPx, float z0Px, float z1Px,
             int argb,
             boolean emissive
@@ -271,12 +297,12 @@ public final class ActiveCoolingTowerBlockEntityRenderer
         }
         for (int i = 0; i < sides; i++) {
             int j = (i + 1) % sides;
-            addRotorQuad(builder, mq, mat, facing, cxPx, cyPx, cosRot, sinRot, front[i], front[j], back[j], back[i], argb, emissive);
+            addLocalRotorQuad(builder, mq, mat, front[i], front[j], back[j], back[i], argb, emissive);
         }
         // Caps built from quad fans (0,1,2,3), (0,3,4,5), (0,5,6,7)
         for (int i = 1; i + 2 < sides; i += 2) {
-            addRotorQuad(builder, mq, mat, facing, cxPx, cyPx, cosRot, sinRot, front[0], front[i + 2], front[i + 1], front[i], argb, emissive);
-            addRotorQuad(builder, mq, mat, facing, cxPx, cyPx, cosRot, sinRot, back[0], back[i], back[i + 1], back[i + 2], argb, emissive);
+            addLocalRotorQuad(builder, mq, mat, front[0], front[i + 2], front[i + 1], front[i], argb, emissive);
+            addLocalRotorQuad(builder, mq, mat, back[0], back[i], back[i + 1], back[i + 2], argb, emissive);
         }
     }
 
@@ -284,9 +310,6 @@ public final class ActiveCoolingTowerBlockEntityRenderer
             QuadCollection.Builder builder,
             MutableQuad mq,
             Material.Baked mat,
-            Direction facing,
-            float cxPx, float cyPx,
-            float cosRot, float sinRot,
             float innerR, float outerR,
             float z0Px, float z1Px,
             int argb,
@@ -308,19 +331,16 @@ public final class ActiveCoolingTowerBlockEntityRenderer
             float[] i11 = {c1 * innerR, s1 * innerR, z1Px};
             float[] i01 = {c0 * innerR, s0 * innerR, z1Px};
 
-            addRotorQuad(builder, mq, mat, facing, cxPx, cyPx, cosRot, sinRot, o00, o10, o11, o01, argb, emissive);
-            addRotorQuad(builder, mq, mat, facing, cxPx, cyPx, cosRot, sinRot, i00, i10, o10, o00, argb, emissive);
-            addRotorQuad(builder, mq, mat, facing, cxPx, cyPx, cosRot, sinRot, o01, o11, i11, i01, argb, emissive);
+            addLocalRotorQuad(builder, mq, mat, o00, o10, o11, o01, argb, emissive);
+            addLocalRotorQuad(builder, mq, mat, i00, i10, o10, o00, argb, emissive);
+            addLocalRotorQuad(builder, mq, mat, o01, o11, i11, i01, argb, emissive);
         }
     }
 
-    private static void addRotorQuad(
+    private static void addLocalRotorQuad(
             QuadCollection.Builder builder,
             MutableQuad mq,
             Material.Baked mat,
-            Direction facing,
-            float cxPx, float cyPx,
-            float cosRot, float sinRot,
             float[] p0, float[] p1, float[] p2, float[] p3,
             int argb,
             boolean emissive
@@ -331,49 +351,16 @@ public final class ActiveCoolingTowerBlockEntityRenderer
                 .setShade(!emissive)
                 .setAmbientOcclusion(false)
                 .setLightEmission(emissive ? 15 : 0);
-        setRotorPos(mq, 0, facing, cxPx, cyPx, cosRot, sinRot, p0);
-        setRotorPos(mq, 1, facing, cxPx, cyPx, cosRot, sinRot, p1);
-        setRotorPos(mq, 2, facing, cxPx, cyPx, cosRot, sinRot, p2);
-        setRotorPos(mq, 3, facing, cxPx, cyPx, cosRot, sinRot, p3);
+        mq.setPosition(0, p0[0] * PX, p0[1] * PX, p0[2] * PX);
+        mq.setPosition(1, p1[0] * PX, p1[1] * PX, p1[2] * PX);
+        mq.setPosition(2, p2[0] * PX, p2[1] * PX, p2[2] * PX);
+        mq.setPosition(3, p3[0] * PX, p3[1] * PX, p3[2] * PX);
         mq.setUvFromSprite(0, UV_MIN, UV_MIN);
         mq.setUvFromSprite(1, UV_MIN, UV_MAX);
         mq.setUvFromSprite(2, UV_MAX, UV_MAX);
         mq.setUvFromSprite(3, UV_MAX, UV_MIN);
         mq.recomputeNormals(false);
         builder.addUnculledFace(mq.toBakedQuad());
-    }
-
-    private static void setRotorPos(
-            MutableQuad mq, int idx, Direction facing, float cxPx, float cyPx, float cosRot, float sinRot, float[] p
-    ) {
-        // Rotate around local Z axis of this rotor centered at (cxPx, cyPx) in pixel space.
-        float rx = (p[0] * cosRot - p[1] * sinRot) + (cxPx - 8.0f);
-        float ry = (p[0] * sinRot + p[1] * cosRot) + (cyPx - 8.0f);
-        float dz = p[2] - 8.0f;
-
-        // Rotate horizontal offset around block center (8, 8, 8) to align local NORTH (-Z) with facing.
-        float wx;
-        float wz;
-        switch (facing) {
-            case SOUTH -> {
-                wx = 8.0f - rx;
-                wz = 8.0f - dz;
-            }
-            case EAST -> {
-                wx = 8.0f - dz;
-                wz = 8.0f + rx;
-            }
-            case WEST -> {
-                wx = 8.0f + dz;
-                wz = 8.0f - rx;
-            }
-            default -> {
-                wx = 8.0f + rx;
-                wz = 8.0f + dz;
-            }
-        }
-        float wy = 8.0f + ry;
-        mq.setPosition(idx, wx * PX, wy * PX, wz * PX);
     }
 
     public static final class RotorRenderState extends BlockEntityRenderState {

@@ -87,8 +87,24 @@ public record TerminalComputeDeltaPayload(
             float progress,
             long etaTicks,
             int virtualNodeCount,
-            int externalNodeCount
+            int externalNodeCount,
+            int activeCores,
+            long allocatedRamMb
     ) {
+        public ActiveJobView(
+                long jobId,
+                Identifier targetId,
+                byte targetKind,
+                long targetAmount,
+                byte status,
+                float progress,
+                long etaTicks,
+                int virtualNodeCount,
+                int externalNodeCount
+        ) {
+            this(jobId, targetId, targetKind, targetAmount, status, progress, etaTicks, virtualNodeCount, externalNodeCount, 1, 0L);
+        }
+
         public static void encode(RegistryFriendlyByteBuf buf, ActiveJobView j) {
             ByteBufCodecs.VAR_LONG.encode(buf, j.jobId);
             Identifier.STREAM_CODEC.encode(buf, j.targetId);
@@ -99,6 +115,8 @@ public record TerminalComputeDeltaPayload(
             ByteBufCodecs.VAR_LONG.encode(buf, j.etaTicks);
             ByteBufCodecs.VAR_INT.encode(buf, j.virtualNodeCount);
             ByteBufCodecs.VAR_INT.encode(buf, j.externalNodeCount);
+            ByteBufCodecs.VAR_INT.encode(buf, j.activeCores);
+            ByteBufCodecs.VAR_LONG.encode(buf, j.allocatedRamMb);
         }
 
         public static ActiveJobView decode(RegistryFriendlyByteBuf buf) {
@@ -111,7 +129,9 @@ public record TerminalComputeDeltaPayload(
                     buf.readFloat(),
                     ByteBufCodecs.VAR_LONG.decode(buf),
                     ByteBufCodecs.VAR_INT.decode(buf),
-                    ByteBufCodecs.VAR_INT.decode(buf)
+                    ByteBufCodecs.VAR_INT.decode(buf),
+                    ByteBufCodecs.VAR_INT.decode(buf),
+                    ByteBufCodecs.VAR_LONG.decode(buf)
             );
         }
     }

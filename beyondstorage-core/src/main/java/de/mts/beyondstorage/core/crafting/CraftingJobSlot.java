@@ -18,7 +18,10 @@ public final class CraftingJobSlot {
     int stepProgressBps;
     boolean externalDispatched;
     long allocatedCoresPacked;
+    int activeWorkers;
+    long basePlanRamMb;
     long reservedRamMb;
+    long depositedTargetAmount;
     long currentGateId;
     int activeHeatHu;
     long feCostPerTickRemaining;
@@ -71,7 +74,10 @@ public final class CraftingJobSlot {
         this.stepProgressBps = 0;
         this.externalDispatched = false;
         this.allocatedCoresPacked = 0L;
+        this.activeWorkers = 0;
+        this.basePlanRamMb = 0L;
         this.reservedRamMb = 0L;
+        this.depositedTargetAmount = 0L;
         this.currentGateId = 0L;
         this.activeHeatHu = 0;
         this.feCostPerTickRemaining = 0L;
@@ -110,8 +116,20 @@ public final class CraftingJobSlot {
         return this.allocatedCoresPacked;
     }
 
+    public int getActiveWorkers() {
+        return this.activeWorkers;
+    }
+
+    public long getBasePlanRamMb() {
+        return this.basePlanRamMb;
+    }
+
     public long getReservedRamMb() {
         return this.reservedRamMb;
+    }
+
+    public long getDepositedTargetAmount() {
+        return this.depositedTargetAmount;
     }
 
     public long getCurrentGateId() {

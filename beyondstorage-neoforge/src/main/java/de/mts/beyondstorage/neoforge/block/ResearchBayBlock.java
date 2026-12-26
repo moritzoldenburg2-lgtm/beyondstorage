@@ -173,9 +173,8 @@ public class ResearchBayBlock extends Block implements EntityBlock {
         if (level.isClientSide()) {
             return InteractionResult.SUCCESS;
         }
-        if (level instanceof ServerLevel serverLevel && player instanceof ServerPlayer serverPlayer
-                && serverLevel.getBlockEntity(pos) instanceof ResearchBayBlockEntity bayBe) {
-            bayBe.refreshScanningStateFromRuntime(serverLevel);
+        if (level instanceof ServerLevel && player instanceof ServerPlayer serverPlayer
+                && level.getBlockEntity(pos) instanceof ResearchBayBlockEntity bayBe) {
             serverPlayer.openMenu(bayBe, pos);
             return InteractionResult.CONSUME;
         }
@@ -198,9 +197,8 @@ public class ResearchBayBlock extends Block implements EntityBlock {
         if (level.isClientSide()) {
             return InteractionResult.SUCCESS;
         }
-        if (level instanceof ServerLevel serverLevel && player instanceof ServerPlayer serverPlayer
-                && serverLevel.getBlockEntity(pos) instanceof ResearchBayBlockEntity bayBe) {
-            bayBe.refreshScanningStateFromRuntime(serverLevel);
+        if (level instanceof ServerLevel && player instanceof ServerPlayer serverPlayer
+                && level.getBlockEntity(pos) instanceof ResearchBayBlockEntity bayBe) {
             serverPlayer.openMenu(bayBe, pos);
             return InteractionResult.CONSUME;
         }

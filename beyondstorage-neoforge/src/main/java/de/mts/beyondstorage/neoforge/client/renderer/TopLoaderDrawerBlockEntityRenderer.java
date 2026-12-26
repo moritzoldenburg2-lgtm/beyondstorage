@@ -92,6 +92,15 @@ public final class TopLoaderDrawerBlockEntityRenderer
         state.progress = be.isClientAnimRetracting() ? (1.0f - eased) : eased;
     }
 
+    private static final int DRAWER_CACHE_SLOTS = 4;
+    private static Material.@Nullable Baked cachedDrawerMat;
+    private static Material.@Nullable Baked cachedFrontMat;
+    private static final Direction[] cachedFacings = new Direction[DRAWER_CACHE_SLOTS];
+    private static final TopLoaderRenderState[] cachedStates = new TopLoaderRenderState[DRAWER_CACHE_SLOTS];
+    @SuppressWarnings("unchecked")
+    private static final List<BlockStateModelPart>[] cachedDrawerParts = new List[DRAWER_CACHE_SLOTS];
+    private static int drawerCacheCursor;
+
     @Override
     public void submit(
             DrawerAnimRenderState state,
@@ -107,10 +116,7 @@ public final class TopLoaderDrawerBlockEntityRenderer
             return;
         }
         Material.Baked frontMat = TopLoaderDrawerDynamicModel.getBakedFrontModulesMaterial();
-
-        QuadCollection.Builder builder = new QuadCollection.Builder();
-        TopLoaderDrawerDynamicModel.buildDrawerQuads(builder, drawerMat, frontMat, state.facing, state.renderState);
-        BlockStateModelPart part = new SimpleModelWrapper(builder.build(), true, drawerMat);
+        List<BlockStateModelPart> parts = getOrBakeDrawerParts(drawerMat, frontMat, state.facing, state.renderState);
 
         // Slide smoothly along local +Z (facing.getOpposite()) <-> 0.
         float inwardOffset = (1.0f - state.progress) * SLIDE_DISTANCE;
@@ -125,13 +131,46 @@ public final class TopLoaderDrawerBlockEntityRenderer
         collector.submitBlockModel(
                 poseStack,
                 RenderTypes.cutoutMovingBlock(),
-                List.of(part),
+                parts,
                 EMPTY_TINTS,
                 state.lightCoords,
                 OverlayTexture.NO_OVERLAY,
                 0
         );
         poseStack.popPose();
+    }
+
+    private static List<BlockStateModelPart> getOrBakeDrawerParts(
+            Material.Baked drawerMat,
+            Material.@Nullable Baked frontMat,
+            Direction facing,
+            TopLoaderRenderState renderState
+    ) {
+        if (cachedDrawerMat != drawerMat || cachedFrontMat != frontMat) {
+            for (int i = 0; i < DRAWER_CACHE_SLOTS; i++) {
+                cachedFacings[i] = null;
+                cachedStates[i] = null;
+                cachedDrawerParts[i] = null;
+            }
+            drawerCacheCursor = 0;
+            cachedDrawerMat = drawerMat;
+            cachedFrontMat = frontMat;
+        }
+        for (int i = 0; i < DRAWER_CACHE_SLOTS; i++) {
+            List<BlockStateModelPart> existing = cachedDrawerParts[i];
+            if (existing != null && cachedFacings[i] == facing && renderState.equals(cachedStates[i])) {
+                return existing;
+            }
+        }
+        QuadCollection.Builder builder = new QuadCollection.Builder();
+        TopLoaderDrawerDynamicModel.buildDrawerQuads(builder, drawerMat, frontMat, facing, renderState);
+        List<BlockStateModelPart> baked = List.of(new SimpleModelWrapper(builder.build(), true, drawerMat));
+        int slot = drawerCacheCursor;
+        cachedFacings[slot] = facing;
+        cachedStates[slot] = renderState;
+        cachedDrawerParts[slot] = baked;
+        drawerCacheCursor = (slot + 1) & (DRAWER_CACHE_SLOTS - 1);
+        return baked;
     }
 
     public static final class DrawerAnimRenderState extends BlockEntityRenderState {

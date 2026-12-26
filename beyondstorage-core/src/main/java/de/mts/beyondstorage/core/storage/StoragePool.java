@@ -16,10 +16,17 @@ import java.util.Objects;
 public final class StoragePool {
     private static final int DEFAULT_INITIAL_CAPACITY = 16;
     private static final int DEFAULT_SERVER_CAPACITY = 8;
+    private static final int MIN_HASH_CAPACITY = 16;
     private static final int BW_HISTORY_WINDOW = 20;
 
     private StoragePartition[] partitions;
+    private int[] partitionServerIdx;
     private int count;
+
+    // Primitive open-addressing hash table: partitionId -> (index in partitions) + 1 (0 = empty slot).
+    private long[] partIdKeys;
+    private int[] partSlotPlusOne;
+    private int partHashMask;
 
     private long[] serverIds;
     private long[] serverBwCapacitySubUnits;
@@ -31,6 +38,11 @@ public final class StoragePool {
     private int bwHistoryCursor;
     private int serverCount;
 
+    // Primitive open-addressing hash table: serverModuleId -> (index in serverIds) + 1 (0 = empty slot).
+    private long[] srvIdKeys;
+    private int[] srvSlotPlusOne;
+    private int srvHashMask;
+
     public StoragePool() {
         this(DEFAULT_INITIAL_CAPACITY);
     }
@@ -40,6 +52,14 @@ public final class StoragePool {
             throw new IllegalArgumentException("initialCapacity must be > 0: " + initialCapacity);
         }
         this.partitions = new StoragePartition[initialCapacity];
+        this.partitionServerIdx = new int[initialCapacity];
+        Arrays.fill(this.partitionServerIdx, -1);
+
+        int partHashCap = hashTableCapacityFor(initialCapacity);
+        this.partIdKeys = new long[partHashCap];
+        this.partSlotPlusOne = new int[partHashCap];
+        this.partHashMask = partHashCap - 1;
+
         int serverCap = Math.max(DEFAULT_SERVER_CAPACITY, initialCapacity);
         this.serverIds = new long[serverCap];
         this.serverBwCapacitySubUnits = new long[serverCap];
@@ -48,6 +68,11 @@ public final class StoragePool {
         this.serverBwLastTickUsedSubUnits = new long[serverCap];
         this.serverBwRollingSum20 = new long[serverCap];
         this.serverBwHistory20 = new long[serverCap * BW_HISTORY_WINDOW];
+
+        int srvHashCap = hashTableCapacityFor(serverCap);
+        this.srvIdKeys = new long[srvHashCap];
+        this.srvSlotPlusOne = new int[srvHashCap];
+        this.srvHashMask = srvHashCap - 1;
     }
 
     /**
@@ -58,11 +83,15 @@ public final class StoragePool {
      */
     public boolean mount(StoragePartition partition) {
         Objects.requireNonNull(partition, "partition");
-        if (getPartition(partition.getPartitionId()) != null) {
+        long partitionId = partition.getPartitionId();
+        if (findPartitionIndex(partitionId) >= 0) {
             return false;
         }
         if (this.count == this.partitions.length) {
-            this.partitions = Arrays.copyOf(this.partitions, this.partitions.length << 1);
+            int newCap = this.partitions.length << 1;
+            this.partitions = Arrays.copyOf(this.partitions, newCap);
+            this.partitionServerIdx = Arrays.copyOf(this.partitionServerIdx, newCap);
+            ensurePartitionHashCapacity(newCap);
         }
         int prio = partition.getPriority();
         int idx = this.count;
@@ -72,11 +101,21 @@ public final class StoragePool {
                 break;
             }
         }
+        int srvIdx = findServerIndex(partition.getServerModuleId());
         if (idx < this.count) {
-            System.arraycopy(this.partitions, idx, this.partitions, idx + 1, this.count - idx);
+            int moved = this.count - idx;
+            System.arraycopy(this.partitions, idx, this.partitions, idx + 1, moved);
+            System.arraycopy(this.partitionServerIdx, idx, this.partitionServerIdx, idx + 1, moved);
+            this.partitions[idx] = partition;
+            this.partitionServerIdx[idx] = srvIdx;
+            this.count++;
+            rebuildPartitionIndex();
+        } else {
+            this.partitions[idx] = partition;
+            this.partitionServerIdx[idx] = srvIdx;
+            this.count++;
+            putPartitionIndex(partitionId, idx);
         }
-        this.partitions[idx] = partition;
-        this.count++;
         return true;
     }
 
@@ -85,16 +124,29 @@ public final class StoragePool {
      */
     public void refreshPriorityOrder() {
         final StoragePartition[] parts = this.partitions;
+        final int[] srvIndices = this.partitionServerIdx;
         final int n = this.count;
+        boolean movedAny = false;
         for (int i = 1; i < n; i++) {
             StoragePartition current = parts[i];
             int currentPrio = current.getPriority();
             int j = i - 1;
-            while (j >= 0 && parts[j].getPriority() < currentPrio) {
-                parts[j + 1] = parts[j];
-                j--;
+            if (parts[j].getPriority() < currentPrio) {
+                movedAny = true;
+                while (j >= 0 && parts[j].getPriority() < currentPrio) {
+                    parts[j + 1] = parts[j];
+                    srvIndices[j + 1] = srvIndices[j];
+                    j--;
+                }
+                parts[j + 1] = current;
             }
-            parts[j + 1] = current;
+            srvIndices[j + 1] = findServerIndex(current.getServerModuleId());
+        }
+        if (n > 0) {
+            srvIndices[0] = findServerIndex(parts[0].getServerModuleId());
+        }
+        if (movedAny) {
+            rebuildPartitionIndex();
         }
     }
 
@@ -103,20 +155,24 @@ public final class StoragePool {
      * The partition's internal data remains completely intact for later re-mounting.
      */
     public StoragePartition unmount(long partitionId) {
-        final StoragePartition[] parts = this.partitions;
-        final int n = this.count;
-        for (int i = 0; i < n; i++) {
-            StoragePartition p = parts[i];
-            if (p.getPartitionId() == partitionId) {
-                int moved = n - i - 1;
-                if (moved > 0) {
-                    System.arraycopy(parts, i + 1, parts, i, moved);
-                }
-                parts[--this.count] = null;
-                return p;
-            }
+        int i = findPartitionIndex(partitionId);
+        if (i < 0) {
+            return null;
         }
-        return null;
+        final StoragePartition[] parts = this.partitions;
+        final int[] srvIndices = this.partitionServerIdx;
+        final int n = this.count;
+        StoragePartition removed = parts[i];
+        int moved = n - i - 1;
+        if (moved > 0) {
+            System.arraycopy(parts, i + 1, parts, i, moved);
+            System.arraycopy(srvIndices, i + 1, srvIndices, i, moved);
+        }
+        int last = --this.count;
+        parts[last] = null;
+        srvIndices[last] = -1;
+        rebuildPartitionIndex();
+        return removed;
     }
 
     /**
@@ -142,6 +198,7 @@ public final class StoragePool {
             this.serverBwLastTickUsedSubUnits = Arrays.copyOf(this.serverBwLastTickUsedSubUnits, newSize);
             this.serverBwRollingSum20 = Arrays.copyOf(this.serverBwRollingSum20, newSize);
             this.serverBwHistory20 = Arrays.copyOf(this.serverBwHistory20, newSize * BW_HISTORY_WINDOW);
+            ensureServerHashCapacity(newSize);
         }
         int next = this.serverCount++;
         this.serverIds[next] = serverModuleId;
@@ -152,6 +209,16 @@ public final class StoragePool {
         this.serverBwRollingSum20[next] = 0L;
         int histBase = next * BW_HISTORY_WINDOW;
         Arrays.fill(this.serverBwHistory20, histBase, histBase + BW_HISTORY_WINDOW, 0L);
+        putServerIndex(serverModuleId, next);
+
+        // Bind any already-mounted partitions belonging to this newly registered server.
+        final StoragePartition[] parts = this.partitions;
+        final int[] pSrv = this.partitionServerIdx;
+        for (int i = 0, n = this.count; i < n; i++) {
+            if (parts[i].getServerModuleId() == serverModuleId) {
+                pSrv[i] = next;
+            }
+        }
     }
 
     /**
@@ -191,6 +258,10 @@ public final class StoragePool {
             Arrays.fill(this.serverBwLastTickUsedSubUnits, 0, active, 0L);
             Arrays.fill(this.serverBwRollingSum20, 0, active, 0L);
             Arrays.fill(this.serverBwHistory20, 0, active * BW_HISTORY_WINDOW, 0L);
+            Arrays.fill(this.srvSlotPlusOne, 0);
+            if (this.count > 0) {
+                Arrays.fill(this.partitionServerIdx, 0, this.count, -1);
+            }
         }
         this.bwHistoryCursor = 0;
         this.serverCount = 0;
@@ -198,6 +269,14 @@ public final class StoragePool {
 
     public int getServerCount() {
         return this.serverCount;
+    }
+
+    /**
+     * O(1) lookup returning the dense server slot index {@code [0, serverCount)} for a registered
+     * {@code serverModuleId}, or {@code -1} if unregistered.
+     */
+    public int getServerIndex(long serverModuleId) {
+        return findServerIndex(serverModuleId);
     }
 
     public long getServerBandwidthCapacitySubUnits(long serverModuleId) {
@@ -318,7 +397,7 @@ public final class StoragePool {
 
             for (int i = runStart; i < runEnd; i++) {
                 StoragePartition p = parts[i];
-                if (p.getResourceKind() == kind && p.getAmount(key) > 0L) {
+                if (p.getResourceKind() == kind && p.getRemainingCapacity() > 0L && p.getAmount(key) > 0L) {
                     long inserted = p.insert(key, remaining, simulate);
                     remaining -= inserted;
                     if (remaining == 0L) {
@@ -329,7 +408,7 @@ public final class StoragePool {
 
             for (int i = runStart; i < runEnd; i++) {
                 StoragePartition p = parts[i];
-                if (p.getResourceKind() == kind && p.getAmount(key) == 0L) {
+                if (p.getResourceKind() == kind && p.getRemainingCapacity() > 0L && p.getAmount(key) == 0L) {
                     long inserted = p.insert(key, remaining, simulate);
                     remaining -= inserted;
                     if (remaining == 0L) {
@@ -363,6 +442,7 @@ public final class StoragePool {
             System.arraycopy(this.serverBwUsedSubUnits, 0, this.simServerBwUsedSubUnits, 0, this.serverCount);
         }
         final long[] activeUsed = simulate ? this.simServerBwUsedSubUnits : this.serverBwUsedSubUnits;
+        final long[] caps = this.serverBwCapacitySubUnits;
 
         long remaining = amount;
         final StoragePartition[] parts = this.partitions;
@@ -378,20 +458,70 @@ public final class StoragePool {
 
             for (int i = runStart; i < runEnd; i++) {
                 StoragePartition p = parts[i];
-                if (p.getResourceKind() == kind && p.getAmount(key) > 0L) {
-                    remaining -= insertIntoPartitionThrottled(p, key, remaining, unitCost, activeUsed, simulate);
-                    if (remaining == 0L) {
-                        return amount;
+                if (p.getResourceKind() != kind || p.getRemainingCapacity() <= 0L) {
+                    continue;
+                }
+                int srvIdx = resolvePartitionServerIndex(i, p);
+                long attempt = remaining;
+                boolean throttled = false;
+                if (srvIdx >= 0) {
+                    long capSub = caps[srvIdx];
+                    if (capSub != Long.MAX_VALUE) {
+                        long availUnits = Math.max(0L, capSub - activeUsed[srvIdx]) / unitCost;
+                        if (availUnits == 0L) {
+                            continue;
+                        }
+                        if (availUnits < attempt) {
+                            attempt = availUnits;
+                        }
+                        throttled = true;
+                    }
+                }
+                if (p.getAmount(key) > 0L) {
+                    long inserted = p.insert(key, attempt, simulate);
+                    if (inserted > 0L) {
+                        if (throttled) {
+                            activeUsed[srvIdx] += inserted * unitCost;
+                        }
+                        remaining -= inserted;
+                        if (remaining == 0L) {
+                            return amount;
+                        }
                     }
                 }
             }
 
             for (int i = runStart; i < runEnd; i++) {
                 StoragePartition p = parts[i];
-                if (p.getResourceKind() == kind && p.getAmount(key) == 0L) {
-                    remaining -= insertIntoPartitionThrottled(p, key, remaining, unitCost, activeUsed, simulate);
-                    if (remaining == 0L) {
-                        return amount;
+                if (p.getResourceKind() != kind || p.getRemainingCapacity() <= 0L) {
+                    continue;
+                }
+                int srvIdx = resolvePartitionServerIndex(i, p);
+                long attempt = remaining;
+                boolean throttled = false;
+                if (srvIdx >= 0) {
+                    long capSub = caps[srvIdx];
+                    if (capSub != Long.MAX_VALUE) {
+                        long availUnits = Math.max(0L, capSub - activeUsed[srvIdx]) / unitCost;
+                        if (availUnits == 0L) {
+                            continue;
+                        }
+                        if (availUnits < attempt) {
+                            attempt = availUnits;
+                        }
+                        throttled = true;
+                    }
+                }
+                if (p.getAmount(key) == 0L) {
+                    long inserted = p.insert(key, attempt, simulate);
+                    if (inserted > 0L) {
+                        if (throttled) {
+                            activeUsed[srvIdx] += inserted * unitCost;
+                        }
+                        remaining -= inserted;
+                        if (remaining == 0L) {
+                            return amount;
+                        }
                     }
                 }
             }
@@ -416,7 +546,7 @@ public final class StoragePool {
         final int n = this.count;
         for (int i = 0; i < n; i++) {
             StoragePartition p = parts[i];
-            if (p.getResourceKind() == kind) {
+            if (p.getResourceKind() == kind && p.getUsedAmount() > 0L) {
                 long extracted = p.extract(key, remaining, simulate);
                 remaining -= extracted;
                 if (remaining == 0L) {
@@ -446,19 +576,19 @@ public final class StoragePool {
             System.arraycopy(this.serverBwUsedSubUnits, 0, this.simServerBwUsedSubUnits, 0, this.serverCount);
         }
         final long[] activeUsed = simulate ? this.simServerBwUsedSubUnits : this.serverBwUsedSubUnits;
+        final long[] caps = this.serverBwCapacitySubUnits;
 
         long remaining = amount;
         final StoragePartition[] parts = this.partitions;
         final int n = this.count;
         for (int i = 0; i < n; i++) {
             StoragePartition p = parts[i];
-            if (p.getResourceKind() == kind) {
-                long serverId = p.getServerModuleId();
-                int srvIdx = (serverId == 0L || this.serverCount == 0) ? -1 : findServerIndex(serverId);
+            if (p.getResourceKind() == kind && p.getUsedAmount() > 0L) {
+                int srvIdx = resolvePartitionServerIndex(i, p);
                 long attempt = remaining;
                 boolean throttled = false;
                 if (srvIdx >= 0) {
-                    long capSub = this.serverBwCapacitySubUnits[srvIdx];
+                    long capSub = caps[srvIdx];
                     if (capSub != Long.MAX_VALUE) {
                         long availSub = Math.max(0L, capSub - activeUsed[srvIdx]);
                         long availUnits = availSub / unitCost;
@@ -486,51 +616,135 @@ public final class StoragePool {
         return amount - remaining;
     }
 
-    private long insertIntoPartitionThrottled(
-            StoragePartition p,
-            long key,
-            long remaining,
-            long unitCost,
-            long[] activeUsed,
-            boolean simulate
-    ) {
+    private int resolvePartitionServerIndex(int partIdx, StoragePartition p) {
         long serverId = p.getServerModuleId();
-        int srvIdx = (serverId == 0L || this.serverCount == 0) ? -1 : findServerIndex(serverId);
-        long attempt = remaining;
-        boolean throttled = false;
-        if (srvIdx >= 0) {
-            long capSub = this.serverBwCapacitySubUnits[srvIdx];
-            if (capSub != Long.MAX_VALUE) {
-                long availSub = Math.max(0L, capSub - activeUsed[srvIdx]);
-                long availUnits = availSub / unitCost;
-                if (availUnits == 0L) {
-                    return 0L;
-                }
-                if (availUnits < attempt) {
-                    attempt = availUnits;
-                }
-                throttled = true;
+        if (serverId == 0L || this.serverCount == 0) {
+            return -1;
+        }
+        int cached = this.partitionServerIdx[partIdx];
+        if (cached >= 0 && cached < this.serverCount && this.serverIds[cached] == serverId) {
+            return cached;
+        }
+        int resolved = findServerIndex(serverId);
+        this.partitionServerIdx[partIdx] = resolved;
+        return resolved;
+    }
+
+    private int findPartitionIndex(long partitionId) {
+        if (this.count == 0) {
+            return -1;
+        }
+        final long[] keys = this.partIdKeys;
+        final int[] slots = this.partSlotPlusOne;
+        final int mask = this.partHashMask;
+        int slot = mixSlot(partitionId, mask);
+        while (true) {
+            int sPlusOne = slots[slot];
+            if (sPlusOne == 0) {
+                return -1;
             }
+            if (keys[slot] == partitionId) {
+                return sPlusOne - 1;
+            }
+            slot = (slot + 1) & mask;
         }
-        long inserted = p.insert(key, attempt, simulate);
-        if (inserted > 0L && throttled) {
-            activeUsed[srvIdx] += inserted * unitCost;
+    }
+
+    private void putPartitionIndex(long partitionId, int partitionIdx) {
+        final long[] keys = this.partIdKeys;
+        final int[] slots = this.partSlotPlusOne;
+        final int mask = this.partHashMask;
+        int slot = mixSlot(partitionId, mask);
+        while (slots[slot] != 0) {
+            if (keys[slot] == partitionId) {
+                slots[slot] = partitionIdx + 1;
+                return;
+            }
+            slot = (slot + 1) & mask;
         }
-        return inserted;
+        keys[slot] = partitionId;
+        slots[slot] = partitionIdx + 1;
+    }
+
+    private void rebuildPartitionIndex() {
+        Arrays.fill(this.partSlotPlusOne, 0);
+        final StoragePartition[] parts = this.partitions;
+        for (int i = 0, n = this.count; i < n; i++) {
+            putPartitionIndex(parts[i].getPartitionId(), i);
+        }
+    }
+
+    private void ensurePartitionHashCapacity(int partitionArrayCap) {
+        int needed = hashTableCapacityFor(partitionArrayCap);
+        if (needed > this.partIdKeys.length) {
+            this.partIdKeys = new long[needed];
+            this.partSlotPlusOne = new int[needed];
+            this.partHashMask = needed - 1;
+            rebuildPartitionIndex();
+        }
     }
 
     private int findServerIndex(long serverModuleId) {
-        if (serverModuleId == 0L) {
+        if (serverModuleId == 0L || this.serverCount == 0) {
             return -1;
         }
-        final long[] ids = this.serverIds;
-        final int n = this.serverCount;
-        for (int i = 0; i < n; i++) {
-            if (ids[i] == serverModuleId) {
-                return i;
+        final long[] keys = this.srvIdKeys;
+        final int[] slots = this.srvSlotPlusOne;
+        final int mask = this.srvHashMask;
+        int slot = mixSlot(serverModuleId, mask);
+        while (true) {
+            int sPlusOne = slots[slot];
+            if (sPlusOne == 0) {
+                return -1;
+            }
+            if (keys[slot] == serverModuleId) {
+                return sPlusOne - 1;
+            }
+            slot = (slot + 1) & mask;
+        }
+    }
+
+    private void putServerIndex(long serverModuleId, int serverIdx) {
+        final long[] keys = this.srvIdKeys;
+        final int[] slots = this.srvSlotPlusOne;
+        final int mask = this.srvHashMask;
+        int slot = mixSlot(serverModuleId, mask);
+        while (slots[slot] != 0) {
+            if (keys[slot] == serverModuleId) {
+                slots[slot] = serverIdx + 1;
+                return;
+            }
+            slot = (slot + 1) & mask;
+        }
+        keys[slot] = serverModuleId;
+        slots[slot] = serverIdx + 1;
+    }
+
+    private void ensureServerHashCapacity(int serverArrayCap) {
+        int needed = hashTableCapacityFor(serverArrayCap);
+        if (needed > this.srvIdKeys.length) {
+            this.srvIdKeys = new long[needed];
+            this.srvSlotPlusOne = new int[needed];
+            this.srvHashMask = needed - 1;
+            final long[] ids = this.serverIds;
+            for (int i = 0, n = this.serverCount; i < n; i++) {
+                putServerIndex(ids[i], i);
             }
         }
-        return -1;
+    }
+
+    private static int hashTableCapacityFor(int maxElements) {
+        int target = Math.max(MIN_HASH_CAPACITY, maxElements << 1);
+        int highest = Integer.highestOneBit(target - 1);
+        int pow2 = (highest <= 0) ? MIN_HASH_CAPACITY : (highest << 1);
+        return Math.max(MIN_HASH_CAPACITY, pow2);
+    }
+
+    private static int mixSlot(long id, int mask) {
+        long h = id * 0x9E3779B97F4A7C15L;
+        h ^= (h >>> 32);
+        h ^= (h >>> 16);
+        return ((int) h) & mask;
     }
 
     public long getAmount(long key) {
@@ -547,7 +761,7 @@ public final class StoragePool {
         final int n = this.count;
         for (int i = 0; i < n; i++) {
             StoragePartition p = parts[i];
-            if (p.getResourceKind() == kind) {
+            if (p.getResourceKind() == kind && p.getUsedAmount() > 0L) {
                 total = saturatingAdd(total, p.getAmount(key));
             }
         }
@@ -618,20 +832,72 @@ public final class StoragePool {
         return total;
     }
 
+    /**
+     * Aggregates used and total storage capacity across all mounted partitions in a single
+     * {@code O(P)} pass, indexed by {@link #getServerIndex(long)} {@code [0, serverCount)}.
+     *
+     * <p>Zero heap allocations when caller supplies pre-sized {@code long[]} buffers.
+     */
+    public void aggregateAllServerStorage(long[] outUsedByServerIdx, long[] outCapacityByServerIdx) {
+        Objects.requireNonNull(outUsedByServerIdx, "outUsedByServerIdx");
+        Objects.requireNonNull(outCapacityByServerIdx, "outCapacityByServerIdx");
+        int limit = Math.min(this.serverCount, Math.min(outUsedByServerIdx.length, outCapacityByServerIdx.length));
+        if (limit <= 0) {
+            return;
+        }
+        Arrays.fill(outUsedByServerIdx, 0, limit, 0L);
+        Arrays.fill(outCapacityByServerIdx, 0, limit, 0L);
+        final StoragePartition[] parts = this.partitions;
+        final int n = this.count;
+        for (int i = 0; i < n; i++) {
+            StoragePartition p = parts[i];
+            int srvIdx = resolvePartitionServerIndex(i, p);
+            if (srvIdx >= 0 && srvIdx < limit) {
+                outUsedByServerIdx[srvIdx] = saturatingAdd(outUsedByServerIdx[srvIdx], p.getUsedAmount());
+                outCapacityByServerIdx[srvIdx] = saturatingAdd(outCapacityByServerIdx[srvIdx], p.getCapacity());
+            }
+        }
+    }
+
+    /**
+     * Collects up to {@code outKeys.length} distinct non-empty resource keys matching {@code kind}
+     * (or all kinds when {@code kind == 0}) in priority order, returning immediately once
+     * {@code outKeys} is full. Performs zero heap allocations.
+     *
+     * @return number of distinct keys written into {@code outKeys[0..returned)}
+     */
+    public int collectDistinctKeys(byte kind, long[] outKeys) {
+        Objects.requireNonNull(outKeys, "outKeys");
+        int limit = outKeys.length;
+        if (limit == 0 || this.count == 0) {
+            return 0;
+        }
+        int found = 0;
+        final StoragePartition[] parts = this.partitions;
+        final int n = this.count;
+        for (int i = 0; i < n; i++) {
+            StoragePartition p = parts[i];
+            if (p.getUsedAmount() <= 0L) {
+                continue;
+            }
+            if (kind != 0 && p.getResourceKind() != kind) {
+                continue;
+            }
+            found = p.collectDistinctNonEmptyKeys(outKeys, found);
+            if (found >= limit) {
+                return found;
+            }
+        }
+        return found;
+    }
+
     public int getPartitionCount() {
         return this.count;
     }
 
     public StoragePartition getPartition(long partitionId) {
-        final StoragePartition[] parts = this.partitions;
-        final int n = this.count;
-        for (int i = 0; i < n; i++) {
-            StoragePartition p = parts[i];
-            if (p.getPartitionId() == partitionId) {
-                return p;
-            }
-        }
-        return null;
+        int idx = findPartitionIndex(partitionId);
+        return (idx >= 0) ? this.partitions[idx] : null;
     }
 
     public StoragePartition getPartitionAt(int index) {

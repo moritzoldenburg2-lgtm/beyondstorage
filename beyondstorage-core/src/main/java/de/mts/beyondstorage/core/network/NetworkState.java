@@ -43,6 +43,8 @@ public final class NetworkState {
     private final CraftingJobManager craftingJobManager;
 
     private RackState[] racks = new RackState[INITIAL_ARRAY_CAPACITY];
+    private double[] lastConfiguredRackEff = new double[INITIAL_ARRAY_CAPACITY];
+    private boolean lastConfiguredPowered;
     private int rackCount;
 
     private ExtractorNode[] extractors = new ExtractorNode[INITIAL_ARRAY_CAPACITY];
@@ -89,6 +91,7 @@ public final class NetworkState {
         this.craftingJobManager = new CraftingJobManager(
                 networkId, CraftingJobManager.DEFAULT_MAX_SLOTS, this.storagePool, this.computePool
         );
+        Arrays.fill(this.lastConfiguredRackEff, -1.0);
     }
 
     public boolean addRack(RackState rack) {
@@ -97,8 +100,13 @@ public final class NetworkState {
             return false;
         }
         if (this.rackCount == this.racks.length) {
-            this.racks = Arrays.copyOf(this.racks, this.racks.length << 1);
+            int newLen = this.racks.length << 1;
+            this.racks = Arrays.copyOf(this.racks, newLen);
+            int oldLen = this.lastConfiguredRackEff.length;
+            this.lastConfiguredRackEff = Arrays.copyOf(this.lastConfiguredRackEff, newLen);
+            Arrays.fill(this.lastConfiguredRackEff, oldLen, newLen, -1.0);
         }
+        this.lastConfiguredRackEff[this.rackCount] = -1.0;
         this.racks[this.rackCount++] = rack;
         if (this.anchorRackId == 0L) {
             this.anchorRackId = rack.getRackId();
@@ -116,14 +124,18 @@ public final class NetworkState {
      */
     public long removeRack(long rackId) {
         final RackState[] arr = this.racks;
+        final double[] effArr = this.lastConfiguredRackEff;
         final int n = this.rackCount;
         for (int i = 0; i < n; i++) {
             if (arr[i].getRackId() == rackId) {
                 int moved = n - i - 1;
                 if (moved > 0) {
                     System.arraycopy(arr, i + 1, arr, i, moved);
+                    System.arraycopy(effArr, i + 1, effArr, i, moved);
                 }
-                arr[--this.rackCount] = null;
+                int last = --this.rackCount;
+                arr[last] = null;
+                effArr[last] = -1.0;
                 if (this.anchorRackId == rackId) {
                     if (this.rackCount == 0) {
                         this.anchorRackId = 0L;
@@ -402,22 +414,28 @@ public final class NetworkState {
             }
         }
 
-        // Update per-server storage bandwidth budgets scaled by rack thermal efficiency.
+        // Update per-server storage bandwidth budgets only for racks whose power or thermal efficiency changed.
         this.storagePool.resetServerBandwidthTick();
+        boolean powerChanged = (powered != this.lastConfiguredPowered);
+        final double[] lastEffArr = this.lastConfiguredRackEff;
         for (int i = 0; i < rCount; i++) {
             RackState rack = rackArr[i];
             double rackEff = rack.getLastEfficiency();
-            for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
-                RackModuleSpec mod = rack.getModuleAtBaseU(u);
-                if (mod != null && mod.getKind() == RackModuleKind.SERVER) {
-                    long maxBw = mod.getMaxStorageBwUnitsPerTick();
-                    if (maxBw > 0L) {
-                        long effectiveBw = !powered ? 0L : (long) Math.floor((double) maxBw * rackEff);
-                        this.storagePool.configureServerBandwidth(mod.getModuleId(), effectiveBw);
+            if (powerChanged || Double.compare(rackEff, lastEffArr[i]) != 0) {
+                lastEffArr[i] = rackEff;
+                for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
+                    RackModuleSpec mod = rack.getModuleAtBaseU(u);
+                    if (mod != null && mod.getKind() == RackModuleKind.SERVER) {
+                        long maxBw = mod.getMaxStorageBwUnitsPerTick();
+                        if (maxBw > 0L) {
+                            long effectiveBw = !powered ? 0L : (long) Math.floor((double) maxBw * rackEff);
+                            this.storagePool.configureServerBandwidth(mod.getModuleId(), effectiveBw);
+                        }
                     }
                 }
             }
         }
+        this.lastConfiguredPowered = powered;
 
         double effectiveScale = !powered
                 ? 0.0
@@ -649,6 +667,9 @@ public final class NetworkState {
         int researchBonusBps = 0;
 
         this.storagePool.clearServerBandwidths();
+        if (rCount > 0) {
+            Arrays.fill(this.lastConfiguredRackEff, 0, rCount, -1.0);
+        }
 
         for (int i = 0; i < rCount; i++) {
             RackState rack = rackArr[i];

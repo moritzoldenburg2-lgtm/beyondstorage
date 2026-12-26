@@ -37,6 +37,15 @@ public final class CondensateBasinBlockEntityRenderer
     private static final int[] EMPTY_TINTS = new int[0];
     private static final Direction[] DIRS = Direction.values();
 
+    private static final int FLUID_CACHE_SLOTS = 4;
+
+    private static Material.@Nullable Baked cachedWhiteMat;
+    private static @Nullable List<BlockStateModelPart> cachedBouleParts;
+    private static final int[] cachedFluidColors = new int[FLUID_CACHE_SLOTS];
+    @SuppressWarnings("unchecked")
+    private static final List<BlockStateModelPart>[] cachedFluidParts = new List[FLUID_CACHE_SLOTS];
+    private static int fluidCacheCursor;
+
     public CondensateBasinBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
 
@@ -81,38 +90,69 @@ public final class CondensateBasinBlockEntityRenderer
         if (whiteMat == null) {
             return;
         }
+        ensureCacheValid(whiteMat);
 
         if (state.fluidRatio > 0.0f) {
-            float topY = 2.0f + 9.0f * state.fluidRatio;
-            QuadCollection.Builder fb = new QuadCollection.Builder();
-            appendBox(fb, whiteMat, 2.05f, 2.02f, 2.05f, 13.95f, topY, 13.95f, state.fluidArgb);
-            BlockStateModelPart fluidPart = new SimpleModelWrapper(fb.build(), true, whiteMat);
+            List<BlockStateModelPart> fluidParts = getOrBakeFluidVolume(whiteMat, state.fluidArgb);
+            poseStack.pushPose();
+            poseStack.translate(0.0f, 2.02f * PX, 0.0f);
+            poseStack.scale(1.0f, state.fluidRatio, 1.0f);
             collector.submitBlockModel(
                     poseStack,
                     RenderTypes.translucentMovingBlock(),
-                    List.of(fluidPart),
+                    fluidParts,
                     EMPTY_TINTS,
                     state.lightCoords,
                     OverlayTexture.NO_OVERLAY,
                     0
             );
+            poseStack.popPose();
         }
 
         if (state.hasBoule) {
-            QuadCollection.Builder bb = new QuadCollection.Builder();
-            appendBox(bb, whiteMat, 5.0f, 2.02f, 5.0f, 11.0f, 8.0f, 11.0f, 0xFFCBD5E1);
-            appendBox(bb, whiteMat, 6.0f, 8.0f, 6.0f, 10.0f, 9.0f, 10.0f, 0xFFE2E8F0);
-            BlockStateModelPart boulePart = new SimpleModelWrapper(bb.build(), true, whiteMat);
             collector.submitBlockModel(
                     poseStack,
                     RenderTypes.cutoutMovingBlock(),
-                    List.of(boulePart),
+                    cachedBouleParts,
                     EMPTY_TINTS,
                     state.lightCoords,
                     OverlayTexture.NO_OVERLAY,
                     0
             );
         }
+    }
+
+    private static void ensureCacheValid(Material.Baked whiteMat) {
+        if (cachedWhiteMat == whiteMat && cachedBouleParts != null) {
+            return;
+        }
+        QuadCollection.Builder bb = new QuadCollection.Builder();
+        appendBox(bb, whiteMat, 5.0f, 2.02f, 5.0f, 11.0f, 8.0f, 11.0f, 0xFFCBD5E1);
+        appendBox(bb, whiteMat, 6.0f, 8.0f, 6.0f, 10.0f, 9.0f, 10.0f, 0xFFE2E8F0);
+        cachedBouleParts = List.of(new SimpleModelWrapper(bb.build(), true, whiteMat));
+        for (int i = 0; i < FLUID_CACHE_SLOTS; i++) {
+            cachedFluidColors[i] = 0;
+            cachedFluidParts[i] = null;
+        }
+        fluidCacheCursor = 0;
+        cachedWhiteMat = whiteMat;
+    }
+
+    private static List<BlockStateModelPart> getOrBakeFluidVolume(Material.Baked whiteMat, int fluidArgb) {
+        for (int i = 0; i < FLUID_CACHE_SLOTS; i++) {
+            List<BlockStateModelPart> existing = cachedFluidParts[i];
+            if (existing != null && cachedFluidColors[i] == fluidArgb) {
+                return existing;
+            }
+        }
+        QuadCollection.Builder fb = new QuadCollection.Builder();
+        appendBox(fb, whiteMat, 2.05f, 0.0f, 2.05f, 13.95f, 8.98f, 13.95f, fluidArgb);
+        List<BlockStateModelPart> baked = List.of(new SimpleModelWrapper(fb.build(), true, whiteMat));
+        int slot = fluidCacheCursor;
+        cachedFluidColors[slot] = fluidArgb;
+        cachedFluidParts[slot] = baked;
+        fluidCacheCursor = (slot + 1) & (FLUID_CACHE_SLOTS - 1);
+        return baked;
     }
 
     static Material.@Nullable Baked getWhiteBakedMaterial() {

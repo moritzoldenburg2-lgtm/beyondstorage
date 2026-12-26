@@ -5,7 +5,6 @@ import de.mts.beyondstorage.core.network.BandwidthPool;
 import de.mts.beyondstorage.core.network.NetworkState;
 import de.mts.beyondstorage.core.resource.ResourceKey;
 import de.mts.beyondstorage.core.resource.ResourceKind;
-import de.mts.beyondstorage.core.storage.EntryVisitor;
 import de.mts.beyondstorage.core.storage.StoragePool;
 
 /**
@@ -24,16 +23,9 @@ public final class CreativeBenchmarkEngine {
 
     private final long[] scratchKeys = new long[SCRATCH_CAPACITY];
     private int scratchCount;
-    private final EntryVisitor collectVisitor = this::collectItemKey;
 
     private long lastTransferred;
     private byte lastBottleneck = BenchmarkBottleneck.IDLE;
-
-    private void collectItemKey(long key, long amount) {
-        if (amount > 0L && this.scratchCount < this.scratchKeys.length) {
-            this.scratchKeys[this.scratchCount++] = key;
-        }
-    }
 
     public long getLastTransferred() {
         return this.lastTransferred;
@@ -69,8 +61,8 @@ public final class CreativeBenchmarkEngine {
         BandwidthPool bwPool = network.getBandwidthPool();
         long requested = maxItemsPerTick > 0 ? maxItemsPerTick : INFINITE_VIRTUAL_STOCK;
 
-        long unthrottledFit = storage.insert(itemKey, requested, true);
-        if (unthrottledFit <= 0L) {
+        // O(1) early-exit check on first partition with free space instead of simulating 536M items across all partitions.
+        if (storage.insert(itemKey, 1L, true) <= 0L) {
             this.lastBottleneck = BenchmarkBottleneck.STORAGE_FULL;
             return 0L;
         }
@@ -81,8 +73,8 @@ public final class CreativeBenchmarkEngine {
             return 0L;
         }
 
-        long cappedBySwitch = Math.min(unthrottledFit, switchLimit);
-        long inserted = storage.insertThrottled(itemKey, cappedBySwitch, false);
+        long attempt = Math.min(requested, switchLimit);
+        long inserted = storage.insertThrottled(itemKey, attempt, false);
         if (inserted > 0L) {
             bwPool.consumeUpTo(inserted * CoreConstants.ITEM_BANDWIDTH_UNITS, BandwidthPool.DIR_INGRESS);
         }
@@ -92,9 +84,11 @@ public final class CreativeBenchmarkEngine {
             this.lastBottleneck = BenchmarkBottleneck.DRIVE_BW_LIMITED;
         } else if (maxItemsPerTick > 0 && inserted >= maxItemsPerTick) {
             this.lastBottleneck = BenchmarkBottleneck.RATE_CAPPED;
-        } else if (inserted < cappedBySwitch) {
-            this.lastBottleneck = BenchmarkBottleneck.DRIVE_BW_LIMITED;
-        } else if (switchLimit < unthrottledFit) {
+        } else if (inserted < attempt) {
+            this.lastBottleneck = (storage.insert(itemKey, 1L, true) > 0L)
+                    ? BenchmarkBottleneck.DRIVE_BW_LIMITED
+                    : BenchmarkBottleneck.NOMINAL;
+        } else if (switchLimit < requested && storage.insert(itemKey, 1L, true) > 0L) {
             this.lastBottleneck = BenchmarkBottleneck.SWITCH_BW_LIMITED;
         } else {
             this.lastBottleneck = BenchmarkBottleneck.NOMINAL;
@@ -133,9 +127,8 @@ public final class CreativeBenchmarkEngine {
             return pullSingleKey(storage, bwPool, filterKey, requested, maxItemsPerTick);
         }
 
-        // Wildcard mode: check whether any items exist before checking switch bandwidth.
-        this.scratchCount = 0;
-        storage.forEachEntry(ResourceKind.ITEM, this.collectVisitor);
+        // Wildcard mode: early-exit deduplicated distinct key collection (stops as soon as 32 keys are found).
+        this.scratchCount = storage.collectDistinctKeys(ResourceKind.ITEM, this.scratchKeys);
         if (this.scratchCount == 0) {
             this.lastBottleneck = BenchmarkBottleneck.STORAGE_EMPTY;
             return 0L;
@@ -159,20 +152,18 @@ public final class CreativeBenchmarkEngine {
                 sawSwitchLimit = true;
                 break;
             }
-            long unthrottledAvailable = storage.extract(key, remaining, true);
-            if (unthrottledAvailable <= 0L) {
-                continue;
-            }
-            long cappedBySwitch = Math.min(unthrottledAvailable, switchLimit);
-            long extracted = storage.extractThrottled(key, cappedBySwitch, false);
+            long attempt = Math.min(remaining, switchLimit);
+            long extracted = storage.extractThrottled(key, attempt, false);
             if (extracted > 0L) {
                 bwPool.consumeUpTo(extracted * CoreConstants.ITEM_BANDWIDTH_UNITS, BandwidthPool.DIR_EGRESS);
                 totalExtracted += extracted;
                 remaining -= extracted;
             }
-            if (extracted < cappedBySwitch) {
-                sawDriveLimit = true;
-            } else if (switchLimit < unthrottledAvailable) {
+            if (extracted < attempt) {
+                if (storage.extract(key, 1L, true) > 0L) {
+                    sawDriveLimit = true;
+                }
+            } else if (switchLimit < (remaining + extracted) && storage.extract(key, 1L, true) > 0L) {
                 sawSwitchLimit = true;
             }
         }
@@ -201,8 +192,7 @@ public final class CreativeBenchmarkEngine {
             long requested,
             int maxItemsPerTick
     ) {
-        long unthrottledAvailable = storage.extract(itemKey, requested, true);
-        if (unthrottledAvailable <= 0L) {
+        if (storage.extract(itemKey, 1L, true) <= 0L) {
             this.lastBottleneck = BenchmarkBottleneck.STORAGE_EMPTY;
             return 0L;
         }
@@ -213,8 +203,8 @@ public final class CreativeBenchmarkEngine {
             return 0L;
         }
 
-        long cappedBySwitch = Math.min(unthrottledAvailable, switchLimit);
-        long extracted = storage.extractThrottled(itemKey, cappedBySwitch, false);
+        long attempt = Math.min(requested, switchLimit);
+        long extracted = storage.extractThrottled(itemKey, attempt, false);
         if (extracted > 0L) {
             bwPool.consumeUpTo(extracted * CoreConstants.ITEM_BANDWIDTH_UNITS, BandwidthPool.DIR_EGRESS);
         }
@@ -224,9 +214,11 @@ public final class CreativeBenchmarkEngine {
             this.lastBottleneck = BenchmarkBottleneck.DRIVE_BW_LIMITED;
         } else if (maxItemsPerTick > 0 && extracted >= maxItemsPerTick) {
             this.lastBottleneck = BenchmarkBottleneck.RATE_CAPPED;
-        } else if (extracted < cappedBySwitch) {
-            this.lastBottleneck = BenchmarkBottleneck.DRIVE_BW_LIMITED;
-        } else if (switchLimit < unthrottledAvailable) {
+        } else if (extracted < attempt) {
+            this.lastBottleneck = (storage.extract(itemKey, 1L, true) > 0L)
+                    ? BenchmarkBottleneck.DRIVE_BW_LIMITED
+                    : BenchmarkBottleneck.NOMINAL;
+        } else if (switchLimit < requested && storage.extract(itemKey, 1L, true) > 0L) {
             this.lastBottleneck = BenchmarkBottleneck.SWITCH_BW_LIMITED;
         } else {
             this.lastBottleneck = BenchmarkBottleneck.NOMINAL;

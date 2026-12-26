@@ -1137,20 +1137,35 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
 
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        CompoundTag tag = saveCustomOnly(registries);
-        if (this.animMode != ANIM_NONE && this.animSlot != null) {
-            tag.putInt("anim_nonce", this.animNonce);
-            tag.putByte("anim_mode", this.animMode);
-            RackRenderState.SlotVisual.CODEC.encodeStart(NbtOps.INSTANCE, this.animSlot)
-                    .result()
-                    .ifPresent(nbt -> tag.put("anim_slot", nbt));
-        }
+        CompoundTag tag = new CompoundTag();
+        RackClientSyncLogic.writeSlimClientUpdateTag(
+                tag,
+                this.networkId,
+                this.rackId,
+                this.anchorHost,
+                this.kvmDeployedMask,
+                this.renderState,
+                this.animNonce,
+                this.animMode,
+                this.animSlot
+        );
         return tag;
+    }
+
+    private void loadClientSyncTag(ValueInput input) {
+        this.networkId = input.getLongOr("network_id", this.networkId);
+        this.rackId = input.getLongOr("rack_id", this.rackId);
+        this.anchorHost = input.getBooleanOr("anchor_host", this.anchorHost);
+        this.kvmDeployedMask = input.getIntOr("kvm_deployed_mask", this.kvmDeployedMask);
+        input.read("render_state", RackRenderState.CODEC).ifPresent(rs -> this.renderState = rs.withoutAnimating());
+        this.animNonce = input.getIntOr("anim_nonce", this.animNonce);
+        this.animMode = input.getByteOr("anim_mode", ANIM_NONE);
+        this.animSlot = input.read("anim_slot", RackRenderState.SlotVisual.CODEC).orElse(null);
     }
 
     @Override
     public void handleUpdateTag(ValueInput input) {
-        loadAdditional(input);
+        loadClientSyncTag(input);
         onClientSyncReceived();
     }
 
@@ -1161,7 +1176,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
 
     @Override
     public void onDataPacket(Connection net, ValueInput valueInput) {
-        loadAdditional(valueInput);
+        loadClientSyncTag(valueInput);
         onClientSyncReceived();
     }
 
@@ -1213,7 +1228,11 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             int installedSataSasDrives
     ) {
         public TopLoaderPortBudget(int activeSataSasPorts, int totalSasPorts, int usedSasPorts) {
-            this(activeSataSasPorts, totalSasPorts, usedSasPorts, totalSasPorts, usedSasPorts);
+            this(activeSataSasPorts, totalSasPorts, usedSasPorts, totalControllerPortsForCompat(totalSasPorts), usedSasPorts);
+        }
+
+        private static int totalControllerPortsForCompat(int totalSasPorts) {
+            return totalSasPorts;
         }
 
         public int remainingSasPorts() {
@@ -1269,25 +1288,14 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public boolean isValidOpenTopLoaderAt(Level level, int baseU) {
-        if (baseU < TopLoaderGeometry.MIN_BASE_U || baseU > TopLoaderGeometry.MAX_BASE_U) {
-            return false;
-        }
-        if (this.openDrawerBaseU != baseU) {
-            return false;
-        }
-        ItemStack stack = this.modulesByBaseU[baseU];
-        if (stack.isEmpty()) {
-            return false;
-        }
-        ServerHardwareComponent hw = stack.get(ModDataComponents.SERVER_HARDWARE.get());
-        if (hw == null) {
-            return false;
-        }
-        if (level.isClientSide()) {
-            RackRenderState.SlotVisual slot = this.renderState.findSlotAtU(baseU);
-            return slot != null && slot.pulloutCapable() && slot.drawerOpen();
-        }
-        return isPulloutCapable(hw, HardwareLookup.fromRegistry(level.registryAccess()));
+        return RackClientSyncLogic.isValidOpenTopLoader(level.isClientSide(), baseU, this.openDrawerBaseU, this.renderState, () -> {
+            ItemStack stack = this.modulesByBaseU[baseU];
+            if (stack.isEmpty()) {
+                return false;
+            }
+            ServerHardwareComponent hw = stack.get(ModDataComponents.SERVER_HARDWARE.get());
+            return hw != null && isPulloutCapable(hw, HardwareLookup.fromRegistry(level.registryAccess()));
+        });
     }
 
     public static TopLoaderPortBudget computeTopLoaderPortBudget(

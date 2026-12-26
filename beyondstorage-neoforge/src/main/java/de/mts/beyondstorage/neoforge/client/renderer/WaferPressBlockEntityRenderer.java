@@ -31,6 +31,20 @@ public final class WaferPressBlockEntityRenderer
         implements BlockEntityRenderer<WaferPressBlockEntity, WaferPressBlockEntityRenderer.PressAnimRenderState> {
     private static final int[] EMPTY_TINTS = new int[0];
 
+    private static final float PX = 1.0f / 16.0f;
+    private static final int FLUID_CACHE_SLOTS = 4;
+
+    private static Material.@Nullable Baked cachedWhiteMat;
+    private static @Nullable List<BlockStateModelPart> cachedPlungerIdle;
+    private static @Nullable List<BlockStateModelPart> cachedPlungerWorking;
+    private static @Nullable List<BlockStateModelPart> cachedUnitShaft;
+    private static @Nullable List<BlockStateModelPart> cachedWorkpiece;
+
+    private static final int[] cachedFluidColors = new int[FLUID_CACHE_SLOTS];
+    @SuppressWarnings("unchecked")
+    private static final List<BlockStateModelPart>[] cachedFluidParts = new List[FLUID_CACHE_SLOTS];
+    private static int fluidCacheCursor;
+
     public WaferPressBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
 
@@ -71,86 +85,131 @@ public final class WaferPressBlockEntityRenderer
         if (whiteMat == null) {
             return;
         }
+        ensureStaticPartsBaked(whiteMat);
 
-        QuadCollection.Builder solid = new QuadCollection.Builder();
-        // Plunger head [5, 10 - d, 4] -> [11, 13 - d, 10] + guide shaft [7, 10 - d, 6] -> [9, 13, 8]
-        float py0 = 10.0f - state.descentPx;
-        float py1 = 13.0f - state.descentPx;
-        addRotatedBox(solid, whiteMat, state.facing, 5.0f, py0, 4.0f, 11.0f, py1, 10.0f, 0xFF556175);
-        addRotatedBox(solid, whiteMat, state.facing, 7.0f, py1, 6.0f, 9.0f, 13.0f, 8.0f, 0xFF3B4454);
-        // Active die plate stripe underneath plunger
-        addRotatedBox(solid, whiteMat, state.facing, 5.5f, py0 - 0.15f, 4.5f, 10.5f, py0, 9.5f,
-                state.working ? 0xFF22D3EE : 0xFF1A1E26);
-
-        if (state.hasWorkpiece) {
-            addRotatedBox(solid, whiteMat, state.facing, 5.5f, 5.05f, 4.5f, 10.5f, 5.45f, 9.5f, 0xFFCBD5E1);
+        poseStack.pushPose();
+        if (state.facing != Direction.NORTH) {
+            poseStack.translate(0.5f, 0.5f, 0.5f);
+            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(
+                    ActiveCoolingTowerBlockEntityRenderer.facingYawDeg(state.facing)
+            ));
+            poseStack.translate(-0.5f, -0.5f, -0.5f);
         }
 
-        BlockStateModelPart solidPart = new SimpleModelWrapper(solid.build(), true, whiteMat);
+        // Plunger head + die stripe translated downward by descentPx.
+        poseStack.pushPose();
+        if (state.descentPx != 0.0f) {
+            poseStack.translate(0.0f, -state.descentPx * PX, 0.0f);
+        }
         collector.submitBlockModel(
                 poseStack,
                 RenderTypes.cutoutMovingBlock(),
-                List.of(solidPart),
+                state.working ? cachedPlungerWorking : cachedPlungerIdle,
                 EMPTY_TINTS,
                 state.lightCoords,
                 OverlayTexture.NO_OVERLAY,
                 0
         );
+        poseStack.popPose();
 
-        if (state.fluidRatio > 0.0f) {
-            QuadCollection.Builder fluid = new QuadCollection.Builder();
-            float fy1 = 5.0f + 7.0f * state.fluidRatio;
-            addRotatedBox(fluid, whiteMat, state.facing, 15.05f, 5.0f, 5.0f, 15.95f, fy1, 11.0f, state.fluidArgb);
-            BlockStateModelPart fluidPart = new SimpleModelWrapper(fluid.build(), true, whiteMat);
+        // Guide shaft [7, 13 - descentPx, 6] -> [9, 13, 8] scaled from 1 px unit shaft [-1..0].
+        if (state.descentPx > 0.001f) {
+            poseStack.pushPose();
+            poseStack.translate(0.0f, 13.0f * PX, 0.0f);
+            poseStack.scale(1.0f, state.descentPx, 1.0f);
             collector.submitBlockModel(
                     poseStack,
-                    RenderTypes.translucentMovingBlock(),
-                    List.of(fluidPart),
+                    RenderTypes.cutoutMovingBlock(),
+                    cachedUnitShaft,
+                    EMPTY_TINTS,
+                    state.lightCoords,
+                    OverlayTexture.NO_OVERLAY,
+                    0
+            );
+            poseStack.popPose();
+        }
+
+        if (state.hasWorkpiece) {
+            collector.submitBlockModel(
+                    poseStack,
+                    RenderTypes.cutoutMovingBlock(),
+                    cachedWorkpiece,
                     EMPTY_TINTS,
                     state.lightCoords,
                     OverlayTexture.NO_OVERLAY,
                     0
             );
         }
+
+        if (state.fluidRatio > 0.0f) {
+            List<BlockStateModelPart> fluidParts = getOrBakeFluidSight(whiteMat, state.fluidArgb);
+            poseStack.pushPose();
+            poseStack.translate(0.0f, 5.0f * PX, 0.0f);
+            poseStack.scale(1.0f, state.fluidRatio, 1.0f);
+            collector.submitBlockModel(
+                    poseStack,
+                    RenderTypes.translucentMovingBlock(),
+                    fluidParts,
+                    EMPTY_TINTS,
+                    state.lightCoords,
+                    OverlayTexture.NO_OVERLAY,
+                    0
+            );
+            poseStack.popPose();
+        }
+
+        poseStack.popPose();
     }
 
-    private static void addRotatedBox(
-            QuadCollection.Builder builder,
-            Material.Baked mat,
-            Direction facing,
-            float x0, float y0, float z0,
-            float x1, float y1, float z1,
-            int argb
-    ) {
-        float wx0 = Float.POSITIVE_INFINITY;
-        float wz0 = Float.POSITIVE_INFINITY;
-        float wx1 = Float.NEGATIVE_INFINITY;
-        float wz1 = Float.NEGATIVE_INFINITY;
-        float[] xs = {x0, x1};
-        float[] zs = {z0, z1};
-        for (float lx : xs) {
-            for (float lz : zs) {
-                float dx = lx - 8.0f;
-                float dz = lz - 8.0f;
-                float rx = (switch (facing) {
-                    case SOUTH -> -dx;
-                    case EAST -> -dz;
-                    case WEST -> dz;
-                    default -> dx;
-                }) + 8.0f;
-                float rz = (switch (facing) {
-                    case SOUTH -> -dz;
-                    case EAST -> dx;
-                    case WEST -> -dx;
-                    default -> dz;
-                }) + 8.0f;
-                wx0 = Math.min(wx0, rx);
-                wz0 = Math.min(wz0, rz);
-                wx1 = Math.max(wx1, rx);
-                wz1 = Math.max(wz1, rz);
+    private static void ensureStaticPartsBaked(Material.Baked whiteMat) {
+        if (cachedWhiteMat == whiteMat
+                && cachedPlungerIdle != null
+                && cachedPlungerWorking != null
+                && cachedUnitShaft != null
+                && cachedWorkpiece != null) {
+            return;
+        }
+        cachedPlungerIdle = List.of(bakePlunger(whiteMat, 0xFF1A1E26));
+        cachedPlungerWorking = List.of(bakePlunger(whiteMat, 0xFF22D3EE));
+
+        QuadCollection.Builder shaft = new QuadCollection.Builder();
+        CondensateBasinBlockEntityRenderer.appendBox(shaft, whiteMat, 7.0f, -1.0f, 6.0f, 9.0f, 0.0f, 8.0f, 0xFF3B4454);
+        cachedUnitShaft = List.of(new SimpleModelWrapper(shaft.build(), true, whiteMat));
+
+        QuadCollection.Builder wp = new QuadCollection.Builder();
+        CondensateBasinBlockEntityRenderer.appendBox(wp, whiteMat, 5.5f, 5.05f, 4.5f, 10.5f, 5.45f, 9.5f, 0xFFCBD5E1);
+        cachedWorkpiece = List.of(new SimpleModelWrapper(wp.build(), true, whiteMat));
+
+        for (int i = 0; i < FLUID_CACHE_SLOTS; i++) {
+            cachedFluidColors[i] = 0;
+            cachedFluidParts[i] = null;
+        }
+        fluidCacheCursor = 0;
+        cachedWhiteMat = whiteMat;
+    }
+
+    private static BlockStateModelPart bakePlunger(Material.Baked whiteMat, int stripeArgb) {
+        QuadCollection.Builder b = new QuadCollection.Builder();
+        CondensateBasinBlockEntityRenderer.appendBox(b, whiteMat, 5.0f, 10.0f, 4.0f, 11.0f, 13.0f, 10.0f, 0xFF556175);
+        CondensateBasinBlockEntityRenderer.appendBox(b, whiteMat, 5.5f, 9.85f, 4.5f, 10.5f, 10.0f, 9.5f, stripeArgb);
+        return new SimpleModelWrapper(b.build(), true, whiteMat);
+    }
+
+    private static List<BlockStateModelPart> getOrBakeFluidSight(Material.Baked whiteMat, int fluidArgb) {
+        for (int i = 0; i < FLUID_CACHE_SLOTS; i++) {
+            List<BlockStateModelPart> existing = cachedFluidParts[i];
+            if (existing != null && cachedFluidColors[i] == fluidArgb) {
+                return existing;
             }
         }
-        CondensateBasinBlockEntityRenderer.appendBox(builder, mat, wx0, y0, wz0, wx1, y1, wz1, argb);
+        QuadCollection.Builder fluid = new QuadCollection.Builder();
+        CondensateBasinBlockEntityRenderer.appendBox(fluid, whiteMat, 15.05f, 0.0f, 5.0f, 15.95f, 7.0f, 11.0f, fluidArgb);
+        List<BlockStateModelPart> baked = List.of(new SimpleModelWrapper(fluid.build(), true, whiteMat));
+        int slot = fluidCacheCursor;
+        cachedFluidColors[slot] = fluidArgb;
+        cachedFluidParts[slot] = baked;
+        fluidCacheCursor = (slot + 1) & (FLUID_CACHE_SLOTS - 1);
+        return baked;
     }
 
     public static final class PressAnimRenderState extends BlockEntityRenderState {

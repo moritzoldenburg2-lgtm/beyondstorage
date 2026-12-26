@@ -110,4 +110,97 @@ class ZeroAllocationCraftingTest {
         }
         return tick;
     }
+
+    @Test
+    void elasticMultiCoreBurstAndFairShareAllocateZeroBytes() {
+        java.lang.management.ThreadMXBean baseBean = ManagementFactory.getThreadMXBean();
+        ThreadMXBean threadBean = (ThreadMXBean) baseBean;
+        threadBean.setThreadAllocatedMemoryEnabled(true);
+
+        long goldIngot = ResourceKey.pack(ResourceKind.ITEM, 10L);
+        long goldBlock = ResourceKey.pack(ResourceKind.ITEM, 11L);
+
+        StoragePool storage = new StoragePool(4);
+        StoragePartition part = new StoragePartition(1L, ResourceKind.ITEM, 500_000_000L, 10, 100, 64, 1L, 50);
+        storage.mount(part);
+        storage.insert(goldIngot, 200_000_000L, false);
+
+        NetworkState net = new NetworkState(2L, storage);
+        RackState rack = new RackState(1L);
+        rack.place(0, RackModuleSpec.server(
+                1L, ServerFrontVariant.COMPUTE, 4, 1, 50, 150, 100,
+                ComputeProfile.cpuRam(16, 1, 16, 2, 131_072L),
+                0, 0, 0, 50_000_000L, false, 1L
+        ));
+        rack.place(4, RackModuleSpec.server(2L, ServerFrontVariant.GPU, 4, 1, 50, 150, 100,
+                ComputeProfile.vidiaGpu(8, 500L, 100L, 32_768L, 0)));
+        rack.place(8, RackModuleSpec.cooling(3L, 2, 5_000, 50));
+        net.addRack(rack);
+
+        RecipeTable recipes = net.getRecipeTable();
+        recipes.register(new RecipeEntry(1, (short) 0, 0L, new long[]{goldIngot}, new long[]{9}, goldBlock, 1, 1, 2, 0L, 10, 16L));
+
+        net.tick(2_000L, 0L);
+
+        CompiledCraftingPlan bulkPlan = new CraftingGraphCompiler().compile(
+                10L, goldBlock, 1_024L, recipes, storage, net.getComputePool(), net.getResearchManager(), true
+        );
+        assertEquals(CompileStatus.OK, bulkPlan.getCompileStatus());
+        assertTrue(net.getPinnedPlanCache().pin(bulkPlan, net.getComputePool()));
+        CompiledCraftingPlan pinned = net.getPinnedPlanCache().getPinnedPlan(10L);
+
+        ComputePoolState compute = net.getComputePool();
+        CraftingJobManager jobs = net.getCraftingJobManager();
+
+        long tick = 1L;
+        tick = runElasticBurstCycles(net, storage, compute, recipes, jobs, pinned, goldIngot, goldBlock, tick, 4_000);
+
+        long before = threadBean.getCurrentThreadAllocatedBytes();
+        tick = runElasticBurstCycles(net, storage, compute, recipes, jobs, pinned, goldIngot, goldBlock, tick, 4_000);
+        long after = threadBean.getCurrentThreadAllocatedBytes();
+
+        assertEquals(0L, after - before,
+                "Expected 0 bytes allocated across elastic multi-core burst cycles (tick=" + tick + ")");
+        assertEquals(0L, compute.getActivePlanRamMb());
+        assertEquals(0, compute.getAllocatedHighClockCores() + compute.getAllocatedManyCoreCores());
+    }
+
+    private static long runElasticBurstCycles(
+            NetworkState net,
+            StoragePool storage,
+            ComputePoolState compute,
+            RecipeTable recipes,
+            CraftingJobManager jobs,
+            CompiledCraftingPlan pinned,
+            long ingotKey,
+            long blockKey,
+            long startTick,
+            int rounds
+    ) {
+        long tick = startTick;
+        for (int i = 0; i < rounds; i++) {
+            long j1 = jobs.startJob(pinned, storage, compute, recipes, net.getResearchManager());
+            long j2 = jobs.startJob(pinned, storage, compute, recipes, net.getResearchManager());
+            if (j1 == 0L || j2 == 0L) {
+                throw new AssertionError("Failed to start paired elastic jobs at round=" + i);
+            }
+            int safety = 0;
+            while ((jobs.getJobStatus(j1) != JobStatus.COMPLETED || jobs.getJobStatus(j2) != JobStatus.COMPLETED)
+                    && safety++ < 128) {
+                net.tick(2_000L, tick++);
+            }
+            if (jobs.getJobStatus(j1) != JobStatus.COMPLETED || jobs.getJobStatus(j2) != JobStatus.COMPLETED) {
+                throw new AssertionError("Elastic jobs did not complete within 128 ticks");
+            }
+            // Recycle blocks back into ingots periodically so stock stays steady over 10,000 rounds.
+            if ((i & 31) == 31) {
+                long blocks = storage.getAmount(blockKey);
+                if (blocks > 0L) {
+                    storage.extract(blockKey, blocks, false);
+                    storage.insert(ingotKey, blocks * 9L, false);
+                }
+            }
+        }
+        return tick;
+    }
 }
