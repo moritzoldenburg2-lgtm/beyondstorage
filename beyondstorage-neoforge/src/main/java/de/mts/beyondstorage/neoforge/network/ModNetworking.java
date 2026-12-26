@@ -50,6 +50,7 @@ public final class ModNetworking {
                 de.mts.beyondstorage.neoforge.network.terminal.TerminalActionPayload::handleOnServer
         );
         registrar.playToClient(WaferPressTelemetryPayload.TYPE, WaferPressTelemetryPayload.STREAM_CODEC);
+        registrar.playToClient(ServerBenchTelemetryPayload.TYPE, ServerBenchTelemetryPayload.STREAM_CODEC);
         registrar.playToServer(ServerBenchActionPayload.TYPE, ServerBenchActionPayload.STREAM_CODEC, ServerBenchActionPayload::handleOnServer);
         registrar.playToClient(ResearchBayTelemetryPayload.TYPE, ResearchBayTelemetryPayload.STREAM_CODEC);
         registrar.playToServer(ResearchBayActionPayload.TYPE, ResearchBayActionPayload.STREAM_CODEC, ResearchBayActionPayload::handleOnServer);

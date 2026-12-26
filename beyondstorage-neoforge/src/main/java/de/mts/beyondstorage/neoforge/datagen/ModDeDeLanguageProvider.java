@@ -573,6 +573,52 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.toploader.hud_empty", "Bay #%s: Leer");
         add("beyondstorage.ui.toploader.hud_no_port", "Bay #%s: Kein SAS/SATA-Port");
         add("beyondstorage.ui.toploader.tooltip_no_port", "Benötigt zusätzliche SAS/SATA-HBA-Ports");
+
+        // Phase 3.0B2-B: Terminal 3-column 3x3 crafting grid & mini-jobs
+        add("beyondstorage.ui.terminal.lbl_bandwidth_short", "BW");
+        add("beyondstorage.ui.terminal.storage_bw", "SPEICHER & BW");
+        add("beyondstorage.ui.terminal.mini_jobs", "JOBS");
+        add("beyondstorage.ui.terminal.crafting_header", "CRAFTING");
+        add("beyondstorage.ui.terminal.craft_refill_on", "REFILL: AN");
+        add("beyondstorage.ui.terminal.craft_refill_off", "REFILL: AUS");
+        add("beyondstorage.ui.terminal.craft_hint_batch", "Shift: ×64");
+        add("beyondstorage.ui.terminal.craft_hint_clear", "[C] Leeren");
+        add("beyondstorage.ui.terminal.craft_hint_refill", "[R] Refill");
+        add("beyondstorage.ui.terminal.tooltip_craft_clear", "Raster ins Lager leeren (Rest ins Inventar)");
+        add("beyondstorage.ui.terminal.tooltip_craft_refill_on", "Auto-Refill: AN (zieht exakten Treffer aus Lager)");
+        add("beyondstorage.ui.terminal.tooltip_craft_refill_off", "Auto-Refill: AUS (Klick zum Aktivieren)");
+
+        // Phase 3.0B2-B: Networked Server Bench blueprints & BOM
+        add("beyondstorage.ui.bench.bp_toggle", "BAUPLÄNE");
+        add("beyondstorage.ui.bench.bp_title", "BAUPLÄNE");
+        add("beyondstorage.ui.bench.bp_name_hint", "Name");
+        add("beyondstorage.ui.bench.bp_save", "SPEICHERN");
+        add("beyondstorage.ui.bench.bp_auto_fill", "AUTO-FÜLLEN");
+        add("beyondstorage.ui.bench.bp_craft_missing", "FEHL. BAUEN");
+        add("beyondstorage.ui.bench.bp_auto_refill", "[ ] Auto-Refill");
+        add("beyondstorage.ui.bench.bp_auto_refill_on", "[x] Auto-Refill");
+        add("beyondstorage.ui.bench.bp_auto_refill_off", "[ ] Auto-Refill");
+        add("beyondstorage.ui.bench.bp_bom", "STÜCKLISTE");
+        add("beyondstorage.ui.bench.bp_empty", "Keine Baupläne gespeichert");
+        add("beyondstorage.ui.bench.bom_select", "Bauplan auswählen");
+        add("beyondstorage.ui.bench.bom_craft", "BAUEN");
+        add("beyondstorage.ui.bench.bom_miss", "FEHLT");
+        add("beyondstorage.ui.bench.bp_ready", "BEREIT");
+        add("beyondstorage.ui.bench.bp_missing_count", "FEHLT %s");
+        add("beyondstorage.ui.bench.net_offline", "OFFLINE");
+        add("beyondstorage.ui.bench.net_no_power", "STROMLOS");
+        add("beyondstorage.ui.bench.net_no_port", "KEIN PORT");
+        add("beyondstorage.ui.bench.net_online", "NET #%s");
+        add("beyondstorage.ui.bench.bp_status_saved", "Bauplan gespeichert");
+        add("beyondstorage.ui.bench.bp_status_deleted", "Bauplan gelöscht");
+        add("beyondstorage.ui.bench.bp_status_filled", "Werkbank befüllt");
+        add("beyondstorage.ui.bench.bp_status_partial", "Befüllt (Teile fehlen)");
+        add("beyondstorage.ui.bench.bp_status_no_room", "Kein Platz zum Leeren");
+        add("beyondstorage.ui.bench.bp_status_offline", "Netzwerk offline");
+        add("beyondstorage.ui.bench.bp_status_craft_started", "Fertigung gestartet");
+        add("beyondstorage.ui.bench.bp_status_craft_failed", "Auftrag fehlgeschlagen");
+        add("beyondstorage.ui.bench.bp_status_save_invalid", "Gültiger Server nötig");
+        add("beyondstorage.ui.bench.bp_status_save_limit", "Bauplan-Limit (64)");
     }
 
     private static String translateItem(String path) {

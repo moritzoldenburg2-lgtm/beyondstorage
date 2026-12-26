@@ -57,6 +57,12 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
     private static final String KEY_EDITING_EXISTING_SERVER = "editing_existing_server";
     private static final String KEY_SUPPRESS_NEXT_UNPACK = "suppress_next_unpack";
     private static final String KEY_STORAGE_PRIORITY = "storage_priority";
+    private static final String KEY_AUTO_REFILL_ENABLED = "auto_refill_enabled";
+    private static final String KEY_SELECTED_BLUEPRINT_ID = "selected_blueprint_id";
+
+    private boolean autoRefillEnabled;
+    private java.util.@Nullable UUID selectedBlueprintId;
+    private boolean pendingAutoRefillAfterTake;
 
     public static final ServerBenchStateController.StackAdapter<ItemStack> ITEM_STACK_ADAPTER =
             new ServerBenchStateController.StackAdapter<>() {
@@ -352,6 +358,64 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
     }
 
     @Override
+    public BlockPos getBenchPos() {
+        return this.worldPosition;
+    }
+
+    @Override
+    public boolean isAutoRefillEnabled() {
+        return this.autoRefillEnabled;
+    }
+
+    @Override
+    public void setAutoRefillEnabled(boolean enabled) {
+        if (this.autoRefillEnabled != enabled) {
+            this.autoRefillEnabled = enabled;
+            setChanged();
+        }
+    }
+
+    @Override
+    public java.util.@Nullable UUID getSelectedBlueprintId() {
+        return this.selectedBlueprintId;
+    }
+
+    @Override
+    public void setSelectedBlueprintId(java.util.@Nullable UUID blueprintId) {
+        if (!java.util.Objects.equals(this.selectedBlueprintId, blueprintId)) {
+            this.selectedBlueprintId = blueprintId;
+            setChanged();
+        }
+    }
+
+    @Override
+    public boolean isPendingAutoRefillAfterTake() {
+        return this.pendingAutoRefillAfterTake;
+    }
+
+    @Override
+    public void setPendingAutoRefillAfterTake(boolean pending) {
+        this.pendingAutoRefillAfterTake = pending;
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (this.level instanceof ServerLevel serverLevel) {
+            de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager runtime =
+                    de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager.getActive();
+            if (runtime != null) {
+                de.mts.beyondstorage.neoforge.runtime.NodePos gPos =
+                        de.mts.beyondstorage.neoforge.runtime.NodePos.of(serverLevel.dimension(), this.worldPosition);
+                runtime.runExclusiveBarrier(topo -> {
+                    topo.upsertServerBench(gPos);
+                    topo.onNodePlaced(gPos, false, null, runtime.getWorldAccess());
+                });
+            }
+        }
+    }
+
+    @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         NonNullList<ItemStack> items = NonNullList.withSize(SLOT_COUNT, ItemStack.EMPTY);
@@ -362,6 +426,8 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
         output.putBoolean(KEY_EDITING_EXISTING_SERVER, this.controller.isEditingExistingServer());
         output.putBoolean(KEY_SUPPRESS_NEXT_UNPACK, this.controller.isSuppressNextUnpack());
         output.putInt(KEY_STORAGE_PRIORITY, this.controller.getStoragePriority());
+        output.putBoolean(KEY_AUTO_REFILL_ENABLED, this.autoRefillEnabled);
+        output.putString(KEY_SELECTED_BLUEPRINT_ID, this.selectedBlueprintId != null ? this.selectedBlueprintId.toString() : "");
     }
 
     @Override
@@ -380,6 +446,17 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
         boolean loadedEditing = input.getBooleanOr(KEY_EDITING_EXISTING_SERVER, false);
         boolean loadedSuppress = input.getBooleanOr(KEY_SUPPRESS_NEXT_UNPACK, false);
         int loadedPriority = input.getIntOr(KEY_STORAGE_PRIORITY, 0);
+        this.autoRefillEnabled = input.getBooleanOr(KEY_AUTO_REFILL_ENABLED, false);
+        String rawBp = input.getStringOr(KEY_SELECTED_BLUEPRINT_ID, "");
+        if (rawBp.isEmpty()) {
+            this.selectedBlueprintId = null;
+        } else {
+            try {
+                this.selectedBlueprintId = java.util.UUID.fromString(rawBp);
+            } catch (IllegalArgumentException ignored) {
+                this.selectedBlueprintId = null;
+            }
+        }
         this.controller.setStoragePriority(loadedPriority);
         this.controller.onLoadSanitize(loadedEditing, loadedSuppress, resolveServerLookupOrNull());
     }
@@ -402,6 +479,18 @@ public class ServerBenchBlockEntity extends BlockEntity implements MenuProvider,
             }
             this.controller.onCleared();
             this.inventory.clearContent();
+            this.pendingAutoRefillAfterTake = false;
+
+            de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager runtime =
+                    de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager.getActive();
+            if (runtime != null) {
+                de.mts.beyondstorage.neoforge.runtime.NodePos gPos =
+                        de.mts.beyondstorage.neoforge.runtime.NodePos.of(serverLevel.dimension(), pos);
+                runtime.runExclusiveBarrier(topo -> {
+                    topo.removeServerBench(gPos);
+                    topo.onNodeRemoved(gPos, runtime.getWorldAccess());
+                });
+            }
         }
         super.preRemoveSideEffects(pos, state);
     }

@@ -6,6 +6,7 @@
     "beyondstorage:terminal",
     "beyondstorage:access_point",
     "beyondstorage:condensate_extractor",
-    "beyondstorage:research_bay"
+    "beyondstorage:research_bay",
+    "beyondstorage:server_bench"
   ]
 }

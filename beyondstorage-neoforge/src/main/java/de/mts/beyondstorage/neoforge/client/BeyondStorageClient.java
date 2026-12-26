@@ -161,6 +161,7 @@ public final class BeyondStorageClient {
         event.register(de.mts.beyondstorage.neoforge.network.RouterConfigTelemetryPayload.TYPE, ClientPayloadHandlers::handleRouterConfigTelemetry);
         event.register(de.mts.beyondstorage.neoforge.network.TopLoaderGridTelemetryPayload.TYPE, ClientPayloadHandlers::handleTopLoaderGridTelemetry);
         event.register(de.mts.beyondstorage.neoforge.network.TopLoaderInspectPayload.TYPE, ClientPayloadHandlers::handleTopLoaderInspect);
+        event.register(de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload.TYPE, ClientPayloadHandlers::handleServerBenchTelemetry);
     }
 
     private static void onRegisterFluidModels(RegisterFluidModelsEvent event) {

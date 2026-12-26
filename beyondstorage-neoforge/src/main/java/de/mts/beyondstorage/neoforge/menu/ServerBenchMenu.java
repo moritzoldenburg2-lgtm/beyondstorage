@@ -111,11 +111,39 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
 
         default void removeChangeListener(Consumer<Container> listener) {
         }
+
+        default net.minecraft.core.@Nullable BlockPos getBenchPos() {
+            return null;
+        }
+
+        default boolean isAutoRefillEnabled() {
+            return false;
+        }
+
+        default void setAutoRefillEnabled(boolean enabled) {
+        }
+
+        default java.util.@Nullable UUID getSelectedBlueprintId() {
+            return null;
+        }
+
+        default void setSelectedBlueprintId(java.util.@Nullable UUID blueprintId) {
+        }
+
+        default boolean isPendingAutoRefillAfterTake() {
+            return false;
+        }
+
+        default void setPendingAutoRefillAfterTake(boolean pending) {
+        }
     }
 
     private static final class LocalBenchStateHost implements BenchStateHost {
         private final ServerBenchStateController<ItemStack> controller;
         private final Runnable changeNotifier;
+        private boolean autoRefillEnabled;
+        private java.util.@Nullable UUID selectedBlueprintId;
+        private boolean pendingAutoRefillAfterTake;
 
         LocalBenchStateHost(SimpleContainer container, Runnable changeNotifier) {
             this.changeNotifier = changeNotifier;
@@ -184,6 +212,36 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
         public void setStoragePriority(int priority) {
             this.controller.setStoragePriority(priority);
         }
+
+        @Override
+        public boolean isAutoRefillEnabled() {
+            return this.autoRefillEnabled;
+        }
+
+        @Override
+        public void setAutoRefillEnabled(boolean enabled) {
+            this.autoRefillEnabled = enabled;
+        }
+
+        @Override
+        public java.util.@Nullable UUID getSelectedBlueprintId() {
+            return this.selectedBlueprintId;
+        }
+
+        @Override
+        public void setSelectedBlueprintId(java.util.@Nullable UUID blueprintId) {
+            this.selectedBlueprintId = blueprintId;
+        }
+
+        @Override
+        public boolean isPendingAutoRefillAfterTake() {
+            return this.pendingAutoRefillAfterTake;
+        }
+
+        @Override
+        public void setPendingAutoRefillAfterTake(boolean pending) {
+            this.pendingAutoRefillAfterTake = pending;
+        }
     }
 
     private final ContainerLevelAccess access;
@@ -195,6 +253,12 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
 
     private @Nullable HardwareLookup cachedLookup;
     private int drivePage;
+    private int batchMultiplier = 1;
+    private String lastStatusCode = "";
+    private int telemetryTickCounter;
+    private boolean initialTelemetrySent;
+    private boolean autoRefillGuard;
+    private de.mts.beyondstorage.neoforge.network.@Nullable ServerBenchTelemetryPayload lastSentTelemetry;
 
     private BenchSnapshot currentSnapshot = BenchSnapshot.empty();
     private BenchLayout currentLayout = BenchLayout.STANDBY;
@@ -441,6 +505,20 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
         public boolean mayPlace(ItemStack stack) {
             return ServerBenchMenu.this.isPlacementAllowedForSlot(this.benchIndex, stack);
         }
+
+        @Override
+        public void onTake(Player takingPlayer, ItemStack stack) {
+            super.onTake(takingPlayer, stack);
+            if (this.benchIndex == ServerBenchEngine.SLOT_BASE
+                    && takingPlayer instanceof ServerPlayer sp
+                    && !this.hasItem()) {
+                ServerBenchMenu.this.triggerPendingAutoRefillIfNeeded(sp);
+            }
+        }
+    }
+
+    public net.minecraft.core.@Nullable BlockPos getBenchPos() {
+        return this.stateHost.getBenchPos();
     }
 
     public int getDrivePage() {
@@ -544,7 +622,22 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
         broadcastChanges();
     }
 
+    @Override
+    public void broadcastChanges() {
+        super.broadcastChanges();
+        if (this.player instanceof ServerPlayer serverPlayer && !serverPlayer.level().isClientSide()) {
+            if (!this.initialTelemetrySent || (++this.telemetryTickCounter >= 5)) {
+                this.telemetryTickCounter = 0;
+                pushTelemetryIfChanged(serverPlayer, false);
+            }
+        }
+    }
+
     public void handleAction(ServerPlayer serverPlayer, byte action, int value) {
+        handleAction(serverPlayer, action, value, "");
+    }
+
+    public void handleAction(ServerPlayer serverPlayer, byte action, int value, String text) {
         if (action == ServerBenchActionPayload.ACTION_SET_DRIVE_PAGE) {
             this.drivePage = Math.clamp(value, 0, ServerBenchEngine.DRIVE_PAGES - 1);
             this.previewRevision++;
@@ -563,7 +656,16 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             broadcastChanges();
             return;
         }
-        if (action != ServerBenchActionPayload.ACTION_BUILD_OR_SAVE) {
+        if (action == ServerBenchActionPayload.ACTION_SET_BATCH_MULTIPLIER) {
+            this.batchMultiplier = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService
+                    .normalizeBatchMultiplier(value);
+            pushTelemetryIfChanged(serverPlayer, true);
+            return;
+        }
+        if (action == ServerBenchActionPayload.ACTION_TOGGLE_AUTO_REFILL) {
+            this.stateHost.setAutoRefillEnabled(!this.stateHost.isAutoRefillEnabled());
+            this.stateHost.notifyBenchChanged();
+            pushTelemetryIfChanged(serverPlayer, true);
             return;
         }
 
@@ -572,22 +674,277 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
         }
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
+            if (action != ServerBenchActionPayload.ACTION_BUILD_OR_SAVE) {
+                this.lastStatusCode = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService.STATUS_OFFLINE;
+                pushTelemetryIfChanged(serverPlayer, true);
+            }
             return;
         }
 
-        HardwareLookup lookup = buildStrictRegistryLookup(serverLevel);
-        ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
-        boolean built = this.stateHost.getController().buildOrSave(
-                lookup,
-                scaling,
-                runtime::allocatePartitionId,
-                newDrives -> registerNewPartitions(runtime, newDrives)
-        );
-        if (built) {
-            this.stateHost.notifyBenchChanged();
+        switch (action) {
+            case ServerBenchActionPayload.ACTION_BUILD_OR_SAVE -> {
+                boolean wasEditing = this.stateHost.isEditingExistingServer();
+                BenchMode modeBefore = this.currentLayout.mode();
+                HardwareLookup lookup = buildStrictRegistryLookup(serverLevel);
+                ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
+                boolean built = this.stateHost.getController().buildOrSave(
+                        lookup,
+                        scaling,
+                        runtime::allocatePartitionId,
+                        newDrives -> registerNewPartitions(runtime, newDrives)
+                );
+                if (built) {
+                    boolean armAutoRefill = !wasEditing
+                            && modeBefore == BenchMode.SERVER_MODE
+                            && this.stateHost.isAutoRefillEnabled()
+                            && this.stateHost.getSelectedBlueprintId() != null;
+                    this.stateHost.setPendingAutoRefillAfterTake(armAutoRefill);
+                    this.stateHost.notifyBenchChanged();
+                }
+                recomputeValidation();
+                broadcastChanges();
+                pushTelemetryIfChanged(serverPlayer, true);
+            }
+            case ServerBenchActionPayload.ACTION_SAVE_BLUEPRINT -> {
+                handleSaveBlueprint(serverLevel, runtime, text);
+                pushTelemetryIfChanged(serverPlayer, true);
+            }
+            case ServerBenchActionPayload.ACTION_DELETE_BLUEPRINT -> {
+                java.util.UUID id = parseUuidOrNull(text);
+                if (id != null && runtime.deleteServerBlueprint(id)) {
+                    if (id.equals(this.stateHost.getSelectedBlueprintId())) {
+                        this.stateHost.setSelectedBlueprintId(null);
+                        this.stateHost.setPendingAutoRefillAfterTake(false);
+                    }
+                    this.lastStatusCode = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService.STATUS_DELETED;
+                }
+                pushTelemetryIfChanged(serverPlayer, true);
+            }
+            case ServerBenchActionPayload.ACTION_SELECT_BLUEPRINT -> {
+                java.util.UUID id = parseUuidOrNull(text);
+                this.stateHost.setSelectedBlueprintId(id);
+                this.stateHost.setPendingAutoRefillAfterTake(false);
+                this.stateHost.notifyBenchChanged();
+                pushTelemetryIfChanged(serverPlayer, true);
+            }
+            case ServerBenchActionPayload.ACTION_AUTO_FILL_BLUEPRINT -> {
+                java.util.UUID id = parseUuidOrNull(text);
+                if (id == null) {
+                    id = this.stateHost.getSelectedBlueprintId();
+                }
+                if (id == null) {
+                    this.lastStatusCode = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService.STATUS_NO_BLUEPRINT;
+                } else {
+                    this.stateHost.setSelectedBlueprintId(id);
+                    runAutoFillForBlueprint(serverPlayer, serverLevel, runtime, id);
+                }
+                recomputeValidation();
+                broadcastChanges();
+                pushTelemetryIfChanged(serverPlayer, true);
+            }
+            case ServerBenchActionPayload.ACTION_CRAFT_MISSING -> {
+                java.util.UUID id = parseUuidOrNull(text);
+                if (id == null) {
+                    id = this.stateHost.getSelectedBlueprintId();
+                }
+                de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint bp =
+                        (id != null) ? runtime.getServerBlueprint(id) : null;
+                net.minecraft.core.BlockPos pos = getBenchPos();
+                if (bp == null || pos == null) {
+                    this.lastStatusCode = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService.STATUS_NO_BLUEPRINT;
+                } else {
+                    de.mts.beyondstorage.neoforge.runtime.NodePos benchPos =
+                            de.mts.beyondstorage.neoforge.runtime.NodePos.of(serverLevel.dimension(), pos);
+                    var res = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService
+                            .craftMissingComponents(serverPlayer, benchPos, bp, this.batchMultiplier, runtime);
+                    this.lastStatusCode = res.statusCode();
+                }
+                pushTelemetryIfChanged(serverPlayer, true);
+            }
+            default -> {
+            }
         }
-        recomputeValidation();
-        broadcastChanges();
+    }
+
+    private void handleSaveBlueprint(ServerLevel serverLevel, BeyondStorageRuntimeManager runtime, String rawName) {
+        de.mts.beyondstorage.neoforge.component.ServerHardwareComponent hw = null;
+        ItemStack base = this.benchContainer.getItem(ServerBenchEngine.SLOT_BASE);
+        if (!base.isEmpty()) {
+            hw = base.get(ModDataComponents.SERVER_HARDWARE.get());
+        }
+        if (hw == null) {
+            recomputeValidation();
+            if (this.currentLayout.mode() == BenchMode.SERVER_MODE
+                    && this.serverPreview != null
+                    && this.serverPreview.valid()) {
+                HardwareLookup lookup = buildStrictRegistryLookup(serverLevel);
+                ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
+                // Preview-only conversion without allocating any real storage partitions!
+                long[] syntheticCounter = {0L};
+                AssembledServerResult simulated = ServerBenchEngine.assembleServer(
+                        this.currentSnapshot,
+                        lookup,
+                        scaling,
+                        () -> ++syntheticCounter[0]
+                );
+                if (simulated.valid() && simulated.component() != null) {
+                    hw = simulated.component();
+                }
+            }
+        }
+        if (hw == null) {
+            this.lastStatusCode = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService.STATUS_SAVE_INVALID;
+            return;
+        }
+        java.util.UUID newId = java.util.UUID.randomUUID();
+        String name = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint.sanitizeName(rawName);
+        de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint bp =
+                de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint.fromHardwareComponent(newId, name, hw);
+        if (runtime.saveServerBlueprint(bp)) {
+            this.stateHost.setSelectedBlueprintId(bp.blueprintId());
+            this.lastStatusCode = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService.STATUS_SAVED;
+        } else {
+            this.lastStatusCode = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService.STATUS_SAVE_LIMIT;
+        }
+    }
+
+    private void runAutoFillForBlueprint(
+            ServerPlayer serverPlayer,
+            ServerLevel serverLevel,
+            BeyondStorageRuntimeManager runtime,
+            java.util.UUID blueprintId
+    ) {
+        net.minecraft.core.BlockPos pos = getBenchPos();
+        de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint bp = runtime.getServerBlueprint(blueprintId);
+        if (bp == null || pos == null) {
+            this.lastStatusCode = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService.STATUS_NO_BLUEPRINT;
+            return;
+        }
+        this.stateHost.setPendingAutoRefillAfterTake(false);
+        de.mts.beyondstorage.neoforge.runtime.NodePos benchPos =
+                de.mts.beyondstorage.neoforge.runtime.NodePos.of(serverLevel.dimension(), pos);
+        HardwareLookup lookup = buildStrictRegistryLookup(serverLevel);
+        var result = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService.autoFillBlueprint(
+                serverPlayer,
+                benchPos,
+                this.benchContainer,
+                this.stateHost.getController(),
+                bp,
+                lookup,
+                runtime
+        );
+        this.lastStatusCode = result.statusCode();
+        this.stateHost.notifyBenchChanged();
+    }
+
+    private void triggerPendingAutoRefillIfNeeded(ServerPlayer serverPlayer) {
+        if (this.autoRefillGuard || !this.stateHost.isPendingAutoRefillAfterTake()) {
+            return;
+        }
+        this.stateHost.setPendingAutoRefillAfterTake(false);
+        if (!this.stateHost.isAutoRefillEnabled()) {
+            return;
+        }
+        java.util.UUID selectedId = this.stateHost.getSelectedBlueprintId();
+        if (selectedId == null || !(serverPlayer.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        if (runtime == null) {
+            return;
+        }
+        this.autoRefillGuard = true;
+        try {
+            runAutoFillForBlueprint(serverPlayer, serverLevel, runtime, selectedId);
+            recomputeValidation();
+            broadcastChanges();
+            pushTelemetryIfChanged(serverPlayer, true);
+        } finally {
+            this.autoRefillGuard = false;
+        }
+    }
+
+    private void pushTelemetryIfChanged(ServerPlayer serverPlayer, boolean force) {
+        if (!(serverPlayer.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload payload =
+                buildTelemetry(serverPlayer, serverLevel);
+        if (force || !this.initialTelemetrySent || !java.util.Objects.equals(payload, this.lastSentTelemetry)) {
+            this.initialTelemetrySent = true;
+            this.lastSentTelemetry = payload;
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(serverPlayer, payload);
+        }
+    }
+
+    private de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload buildTelemetry(
+            ServerPlayer serverPlayer,
+            ServerLevel serverLevel
+    ) {
+        net.minecraft.core.BlockPos pos = getBenchPos();
+        if (pos == null) {
+            pos = serverPlayer.blockPosition();
+        }
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> blueprints =
+                (runtime != null) ? runtime.listServerBlueprints() : List.of();
+        java.util.Set<Identifier> allReqIds =
+                de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService.collectItemIds(blueprints);
+        de.mts.beyondstorage.neoforge.runtime.NodePos benchPos =
+                de.mts.beyondstorage.neoforge.runtime.NodePos.of(serverLevel.dimension(), pos);
+        BeyondStorageRuntimeManager.BenchNetworkQueryResult netQuery =
+                (runtime != null)
+                        ? runtime.queryBenchNetwork(benchPos, allReqIds)
+                        : BeyondStorageRuntimeManager.BenchNetworkQueryResult.OFFLINE;
+        Map<Identifier, Integer> invCounts =
+                de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService
+                        .countBlankItemsInInventory(serverPlayer.getInventory());
+
+        java.util.UUID selectedId = this.stateHost.getSelectedBlueprintId();
+        List<de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload.BlueprintSummaryEntry> summaries =
+                new java.util.ArrayList<>(blueprints.size());
+        List<de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload.BomEntry> bomEntries = List.of();
+
+        for (de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint bp : blueprints) {
+            var avail = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBenchBlueprintService
+                    .computeAvailability(bp, netQuery.visibleCounts(), invCounts, netQuery.craftableIds(), this.batchMultiplier);
+            summaries.add(new de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload.BlueprintSummaryEntry(
+                    bp.blueprintId(), bp.name(), bp.inferHeightLabel(), avail.totalMissingTypes(), avail.ready()
+            ));
+            if (selectedId != null && selectedId.equals(bp.blueprintId())) {
+                bomEntries = new java.util.ArrayList<>(avail.entries().size());
+                for (var e : avail.entries()) {
+                    bomEntries.add(new de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload.BomEntry(
+                            e.itemId(), e.requiredPerUnit(), e.inNetwork(), e.inInventory(), e.missing(), e.craftable()
+                    ));
+                }
+            }
+        }
+
+        return new de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload(
+                pos,
+                netQuery.networkId(),
+                netQuery.online(),
+                netQuery.powered(),
+                netQuery.hasPortDeficit(),
+                this.stateHost.isAutoRefillEnabled(),
+                selectedId != null ? selectedId.toString() : "",
+                this.batchMultiplier,
+                this.lastStatusCode,
+                summaries,
+                bomEntries
+        );
+    }
+
+    private static java.util.@Nullable UUID parseUuidOrNull(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return java.util.UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     private static void registerNewPartitions(BeyondStorageRuntimeManager runtime, List<NewlyAllocatedDrive> newDrives) {
@@ -648,6 +1005,11 @@ public final class ServerBenchMenu extends AbstractContainerMenu {
             slot.setByPlayer(ItemStack.EMPTY);
         } else {
             slot.setChanged();
+        }
+        if (index == ServerBenchEngine.SLOT_BASE
+                && !slot.hasItem()
+                && player instanceof ServerPlayer serverPlayer) {
+            triggerPendingAutoRefillIfNeeded(serverPlayer);
         }
         return copy;
     }

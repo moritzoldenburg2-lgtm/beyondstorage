@@ -24,16 +24,36 @@ public record TerminalStorageDeltaPayload(
         long fluidCapacity,
         long currentBwSubUnits,
         long maxBwSubUnits,
-        List<RecentJobSummary> recentJobs
+        List<RecentJobSummary> recentJobs,
+        List<MiniJobEntry> miniJobs
 ) implements CustomPacketPayload {
     public static final int MAX_ENTRIES = 1_024;
     public static final int MAX_RECENT_JOBS = 5;
+    public static final int MAX_MINI_JOBS = 5;
 
     public static final CustomPacketPayload.Type<TerminalStorageDeltaPayload> TYPE =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "terminal_storage_delta"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, TerminalStorageDeltaPayload> STREAM_CODEC =
             StreamCodec.of(TerminalStorageDeltaPayload::encode, TerminalStorageDeltaPayload::decode);
+
+    /**
+     * Backward-compatible constructor overload defaulting {@code miniJobs} to an empty list.
+     */
+    public TerminalStorageDeltaPayload(
+            TerminalHeaderSnapshot header,
+            List<StorageEntryView> entries,
+            long itemUsed,
+            long itemCapacity,
+            long fluidUsed,
+            long fluidCapacity,
+            long currentBwSubUnits,
+            long maxBwSubUnits,
+            List<RecentJobSummary> recentJobs
+    ) {
+        this(header, entries, itemUsed, itemCapacity, fluidUsed, fluidCapacity,
+                currentBwSubUnits, maxBwSubUnits, recentJobs, List.of());
+    }
 
     public record StorageEntryView(
             long resourceKey,
@@ -95,11 +115,37 @@ public record TerminalStorageDeltaPayload(
         }
     }
 
+    public record MiniJobEntry(
+            long jobId,
+            String label,
+            long amount,
+            int progressPercent
+    ) {
+        public static void encode(RegistryFriendlyByteBuf buf, MiniJobEntry m) {
+            ByteBufCodecs.VAR_LONG.encode(buf, m.jobId);
+            ByteBufCodecs.STRING_UTF8.encode(buf, m.label);
+            ByteBufCodecs.VAR_LONG.encode(buf, m.amount);
+            ByteBufCodecs.VAR_INT.encode(buf, m.progressPercent);
+        }
+
+        public static MiniJobEntry decode(RegistryFriendlyByteBuf buf) {
+            return new MiniJobEntry(
+                    ByteBufCodecs.VAR_LONG.decode(buf),
+                    ByteBufCodecs.STRING_UTF8.decode(buf),
+                    ByteBufCodecs.VAR_LONG.decode(buf),
+                    ByteBufCodecs.VAR_INT.decode(buf)
+            );
+        }
+    }
+
     public TerminalStorageDeltaPayload {
         entries = (entries.size() > MAX_ENTRIES) ? List.copyOf(entries.subList(0, MAX_ENTRIES)) : List.copyOf(entries);
         recentJobs = (recentJobs.size() > MAX_RECENT_JOBS)
                 ? List.copyOf(recentJobs.subList(0, MAX_RECENT_JOBS))
                 : List.copyOf(recentJobs);
+        miniJobs = (miniJobs.size() > MAX_MINI_JOBS)
+                ? List.copyOf(miniJobs.subList(0, MAX_MINI_JOBS))
+                : List.copyOf(miniJobs);
     }
 
     private static void encode(RegistryFriendlyByteBuf buf, TerminalStorageDeltaPayload p) {
@@ -117,6 +163,10 @@ public record TerminalStorageDeltaPayload(
         ByteBufCodecs.VAR_INT.encode(buf, p.recentJobs.size());
         for (RecentJobSummary j : p.recentJobs) {
             RecentJobSummary.encode(buf, j);
+        }
+        ByteBufCodecs.VAR_INT.encode(buf, p.miniJobs.size());
+        for (MiniJobEntry m : p.miniJobs) {
+            MiniJobEntry.encode(buf, m);
         }
     }
 
@@ -138,7 +188,14 @@ public record TerminalStorageDeltaPayload(
         for (int i = 0; i < jobCount; i++) {
             jobs.add(RecentJobSummary.decode(buf));
         }
-        return new TerminalStorageDeltaPayload(header, entries, itemUsed, itemCap, fluidUsed, fluidCap, curBw, maxBw, jobs);
+        int miniCount = Math.clamp(ByteBufCodecs.VAR_INT.decode(buf), 0, MAX_MINI_JOBS);
+        List<MiniJobEntry> miniJobs = new ArrayList<>(miniCount);
+        for (int i = 0; i < miniCount; i++) {
+            miniJobs.add(MiniJobEntry.decode(buf));
+        }
+        return new TerminalStorageDeltaPayload(
+                header, entries, itemUsed, itemCap, fluidUsed, fluidCap, curBw, maxBw, jobs, miniJobs
+        );
     }
 
     @Override

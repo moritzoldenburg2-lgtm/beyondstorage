@@ -153,6 +153,8 @@ public final class BeyondStorageRuntimeManager {
     private final CraftingGraphCompiler pinnedRestoreCompiler = new CraftingGraphCompiler();
     private final Set<Long> dirtyRecipeNetworks = new LinkedHashSet<>();
     private final Map<Long, List<BeyondStorageSavedData.PinnedPlanRecord>> pendingPinnedPlans = new LinkedHashMap<>();
+    private final Map<java.util.UUID, de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> serverBlueprintsById =
+            new LinkedHashMap<>();
     private final AtomicBoolean acceptingNewRequests = new AtomicBoolean(true);
     private long[] exportScratchKeys = new long[256];
 
@@ -332,6 +334,11 @@ public final class BeyondStorageRuntimeManager {
         }
 
         this.topology.restoreResearchAndRoutingMetadata(this.savedData.getResearchAndRouting(), this.interner);
+
+        this.serverBlueprintsById.clear();
+        for (de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint bp : this.savedData.getServerBlueprints()) {
+            this.serverBlueprintsById.put(bp.blueprintId(), bp);
+        }
 
         this.pendingPinnedPlans.clear();
         for (BeyondStorageSavedData.NetworkRecord rec : this.savedData.getNetworks()) {
@@ -1609,6 +1616,11 @@ public final class BeyondStorageRuntimeManager {
         BeyondStorageSavedData.ResearchAndRouterSavedRecord researchAndRouting =
                 this.topology.exportResearchAndRoutingMetadata(this.interner);
 
+        List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> blueprintList;
+        synchronized (this.serverBlueprintsById) {
+            blueprintList = new ArrayList<>(this.serverBlueprintsById.values());
+        }
+
         this.savedData.replaceSnapshot(
                 this.topology.getNextNetworkId(),
                 this.topology.getNextRackId(),
@@ -1623,8 +1635,251 @@ public final class BeyondStorageRuntimeManager {
                 extractorRecords,
                 apRecords,
                 terminalList,
-                researchAndRouting
+                researchAndRouting,
+                blueprintList
         );
+    }
+
+    public List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> listServerBlueprints() {
+        synchronized (this.serverBlueprintsById) {
+            return List.copyOf(this.serverBlueprintsById.values());
+        }
+    }
+
+    public de.mts.beyondstorage.neoforge.hardware.blueprint.@Nullable ServerBlueprint getServerBlueprint(java.util.UUID blueprintId) {
+        if (blueprintId == null) {
+            return null;
+        }
+        synchronized (this.serverBlueprintsById) {
+            return this.serverBlueprintsById.get(blueprintId);
+        }
+    }
+
+    public boolean saveServerBlueprint(de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint blueprint) {
+        if (blueprint == null) {
+            return false;
+        }
+        synchronized (this.serverBlueprintsById) {
+            if (!this.serverBlueprintsById.containsKey(blueprint.blueprintId())
+                    && this.serverBlueprintsById.size() >= de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint.MAX_BLUEPRINTS) {
+                return false;
+            }
+            this.serverBlueprintsById.put(blueprint.blueprintId(), blueprint);
+        }
+        this.savedData.setDirty();
+        return true;
+    }
+
+    public boolean deleteServerBlueprint(java.util.UUID blueprintId) {
+        if (blueprintId == null) {
+            return false;
+        }
+        boolean removed;
+        synchronized (this.serverBlueprintsById) {
+            removed = this.serverBlueprintsById.remove(blueprintId) != null;
+        }
+        if (removed) {
+            this.savedData.setDirty();
+        }
+        return removed;
+    }
+
+    public record BenchNetworkQueryResult(
+            long networkId,
+            boolean online,
+            boolean powered,
+            boolean hasPortDeficit,
+            long remainingBwSubUnits,
+            Map<Identifier, Long> visibleCounts,
+            Set<Identifier> craftableIds
+    ) {
+        public static final BenchNetworkQueryResult OFFLINE =
+                new BenchNetworkQueryResult(0L, false, false, false, 0L, Map.of(), Set.of());
+    }
+
+    /**
+     * Queries the network status, visible blank item counts (including directional {@code VISIBLE}
+     * subnets), remaining bandwidth sub-units, and craftable item set for {@code benchPos}.
+     */
+    public BenchNetworkQueryResult queryBenchNetwork(NodePos benchPos, Set<Identifier> itemIds) {
+        BenchNetworkQueryResult res = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetworkAt(benchPos);
+            if (net == null) {
+                return BenchNetworkQueryResult.OFFLINE;
+            }
+            NetworkState state = net.getState();
+            boolean powered = state.getPowerGrid().isPowered();
+            boolean portDeficit = state.hasPortDeficit();
+            boolean online = powered && !portDeficit;
+            long remainingBw = state.getBandwidthPool().getRemainingSubUnits();
+            if (itemIds == null || itemIds.isEmpty()) {
+                return new BenchNetworkQueryResult(
+                        net.getNetworkId(), online, powered, portDeficit, remainingBw, Map.of(), Set.of()
+                );
+            }
+            Map<Identifier, Long> counts = new LinkedHashMap<>(itemIds.size());
+            Set<Identifier> craftable = new LinkedHashSet<>();
+            StoragePool pool = state.getStoragePool();
+            RecipeTable recipeTable = state.getRecipeTable();
+            SubnetAccessService subnetService = topo.getAllRouterLinks().isEmpty()
+                    ? null
+                    : buildSubnetAccessServiceLocked(topo);
+            for (Identifier id : itemIds) {
+                long key = this.interner.getKey(ResourceKind.ITEM, id.toString());
+                if (key == ResourceKey.EMPTY) {
+                    counts.put(id, 0L);
+                    continue;
+                }
+                if (recipeTable.getRecipeCountForOutput(key) > 0) {
+                    craftable.add(id);
+                }
+                if (online) {
+                    long amount = (subnetService != null)
+                            ? subnetService.getVisibleAmount(
+                                    net.getNetworkId(),
+                                    key,
+                                    de.mts.beyondstorage.core.network.RouterCycleGuard.DEFAULT_MAX_HOPS
+                            )
+                            : pool.getAmount(key);
+                    counts.put(id, Math.max(0L, amount));
+                } else {
+                    counts.put(id, 0L);
+                }
+            }
+            return new BenchNetworkQueryResult(
+                    net.getNetworkId(), online, powered, portDeficit, remainingBw, counts, craftable
+            );
+        });
+        return (res == null) ? BenchNetworkQueryResult.OFFLINE : res;
+    }
+
+    /**
+     * Checks how many plain items of {@code itemId} can currently be inserted into {@code networkId}'s
+     * storage pool (simulated against both {@code StoragePool} free space and {@code BandwidthPool}).
+     */
+    public int simulateInsertPlainItemForBench(long networkId, Identifier itemId, int amount) {
+        if (networkId <= 0L || itemId == null || amount <= 0) {
+            return 0;
+        }
+        long key = this.interner.getKey(ResourceKind.ITEM, itemId.toString());
+        if (key == ResourceKey.EMPTY) {
+            Item item = BuiltInRegistries.ITEM.getValue(itemId);
+            if (item == Items.AIR) {
+                return 0;
+            }
+            key = this.variantRegistry.internPlainItem(itemId);
+        }
+        final long finalKey = key;
+        Integer fit = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return 0;
+            }
+            NetworkState state = net.getState();
+            if (!state.getPowerGrid().isPowered() || state.hasPortDeficit()) {
+                return 0;
+            }
+            long maxByBw = state.getBandwidthPool().getRemainingSubUnits() / (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
+            long want = Math.min(amount, maxByBw);
+            if (want <= 0L) {
+                return 0;
+            }
+            return (int) Math.min(Integer.MAX_VALUE, state.getStoragePool().insertThrottled(finalKey, want, true));
+        });
+        return (fit == null) ? 0 : fit;
+    }
+
+    /**
+     * Inserts plain blank items into {@code networkId} respecting {@code BandwidthPool} ({@code 250} sub-units/item).
+     */
+    public int insertPlainItemForBench(long networkId, Identifier itemId, int amount) {
+        if (networkId <= 0L || itemId == null || amount <= 0) {
+            return 0;
+        }
+        long key = this.variantRegistry.internPlainItem(itemId);
+        if (key == ResourceKey.EMPTY) {
+            return 0;
+        }
+        Integer inserted = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return 0;
+            }
+            NetworkState state = net.getState();
+            if (!state.getPowerGrid().isPowered() || state.hasPortDeficit()) {
+                return 0;
+            }
+            BandwidthPool bw = state.getBandwidthPool();
+            long maxByBw = bw.getRemainingSubUnits() / (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
+            long want = Math.min(amount, maxByBw);
+            if (want <= 0L) {
+                return 0;
+            }
+            long fit = state.getStoragePool().insertThrottled(key, want, true);
+            if (fit <= 0L) {
+                return 0;
+            }
+            if (!bw.tryConsumeExact(fit * (long) CoreConstants.ITEM_BANDWIDTH_UNITS)) {
+                return 0;
+            }
+            long actual = state.getStoragePool().insertThrottled(key, fit, false);
+            if (actual > 0L) {
+                this.savedData.setDirty();
+            }
+            return (int) Math.min(Integer.MAX_VALUE, actual);
+        });
+        return (inserted == null) ? 0 : inserted;
+    }
+
+    /**
+     * Extracts plain blank items from {@code networkId} (or directional {@code TRANSFER} subnets),
+     * enforcing {@code BandwidthPool} ({@code 250} sub-units/item).
+     */
+    public int extractPlainItemForBench(long networkId, Identifier itemId, int requestedAmount) {
+        if (networkId <= 0L || itemId == null || requestedAmount <= 0) {
+            return 0;
+        }
+        long key = this.interner.getKey(ResourceKind.ITEM, itemId.toString());
+        if (key == ResourceKey.EMPTY) {
+            return 0;
+        }
+        ItemStack extracted = terminalExtractItem(networkId, key, requestedAmount);
+        if (!extracted.isEmpty()) {
+            this.savedData.setDirty();
+            return extracted.getCount();
+        }
+        return 0;
+    }
+
+    public int countAvailablePlainItemForBench(long networkId, Identifier itemId) {
+        if (networkId <= 0L || itemId == null) {
+            return 0;
+        }
+        long key = this.interner.getKey(ResourceKind.ITEM, itemId.toString());
+        if (key == ResourceKey.EMPTY) {
+            return 0;
+        }
+        Integer avail = withExclusiveBarrier(topo -> {
+            ManagedNetwork net = topo.getNetwork(networkId);
+            if (net == null) {
+                return 0;
+            }
+            NetworkState state = net.getState();
+            if (!state.getPowerGrid().isPowered() || state.hasPortDeficit()) {
+                return 0;
+            }
+            long maxByBw = state.getBandwidthPool().getRemainingSubUnits() / (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
+            if (maxByBw <= 0L) {
+                return 0;
+            }
+            long total = topo.getAllRouterLinks().isEmpty()
+                    ? state.getStoragePool().getAmount(key)
+                    : buildSubnetAccessServiceLocked(topo).getVisibleAmount(
+                            networkId, key, de.mts.beyondstorage.core.network.RouterCycleGuard.DEFAULT_MAX_HOPS
+                    );
+            return (int) Math.min(Integer.MAX_VALUE, Math.min(total, maxByBw));
+        });
+        return (avail == null) ? 0 : avail;
     }
 
     @Nullable
@@ -2670,6 +2925,29 @@ public final class BeyondStorageRuntimeManager {
                 ));
             }
 
+            CraftingJobManager jobsMgr = state.getCraftingJobManager();
+            int maxMiniJobs = de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload.MAX_MINI_JOBS;
+            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload.MiniJobEntry> miniJobs =
+                    new ArrayList<>(maxMiniJobs);
+            for (int i = 0; i < jobsMgr.getMaxSlots() && miniJobs.size() < maxMiniJobs; i++) {
+                CraftingJobSlot slot = jobsMgr.getSlotAt(i);
+                byte s = slot.getStatus();
+                if (s == JobStatus.IDLE || s == JobStatus.COMPLETED || s == JobStatus.CANCELLED) {
+                    continue;
+                }
+                CompiledCraftingPlan plan = slot.getPlan();
+                long targetKey = (plan != null) ? plan.getTargetKey() : ResourceKey.EMPTY;
+                long targetAmt = (plan != null) ? plan.getTargetAmount() : 0L;
+                String rawPath = resolveResourceIdentifier(targetKey).getPath().replace('_', ' ');
+                String shortLabel = (rawPath.length() > 24) ? rawPath.substring(0, 21) + "..." : rawPath;
+                miniJobs.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload.MiniJobEntry(
+                        slot.getJobId(),
+                        shortLabel,
+                        targetAmt,
+                        computeJobProgressPercent(slot)
+                ));
+            }
+
             return new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload(
                     header,
                     entries,
@@ -2679,7 +2957,8 @@ public final class BeyondStorageRuntimeManager {
                     pool.getTotalCapacity(ResourceKind.FLUID),
                     state.getBandwidthPool().getUsedSubUnits(),
                     state.getBandwidthPool().getCapacitySubUnits(),
-                    recent
+                    recent,
+                    miniJobs
             );
         });
         return (payload != null) ? payload : new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload(

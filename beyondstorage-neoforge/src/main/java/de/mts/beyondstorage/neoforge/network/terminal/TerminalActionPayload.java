@@ -30,6 +30,8 @@ public record TerminalActionPayload(
     public static final byte UNPIN_PLAN = 8;
     public static final byte CANCEL_JOB = 9;
     public static final byte ACTION_PIN_CRAFT_PLAN = 10;
+    public static final byte ACTION_CLEAR_CRAFTING_GRID = 11;
+    public static final byte ACTION_TOGGLE_CRAFT_REFILL = 12;
 
     public static final int EXTRACT_FULL_STACK = 0;
     public static final int EXTRACT_HALF_STACK = 1;
@@ -87,6 +89,14 @@ public record TerminalActionPayload(
 
     public static TerminalActionPayload cancelJob(long jobId) {
         return new TerminalActionPayload(CANCEL_JOB, jobId, 0L, 0, false);
+    }
+
+    public static TerminalActionPayload clearCraftingGrid() {
+        return new TerminalActionPayload(ACTION_CLEAR_CRAFTING_GRID, 0L, 0L, 0, false);
+    }
+
+    public static TerminalActionPayload toggleCraftRefill(boolean enabled) {
+        return new TerminalActionPayload(ACTION_TOGGLE_CRAFT_REFILL, 0L, 0L, 0, enabled);
     }
 
     @Override

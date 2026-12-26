@@ -75,7 +75,8 @@ public final class ModBlockTagsProvider extends BlockTagsProvider {
                 ModBlocks.TERMINAL.get(),
                 ModBlocks.ACCESS_POINT.get(),
                 ModBlocks.CONDENSATE_EXTRACTOR.get(),
-                ModBlocks.RESEARCH_BAY.get()
+                ModBlocks.RESEARCH_BAY.get(),
+                ModBlocks.SERVER_BENCH.get()
         );
     }
 }

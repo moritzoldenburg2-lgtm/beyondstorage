@@ -73,6 +73,19 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
     private static final int ACTION_BTN_W = 106;
     private static final int ACTION_BTN_H = 18;
 
+    private static final int BP_TOGGLE_BTN_X = 84;
+    private static final int BP_TOGGLE_BTN_Y = 3;
+    private static final int BP_TOGGLE_BTN_W = 68;
+    private static final int BP_TOGGLE_BTN_H = 14;
+
+    private static final int DRAWER_W = 158;
+    private static final int DRAWER_H_DOCKED = ServerBenchMenu.IMAGE_HEIGHT;
+    private static final int DRAWER_H_OVERLAY = 248;
+    private static final int BP_ROW_H = 14;
+    private static final int BP_VISIBLE_ROWS = 5;
+    private static final int BOM_ROW_H = 10;
+    private static final int BOM_VISIBLE_ROWS = 6;
+
     private @Nullable FlatButton prevPageButton;
     private @Nullable FlatButton nextPageButton;
     private @Nullable FlatButton prioMinus10Button;
@@ -81,23 +94,53 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
     private @Nullable FlatButton prioPlus10Button;
     private @Nullable FlatButton actionButton;
 
+    private @Nullable FlatButton bpToggleButton;
+    private net.minecraft.client.gui.components.@Nullable EditBox bpNameBox;
+    private @Nullable FlatButton bpSaveButton;
+    private @Nullable FlatButton bpAutoFillButton;
+    private @Nullable FlatButton bpCraftMissingButton;
+    private @Nullable FlatButton bpBatch1Button;
+    private @Nullable FlatButton bpBatch2Button;
+    private @Nullable FlatButton bpBatch4Button;
+    private @Nullable FlatButton bpBatch8Button;
+    private @Nullable FlatButton bpAutoRefillButton;
+
+    private boolean blueprintsOpen;
+    private boolean drawerDocked;
+    private int drawerX;
+    private int drawerY;
+    private int drawerH;
+    private String bpNameDraft = "";
+    private int bpScrollOffset;
+    private int bomScrollOffset;
+    private de.mts.beyondstorage.neoforge.network.@Nullable ServerBenchTelemetryPayload telemetry;
+
     // Cached display state refreshed strictly when menu.getPreviewRevision() changes.
     private int lastRevision = -1;
     private String modeBadgeText = "";
     private int modeBadgeColor = UiTokens.TEXT_SECONDARY;
     private String statusBadgeText = "";
     private int statusBadgeColor = UiTokens.TEXT_SECONDARY;
+    private String netBadgeText = "OFFLINE";
+    private int netBadgeColor = UiTokens.TEXT_SECONDARY;
     private String cpuSectionLabel = "";
     private String frontSectionLabel = "";
     private String prioritySectionLabel = "";
     private String priorityValueText = "0";
     private String drivePageLabel = "1/3";
+    private String bpHeaderText = "";
+    private String bpCountText = "0/64";
+    private String bomHeaderText = "";
+    private String cachedStatusLine = "";
+    private int cachedStatusColor = UiTokens.TEXT_SECONDARY;
     private boolean synergyActive;
     private boolean noLocalRamWarning;
     private boolean unpackBlockedWarning;
     private final List<String> fullIssueLines = new ArrayList<>(8);
     private final List<net.minecraft.util.FormattedCharSequence> wrappedIssueLines = new ArrayList<>(12);
     private final List<TelemetryRow> telemetryRows = new ArrayList<>(20);
+    private final List<CachedBpRow> cachedBpRows = new ArrayList<>(16);
+    private final List<CachedBomRow> cachedBomRows = new ArrayList<>(16);
 
     public ServerBenchScreen(ServerBenchMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, ServerBenchMenu.IMAGE_WIDTH, ServerBenchMenu.IMAGE_HEIGHT);
@@ -106,6 +149,17 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
     @Override
     protected void init() {
         super.init();
+        this.drawerDocked = this.width >= (this.imageWidth + DRAWER_W + 8);
+        if (this.drawerDocked) {
+            this.drawerX = this.leftPos + this.imageWidth + 2;
+            this.drawerY = this.topPos;
+            this.drawerH = DRAWER_H_DOCKED;
+        } else {
+            this.drawerX = this.leftPos + this.imageWidth - DRAWER_W - 2;
+            this.drawerY = this.topPos + 22;
+            this.drawerH = DRAWER_H_OVERLAY;
+        }
+
         this.prevPageButton = addRenderableWidget(new FlatButton(
                 this.leftPos + PAGER_X,
                 this.topPos + PAGER_Y,
@@ -162,8 +216,82 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 Component.literal(I18n.get("beyondstorage.ui.bench.btn_build_server")),
                 this::sendBuildOrSave
         ));
+
+        this.bpToggleButton = addRenderableWidget(new FlatButton(
+                this.leftPos + BP_TOGGLE_BTN_X,
+                this.topPos + BP_TOGGLE_BTN_Y,
+                BP_TOGGLE_BTN_W,
+                BP_TOGGLE_BTN_H,
+                Component.literal(tr("beyondstorage.ui.bench.bp_toggle", "BLUEPRINTS")),
+                this::toggleBlueprintsDrawer
+        ));
+
+        int dx = this.drawerX;
+        int dy = this.drawerY;
+        int bottomY = dy + this.drawerH;
+
+        this.bpNameBox = addRenderableWidget(new net.minecraft.client.gui.components.EditBox(
+                this.font, dx + 4, dy + 17, 110, 14,
+                Component.literal(tr("beyondstorage.ui.bench.bp_name_hint", "Name"))
+        ));
+        this.bpNameBox.setMaxLength(de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint.MAX_NAME_LENGTH);
+        this.bpNameBox.setBordered(true);
+        this.bpNameBox.setTextColor(UiTokens.TEXT_PRIMARY);
+        this.bpNameBox.setHint(Component.literal(tr("beyondstorage.ui.bench.bp_name_hint", "Name"))
+                .withColor(UiTokens.TEXT_SECONDARY));
+        this.bpNameBox.setValue(this.bpNameDraft);
+        this.bpNameBox.setResponder(text -> this.bpNameDraft = text);
+
+        this.bpSaveButton = addRenderableWidget(new FlatButton(
+                dx + 116, dy + 17, 38, 14,
+                Component.literal(tr("beyondstorage.ui.bench.bp_save", "SAVE")),
+                this::sendSaveBlueprint
+        ));
+        this.bpAutoFillButton = addRenderableWidget(new FlatButton(
+                dx + 4, bottomY - 50, 72, 14,
+                Component.literal(tr("beyondstorage.ui.bench.bp_auto_fill", "AUTO-FILL")),
+                this::sendAutoFillBlueprint
+        ));
+        this.bpCraftMissingButton = addRenderableWidget(new FlatButton(
+                dx + 80, bottomY - 50, 74, 14,
+                Component.literal(tr("beyondstorage.ui.bench.bp_craft_missing", "CRAFT MISS")),
+                this::sendCraftMissing
+        ));
+        this.bpBatch1Button = addRenderableWidget(new FlatButton(
+                dx + 4, bottomY - 33, 35, 13, Component.literal("×1"), () -> sendBatchMultiplier(1)
+        ));
+        this.bpBatch2Button = addRenderableWidget(new FlatButton(
+                dx + 42, bottomY - 33, 35, 13, Component.literal("×2"), () -> sendBatchMultiplier(2)
+        ));
+        this.bpBatch4Button = addRenderableWidget(new FlatButton(
+                dx + 80, bottomY - 33, 35, 13, Component.literal("×4"), () -> sendBatchMultiplier(4)
+        ));
+        this.bpBatch8Button = addRenderableWidget(new FlatButton(
+                dx + 118, bottomY - 33, 36, 13, Component.literal("×8"), () -> sendBatchMultiplier(8)
+        ));
+        this.bpAutoRefillButton = addRenderableWidget(new FlatButton(
+                dx + 4, bottomY - 17, 150, 13,
+                Component.literal(tr("beyondstorage.ui.bench.bp_auto_refill", "[ ] Auto-Refill")),
+                this::sendToggleAutoRefill
+        ));
+
         this.lastRevision = -1;
+        this.bpHeaderText = tr("beyondstorage.ui.bench.bp_title", "BLUEPRINTS");
+        this.bomHeaderText = tr("beyondstorage.ui.bench.bp_bom", "BOM");
         syncCachedView();
+        syncDrawerWidgetVisibility();
+        rebuildBlueprintCache();
+    }
+
+    public void applyTelemetry(de.mts.beyondstorage.neoforge.network.ServerBenchTelemetryPayload payload) {
+        this.telemetry = payload;
+        rebuildBlueprintCache();
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        de.mts.beyondstorage.neoforge.client.network.ClientPayloadHandlers.clearServerBenchCache();
     }
 
     private void setDrivePage(int page) {
@@ -199,6 +327,281 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 ServerBenchActionPayload.ACTION_BUILD_OR_SAVE,
                 0
         ));
+    }
+
+    private void toggleBlueprintsDrawer() {
+        this.blueprintsOpen = !this.blueprintsOpen;
+        syncDrawerWidgetVisibility();
+        rebuildBlueprintCache();
+    }
+
+    private void syncDrawerWidgetVisibility() {
+        boolean showDrawer = this.blueprintsOpen;
+        if (this.bpToggleButton != null) {
+            this.bpToggleButton.setToggled(showDrawer);
+            this.bpToggleButton.setAccentColor(UiTokens.ACCENT_CYAN);
+        }
+        if (this.bpNameBox != null) {
+            this.bpNameBox.visible = showDrawer;
+            this.bpNameBox.active = showDrawer;
+            if (!showDrawer) {
+                this.bpNameBox.setFocused(false);
+            }
+        }
+        if (this.bpSaveButton != null) {
+            this.bpSaveButton.visible = showDrawer;
+            this.bpSaveButton.active = showDrawer;
+        }
+        if (this.bpAutoFillButton != null) {
+            this.bpAutoFillButton.visible = showDrawer;
+        }
+        if (this.bpCraftMissingButton != null) {
+            this.bpCraftMissingButton.visible = showDrawer;
+        }
+        if (this.bpBatch1Button != null) {
+            this.bpBatch1Button.visible = showDrawer;
+        }
+        if (this.bpBatch2Button != null) {
+            this.bpBatch2Button.visible = showDrawer;
+        }
+        if (this.bpBatch4Button != null) {
+            this.bpBatch4Button.visible = showDrawer;
+        }
+        if (this.bpBatch8Button != null) {
+            this.bpBatch8Button.visible = showDrawer;
+        }
+        if (this.bpAutoRefillButton != null) {
+            this.bpAutoRefillButton.visible = showDrawer;
+        }
+
+        // In narrow overlay mode, hide the covered right-column controls so they don't bleed through.
+        boolean showRightControls = !showDrawer || this.drawerDocked;
+        if (this.prioMinus10Button != null) this.prioMinus10Button.visible = showRightControls;
+        if (this.prioMinus1Button != null) this.prioMinus1Button.visible = showRightControls;
+        if (this.prioPlus1Button != null) this.prioPlus1Button.visible = showRightControls;
+        if (this.prioPlus10Button != null) this.prioPlus10Button.visible = showRightControls;
+        if (this.actionButton != null) this.actionButton.visible = showRightControls;
+    }
+
+    private void sendSaveBlueprint() {
+        String name = (this.bpNameBox != null) ? this.bpNameBox.getValue().trim() : this.bpNameDraft.trim();
+        if (name.isEmpty()) {
+            name = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint.DEFAULT_NAME;
+        }
+        ClientPacketDistributor.sendToServer(new ServerBenchActionPayload(
+                this.menu.containerId,
+                ServerBenchActionPayload.ACTION_SAVE_BLUEPRINT,
+                0,
+                name
+        ));
+    }
+
+    private void sendSelectBlueprint(String uuidText) {
+        ClientPacketDistributor.sendToServer(new ServerBenchActionPayload(
+                this.menu.containerId,
+                ServerBenchActionPayload.ACTION_SELECT_BLUEPRINT,
+                0,
+                uuidText
+        ));
+    }
+
+    private void sendDeleteBlueprint(String uuidText) {
+        ClientPacketDistributor.sendToServer(new ServerBenchActionPayload(
+                this.menu.containerId,
+                ServerBenchActionPayload.ACTION_DELETE_BLUEPRINT,
+                0,
+                uuidText
+        ));
+    }
+
+    private void sendAutoFillBlueprint() {
+        String selected = (this.telemetry != null) ? this.telemetry.selectedBlueprintId() : "";
+        if (selected.isEmpty()) {
+            return;
+        }
+        ClientPacketDistributor.sendToServer(new ServerBenchActionPayload(
+                this.menu.containerId,
+                ServerBenchActionPayload.ACTION_AUTO_FILL_BLUEPRINT,
+                0,
+                selected
+        ));
+    }
+
+    private void sendCraftMissing() {
+        String selected = (this.telemetry != null) ? this.telemetry.selectedBlueprintId() : "";
+        if (selected.isEmpty() || this.telemetry == null || !this.telemetry.online()) {
+            return;
+        }
+        ClientPacketDistributor.sendToServer(new ServerBenchActionPayload(
+                this.menu.containerId,
+                ServerBenchActionPayload.ACTION_CRAFT_MISSING,
+                0,
+                selected
+        ));
+    }
+
+    private void sendBatchMultiplier(int multiplier) {
+        ClientPacketDistributor.sendToServer(new ServerBenchActionPayload(
+                this.menu.containerId,
+                ServerBenchActionPayload.ACTION_SET_BATCH_MULTIPLIER,
+                multiplier
+        ));
+    }
+
+    private void sendToggleAutoRefill() {
+        ClientPacketDistributor.sendToServer(new ServerBenchActionPayload(
+                this.menu.containerId,
+                ServerBenchActionPayload.ACTION_TOGGLE_AUTO_REFILL,
+                0
+        ));
+    }
+
+    private void rebuildBlueprintCache() {
+        var t = this.telemetry;
+        if (t == null || t.networkId() <= 0L) {
+            this.netBadgeText = tr("beyondstorage.ui.bench.net_offline", "OFFLINE");
+            this.netBadgeColor = UiTokens.TEXT_SECONDARY;
+        } else if (!t.powered()) {
+            this.netBadgeText = tr("beyondstorage.ui.bench.net_no_power", "NO POWER");
+            this.netBadgeColor = UiTokens.STATUS_CRIMSON;
+        } else if (t.hasPortDeficit()) {
+            this.netBadgeText = tr("beyondstorage.ui.bench.net_no_port", "NO PORT");
+            this.netBadgeColor = UiTokens.STATUS_AMBER;
+        } else {
+            this.netBadgeText = tr("beyondstorage.ui.bench.net_online", "NET #%s", t.networkId());
+            this.netBadgeColor = UiTokens.ACCENT_CYAN;
+        }
+
+        int bpCount = (t != null) ? t.blueprints().size() : 0;
+        this.bpCountText = bpCount + "/" + de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint.MAX_BLUEPRINTS;
+        boolean hasSelection = t != null && !t.selectedBlueprintId().isEmpty();
+        boolean online = t != null && t.online();
+        int batch = (t != null) ? t.batchMultiplier() : 1;
+        boolean autoRefill = t != null && t.autoRefillEnabled();
+
+        if (this.bpAutoFillButton != null) {
+            this.bpAutoFillButton.active = this.blueprintsOpen && hasSelection;
+            this.bpAutoFillButton.setAccentColor(hasSelection ? UiTokens.STATUS_EMERALD : UiTokens.BORDER_LINE);
+        }
+        if (this.bpCraftMissingButton != null) {
+            this.bpCraftMissingButton.active = this.blueprintsOpen && hasSelection && online;
+            this.bpCraftMissingButton.setAccentColor((hasSelection && online) ? UiTokens.ACCENT_CYAN : UiTokens.BORDER_LINE);
+        }
+        if (this.bpBatch1Button != null) this.bpBatch1Button.setToggled(batch == 1);
+        if (this.bpBatch2Button != null) this.bpBatch2Button.setToggled(batch == 2);
+        if (this.bpBatch4Button != null) this.bpBatch4Button.setToggled(batch == 4);
+        if (this.bpBatch8Button != null) this.bpBatch8Button.setToggled(batch == 8);
+        if (this.bpAutoRefillButton != null) {
+            String refillText = autoRefill
+                    ? tr("beyondstorage.ui.bench.bp_auto_refill_on", "[x] Auto-Refill")
+                    : tr("beyondstorage.ui.bench.bp_auto_refill_off", "[ ] Auto-Refill");
+            this.bpAutoRefillButton.setMessage(Component.literal(refillText));
+            this.bpAutoRefillButton.setToggled(autoRefill);
+            this.bpAutoRefillButton.setAccentColor(autoRefill ? UiTokens.ACCENT_CYAN : UiTokens.BORDER_LINE);
+        }
+
+        this.cachedBpRows.clear();
+        if (t != null) {
+            String sel = t.selectedBlueprintId();
+            int maxScroll = Math.max(0, t.blueprints().size() - BP_VISIBLE_ROWS);
+            this.bpScrollOffset = Math.clamp(this.bpScrollOffset, 0, maxScroll);
+            for (var bp : t.blueprints()) {
+                String uuidStr = bp.blueprintId().toString();
+                boolean selected = uuidStr.equals(sel);
+                String statusText = bp.ready()
+                        ? tr("beyondstorage.ui.bench.bp_ready", "READY")
+                        : tr("beyondstorage.ui.bench.bp_missing_count", "MISS %s", bp.missingTypes());
+                int statusColor = bp.ready() ? UiTokens.STATUS_EMERALD : UiTokens.STATUS_AMBER;
+                String clippedName = clipToWidth(bp.name(), 64);
+                this.cachedBpRows.add(new CachedBpRow(uuidStr, bp.heightLabel(), clippedName, statusText, statusColor, selected));
+            }
+        } else {
+            this.bpScrollOffset = 0;
+        }
+
+        this.cachedBomRows.clear();
+        if (t != null && !t.selectedBom().isEmpty()) {
+            int maxBomScroll = Math.max(0, t.selectedBom().size() - BOM_VISIBLE_ROWS);
+            this.bomScrollOffset = Math.clamp(this.bomScrollOffset, 0, maxBomScroll);
+            for (var entry : t.selectedBom()) {
+                long have = entry.inNetwork() + entry.inInventory();
+                long req = (long) entry.requiredPerUnit() * (long) Math.max(1, batch);
+                String countText = UiNumberFormatter.formatCompact(have) + "/" + UiNumberFormatter.formatCompact(req);
+                String tagText = "";
+                int tagColor = UiTokens.STATUS_EMERALD;
+                if (entry.missing() > 0L) {
+                    if (entry.craftable()) {
+                        tagText = tr("beyondstorage.ui.bench.bom_craft", "CRAFT");
+                        tagColor = UiTokens.ACCENT_CYAN;
+                    } else {
+                        tagText = tr("beyondstorage.ui.bench.bom_miss", "MISS");
+                        tagColor = UiTokens.STATUS_CRIMSON;
+                    }
+                }
+                String rawName = de.mts.beyondstorage.neoforge.client.HardwareTooltipHandler
+                        .resolveLocalizedItemName(entry.itemId());
+                int rightW = this.font.width(countText) + (tagText.isEmpty() ? 0 : this.font.width(tagText) + 3) + 4;
+                String clipped = clipToWidth(rawName, Math.max(24, DRAWER_W - 10 - rightW));
+                this.cachedBomRows.add(new CachedBomRow(clipped, countText, tagText, tagColor));
+            }
+        } else {
+            this.bomScrollOffset = 0;
+        }
+
+        String code = (t != null) ? t.lastStatusCode() : "";
+        switch (code) {
+            case "saved" -> {
+                this.cachedStatusLine = tr("beyondstorage.ui.bench.bp_status_saved", "Blueprint saved");
+                this.cachedStatusColor = UiTokens.STATUS_EMERALD;
+            }
+            case "deleted" -> {
+                this.cachedStatusLine = tr("beyondstorage.ui.bench.bp_status_deleted", "Blueprint deleted");
+                this.cachedStatusColor = UiTokens.TEXT_SECONDARY;
+            }
+            case "filled" -> {
+                this.cachedStatusLine = tr("beyondstorage.ui.bench.bp_status_filled", "Bench filled");
+                this.cachedStatusColor = UiTokens.STATUS_EMERALD;
+            }
+            case "filled_partial" -> {
+                this.cachedStatusLine = tr("beyondstorage.ui.bench.bp_status_partial", "Filled (missing parts)");
+                this.cachedStatusColor = UiTokens.STATUS_AMBER;
+            }
+            case "evac_no_room" -> {
+                this.cachedStatusLine = tr("beyondstorage.ui.bench.bp_status_no_room", "No space to clear bench");
+                this.cachedStatusColor = UiTokens.STATUS_CRIMSON;
+            }
+            case "offline" -> {
+                this.cachedStatusLine = tr("beyondstorage.ui.bench.bp_status_offline", "Network offline");
+                this.cachedStatusColor = UiTokens.STATUS_CRIMSON;
+            }
+            case "craft_started" -> {
+                this.cachedStatusLine = tr("beyondstorage.ui.bench.bp_status_craft_started", "Crafting started");
+                this.cachedStatusColor = UiTokens.ACCENT_CYAN;
+            }
+            case "craft_failed" -> {
+                this.cachedStatusLine = tr("beyondstorage.ui.bench.bp_status_craft_failed", "Craft request failed");
+                this.cachedStatusColor = UiTokens.STATUS_CRIMSON;
+            }
+            case "save_invalid" -> {
+                this.cachedStatusLine = tr("beyondstorage.ui.bench.bp_status_save_invalid", "Valid server required");
+                this.cachedStatusColor = UiTokens.STATUS_AMBER;
+            }
+            case "save_limit" -> {
+                this.cachedStatusLine = tr("beyondstorage.ui.bench.bp_status_save_limit", "Blueprint limit (64)");
+                this.cachedStatusColor = UiTokens.STATUS_CRIMSON;
+            }
+            default -> {
+                this.cachedStatusLine = "";
+                this.cachedStatusColor = UiTokens.TEXT_SECONDARY;
+            }
+        }
+    }
+
+    private static String tr(String key, String fallback, Object... args) {
+        if (I18n.exists(key)) {
+            return I18n.get(key, args);
+        }
+        return (args.length == 0) ? fallback : String.format(fallback, args);
     }
 
     private void syncCachedView() {
@@ -573,8 +976,9 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         int rightEdge = x + this.imageWidth - 6;
         rightEdge = StatusBadge.drawRight(g, this.font, rightEdge, y + 4, this.statusBadgeText, this.statusBadgeColor);
         if (!this.modeBadgeText.isEmpty() && !this.modeBadgeText.equals(this.statusBadgeText)) {
-            StatusBadge.drawRight(g, this.font, rightEdge, y + 4, this.modeBadgeText, this.modeBadgeColor);
+            rightEdge = StatusBadge.drawRight(g, this.font, rightEdge, y + 4, this.modeBadgeText, this.modeBadgeColor);
         }
+        StatusBadge.drawRight(g, this.font, rightEdge, y + 4, this.netBadgeText, this.netBadgeColor);
 
         // Column 1 (Left): Base, Motherboard, Bezel & Front Modules
         SharpPanel.draw(g, x + LEFT_PANEL_X, y + LEFT_PANEL_Y, LEFT_PANEL_W, LEFT_PANEL_H,
@@ -753,6 +1157,160 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         int prioW = this.font.width(this.priorityValueText);
         int prioColor = this.menu.getStoragePriority() == 0 ? UiTokens.TEXT_SECONDARY : UiTokens.ACCENT_CYAN;
         g.text(this.font, this.priorityValueText, x + RIGHT_PANEL_X + RIGHT_PANEL_W - 4 - prioW, y + PRIORITY_LABEL_Y, prioColor, false);
+
+        if (this.blueprintsOpen) {
+            drawBlueprintsDrawer(g, mouseX, mouseY);
+        }
+    }
+
+    private void drawBlueprintsDrawer(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        int dx = this.drawerX;
+        int dy = this.drawerY;
+        int dh = this.drawerH;
+        SharpPanel.drawDeepWindow(g, dx, dy, DRAWER_W, dh);
+        g.fill(dx + 1, dy + 1, dx + DRAWER_W - 1, dy + 14, UiTokens.PANEL_SURFACE);
+        g.horizontalLine(dx + 1, dx + DRAWER_W - 2, dy + 14, UiTokens.BORDER_LINE);
+        g.text(this.font, this.bpHeaderText, dx + 4, dy + 4, UiTokens.ACCENT_CYAN, false);
+        int cw = this.font.width(this.bpCountText);
+        g.text(this.font, this.bpCountText, dx + DRAWER_W - 4 - cw, dy + 4, UiTokens.TEXT_SECONDARY, false);
+
+        // Blueprint list region
+        int listX = dx + 4;
+        int listY = dy + 34;
+        int listW = DRAWER_W - 8;
+        int listH = BP_VISIBLE_ROWS * BP_ROW_H;
+        SharpPanel.draw(g, listX, listY, listW, listH, UiTokens.BG_DEEP, UiTokens.GRID_LINE_SUBTLE, false);
+        if (this.cachedBpRows.isEmpty()) {
+            String empty = tr("beyondstorage.ui.bench.bp_empty", "No blueprints saved");
+            g.text(this.font, empty, listX + 4, listY + 6, UiTokens.TEXT_SECONDARY, false);
+        } else {
+            for (int i = 0; i < BP_VISIBLE_ROWS; i++) {
+                int idx = this.bpScrollOffset + i;
+                if (idx >= this.cachedBpRows.size()) {
+                    break;
+                }
+                CachedBpRow row = this.cachedBpRows.get(idx);
+                int ry = listY + i * BP_ROW_H;
+                boolean hover = mouseX >= listX && mouseX < listX + listW && mouseY >= ry && mouseY < ry + BP_ROW_H;
+                if (row.selected()) {
+                    g.fill(listX + 1, ry + 1, listX + listW - 1, ry + BP_ROW_H - 1, UiTokens.withAlpha(UiTokens.ACCENT_CYAN, 0x26));
+                    g.outline(listX, ry, listW, BP_ROW_H, UiTokens.ACCENT_CYAN);
+                } else if (hover) {
+                    g.fill(listX + 1, ry + 1, listX + listW - 1, ry + BP_ROW_H - 1, UiTokens.SLOT_SURFACE_HOVER);
+                }
+                g.text(this.font, row.heightLabel(), listX + 3, ry + 3, UiTokens.ACCENT_CYAN, false);
+                g.text(this.font, row.name(), listX + 19, ry + 3, UiTokens.TEXT_PRIMARY, false);
+                int sw = this.font.width(row.statusText());
+                int delX = listX + listW - 12;
+                g.text(this.font, row.statusText(), delX - sw - 2, ry + 3, row.statusColor(), false);
+                boolean hoverDel = mouseX >= delX && mouseX < listX + listW && mouseY >= ry && mouseY < ry + BP_ROW_H;
+                g.text(this.font, "X", delX + 3, ry + 3, hoverDel ? UiTokens.STATUS_CRIMSON : UiTokens.TEXT_SECONDARY, false);
+            }
+        }
+
+        // BOM table region
+        int bomHeaderY = listY + listH + 4;
+        g.text(this.font, this.bomHeaderText, dx + 4, bomHeaderY, UiTokens.TEXT_SECONDARY, false);
+        int bomY = bomHeaderY + 10;
+        int bomH = BOM_VISIBLE_ROWS * BOM_ROW_H;
+        SharpPanel.draw(g, listX, bomY, listW, bomH, UiTokens.BG_DEEP, UiTokens.GRID_LINE_SUBTLE, false);
+        if (this.cachedBomRows.isEmpty()) {
+            String hint = tr("beyondstorage.ui.bench.bom_select", "Select a blueprint");
+            g.text(this.font, hint, listX + 4, bomY + 4, UiTokens.TEXT_SECONDARY, false);
+        } else {
+            for (int i = 0; i < BOM_VISIBLE_ROWS; i++) {
+                int idx = this.bomScrollOffset + i;
+                if (idx >= this.cachedBomRows.size()) {
+                    break;
+                }
+                CachedBomRow row = this.cachedBomRows.get(idx);
+                int ry = bomY + i * BOM_ROW_H;
+                g.text(this.font, row.itemName(), listX + 3, ry + 1, UiTokens.TEXT_PRIMARY, false);
+                int rightX = listX + listW - 2;
+                if (!row.tagText().isEmpty()) {
+                    int tw = this.font.width(row.tagText());
+                    g.text(this.font, row.tagText(), rightX - tw, ry + 1, row.tagColor(), false);
+                    rightX -= (tw + 3);
+                }
+                int countW = this.font.width(row.countText());
+                g.text(this.font, row.countText(), rightX - countW, ry + 1, UiTokens.TEXT_SECONDARY, false);
+            }
+        }
+
+        // Status feedback line just above bottom controls
+        if (!this.cachedStatusLine.isEmpty()) {
+            int statusY = dy + dh - 62;
+            String clippedStatus = clipToWidth(this.cachedStatusLine, DRAWER_W - 8);
+            g.text(this.font, clippedStatus, dx + 4, statusY, this.cachedStatusColor, false);
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        if (this.blueprintsOpen && event.button() == 0) {
+            int listX = this.drawerX + 4;
+            int listY = this.drawerY + 34;
+            int listW = DRAWER_W - 8;
+            int listH = BP_VISIBLE_ROWS * BP_ROW_H;
+            if (mouseX >= listX && mouseX < listX + listW && mouseY >= listY && mouseY < listY + listH) {
+                int rowOffset = (int) ((mouseY - listY) / BP_ROW_H);
+                int idx = this.bpScrollOffset + rowOffset;
+                if (idx >= 0 && idx < this.cachedBpRows.size()) {
+                    CachedBpRow row = this.cachedBpRows.get(idx);
+                    int delX = listX + listW - 12;
+                    if (mouseX >= delX) {
+                        sendDeleteBlueprint(row.uuidText());
+                    } else {
+                        sendSelectBlueprint(row.uuidText());
+                    }
+                    return true;
+                }
+            }
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (this.blueprintsOpen && scrollY != 0.0) {
+            int listX = this.drawerX + 4;
+            int listY = this.drawerY + 34;
+            int listW = DRAWER_W - 8;
+            int listH = BP_VISIBLE_ROWS * BP_ROW_H;
+            if (mouseX >= listX && mouseX < listX + listW && mouseY >= listY && mouseY < listY + listH) {
+                int maxScroll = Math.max(0, this.cachedBpRows.size() - BP_VISIBLE_ROWS);
+                this.bpScrollOffset = Math.clamp(this.bpScrollOffset + (scrollY > 0 ? -1 : 1), 0, maxScroll);
+                return true;
+            }
+            int bomY = listY + listH + 14;
+            int bomH = BOM_VISIBLE_ROWS * BOM_ROW_H;
+            if (mouseX >= listX && mouseX < listX + listW && mouseY >= bomY && mouseY < bomY + bomH) {
+                int maxScroll = Math.max(0, this.cachedBomRows.size() - BOM_VISIBLE_ROWS);
+                this.bomScrollOffset = Math.clamp(this.bomScrollOffset + (scrollY > 0 ? -1 : 1), 0, maxScroll);
+                return true;
+            }
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        if (this.blueprintsOpen && this.bpNameBox != null && this.bpNameBox.isFocused()) {
+            if (event.isEscape()) {
+                this.bpNameBox.setFocused(false);
+                return true;
+            }
+            if (event.isConfirmation()) {
+                sendSaveBlueprint();
+                return true;
+            }
+            if (this.bpNameBox.keyPressed(event) || this.bpNameBox.canConsumeInput()) {
+                return true;
+            }
+        }
+        return super.keyPressed(event);
     }
 
     @Override
@@ -811,7 +1369,8 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         // Full untruncated localized validation issues tooltip when hovering the status panel
         int spx = this.leftPos + STATUS_PANEL_X;
         int spy = this.topPos + STATUS_PANEL_Y;
-        if (!this.fullIssueLines.isEmpty() && mouseX >= spx && mouseX < spx + STATUS_PANEL_W && mouseY >= spy && mouseY < spy + STATUS_PANEL_H) {
+        boolean statusCovered = this.blueprintsOpen && !this.drawerDocked;
+        if (!statusCovered && !this.fullIssueLines.isEmpty() && mouseX >= spx && mouseX < spx + STATUS_PANEL_W && mouseY >= spy && mouseY < spy + STATUS_PANEL_H) {
             List<Component> tip = new ArrayList<>(this.fullIssueLines.size());
             for (String line : this.fullIssueLines) {
                 tip.add(Component.literal(line));
@@ -856,5 +1415,23 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
     }
 
     private record TelemetryRow(String label, String value, int color) {
+    }
+
+    private record CachedBpRow(
+            String uuidText,
+            String heightLabel,
+            String name,
+            String statusText,
+            int statusColor,
+            boolean selected
+    ) {
+    }
+
+    private record CachedBomRow(
+            String itemName,
+            String countText,
+            String tagText,
+            int tagColor
+    ) {
     }
 }

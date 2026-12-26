@@ -81,6 +81,26 @@ public class ServerBenchBlock extends Block implements EntityBlock {
     }
 
     @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (level.isClientSide() || oldState.is(this)) {
+            return;
+        }
+        if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager runtime =
+                    de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager.getActive();
+            if (runtime != null) {
+                de.mts.beyondstorage.neoforge.runtime.NodePos gPos =
+                        de.mts.beyondstorage.neoforge.runtime.NodePos.of(serverLevel.dimension(), pos);
+                runtime.runExclusiveBarrier(topo -> {
+                    topo.upsertServerBench(gPos);
+                    topo.onNodePlaced(gPos, false, null, runtime.getWorldAccess());
+                });
+            }
+        }
+    }
+
+    @Override
     protected InteractionResult useWithoutItem(
             BlockState state,
             Level level,

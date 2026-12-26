@@ -62,7 +62,10 @@ public final class BeyondStorageSavedData extends SavedData {
             NodePos.CODEC.listOf().optionalFieldOf("terminals", List.of())
                     .forGetter(BeyondStorageSavedData::getTerminals),
             ResearchAndRouterSavedRecord.CODEC.optionalFieldOf("research_and_routing", ResearchAndRouterSavedRecord.EMPTY)
-                    .forGetter(BeyondStorageSavedData::getResearchAndRouting)
+                    .forGetter(BeyondStorageSavedData::getResearchAndRouting),
+            de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint.CODEC.listOf()
+                    .optionalFieldOf("server_blueprints", List.of())
+                    .forGetter(BeyondStorageSavedData::getServerBlueprints)
     ).apply(instance, BeyondStorageSavedData::new));
 
     public static final SavedDataType<BeyondStorageSavedData> TYPE = new SavedDataType<>(
@@ -85,6 +88,7 @@ public final class BeyondStorageSavedData extends SavedData {
     private List<PersistedAccessPointRecord> accessPoints = List.of();
     private List<NodePos> terminals = List.of();
     private ResearchAndRouterSavedRecord researchAndRouting = ResearchAndRouterSavedRecord.EMPTY;
+    private List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> serverBlueprints = List.of();
 
     public BeyondStorageSavedData() {
     }
@@ -156,6 +160,28 @@ public final class BeyondStorageSavedData extends SavedData {
             List<NodePos> terminals,
             ResearchAndRouterSavedRecord researchAndRouting
     ) {
+        this(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, nextGateId, nextExtractorId,
+                internedKeys, partitions, networks, gates, extractors, accessPoints, terminals,
+                researchAndRouting, List.of());
+    }
+
+    public BeyondStorageSavedData(
+            long nextNetworkId,
+            long nextRackId,
+            long nextPartitionId,
+            long nextModuleId,
+            long nextGateId,
+            long nextExtractorId,
+            List<InternedKeyRecord> internedKeys,
+            List<PartitionRecord> partitions,
+            List<NetworkRecord> networks,
+            List<PersistedGateRecord> gates,
+            List<PersistedExtractorRecord> extractors,
+            List<PersistedAccessPointRecord> accessPoints,
+            List<NodePos> terminals,
+            ResearchAndRouterSavedRecord researchAndRouting,
+            List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> serverBlueprints
+    ) {
         this.nextNetworkId = Math.max(1L, nextNetworkId);
         this.nextRackId = Math.max(1L, nextRackId);
         this.nextPartitionId = Math.max(1L, nextPartitionId);
@@ -170,6 +196,17 @@ public final class BeyondStorageSavedData extends SavedData {
         this.accessPoints = List.copyOf(accessPoints);
         this.terminals = List.copyOf(terminals);
         this.researchAndRouting = (researchAndRouting == null) ? ResearchAndRouterSavedRecord.EMPTY : researchAndRouting;
+        this.serverBlueprints = clampBlueprints(serverBlueprints);
+    }
+
+    private static List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> clampBlueprints(
+            List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> list
+    ) {
+        if (list == null || list.isEmpty()) {
+            return List.of();
+        }
+        int max = de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint.MAX_BLUEPRINTS;
+        return (list.size() > max) ? List.copyOf(list.subList(0, max)) : List.copyOf(list);
     }
 
     public void replaceSnapshot(
@@ -188,7 +225,7 @@ public final class BeyondStorageSavedData extends SavedData {
     ) {
         replaceSnapshot(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, nextGateId, nextExtractorId,
                 internedKeys, partitions, networks, gates, extractors, accessPoints, List.of(),
-                ResearchAndRouterSavedRecord.EMPTY);
+                ResearchAndRouterSavedRecord.EMPTY, List.of());
     }
 
     public void replaceSnapshot(
@@ -208,7 +245,7 @@ public final class BeyondStorageSavedData extends SavedData {
     ) {
         replaceSnapshot(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, nextGateId, nextExtractorId,
                 internedKeys, partitions, networks, gates, extractors, accessPoints, terminals,
-                ResearchAndRouterSavedRecord.EMPTY);
+                ResearchAndRouterSavedRecord.EMPTY, List.of());
     }
 
     public void replaceSnapshot(
@@ -227,6 +264,28 @@ public final class BeyondStorageSavedData extends SavedData {
             List<NodePos> terminals,
             ResearchAndRouterSavedRecord researchAndRouting
     ) {
+        replaceSnapshot(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, nextGateId, nextExtractorId,
+                internedKeys, partitions, networks, gates, extractors, accessPoints, terminals,
+                researchAndRouting, List.of());
+    }
+
+    public void replaceSnapshot(
+            long nextNetworkId,
+            long nextRackId,
+            long nextPartitionId,
+            long nextModuleId,
+            long nextGateId,
+            long nextExtractorId,
+            List<InternedKeyRecord> internedKeys,
+            List<PartitionRecord> partitions,
+            List<NetworkRecord> networks,
+            List<PersistedGateRecord> gates,
+            List<PersistedExtractorRecord> extractors,
+            List<PersistedAccessPointRecord> accessPoints,
+            List<NodePos> terminals,
+            ResearchAndRouterSavedRecord researchAndRouting,
+            List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> serverBlueprints
+    ) {
         this.nextNetworkId = Math.max(1L, nextNetworkId);
         this.nextRackId = Math.max(1L, nextRackId);
         this.nextPartitionId = Math.max(1L, nextPartitionId);
@@ -241,6 +300,7 @@ public final class BeyondStorageSavedData extends SavedData {
         this.accessPoints = List.copyOf(accessPoints);
         this.terminals = List.copyOf(terminals);
         this.researchAndRouting = (researchAndRouting == null) ? ResearchAndRouterSavedRecord.EMPTY : researchAndRouting;
+        this.serverBlueprints = clampBlueprints(serverBlueprints);
         setDirty();
     }
 
@@ -413,6 +473,10 @@ public final class BeyondStorageSavedData extends SavedData {
 
     public ResearchAndRouterSavedRecord getResearchAndRouting() {
         return this.researchAndRouting;
+    }
+
+    public List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> getServerBlueprints() {
+        return this.serverBlueprints;
     }
 
     public record InternedKeyRecord(long key, String canonicalId) {
@@ -1071,10 +1135,11 @@ public final class BeyondStorageSavedData extends SavedData {
             List<NodePos> researchBays,
             List<KernelBindingRecord> kernelBindings,
             List<RecipeBindingRecord> recipeBindings,
-            List<PersistedRouterLinkRecord> routerLinks
+            List<PersistedRouterLinkRecord> routerLinks,
+            List<NodePos> serverBenches
     ) {
         public static final ResearchAndRouterSavedRecord EMPTY =
-                new ResearchAndRouterSavedRecord(1, 1, List.of(), List.of(), List.of(), List.of());
+                new ResearchAndRouterSavedRecord(1, 1, List.of(), List.of(), List.of(), List.of(), List.of());
 
         public static final Codec<ResearchAndRouterSavedRecord> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.INT.optionalFieldOf("next_kernel_id", 1).forGetter(ResearchAndRouterSavedRecord::nextKernelId),
@@ -1086,8 +1151,21 @@ public final class BeyondStorageSavedData extends SavedData {
                 RecipeBindingRecord.CODEC.listOf().optionalFieldOf("recipe_bindings", List.of())
                         .forGetter(ResearchAndRouterSavedRecord::recipeBindings),
                 PersistedRouterLinkRecord.CODEC.listOf().optionalFieldOf("router_links", List.of())
-                        .forGetter(ResearchAndRouterSavedRecord::routerLinks)
+                        .forGetter(ResearchAndRouterSavedRecord::routerLinks),
+                NodePos.CODEC.listOf().optionalFieldOf("server_benches", List.of())
+                        .forGetter(ResearchAndRouterSavedRecord::serverBenches)
         ).apply(instance, ResearchAndRouterSavedRecord::new));
+
+        public ResearchAndRouterSavedRecord(
+                int nextKernelId,
+                int nextRecipeId,
+                List<NodePos> researchBays,
+                List<KernelBindingRecord> kernelBindings,
+                List<RecipeBindingRecord> recipeBindings,
+                List<PersistedRouterLinkRecord> routerLinks
+        ) {
+            this(nextKernelId, nextRecipeId, researchBays, kernelBindings, recipeBindings, routerLinks, List.of());
+        }
 
         public ResearchAndRouterSavedRecord {
             nextKernelId = Math.max(1, nextKernelId);
@@ -1096,6 +1174,7 @@ public final class BeyondStorageSavedData extends SavedData {
             kernelBindings = List.copyOf(kernelBindings);
             recipeBindings = List.copyOf(recipeBindings);
             routerLinks = List.copyOf(routerLinks);
+            serverBenches = (serverBenches == null) ? List.of() : List.copyOf(serverBenches);
         }
     }
 }

@@ -120,6 +120,7 @@ public final class NetworkTopologyService {
     private final AccessPointRegistry accessPointRegistry = new AccessPointRegistry();
     private final Set<NodePos> terminalsByPos = new LinkedHashSet<>();
     private final Set<NodePos> researchBaysByPos = new LinkedHashSet<>();
+    private final Set<NodePos> serverBenchesByPos = new LinkedHashSet<>();
     private final Map<net.minecraft.resources.Identifier, Short> kernelIdByStation = new LinkedHashMap<>();
     private final Map<Short, net.minecraft.resources.Identifier> stationByKernelId = new LinkedHashMap<>();
     private final Map<String, Integer> recipeIdByCanonicalKey = new LinkedHashMap<>();
@@ -243,6 +244,7 @@ public final class NetworkTopologyService {
         this.extractorsByPos.clear();
         this.accessPointRegistry.clear();
         this.terminalsByPos.clear();
+        this.serverBenchesByPos.clear();
         this.nextNetworkId = 1L;
         this.nextRackId = 1L;
         this.nextPartitionId = 1L;
@@ -561,6 +563,28 @@ public final class NetworkTopologyService {
         return Collections.unmodifiableSet(this.researchBaysByPos);
     }
 
+    public void upsertServerBench(NodePos pos) {
+        if (this.serverBenchesByPos.add(pos)) {
+            ManagedNetwork net = getNetworkAt(pos);
+            if (net != null) {
+                recomputeLinkPortsAndNotify(net);
+            }
+        }
+    }
+
+    public void removeServerBench(NodePos pos) {
+        if (this.serverBenchesByPos.remove(pos)) {
+            ManagedNetwork net = getNetworkAt(pos);
+            if (net != null) {
+                recomputeLinkPortsAndNotify(net);
+            }
+        }
+    }
+
+    public Set<NodePos> getServerBenches() {
+        return Collections.unmodifiableSet(this.serverBenchesByPos);
+    }
+
     public short getOrAllocateKernelId(net.minecraft.resources.Identifier stationId) {
         Short existing = this.kernelIdByStation.get(stationId);
         if (existing != null) {
@@ -638,6 +662,8 @@ public final class NetworkTopologyService {
         this.nextRecipeId = Math.max(1, saved.nextRecipeId());
         this.researchBaysByPos.clear();
         this.researchBaysByPos.addAll(saved.researchBays());
+        this.serverBenchesByPos.clear();
+        this.serverBenchesByPos.addAll(saved.serverBenches());
 
         this.kernelIdByStation.clear();
         this.stationByKernelId.clear();
@@ -708,7 +734,8 @@ public final class NetworkTopologyService {
                 new ArrayList<>(this.researchBaysByPos),
                 kernelList,
                 recipeList,
-                routerList
+                routerList,
+                new ArrayList<>(this.serverBenchesByPos)
         );
     }
 
@@ -1078,6 +1105,7 @@ public final class NetworkTopologyService {
         this.accessPointRegistry.remove(pos);
         this.terminalsByPos.remove(pos);
         this.researchBaysByPos.remove(pos);
+        this.serverBenchesByPos.remove(pos);
 
         Long netId = this.posToNetworkId.remove(pos);
         if (netId == null) {
@@ -1503,11 +1531,15 @@ public final class NetworkTopologyService {
         int apCount = 0;
         int apFeTotal = 0;
         int terminalCount = 0;
+        int serverBenchCount = 0;
         int researchBayCount = 0;
 
         for (NodePos nodePos : net.getMemberNodes()) {
             if (this.terminalsByPos.contains(nodePos)) {
                 terminalCount++;
+            }
+            if (this.serverBenchesByPos.contains(nodePos)) {
+                serverBenchCount++;
             }
             if (this.researchBaysByPos.contains(nodePos)) {
                 researchBayCount++;
@@ -1536,7 +1568,7 @@ public final class NetworkTopologyService {
 
         state.setRackLinkPorts(Math.max(0, state.getRackCount() - 1));
         state.setGateCount(gateCount);
-        state.setTerminalCount(terminalCount);
+        state.setTerminalCount(terminalCount + serverBenchCount);
         state.setAccessPointCount(apCount);
         state.setResearchBayCount(researchBayCount);
         state.setExternalAccessPointFePerTick(apFeTotal);

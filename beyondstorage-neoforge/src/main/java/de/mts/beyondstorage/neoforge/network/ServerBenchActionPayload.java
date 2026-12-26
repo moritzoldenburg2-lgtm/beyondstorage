@@ -12,22 +12,44 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
  * Client-to-server action payload sent from {@code ServerBenchScreen} to build/save hardware
- * configurations or switch the active drive bay page.
+ * configurations, switch drive pages, adjust storage priority, or manage server blueprints.
  */
 public record ServerBenchActionPayload(
         int containerId,
         byte action,
-        int value
+        int value,
+        String text
 ) implements CustomPacketPayload {
     public static final byte ACTION_BUILD_OR_SAVE = 1;
     public static final byte ACTION_SET_DRIVE_PAGE = 2;
     public static final byte ACTION_ADJUST_PRIORITY = 3;
+    public static final byte ACTION_SAVE_BLUEPRINT = 4;
+    public static final byte ACTION_DELETE_BLUEPRINT = 5;
+    public static final byte ACTION_SELECT_BLUEPRINT = 6;
+    public static final byte ACTION_AUTO_FILL_BLUEPRINT = 7;
+    public static final byte ACTION_CRAFT_MISSING = 8;
+    public static final byte ACTION_TOGGLE_AUTO_REFILL = 9;
+    public static final byte ACTION_SET_BATCH_MULTIPLIER = 10;
+
+    public static final int MAX_TEXT_LENGTH = 64;
 
     public static final CustomPacketPayload.Type<ServerBenchActionPayload> TYPE =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "server_bench_action"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, ServerBenchActionPayload> STREAM_CODEC =
             StreamCodec.of(ServerBenchActionPayload::encode, ServerBenchActionPayload::decode);
+
+    public ServerBenchActionPayload(int containerId, byte action, int value) {
+        this(containerId, action, value, "");
+    }
+
+    public ServerBenchActionPayload {
+        if (text == null) {
+            text = "";
+        } else if (text.length() > MAX_TEXT_LENGTH) {
+            text = text.substring(0, MAX_TEXT_LENGTH);
+        }
+    }
 
     @Override
     public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
@@ -38,13 +60,15 @@ public record ServerBenchActionPayload(
         buf.writeVarInt(payload.containerId);
         buf.writeByte(payload.action);
         buf.writeVarInt(payload.value);
+        buf.writeUtf(payload.text, MAX_TEXT_LENGTH);
     }
 
     public static ServerBenchActionPayload decode(FriendlyByteBuf buf) {
         return new ServerBenchActionPayload(
                 buf.readVarInt(),
                 buf.readByte(),
-                buf.readVarInt()
+                buf.readVarInt(),
+                buf.readUtf(MAX_TEXT_LENGTH)
         );
     }
 
@@ -58,6 +82,6 @@ public record ServerBenchActionPayload(
         if (menu.containerId != payload.containerId || !menu.stillValid(player)) {
             return;
         }
-        menu.handleAction(player, payload.action, payload.value);
+        menu.handleAction(player, payload.action, payload.value, payload.text);
     }
 }

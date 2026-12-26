@@ -4,6 +4,7 @@ import de.mts.beyondstorage.core.resource.ResourceKey;
 import de.mts.beyondstorage.core.resource.ResourceKind;
 import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
 import de.mts.beyondstorage.neoforge.crafting.PlanRequestSnapshot;
+import de.mts.beyondstorage.neoforge.crafting.TerminalCraftingHelper;
 import de.mts.beyondstorage.neoforge.network.terminal.TerminalActionPayload;
 import de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload;
 import de.mts.beyondstorage.neoforge.network.terminal.TerminalPlanPreviewPayload;
@@ -23,27 +24,35 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.DataSlot;
+import net.minecraft.world.inventory.ResultContainer;
+import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Unified 4-tab container menu shared by {@code terminal}, 1U {@code rack_terminal} KVM console,
  * and wireless {@code network_tablet} via {@link TerminalAccessSource}.
  *
- * <p>Holds 36 player inventory slots active exclusively on Tab 0 ({@code STORAGE}); Tabs 1–3
- * reclaim the full panel height. Sends pull-delta telemetry strictly for the active tab every
- * 5 ticks (0 traffic when closed or unchanged).
+ * <p>Holds 36 player inventory slots plus a 3×3 crafting matrix and output slot (46 total) active
+ * exclusively on Tab 0 ({@code STORAGE}); Tabs 1–3 reclaim the full panel height. Sends pull-delta
+ * telemetry strictly for the active tab every 5 ticks (0 traffic when closed or unchanged).
  */
 public final class TerminalMenu extends AbstractContainerMenu {
-    public static final int IMAGE_WIDTH = 368;
-    public static final int IMAGE_HEIGHT = 244;
+    public static final int IMAGE_WIDTH = 384;
+    public static final int IMAGE_HEIGHT = 240;
 
     public static final int TAB_STORAGE = 0;
     public static final int TAB_COMPUTE_JOBS = 1;
@@ -51,17 +60,30 @@ public final class TerminalMenu extends AbstractContainerMenu {
     public static final int TAB_RECIPES_KERNELS = 3;
     public static final int TAB_COUNT = 4;
 
-    public static final int INV_LEFT_X = 16;
-    public static final int INV_TOP_Y = 162;
+    public static final int INV_LEFT_X = 108;
+    public static final int INV_TOP_Y = 156;
+    public static final int CRAFT_GRID_X = 305;
+    public static final int CRAFT_GRID_Y = 66;
+    public static final int CRAFT_RESULT_X = 323;
+    public static final int CRAFT_RESULT_Y = 140;
+
     public static final int PLAYER_INV_START = 0;
     public static final int PLAYER_MAIN_END = 27;
     public static final int PLAYER_INV_END = 36;
+    public static final int CRAFT_GRID_START = 36;
+    public static final int CRAFT_GRID_END = 45;
+    public static final int CRAFT_RESULT_SLOT = 45;
 
     public static final int POLL_INTERVAL_TICKS = 5;
     private static final int TABLET_RANGE_CHECK_INTERVAL = 20;
 
     private final TerminalAccessSource accessSource;
     private final Player player;
+    private final TransientCraftingContainer craftSlots = new TransientCraftingContainer(this, 3, 3);
+    private final ResultContainer craftResult = new ResultContainer();
+    private final DataSlot autoRefillDataSlot;
+    private boolean autoRefillEnabled = true;
+    private boolean suppressSlotsChanged;
 
     private int activeTab = TAB_STORAGE;
     private int ticksSinceLastPoll;
@@ -85,20 +107,56 @@ public final class TerminalMenu extends AbstractContainerMenu {
         this.accessSource = accessSource;
         this.player = playerInventory.player;
 
+        // Slots 0..26: Player main inventory (3×9)
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 addSlot(new StorageTabSlot(playerInventory, col + row * 9 + 9,
                         INV_LEFT_X + col * 18, INV_TOP_Y + row * 18));
             }
         }
+        // Slots 27..35: Player hotbar (1×9)
         for (int col = 0; col < 9; col++) {
             addSlot(new StorageTabSlot(playerInventory, col,
                     INV_LEFT_X + col * 18, INV_TOP_Y + 58));
         }
+        // Slots 36..44: 3×3 crafting matrix
+        for (int row = 0; row < 3; row++) {
+            for (int col = 0; col < 3; col++) {
+                addSlot(new StorageTabSlot(this.craftSlots, col + row * 3,
+                        CRAFT_GRID_X + col * 18, CRAFT_GRID_Y + row * 18));
+            }
+        }
+        // Slot 45: Crafting result output slot
+        addSlot(new StorageCraftResultSlot(this.player, this.craftSlots, this.craftResult, 0,
+                CRAFT_RESULT_X, CRAFT_RESULT_Y));
+
+        this.autoRefillDataSlot = addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return TerminalMenu.this.autoRefillEnabled ? 1 : 0;
+            }
+
+            @Override
+            public void set(int value) {
+                TerminalMenu.this.autoRefillEnabled = (value != 0);
+            }
+        });
     }
 
     public TerminalMenu(int containerId, Inventory playerInventory, RegistryFriendlyByteBuf extraData) {
         this(containerId, playerInventory, TerminalAccessSource.STREAM_CODEC.decode(extraData));
+    }
+
+    public boolean isAutoRefillEnabled() {
+        return this.autoRefillEnabled;
+    }
+
+    public TransientCraftingContainer getCraftSlots() {
+        return this.craftSlots;
+    }
+
+    public ResultContainer getCraftResult() {
+        return this.craftResult;
     }
 
     public static void open(ServerPlayer player, TerminalAccessSource source, Component title) {
@@ -418,6 +476,15 @@ public final class TerminalMenu extends AbstractContainerMenu {
                     }
                 }
             }
+            case TerminalActionPayload.ACTION_CLEAR_CRAFTING_GRID -> {
+                evacuateCraftingGrid(serverPlayer, serverLevel);
+                broadcastFullState();
+                forcePushTelemetry();
+            }
+            case TerminalActionPayload.ACTION_TOGGLE_CRAFT_REFILL -> {
+                this.autoRefillEnabled = payload.boolArg();
+                this.autoRefillDataSlot.set(this.autoRefillEnabled ? 1 : 0);
+            }
             default -> {
             }
         }
@@ -530,6 +597,104 @@ public final class TerminalMenu extends AbstractContainerMenu {
     }
 
     @Override
+    public void slotsChanged(Container container) {
+        super.slotsChanged(container);
+        if (this.suppressSlotsChanged || container != this.craftSlots) {
+            return;
+        }
+        if (this.player instanceof ServerPlayer serverPlayer && serverPlayer.level() instanceof ServerLevel serverLevel) {
+            updateCraftResult(serverLevel);
+        }
+    }
+
+    @Override
+    public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
+        return slot.container != this.craftResult && super.canTakeItemForPickAll(stack, slot);
+    }
+
+    private void updateCraftResult(ServerLevel serverLevel) {
+        Optional<RecipeHolder<CraftingRecipe>> match =
+                TerminalCraftingHelper.LiveAdapter.findRecipe(this.craftSlots, serverLevel);
+        if (match.isPresent()) {
+            RecipeHolder<CraftingRecipe> holder = match.get();
+            CraftingInput input = this.craftSlots.asCraftInput();
+            ItemStack assembled = holder.value().assemble(input);
+            this.craftResult.setRecipeUsed(holder);
+            this.craftResult.setItem(0, assembled);
+        } else {
+            this.craftResult.setRecipeUsed(null);
+            this.craftResult.setItem(0, ItemStack.EMPTY);
+        }
+    }
+
+    private void handleSingleCraftTake(ServerPlayer serverPlayer, ServerLevel serverLevel) {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        long netId = (runtime != null) ? resolveNetworkId(serverLevel) : 0L;
+        TerminalCraftingHelper.SingleCraftResult res;
+        this.suppressSlotsChanged = true;
+        try {
+            res = TerminalCraftingHelper.LiveAdapter.executeSingleCraft(
+                    this.craftSlots,
+                    serverPlayer,
+                    serverLevel,
+                    runtime,
+                    netId,
+                    this.autoRefillEnabled
+            );
+        } finally {
+            this.suppressSlotsChanged = false;
+        }
+        updateCraftResult(serverLevel);
+        if (res.refilledSlots() > 0) {
+            forcePushTelemetry();
+        }
+    }
+
+    private void handleBatchCraftTake(ServerPlayer serverPlayer, ServerLevel serverLevel) {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        long netId = (runtime != null) ? resolveNetworkId(serverLevel) : 0L;
+        TerminalCraftingHelper.BatchCraftResult res;
+        this.suppressSlotsChanged = true;
+        try {
+            res = TerminalCraftingHelper.LiveAdapter.executeBatchCraft(
+                    this.craftSlots,
+                    serverPlayer,
+                    serverLevel,
+                    runtime,
+                    netId,
+                    this.autoRefillEnabled
+            );
+        } finally {
+            this.suppressSlotsChanged = false;
+        }
+        updateCraftResult(serverLevel);
+        if (res.operationsCrafted() > 0) {
+            broadcastFullState();
+            if (res.refilledSlots() > 0) {
+                forcePushTelemetry();
+            }
+        }
+    }
+
+    private void evacuateCraftingGrid(ServerPlayer serverPlayer, ServerLevel serverLevel) {
+        BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+        long netId = (runtime != null) ? resolveNetworkId(serverLevel) : 0L;
+        this.suppressSlotsChanged = true;
+        try {
+            TerminalCraftingHelper.LiveAdapter.evacuateGrid(
+                    this.craftSlots,
+                    serverPlayer,
+                    serverLevel,
+                    runtime,
+                    netId
+            );
+        } finally {
+            this.suppressSlotsChanged = false;
+        }
+        updateCraftResult(serverLevel);
+    }
+
+    @Override
     public void removed(Player player) {
         super.removed(player);
         if (this.activePlanRequestId > 0L) {
@@ -539,6 +704,9 @@ public final class TerminalMenu extends AbstractContainerMenu {
             }
             this.activePlanRequestId = 0L;
             this.lastSentPlanPreview = null;
+        }
+        if (player instanceof ServerPlayer serverPlayer && serverPlayer.level() instanceof ServerLevel serverLevel) {
+            evacuateCraftingGrid(serverPlayer, serverLevel);
         }
     }
 
@@ -551,7 +719,39 @@ public final class TerminalMenu extends AbstractContainerMenu {
         if (!slot.hasItem()) {
             return ItemStack.EMPTY;
         }
+
+        // Shift-click on crafting output slot (45): bounded batch craft up to 64 operations.
+        if (index == CRAFT_RESULT_SLOT) {
+            if (this.activeTab != TAB_STORAGE) {
+                return ItemStack.EMPTY;
+            }
+            if (player instanceof ServerPlayer serverPlayer && serverPlayer.level() instanceof ServerLevel serverLevel) {
+                handleBatchCraftTake(serverPlayer, serverLevel);
+            }
+            return ItemStack.EMPTY;
+        }
+
         ItemStack stack = slot.getItem();
+
+        // Shift-click from crafting grid (36..44): move back to player inventory.
+        if (index >= CRAFT_GRID_START && index < CRAFT_GRID_END) {
+            if (this.activeTab != TAB_STORAGE) {
+                return ItemStack.EMPTY;
+            }
+            ItemStack copy = stack.copy();
+            if (!moveItemStackTo(stack, PLAYER_INV_START, PLAYER_INV_END, false)) {
+                return ItemStack.EMPTY;
+            }
+            if (stack.isEmpty()) {
+                slot.setByPlayer(ItemStack.EMPTY);
+            } else {
+                slot.setChanged();
+            }
+            if (player.level() instanceof ServerLevel serverLevel) {
+                updateCraftResult(serverLevel);
+            }
+            return copy;
+        }
 
         if (this.activeTab == TAB_STORAGE) {
             if (player.level() instanceof ServerLevel serverLevel) {
@@ -597,6 +797,34 @@ public final class TerminalMenu extends AbstractContainerMenu {
         @Override
         public boolean isActive() {
             return TerminalMenu.this.activeTab == TAB_STORAGE;
+        }
+    }
+
+    private final class StorageCraftResultSlot extends ResultSlot {
+        StorageCraftResultSlot(
+                Player player,
+                TransientCraftingContainer craftSlots,
+                Container container,
+                int slot,
+                int xPosition,
+                int yPosition
+        ) {
+            super(player, craftSlots, container, slot, xPosition, yPosition);
+        }
+
+        @Override
+        public boolean isActive() {
+            return TerminalMenu.this.activeTab == TAB_STORAGE;
+        }
+
+        @Override
+        public void onTake(Player player, ItemStack stack) {
+            this.checkTakeAchievements(stack);
+            if (player instanceof ServerPlayer serverPlayer && serverPlayer.level() instanceof ServerLevel serverLevel) {
+                TerminalMenu.this.handleSingleCraftTake(serverPlayer, serverLevel);
+            } else {
+                TerminalMenu.this.craftSlots.setChanged();
+            }
         }
     }
 }
