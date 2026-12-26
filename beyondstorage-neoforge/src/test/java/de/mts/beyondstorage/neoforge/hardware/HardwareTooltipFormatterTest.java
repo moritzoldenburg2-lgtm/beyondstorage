@@ -206,6 +206,27 @@ class HardwareTooltipFormatterTest {
         assertTrue(ups.contains("16.0 MFE"), ups);
         assertTrue(ups.contains("5.0 / 16.0 MFE"), ups);
 
+        String ups16 = joined(HardwareTooltipFormatter.formatTooltip(
+                id("power_module_16u"), defsByItem.get(id("power_module_16u")),
+                new StackTooltipData(null, null, 0L, 512_000_000L, false),
+                socketIndex, lookup, ScalingSnapshot.DEFAULT,
+                HardwareTooltipFormatterTest::translate, HardwareTooltipFormatterTest::itemName));
+        assertTrue(ups16.contains("16U"), ups16);
+        assertTrue(ups16.contains("1.0 GFE"), ups16);
+        assertTrue(ups16.contains("2.0M FE/t"), ups16);
+        assertTrue(ups16.contains("115 / 230 HU"), ups16);
+        assertTrue(ups16.contains("Stored:"), ups16);
+
+        String creative = joined(HardwareTooltipFormatter.formatTooltip(
+                id("power_module_creative_8u"), defsByItem.get(id("power_module_creative_8u")),
+                new StackTooltipData(null, null, 0L, 999_999L, false),
+                socketIndex, lookup, ScalingSnapshot.DEFAULT,
+                HardwareTooltipFormatterTest::translate, HardwareTooltipFormatterTest::itemName));
+        assertTrue(creative.contains("8U"), creative);
+        assertTrue(creative.contains("CREATIVE · INFINITE FE/t"), creative);
+        assertTrue(creative.contains("0 HU"), creative);
+        assertFalse(creative.contains("Stored"), creative);
+
         ServerHardwareComponent srv = new ServerHardwareComponent(
                 id("chassis_3u"),
                 id("board_m5_hyper"),

@@ -332,7 +332,9 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
         this.warningBadges.clear();
         int totalCooling = payload.internalCoolingHu() + payload.externalCoolingHu();
         boolean throttled = payload.networkId() > 0L && payload.currentHeatHu() > totalCooling && payload.currentHeatHu() > 0;
-        if (payload.networkId() > 0L && !payload.powered()) {
+        if (payload.creativePowered()) {
+            this.warningBadges.add(new CachedBadge(I18n.get("beyondstorage.ui.rack.badge_creative"), UiTokens.CREATIVE_VIOLET));
+        } else if (payload.networkId() > 0L && !payload.powered()) {
             this.warningBadges.add(new CachedBadge(I18n.get("beyondstorage.ui.rack.badge_unpowered"), UiTokens.STATUS_CRIMSON));
         }
         if (throttled) {
@@ -341,7 +343,7 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
         if (payload.hasPortDeficit()) {
             this.warningBadges.add(new CachedBadge(I18n.get("beyondstorage.ui.rack.badge_port_deficit"), UiTokens.STATUS_CRIMSON));
         }
-        if (payload.upsDischarging()) {
+        if (!payload.creativePowered() && payload.upsDischarging()) {
             this.warningBadges.add(new CachedBadge(I18n.get("beyondstorage.ui.rack.badge_ups_discharge"), UiTokens.STATUS_AMBER));
         }
 
@@ -456,22 +458,41 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
                 rows.add(new CachedRow(I18n.get("beyondstorage.ui.rack.insp_heat"), heatPair, UiTokens.TEXT_SECONDARY));
             }
             case RackModuleKind.POWER -> {
-                rows.add(new CachedRow(
-                        I18n.get("beyondstorage.ui.rack.insp_ups_charge"),
-                        UiNumberFormatter.formatFePair(m.upsStoredFe(), m.upsCapacityFe()),
-                        net.upsDischarging() ? UiTokens.STATUS_AMBER : UiTokens.STATUS_EMERALD
-                ));
-                rows.add(new CachedRow(
-                        I18n.get("beyondstorage.ui.rack.insp_ups_io"),
-                        UiNumberFormatter.formatCompact(m.upsIoPerTick()) + " FE/t",
-                        UiTokens.TEXT_PRIMARY
-                ));
-                rows.add(new CachedRow(
-                        I18n.get("beyondstorage.ui.rack.insp_autonomy"),
-                        UiNumberFormatter.formatDurationTicks(net.autonomyTicks()),
-                        UiTokens.ACCENT_CYAN
-                ));
-                rows.add(new CachedRow(I18n.get("beyondstorage.ui.rack.insp_heat"), heatPair, UiTokens.TEXT_SECONDARY));
+                if (m.creativePower()) {
+                    rows.add(new CachedRow(
+                            I18n.get("beyondstorage.ui.rack.insp_ups_charge"),
+                            I18n.get("beyondstorage.ui.rack.badge_creative"),
+                            UiTokens.CREATIVE_VIOLET
+                    ));
+                    rows.add(new CachedRow(
+                            I18n.get("beyondstorage.ui.rack.insp_ups_io"),
+                            I18n.get("beyondstorage.ui.power.infinite") + " FE/t",
+                            UiTokens.CREATIVE_VIOLET
+                    ));
+                    rows.add(new CachedRow(
+                            I18n.get("beyondstorage.ui.rack.insp_autonomy"),
+                            "∞",
+                            UiTokens.CREATIVE_VIOLET
+                    ));
+                    rows.add(new CachedRow(I18n.get("beyondstorage.ui.rack.insp_heat"), "0/0 HU", UiTokens.STATUS_EMERALD));
+                } else {
+                    rows.add(new CachedRow(
+                            I18n.get("beyondstorage.ui.rack.insp_ups_charge"),
+                            UiNumberFormatter.formatFePair(m.upsStoredFe(), m.upsCapacityFe()),
+                            net.upsDischarging() ? UiTokens.STATUS_AMBER : UiTokens.STATUS_EMERALD
+                    ));
+                    rows.add(new CachedRow(
+                            I18n.get("beyondstorage.ui.rack.insp_ups_io"),
+                            UiNumberFormatter.formatCompact(m.upsIoPerTick()) + " FE/t",
+                            UiTokens.TEXT_PRIMARY
+                    ));
+                    rows.add(new CachedRow(
+                            I18n.get("beyondstorage.ui.rack.insp_autonomy"),
+                            UiNumberFormatter.formatDurationTicks(net.autonomyTicks()),
+                            UiTokens.ACCENT_CYAN
+                    ));
+                    rows.add(new CachedRow(I18n.get("beyondstorage.ui.rack.insp_heat"), heatPair, UiTokens.TEXT_SECONDARY));
+                }
             }
             case RackModuleKind.COOLING -> {
                 String coolVal = net.powered()
@@ -547,22 +568,42 @@ public final class ServerRackScreen extends AbstractContainerScreen<ServerRackMe
                 UiNumberFormatter.formatCompact(usedBw) + " / " + UiNumberFormatter.formatCompact(p.totalBandwidthPerTick()) + " BW/t",
                 UiTokens.ACCENT_CYAN
         ));
-        String deltaPrefix = p.netFeDelta() > 0L ? "+" : "";
-        this.overviewRows.add(new CachedRow(
-                I18n.get("beyondstorage.ui.rack.ov_energy"),
-                UiNumberFormatter.formatCompact(p.totalFeDemand()) + " FE/t (" + deltaPrefix + UiNumberFormatter.formatCompact(p.netFeDelta()) + ")",
-                p.powered() ? UiTokens.STATUS_EMERALD : UiTokens.STATUS_CRIMSON
-        ));
-        this.overviewRows.add(new CachedRow(
-                I18n.get("beyondstorage.ui.rack.ov_ups"),
-                UiNumberFormatter.formatFePair(p.totalUpsStoredFe(), p.totalUpsCapacityFe()),
-                p.upsDischarging() ? UiTokens.STATUS_AMBER : UiTokens.TEXT_PRIMARY
-        ));
-        this.overviewRows.add(new CachedRow(
-                I18n.get("beyondstorage.ui.rack.ov_autonomy"),
-                UiNumberFormatter.formatDurationTicks(p.autonomyTicks()),
-                UiTokens.ACCENT_CYAN
-        ));
+        if (p.creativePowered()) {
+            this.overviewRows.add(new CachedRow(
+                    I18n.get("beyondstorage.ui.rack.ov_energy"),
+                    UiNumberFormatter.formatCompact(p.totalFeDemand()) + " FE/t (∞)",
+                    UiTokens.CREATIVE_VIOLET
+            ));
+            this.overviewRows.add(new CachedRow(
+                    I18n.get("beyondstorage.ui.rack.ov_ups"),
+                    p.totalUpsCapacityFe() > 0L
+                            ? UiNumberFormatter.formatFePair(p.totalUpsStoredFe(), p.totalUpsCapacityFe())
+                            : I18n.get("beyondstorage.ui.power.infinite"),
+                    UiTokens.CREATIVE_VIOLET
+            ));
+            this.overviewRows.add(new CachedRow(
+                    I18n.get("beyondstorage.ui.rack.ov_autonomy"),
+                    "∞",
+                    UiTokens.CREATIVE_VIOLET
+            ));
+        } else {
+            String deltaPrefix = p.netFeDelta() > 0L ? "+" : "";
+            this.overviewRows.add(new CachedRow(
+                    I18n.get("beyondstorage.ui.rack.ov_energy"),
+                    UiNumberFormatter.formatCompact(p.totalFeDemand()) + " FE/t (" + deltaPrefix + UiNumberFormatter.formatCompact(p.netFeDelta()) + ")",
+                    p.powered() ? UiTokens.STATUS_EMERALD : UiTokens.STATUS_CRIMSON
+            ));
+            this.overviewRows.add(new CachedRow(
+                    I18n.get("beyondstorage.ui.rack.ov_ups"),
+                    UiNumberFormatter.formatFePair(p.totalUpsStoredFe(), p.totalUpsCapacityFe()),
+                    p.upsDischarging() ? UiTokens.STATUS_AMBER : UiTokens.TEXT_PRIMARY
+            ));
+            this.overviewRows.add(new CachedRow(
+                    I18n.get("beyondstorage.ui.rack.ov_autonomy"),
+                    UiNumberFormatter.formatDurationTicks(p.autonomyTicks()),
+                    UiTokens.ACCENT_CYAN
+            ));
+        }
         this.overviewRows.add(new CachedRow(
                 I18n.get("beyondstorage.ui.rack.ov_items"),
                 UiNumberFormatter.formatCompact(p.totalItemUsed()) + " / " + UiNumberFormatter.formatCompact(p.totalItemCapacity()),

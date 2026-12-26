@@ -50,6 +50,8 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
             String path = entry.getId().getPath();
             String label = switch (path) {
                 case "rack_terminal" -> "1U Rack KVM Terminal";
+                case "power_module_16u" -> "Power Module 16U";
+                case "power_module_creative_8u" -> "Creative Power Module 8U";
                 case "bezel_proline" -> "ProLine Bezel";
                 case "bezel_poweredge" -> "PowerEdge Bezel";
                 case "bezel_thinksys" -> "ThinkSys Bezel";
@@ -634,6 +636,11 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.bench.bp_status_craft_failed", "Craft request failed");
         add("beyondstorage.ui.bench.bp_status_save_invalid", "Valid server required");
         add("beyondstorage.ui.bench.bp_status_save_limit", "Blueprint limit (64)");
+
+        // Addon: 16U UPS & 8U Creative Power Module
+        add("beyondstorage.ui.rack.badge_creative", "CREATIVE POWER");
+        add("beyondstorage.ui.power.infinite", "INFINITE");
+        add("beyondstorage.tooltip.power.creative_infinite", "CREATIVE · INFINITE FE/t");
     }
 
     static String humanize(String path) {
@@ -644,7 +651,7 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
                 sb.append(' ');
             }
             String p = parts[i];
-            if (p.matches("t[1-6]|[1-8]u|ddr[1-5]|sxm2|sxm5|e[1-5]|m[1-5]")) {
+            if (p.matches("t[1-6]|([1-9]|1[0-6])u|ddr[1-5]|sxm2|sxm5|e[1-5]|m[1-5]")) {
                 sb.append(p.toUpperCase(Locale.ROOT));
             } else if ("cpu".equals(p) || "gpu".equals(p) || "ram".equals(p) || "hba".equals(p)
                     || "nic".equals(p) || "ap".equals(p) || "mbc".equals(p)

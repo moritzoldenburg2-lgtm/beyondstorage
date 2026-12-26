@@ -1,0 +1,11 @@
+{
+  "category": "power",
+  "item": "beyondstorage:power_module_16u",
+  "stats": {
+    "energy_capacity_fe": 1024000000,
+    "energy_io_per_tick": 2048000,
+    "height_u": 16,
+    "idle_heat_hu": 115,
+    "load_heat_hu": 230
+  }
+}

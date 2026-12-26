@@ -228,7 +228,7 @@ public final class ModTextureProvider implements DataProvider {
         tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/switch/router_module.png"),
                 drawRouterItemTexture()));
 
-        // 3D cooling & power module textures (4)
+        // 3D cooling & power module textures (6)
         tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/module/cooling_module_2u.png"),
                 drawCoolingModuleItemTexture()));
         tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/module/power_module_2u.png"),
@@ -237,6 +237,10 @@ public final class ModTextureProvider implements DataProvider {
                 drawPowerModuleItemTexture(4)));
         tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/module/power_module_8u.png"),
                 drawPowerModuleItemTexture(8)));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/module/power_module_16u.png"),
+                drawPowerModuleItemTexture(16)));
+        tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/module/power_module_creative_8u.png"),
+                drawCreativePowerModuleItemTexture()));
 
         // 3D chassis material textures (4)
         tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/chassis/chassis_outer.png"),
@@ -648,7 +652,7 @@ public final class ModTextureProvider implements DataProvider {
         }
 
         // ---------------------------------------------------------------------
-        // Column 5 (X=162..190): Apple Xserve
+        // Column 5 (X=162..190): Apple Xserve (Y=0..27) + Power extensions (Y=30..82)
         // ---------------------------------------------------------------------
         for (int i = 0; i < 4; i++) {
             int h = heights1to4[i];
@@ -656,6 +660,10 @@ public final class ModTextureProvider implements DataProvider {
             drawAtlasBezelAppleXserve(base, emissive, col5X, yAx, w, h);
             padStripPair(base, emissive, col5X, yAx, w, h);
         }
+        drawAtlasPower16u(base, emissive, col5X, 30, w, 32);
+        padStripPair(base, emissive, col5X, 30, w, 32);
+        drawAtlasCreativePower8u(base, emissive, col5X, 66, w, 16);
+        padStripPair(base, emissive, col5X, 66, w, 16);
 
         // Legacy 16x16 helper cells in Col 3 Y=32..64 (untouched by strip padding):
         // (96,32)..(112,48) -> cell (6,2): CHASSIS
@@ -961,7 +969,59 @@ public final class ModTextureProvider implements DataProvider {
         for (int y = y0 + 3; y < y0 + h - 1; y += step) {
             fillRectAny(base, x0 + 3, y, 17, 1, STEEL);
         }
-        // Vertical dark charge bar cavity right (local x=23..26) — dynamic overlay paints live segments
+        // Vertical dark charge bar right (local x=23..26) — dynamic overlay paints live segments
+        fillRectAny(base, x0 + 23, y0 + 1, 4, h - 2, VOID_DARK);
+    }
+
+    private static void drawAtlasPower16u(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        fillRectAny(base, x0, y0, w, h, ANTHRACITE);
+        fillRectAny(base, x0, y0, w, 1, STEEL_LIGHT);
+        fillRectAny(base, x0, y0 + h - 1, w, 1, VOID_DARK);
+        fillRectAny(base, x0 + 1, y0 + 1, 21, h - 2, SLATE);
+        // 4 stacked industrial UPS battery drawers (each 7 px tall)
+        for (int sec = 0; sec < 4; sec++) {
+            int sy = y0 + 2 + sec * 7;
+            fillRectAny(base, x0 + 2, sy, 19, 6, PANEL_DARK);
+            fillRectAny(base, x0 + 2, sy, 19, 1, (sec == 0) ? 0xFFD4A745 : COPPER);
+            fillRectAny(base, x0 + 3, sy + 2, 17, 1, STEEL);
+            fillRectAny(base, x0 + 3, sy + 4, 17, 1, 0xFF2B3240);
+            setPxAny(base, x0 + 2, sy + 2, STEEL_LIGHT);
+            setPxAny(base, x0 + 20, sy + 2, STEEL_LIGHT);
+        }
+        // Subtle copper busbar along left edge
+        fillRectAny(base, x0 + 1, y0 + 2, 1, h - 4, COPPER_DARK);
+        // Vertical dark charge bar cavity right (local x=23..26)
+        fillRectAny(base, x0 + 23, y0 + 1, 4, h - 2, VOID_DARK);
+    }
+
+    private static void drawAtlasCreativePower8u(BufferedImage base, BufferedImage emissive, int x0, int y0, int w, int h) {
+        final int violet = 0xFFA855F7;
+        final int rose = 0xFFF43F5E;
+        fillRectAny(base, x0, y0, w, h, ANTHRACITE);
+        fillRectAny(base, x0, y0, w, 1, violet);
+        fillRectAny(base, x0, y0 + h - 1, w, 1, rose);
+        fillRectAny(emissive, x0, y0, w, 1, violet);
+        fillRectAny(emissive, x0, y0 + h - 1, w, 1, rose);
+        // Dark core housing
+        fillRectAny(base, x0 + 1, y0 + 1, 21, h - 2, VOID_DARK);
+        fillRectAny(base, x0 + 2, y0 + 2, 19, h - 4, PANEL_DARK);
+        // Infinite loop / energy core lattice in violet & rose
+        for (int i = 0; i < 3; i++) {
+            int ry = y0 + 3 + i * 4;
+            fillRectAny(base, x0 + 4, ry, 15, 2, ANTHRACITE);
+            fillRectAny(base, x0 + 5, ry, 13, 1, (i == 1) ? rose : violet);
+            fillRectAny(emissive, x0 + 5, ry, 13, 1, (i == 1) ? rose : violet);
+        }
+        // Corner bolts
+        setPxAny(base, x0 + 2, y0 + 2, rose);
+        setPxAny(base, x0 + 20, y0 + 2, violet);
+        setPxAny(base, x0 + 2, y0 + h - 3, violet);
+        setPxAny(base, x0 + 20, y0 + h - 3, rose);
+        setPxAny(emissive, x0 + 2, y0 + 2, rose);
+        setPxAny(emissive, x0 + 20, y0 + 2, violet);
+        setPxAny(emissive, x0 + 2, y0 + h - 3, violet);
+        setPxAny(emissive, x0 + 20, y0 + h - 3, rose);
+        // Vertical dark charge bar cavity right (local x=23..26) — Layer 3 fills fullbright violet/rose segments
         fillRectAny(base, x0 + 23, y0 + 1, 4, h - 2, VOID_DARK);
     }
 
@@ -2094,13 +2154,52 @@ public final class ModTextureProvider implements DataProvider {
         if (units >= 8) {
             fillRect(img, 2, 13, 8, 1, COPPER_DARK);
         }
+        if (units >= 16) {
+            fillRect(img, 2, 10, 8, 1, 0xFFD4A745);
+            fillRect(img, 1, 9, 1, 6, COPPER_DARK);
+            fillRect(img, 2, 3, 12, 1, 0xFFD4A745);
+        }
         // Vertical charge bar right
         fillRect(img, 12, 9, 3, 6, VOID_DARK);
         fillRect(img, 13, 10, 1, 1, LED_EMERALD);
         fillRect(img, 13, 11, 1, 1, LED_EMERALD);
         fillRect(img, 13, 12, 1, 1, LED_CYAN);
         fillRect(img, 13, 13, 1, 1, units >= 4 ? LED_CYAN : LED_AMBER);
-        fillRect(img, 13, 14, 1, 1, LED_AMBER);
+        fillRect(img, 13, 14, 1, 1, units >= 16 ? LED_EMERALD : LED_AMBER);
+        return img;
+    }
+
+    private static BufferedImage drawCreativePowerModuleItemTexture() {
+        final int violet = 0xFFA855F7;
+        final int rose = 0xFFF43F5E;
+        BufferedImage img = blank();
+        // Y=0..8: top lid with violet/rose power rails
+        fillRect(img, 0, 0, 16, 8, SLATE);
+        fillRect(img, 0, 0, 16, 1, violet);
+        fillRect(img, 1, 2, 14, 4, VOID_DARK);
+        fillRect(img, 2, 3, 12, 1, violet);
+        fillRect(img, 4, 4, 8, 1, rose);
+        fillRect(img, 0, 7, 16, 1, rose);
+
+        // Y=8..16: front panel with violet/rose energy core + infinite bar
+        fillRect(img, 0, 8, 16, 8, ANTHRACITE);
+        fillRect(img, 0, 8, 16, 1, violet);
+        fillRect(img, 0, 15, 16, 1, rose);
+        fillRect(img, 1, 9, 10, 6, VOID_DARK);
+        fillRect(img, 2, 10, 8, 4, PANEL_DARK);
+        fillRect(img, 3, 11, 6, 1, violet);
+        fillRect(img, 4, 12, 4, 1, rose);
+        img.setRGB(2, 10, rose);
+        img.setRGB(9, 10, violet);
+        img.setRGB(2, 13, violet);
+        img.setRGB(9, 13, rose);
+        // Fullbright violet/rose infinite bar right
+        fillRect(img, 12, 9, 3, 6, VOID_DARK);
+        fillRect(img, 13, 10, 1, 1, rose);
+        fillRect(img, 13, 11, 1, 1, violet);
+        fillRect(img, 13, 12, 1, 1, rose);
+        fillRect(img, 13, 13, 1, 1, violet);
+        fillRect(img, 13, 14, 1, 1, rose);
         return img;
     }
 

@@ -1028,7 +1028,10 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.topoBwRatio = (bwMax > 0L) ? Math.min(1.0, (double) bwUsed / bwMax) : 0.0;
         this.topoBwVal = UiNumberFormatter.formatCompact(bwUsed) + "/" + UiNumberFormatter.formatCompact(bwMax);
 
-        if (!payload.header().powered()) {
+        if (payload.creativePowered()) {
+            this.topoFeStatus = I18n.get("beyondstorage.ui.rack.badge_creative");
+            this.topoFeColor = UiTokens.CREATIVE_VIOLET;
+        } else if (!payload.header().powered()) {
             this.topoFeStatus = I18n.get("beyondstorage.ui.rack.badge_unpowered");
             this.topoFeColor = UiTokens.STATUS_CRIMSON;
         } else if (payload.upsDischarging()) {
@@ -1039,8 +1042,12 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             this.topoFeColor = UiTokens.STATUS_EMERALD;
         }
         this.topoFeDemand = UiNumberFormatter.formatCompact(payload.feDemandPerTick()) + " FE/t";
-        this.topoUpsLabel = UiNumberFormatter.formatFePair(payload.storedFe(), payload.upsCapacityFe());
-        this.topoAutonomyLabel = UiNumberFormatter.formatDurationTicks(payload.autonomyTicks());
+        this.topoUpsLabel = payload.creativePowered() && payload.upsCapacityFe() <= 0L
+                ? I18n.get("beyondstorage.ui.power.infinite")
+                : UiNumberFormatter.formatFePair(payload.storedFe(), payload.upsCapacityFe());
+        this.topoAutonomyLabel = payload.creativePowered()
+                ? "∞"
+                : UiNumberFormatter.formatDurationTicks(payload.autonomyTicks());
 
         this.cachedRacks.clear();
         boolean powered = payload.header().powered();

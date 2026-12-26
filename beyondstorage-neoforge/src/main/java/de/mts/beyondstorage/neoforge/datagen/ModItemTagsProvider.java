@@ -65,7 +65,9 @@ public final class ModItemTagsProvider extends ItemTagsProvider {
                 ModItems.COOLING_MODULE_2U.get(),
                 ModItems.POWER_MODULE_2U.get(),
                 ModItems.POWER_MODULE_4U.get(),
-                ModItems.POWER_MODULE_8U.get()
+                ModItems.POWER_MODULE_8U.get(),
+                ModItems.POWER_MODULE_16U.get(),
+                ModItems.POWER_MODULE_CREATIVE_8U.get()
         );
 
         tag(ModTags.Items.SERVER_BEZELS).add(

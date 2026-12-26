@@ -33,6 +33,7 @@ public record RackRenderState(
     public static final byte LED_EMERALD = 2;
     public static final byte LED_AMBER = 3;
     public static final byte LED_CRIMSON = 4;
+    public static final byte LED_VIOLET = 5;
 
     public static final Codec<RackRenderState> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             SlotVisual.CODEC.listOf(0, CoreConstants.RACK_UNITS).optionalFieldOf("slots", List.of()).forGetter(RackRenderState::slots),
@@ -141,7 +142,8 @@ public record RackRenderState(
             byte switchTier,
             List<Byte> frontModuleKinds,
             boolean pulloutCapable,
-            boolean drawerOpen
+            boolean drawerOpen,
+            boolean creativePower
     ) {
         public static final Codec<SlotVisual> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.intRange(0, CoreConstants.RACK_UNITS - 1).fieldOf("base_u").forGetter(SlotVisual::baseU),
@@ -156,7 +158,8 @@ public record RackRenderState(
                 Codec.BYTE.optionalFieldOf("switch_tier", (byte) 0).forGetter(SlotVisual::switchTier),
                 Codec.BYTE.listOf(0, 4).optionalFieldOf("front_kinds", List.of()).forGetter(SlotVisual::frontModuleKinds),
                 Codec.BOOL.optionalFieldOf("pullout", false).forGetter(SlotVisual::pulloutCapable),
-                Codec.BOOL.optionalFieldOf("drawer_open", false).forGetter(SlotVisual::drawerOpen)
+                Codec.BOOL.optionalFieldOf("drawer_open", false).forGetter(SlotVisual::drawerOpen),
+                Codec.BOOL.optionalFieldOf("creative_power", false).forGetter(SlotVisual::creativePower)
         ).apply(instance, SlotVisual::new));
 
         public SlotVisual(
@@ -170,7 +173,7 @@ public record RackRenderState(
                 float fillRatio
         ) {
             this(baseU, heightU, moduleKind, frontVariant, switchVariant, tierAccentArgb, ledState, fillRatio,
-                    (byte) 0, (byte) 0, List.of(), false, false);
+                    (byte) 0, (byte) 0, List.of(), false, false, false);
         }
 
         public SlotVisual(
@@ -186,7 +189,26 @@ public record RackRenderState(
                 byte switchTier
         ) {
             this(baseU, heightU, moduleKind, frontVariant, switchVariant, tierAccentArgb, ledState, fillRatio,
-                    bezelKind, switchTier, List.of(), false, false);
+                    bezelKind, switchTier, List.of(), false, false, false);
+        }
+
+        public SlotVisual(
+                int baseU,
+                int heightU,
+                byte moduleKind,
+                byte frontVariant,
+                byte switchVariant,
+                int tierAccentArgb,
+                byte ledState,
+                float fillRatio,
+                byte bezelKind,
+                byte switchTier,
+                List<Byte> frontModuleKinds,
+                boolean pulloutCapable,
+                boolean drawerOpen
+        ) {
+            this(baseU, heightU, moduleKind, frontVariant, switchVariant, tierAccentArgb, ledState, fillRatio,
+                    bezelKind, switchTier, frontModuleKinds, pulloutCapable, drawerOpen, false);
         }
 
         public SlotVisual {
@@ -213,7 +235,8 @@ public record RackRenderState(
                     this.switchTier,
                     this.frontModuleKinds,
                     this.pulloutCapable,
-                    this.drawerOpen
+                    this.drawerOpen,
+                    this.creativePower
             );
         }
 
@@ -245,7 +268,8 @@ public record RackRenderState(
                     this.switchTier,
                     normalized,
                     pulloutCapable,
-                    drawerOpen
+                    drawerOpen,
+                    this.creativePower
             );
         }
     }

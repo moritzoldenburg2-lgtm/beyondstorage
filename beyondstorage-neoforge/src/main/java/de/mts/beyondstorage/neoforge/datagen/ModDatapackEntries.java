@@ -36,7 +36,7 @@ import java.util.Optional;
 /**
  * Builds all datapack registry entries for Beyond Storage:
  * <ul>
- *     <li>{@code beyondstorage:hardware} (136 definitions)</li>
+ *     <li>{@code beyondstorage:hardware} (138 definitions)</li>
  *     <li>{@code beyondstorage:research_profiles} (7 default profiles)</li>
  *     <li>Worldgen {@link ConfiguredFeature}, {@link PlacedFeature}, and {@link BiomeModifier}</li>
  * </ul>
@@ -311,6 +311,8 @@ public final class ModDatapackEntries {
         regHw(ctx, power("power_module_2u", 2, 2_000_000L, 4_000L, 10, 20));
         regHw(ctx, power("power_module_4u", 4, 16_000_000L, 32_000L, 25, 50));
         regHw(ctx, power("power_module_8u", 8, 128_000_000L, 256_000L, 55, 110));
+        regHw(ctx, power("power_module_16u", 16, 1_024_000_000L, 2_048_000L, 115, 230));
+        regHw(ctx, creativePower("power_module_creative_8u", 8));
 
         // ---------------------------------------------------------------------
         // 7 Peripheral Upgrades (3 AP Transceivers + 4 Extractor Cores)
@@ -588,6 +590,18 @@ public final class ModDatapackEntries {
                 HardwareDefinition.Modifiers.DEFAULT,
                 new HardwareDefinition.Stats(heightU, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
                         0, 0, 0, capFe, ioFe, 0, 0, 0, idleHu, loadHu)
+        );
+    }
+
+    private static HardwareDefinition creativePower(String name, int heightU) {
+        return new HardwareDefinition(
+                id(name), "power",
+                HardwareDefinition.Compatibility.EMPTY,
+                HardwareDefinition.Slots.EMPTY,
+                HardwareDefinition.Synergy.DEFAULT,
+                HardwareDefinition.Modifiers.DEFAULT,
+                new HardwareDefinition.Stats(heightU, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
+                        0, 0, 0, 0L, 0L, 0, 0, 0, 0, 0, 0, 0, true)
         );
     }
 

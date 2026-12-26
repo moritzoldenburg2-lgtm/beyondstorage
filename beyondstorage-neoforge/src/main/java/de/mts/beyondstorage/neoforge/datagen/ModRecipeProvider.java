@@ -892,6 +892,18 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .unlockedBy(M_INTERPOSER, has(ModItems.INTERPOSER_3D.get()))
                 .save(this.output, key("power_module_8u"));
 
+        shaped(RecipeCategory.MISC, ModItems.POWER_MODULE_16U.get())
+                .pattern("OPI")
+                .pattern("MGM")
+                .pattern("IPO")
+                .define('O', ModItems.OPTIC_BUS.get())
+                .define('P', ModItems.PROCESSOR_T6.get())
+                .define('I', ModItems.INTERPOSER_3D.get())
+                .define('M', ModItems.POWER_MODULE_8U.get())
+                .define('G', ModItems.GRAPHITE_HEATSPREADER.get())
+                .unlockedBy(M_INTERPOSER, has(ModItems.INTERPOSER_3D.get()))
+                .save(this.output, key("power_module_16u"));
+
         // ---------------------------------------------------------------------
         // 14. Peripherals & Upgrades (8 recipes)
         // ---------------------------------------------------------------------

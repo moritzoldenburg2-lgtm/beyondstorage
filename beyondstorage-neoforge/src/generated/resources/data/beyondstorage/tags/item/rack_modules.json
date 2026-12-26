@@ -21,6 +21,8 @@
     "beyondstorage:cooling_module_2u",
     "beyondstorage:power_module_2u",
     "beyondstorage:power_module_4u",
-    "beyondstorage:power_module_8u"
+    "beyondstorage:power_module_8u",
+    "beyondstorage:power_module_16u",
+    "beyondstorage:power_module_creative_8u"
   ]
 }

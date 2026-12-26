@@ -234,6 +234,8 @@ public final class ModItems {
     public static final DeferredItem<Item> POWER_MODULE_2U = single("power_module_2u");
     public static final DeferredItem<Item> POWER_MODULE_4U = single("power_module_4u");
     public static final DeferredItem<Item> POWER_MODULE_8U = single("power_module_8u");
+    public static final DeferredItem<Item> POWER_MODULE_16U = single("power_module_16u");
+    public static final DeferredItem<Item> POWER_MODULE_CREATIVE_8U = single("power_module_creative_8u");
 
     // -------------------------------------------------------------------------
     // Peripherals & Upgrades (8)
@@ -310,10 +312,11 @@ public final class ModItems {
             SERVER_RACK, COOLING_TOWER, ACTIVE_COOLING_TOWER, NETWORK_CABLE, MACHINE_GATE, TERMINAL, ACCESS_POINT,
             // 2. Workstations & Verarbeitung (6)
             SERVER_BENCH, RESEARCH_BAY, WAFER_PRESS, CONDENSATE_EXTRACTOR, SILICA_MATRIX, CONDENSATE_BASIN,
-            // 3. Rack-Module (18)
+            // 3. Rack-Module (20)
             SWITCH_A_T1, SWITCH_A_T2, SWITCH_A_T3, SWITCH_A_T4, SWITCH_A_T5, SWITCH_A_T6,
             SWITCH_B_T1, SWITCH_B_T2, SWITCH_B_T3, SWITCH_B_T4, SWITCH_B_T5, SWITCH_B_T6,
-            ROUTER_MODULE, RACK_TERMINAL, COOLING_MODULE_2U, POWER_MODULE_2U, POWER_MODULE_4U, POWER_MODULE_8U,
+            ROUTER_MODULE, RACK_TERMINAL, COOLING_MODULE_2U,
+            POWER_MODULE_2U, POWER_MODULE_4U, POWER_MODULE_8U, POWER_MODULE_16U, POWER_MODULE_CREATIVE_8U,
             // 4. Peripherie & Upgrades (8)
             NETWORK_TABLET,
             AP_TRANSCEIVER_T2, AP_TRANSCEIVER_T3, AP_TRANSCEIVER_T4,

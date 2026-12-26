@@ -19,6 +19,8 @@ public final class UiTokens {
     public static final int STATUS_EMERALD = 0xFF10B981;
     public static final int STATUS_AMBER = 0xFFF59E0B;
     public static final int STATUS_CRIMSON = 0xFFEF4444;
+    public static final int CREATIVE_VIOLET = 0xFFA855F7;
+    public static final int CREATIVE_ROSE = 0xFFF43F5E;
     public static final int LED_OFF = 0xFF1A1E26;
 
     public static final int HOVER_VALID_FILL = 0x5510B981;
@@ -34,6 +36,7 @@ public final class UiTokens {
     public static final byte STATUS_CODE_EMERALD = 2;
     public static final byte STATUS_CODE_AMBER = 3;
     public static final byte STATUS_CODE_CRIMSON = 4;
+    public static final byte STATUS_CODE_VIOLET = 5;
 
     private UiTokens() {
     }
@@ -44,6 +47,7 @@ public final class UiTokens {
             case STATUS_CODE_EMERALD -> STATUS_EMERALD;
             case STATUS_CODE_AMBER -> STATUS_AMBER;
             case STATUS_CODE_CRIMSON -> STATUS_CRIMSON;
+            case STATUS_CODE_VIOLET -> CREATIVE_VIOLET;
             default -> LED_OFF;
         };
     }

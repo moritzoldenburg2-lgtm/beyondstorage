@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": "beyondstorage:graphite_heatspreader",
+    "I": "beyondstorage:interposer_3d",
+    "M": "beyondstorage:power_module_8u",
+    "O": "beyondstorage:optic_bus",
+    "P": "beyondstorage:processor_t6"
+  },
+  "pattern": [
+    "OPI",
+    "MGM",
+    "IPO"
+  ],
+  "result": {
+    "id": "beyondstorage:power_module_16u"
+  }
+}

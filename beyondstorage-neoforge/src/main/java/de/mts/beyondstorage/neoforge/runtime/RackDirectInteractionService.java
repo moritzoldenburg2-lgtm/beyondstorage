@@ -153,7 +153,7 @@ public final class RackDirectInteractionService {
         }
 
         topo.mountRackPartitions(rack, net.getState().getStoragePool());
-        if (spec.getKind() == RackModuleKind.POWER && moduleData.energyStoredFe() > 0L) {
+        if (spec.getKind() == RackModuleKind.POWER && !spec.isCreativePower() && moduleData.energyStoredFe() > 0L) {
             long prev = net.getState().getPowerGrid().getStoredFe();
             net.getState().forceRefreshTopology();
             net.getState().getPowerGrid().setStoredFe(prev + Math.min(moduleData.energyStoredFe(), spec.getEnergyCapacityFe()));
@@ -161,6 +161,9 @@ public final class RackDirectInteractionService {
         topo.recomputeLinkPortsAndNotify(net);
 
         ModuleData finalData = storedOut[0] != null ? storedOut[0] : moduleData;
+        if (spec.isCreativePower() && finalData.energyStoredFe() != 0L) {
+            finalData = new ModuleData(finalData.itemId(), finalData.serverHardware(), 0L);
+        }
         localSlots[baseU] = finalData;
         localHeights[baseU] = spec.getHeightU();
         localModuleIds[baseU] = moduleId;
@@ -501,7 +504,10 @@ public final class RackDirectInteractionService {
         }
 
         float fillRatio = 0.0f;
-        if (kind == RackModuleKind.POWER && spec.getEnergyCapacityFe() > 0L) {
+        boolean creativePower = (kind == RackModuleKind.POWER && spec.isCreativePower());
+        if (creativePower) {
+            fillRatio = 1.0f;
+        } else if (kind == RackModuleKind.POWER && spec.getEnergyCapacityFe() > 0L) {
             long totalCap = state.getTotalUpsCapacityFe();
             long totalStored = state.getPowerGrid().getStoredFe();
             if (totalCap > 0L && totalStored > 0L) {
@@ -533,10 +539,12 @@ public final class RackDirectInteractionService {
         int providedPorts = state.getTotalPortsProvided();
         boolean hasPortDeficit = usedPorts > providedPorts;
         boolean upsDischarging = state.getPowerGrid().isDischargingUps();
-        byte led = resolveLedState(
-                kind, powered, throttled, hasPortDeficit, upsDischarging,
-                usedPorts, providedPorts, spec.getCoolingCapacityHu(), fillRatio
-        );
+        byte led = creativePower
+                ? RackRenderState.LED_VIOLET
+                : resolveLedState(
+                        kind, powered, throttled, hasPortDeficit, upsDischarging,
+                        usedPorts, providedPorts, spec.getCoolingCapacityHu(), fillRatio
+                );
 
         return new RackRenderState.SlotVisual(
                 baseU,
@@ -548,7 +556,11 @@ public final class RackDirectInteractionService {
                 led,
                 RackRenderState.quantizeFillRatio(fillRatio),
                 (kind == RackModuleKind.SERVER) ? bezelKind : de.mts.beyondstorage.neoforge.hardware.BezelCatalog.NONE,
-                switchTier
+                switchTier,
+                List.of(),
+                false,
+                false,
+                creativePower
         );
     }
 

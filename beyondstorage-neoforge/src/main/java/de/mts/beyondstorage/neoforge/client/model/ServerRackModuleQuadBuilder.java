@@ -54,6 +54,9 @@ public final class ServerRackModuleQuadBuilder {
     private static final int POWER_2U_Y0 = 77, POWER_2U_Y1 = 81;
     private static final int POWER_4U_Y0 = 83, POWER_4U_Y1 = 91;
     private static final int POWER_8U_Y0 = 93, POWER_8U_Y1 = 109;
+    // Col 5 power extensions below Apple Xserve (Y=0..27).
+    private static final int POWER_16U_Y0 = 30, POWER_16U_Y1 = 62;
+    private static final int POWER_CREATIVE_8U_Y0 = 66, POWER_CREATIVE_8U_Y1 = 82;
 
     // Col 2..5 bezel group bases (Y).
     private static final int BEZEL_PROLINE_Y = 0;
@@ -271,17 +274,29 @@ public final class ServerRackModuleQuadBuilder {
                 v1px = COOLING_2U_F0_Y1;
             }
             case RackModuleKind.POWER -> {
-                u0px = COL1_X0;
-                u1px = COL1_X1;
-                if (heightU < 4) {
-                    v0px = POWER_2U_Y0;
-                    v1px = POWER_2U_Y1;
-                } else if (heightU < 8) {
-                    v0px = POWER_4U_Y0;
-                    v1px = POWER_4U_Y1;
+                if (slot.creativePower()) {
+                    u0px = COL5_X0;
+                    u1px = COL5_X1;
+                    v0px = POWER_CREATIVE_8U_Y0;
+                    v1px = POWER_CREATIVE_8U_Y1;
+                } else if (heightU >= 16) {
+                    u0px = COL5_X0;
+                    u1px = COL5_X1;
+                    v0px = POWER_16U_Y0;
+                    v1px = POWER_16U_Y1;
                 } else {
-                    v0px = POWER_8U_Y0;
-                    v1px = POWER_8U_Y1;
+                    u0px = COL1_X0;
+                    u1px = COL1_X1;
+                    if (heightU < 4) {
+                        v0px = POWER_2U_Y0;
+                        v1px = POWER_2U_Y1;
+                    } else if (heightU < 8) {
+                        v0px = POWER_4U_Y0;
+                        v1px = POWER_4U_Y1;
+                    } else {
+                        v0px = POWER_8U_Y0;
+                        v1px = POWER_8U_Y1;
+                    }
                 }
             }
             default -> {
@@ -398,28 +413,45 @@ public final class ServerRackModuleQuadBuilder {
                 addOverlay(builder, mq, modulesMaterial, facing, y0, hNorm,
                         11.5f, vPad, 13.0f, 1.0f - vPad, UiTokens.LED_OFF, false);
 
-                float fill = Math.clamp(slot.fillRatio(), 0.0f, 1.0f);
-                if (ledLit && fill > 0.0f) {
-                    int barColor = (fill > 0.50f)
-                            ? UiTokens.STATUS_EMERALD
-                            : (fill >= 0.15f ? UiTokens.STATUS_AMBER : UiTokens.STATUS_CRIMSON);
-                    int totalSegments = Math.max(3, heightU);
-                    int litSegments = Math.max(1, (int) Math.ceil(fill * totalSegments));
+                if (slot.creativePower()) {
+                    int totalSegments = Math.max(4, heightU);
                     float segStep = usable / totalSegments;
-                    float segGap = segStep * 0.18f;
-                    for (int s = 0; s < litSegments; s++) {
+                    float segGap = segStep * 0.14f;
+                    for (int s = 0; s < totalSegments; s++) {
                         float sb = vPad + s * segStep + segGap * 0.5f;
                         float st = vPad + (s + 1) * segStep - segGap * 0.5f;
+                        int segColor = (s % 2 == 0) ? UiTokens.CREATIVE_VIOLET : UiTokens.CREATIVE_ROSE;
                         if (st > sb) {
                             addOverlayAtDepth(builder, mq, modulesMaterial, facing, y0, hNorm,
-                                    11.5f, sb, 13.0f, st, LED_OVERLAY_FILL_DEPTH, barColor, true);
+                                    11.5f, sb, 13.0f, st, LED_OVERLAY_FILL_DEPTH, segColor, true);
                         }
                     }
-                }
-                // Extra 1-px amber top-right discharging LED when the network is draining UPS.
-                if (slot.ledState() == RackRenderState.LED_AMBER) {
                     addOverlayAtDepth(builder, mq, modulesMaterial, facing, y0, hNorm,
-                            13.1f, topRowBot, 13.7f, topRowTop, LED_OVERLAY_FILL_DEPTH, UiTokens.STATUS_AMBER, true);
+                            13.1f, topRowBot, 13.7f, topRowTop, LED_OVERLAY_FILL_DEPTH, UiTokens.CREATIVE_ROSE, true);
+                } else {
+                    float fill = Math.clamp(slot.fillRatio(), 0.0f, 1.0f);
+                    if (ledLit && fill > 0.0f) {
+                        int barColor = (fill > 0.50f)
+                                ? UiTokens.STATUS_EMERALD
+                                : (fill >= 0.15f ? UiTokens.STATUS_AMBER : UiTokens.STATUS_CRIMSON);
+                        int totalSegments = Math.max(3, heightU);
+                        int litSegments = Math.max(1, (int) Math.ceil(fill * totalSegments));
+                        float segStep = usable / totalSegments;
+                        float segGap = segStep * 0.18f;
+                        for (int s = 0; s < litSegments; s++) {
+                            float sb = vPad + s * segStep + segGap * 0.5f;
+                            float st = vPad + (s + 1) * segStep - segGap * 0.5f;
+                            if (st > sb) {
+                                addOverlayAtDepth(builder, mq, modulesMaterial, facing, y0, hNorm,
+                                        11.5f, sb, 13.0f, st, LED_OVERLAY_FILL_DEPTH, barColor, true);
+                            }
+                        }
+                    }
+                    // Extra 1-px amber top-right discharging LED when the network is draining UPS.
+                    if (slot.ledState() == RackRenderState.LED_AMBER) {
+                        addOverlayAtDepth(builder, mq, modulesMaterial, facing, y0, hNorm,
+                                13.1f, topRowBot, 13.7f, topRowTop, LED_OVERLAY_FILL_DEPTH, UiTokens.STATUS_AMBER, true);
+                    }
                 }
             }
             default -> {
@@ -1245,6 +1277,7 @@ public final class ServerRackModuleQuadBuilder {
             case RackRenderState.LED_EMERALD -> UiTokens.STATUS_EMERALD;
             case RackRenderState.LED_AMBER -> UiTokens.STATUS_AMBER;
             case RackRenderState.LED_CRIMSON -> UiTokens.STATUS_CRIMSON;
+            case RackRenderState.LED_VIOLET -> UiTokens.CREATIVE_VIOLET;
             default -> UiTokens.LED_OFF;
         };
     }

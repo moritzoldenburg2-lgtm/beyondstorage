@@ -64,7 +64,8 @@ class DataGenAuditTest {
             "beyondstorage:server_2u",
             "beyondstorage:server_3u",
             "beyondstorage:server_4u",
-            "beyondstorage:silicon_stalactite"
+            "beyondstorage:silicon_stalactite",
+            "beyondstorage:power_module_creative_8u"
     );
 
     private static final List<String> EXPECTED_RESEARCH_PROFILES = List.of(
@@ -540,7 +541,10 @@ class DataGenAuditTest {
             "beyondstorage.ui.toploader.msg_sas_port_required",
             "beyondstorage.ui.toploader.hud_empty",
             "beyondstorage.ui.toploader.hud_no_port",
-            "beyondstorage.ui.toploader.tooltip_no_port"
+            "beyondstorage.ui.toploader.tooltip_no_port",
+            "beyondstorage.ui.rack.badge_creative",
+            "beyondstorage.ui.power.infinite",
+            "beyondstorage.tooltip.power.creative_infinite"
     );
 
     private static Identifier id(String path) {
@@ -564,10 +568,10 @@ class DataGenAuditTest {
     }
 
     @Test
-    void hardwareDatapackContains136ValidDefinitionsAndValidatesRealBuilds() throws IOException {
+    void hardwareDatapackContains138ValidDefinitionsAndValidatesRealBuilds() throws IOException {
         Path hwDir = GENERATED_ROOT.resolve("data/beyondstorage/beyondstorage/hardware");
         List<Path> files = listJsonFiles(hwDir);
-        assertEquals(136, files.size(), "Expected exactly 136 hardware datapack JSON files");
+        assertEquals(138, files.size(), "Expected exactly 138 hardware datapack JSON files");
 
         List<HardwareDefinition> definitions = new ArrayList<>(files.size());
         Map<String, Integer> categoryCounts = new TreeMap<>();
@@ -600,12 +604,25 @@ class DataGenAuditTest {
         expectedCategories.put("router", 1);
         expectedCategories.put("rack_terminal", 1);
         expectedCategories.put("cooling", 1);
-        expectedCategories.put("power", 3);
+        expectedCategories.put("power", 5);
         expectedCategories.put("transceiver", 3);
         expectedCategories.put("extractor_core", 4);
         assertEquals(expectedCategories, categoryCounts, "Hardware category distribution mismatch");
 
         HardwareLookup lookup = HardwareLookup.ofDefinitions(definitions);
+
+        HardwareDefinition ups16 = lookup.findByItem(id("power_module_16u"))
+                .orElseThrow(() -> new AssertionError("Missing power_module_16u"));
+        assertEquals(16, ups16.stats().heightU());
+        assertEquals(1_024_000_000L, ups16.stats().energyCapacityFe());
+        assertEquals(2_048_000L, ups16.stats().energyIoPerTick());
+        assertFalse(ups16.stats().creativePower());
+
+        HardwareDefinition creative8 = lookup.findByItem(id("power_module_creative_8u"))
+                .orElseThrow(() -> new AssertionError("Missing power_module_creative_8u"));
+        assertEquals(8, creative8.stats().heightU());
+        assertEquals(0L, creative8.stats().energyCapacityFe());
+        assertTrue(creative8.stats().creativePower());
 
         HardwareDefinition hbaSata8 = lookup.findByItem(id("card_hba_sata_8"))
                 .orElseThrow(() -> new AssertionError("Missing card_hba_sata_8"));
@@ -886,7 +903,7 @@ class DataGenAuditTest {
         }
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/neoforge/biome_modifier/add_silicate_ores.json")));
 
-        // 3. Blockstates (17 gameplay + 3 fluid blocks = 20) and client item defs (206)
+        // 3. Blockstates (17 gameplay + 3 fluid blocks = 20) and client item defs (208)
         Path blockstatesDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
         List<Path> blockstates = listJsonFiles(blockstatesDir);
         assertEquals(20, blockstates.size(), "Expected 20 blockstates (17 gameplay + 3 fluid blocks)");
@@ -904,11 +921,15 @@ class DataGenAuditTest {
 
         Path itemsDir = GENERATED_ROOT.resolve("assets/beyondstorage/items");
         List<Path> itemDefs = listJsonFiles(itemsDir);
-        assertEquals(206, itemDefs.size(), "Expected 206 client item definitions");
+        assertEquals(208, itemDefs.size(), "Expected 208 client item definitions");
         assertFalse(Files.exists(itemsDir.resolve("toploader_drawer.json")),
                 "Technical proxy block toploader_drawer must NOT have a client item definition");
         assertFalse(Files.exists(GENERATED_ROOT.resolve("data/beyondstorage/recipe/toploader_drawer.json")),
                 "Technical proxy block toploader_drawer must NOT have a recipe");
+        assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/recipe/power_module_16u.json")),
+                "power_module_16u must have a survival recipe");
+        assertFalse(Files.exists(GENERATED_ROOT.resolve("data/beyondstorage/recipe/power_module_creative_8u.json")),
+                "power_module_creative_8u must NOT have a recipe");
 
         // 4. Every beyondstorage: texture referenced by any model JSON exists as a valid 16x16 PNG
         Path modelsDir = GENERATED_ROOT.resolve("assets/beyondstorage/models");
@@ -1115,7 +1136,7 @@ class DataGenAuditTest {
         assertTrue(Files.isRegularFile(recipesDir.resolve("active_cooling_tower.json")));
 
         // Templates
-        for (String tpl : List.of("template_switch_1u", "template_module_2u", "template_module_4u", "template_module_8u")) {
+        for (String tpl : List.of("template_switch_1u", "template_module_2u", "template_module_4u", "template_module_8u", "template_module_16u")) {
             assertTrue(Files.isRegularFile(itemModelsDir.resolve(tpl + ".json")), "Missing 3D template: " + tpl);
         }
         // 13 switch/router children
@@ -1129,8 +1150,9 @@ class DataGenAuditTest {
             assertTrue(Files.isRegularFile(itemModelsDir.resolve(sw + ".json")), "Missing switch 3D model: " + sw);
             assertTrue(Files.isRegularFile(itemsDir.resolve(sw + ".json")), "Missing switch client item: " + sw);
         }
-        // 4 cooling/power modules
-        for (String m : List.of("cooling_module_2u", "power_module_2u", "power_module_4u", "power_module_8u")) {
+        // 6 cooling/power modules
+        for (String m : List.of("cooling_module_2u", "power_module_2u", "power_module_4u", "power_module_8u",
+                "power_module_16u", "power_module_creative_8u")) {
             assertTrue(Files.isRegularFile(itemModelsDir.resolve(m + ".json")), "Missing module 3D model: " + m);
             assertTrue(Files.isRegularFile(itemsDir.resolve(m + ".json")), "Missing module client item: " + m);
         }

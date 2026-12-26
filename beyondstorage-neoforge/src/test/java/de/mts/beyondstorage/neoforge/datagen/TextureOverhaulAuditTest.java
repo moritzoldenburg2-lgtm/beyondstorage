@@ -40,7 +40,7 @@ class TextureOverhaulAuditTest {
     private static final Path MODELS_ITEM_DIR = Path.of("src/generated/resources/assets/beyondstorage/models/item");
 
     /**
-     * Exact 40 flat legacy PNGs belonging to Phase 2.4C-1 / 2.4D / 3.0B1-A 3D-modeled items (incl. all 10 bezels).
+     * Exact 42 flat legacy PNGs belonging to Phase 2.4C-1 / 2.4D / 3.0B1-A / power addon 3D-modeled items (incl. all 10 bezels).
      * Kept emitted on disk for backwards compatibility, verified unreferenced via {@code layer0}.
      */
     private static final Set<String> LEGACY_3D_FLAT_EXCLUSIONS = Set.of(
@@ -54,6 +54,7 @@ class TextureOverhaulAuditTest {
             "switch_b_t4.png", "switch_b_t5.png", "switch_b_t6.png",
             "router_module.png", "cooling_module_2u.png",
             "power_module_2u.png", "power_module_4u.png", "power_module_8u.png",
+            "power_module_16u.png", "power_module_creative_8u.png",
             "bezel_proline.png", "bezel_poweredge.png", "bezel_thinksys.png",
             "bezel_unifi_alu.png", "bezel_obsidian_mesh.png",
             "bezel_supermicro.png", "bezel_cisco_ucs.png", "bezel_fujitsu_primergy.png",
@@ -111,6 +112,8 @@ class TextureOverhaulAuditTest {
             "module/power_module_2u.png",
             "module/power_module_4u.png",
             "module/power_module_8u.png",
+            "module/power_module_16u.png",
+            "module/power_module_creative_8u.png",
             "chassis/chassis_outer.png",
             "chassis/chassis_inner.png",
             "chassis/chassis_rail.png",
@@ -370,7 +373,7 @@ class TextureOverhaulAuditTest {
             }
         }
 
-        assertEquals(32, EXPECTED_3D_ITEM_TEXTURES.size(), "Expected 32 tracked 3D item textures");
+        assertEquals(34, EXPECTED_3D_ITEM_TEXTURES.size(), "Expected 34 tracked 3D item textures");
         Set<String> serverFrontHashes = new HashSet<>();
         MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
         ByteBuffer buf = ByteBuffer.allocate(16 * 16 * 4);
@@ -442,7 +445,7 @@ class TextureOverhaulAuditTest {
 
     @Test
     void legacy3dFlatExclusionsAreUnreferencedByLayer0Models() throws IOException {
-        assertEquals(40, LEGACY_3D_FLAT_EXCLUSIONS.size(), "Expected exactly 40 legacy 3D flat exclusions");
+        assertEquals(42, LEGACY_3D_FLAT_EXCLUSIONS.size(), "Expected exactly 42 legacy 3D flat exclusions");
         Set<String> layer0Refs = new HashSet<>();
         try (Stream<Path> stream = Files.list(MODELS_ITEM_DIR)) {
             for (Path modelPath : stream.filter(p -> p.getFileName().toString().endsWith(".json")).toList()) {

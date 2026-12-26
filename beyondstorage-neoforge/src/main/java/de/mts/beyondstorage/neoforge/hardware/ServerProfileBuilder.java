@@ -88,14 +88,16 @@ public final class ServerProfileBuilder {
                     Math.max(0, stats.coolingCapacityHu()),
                     fe
             ));
-            case POWER -> Optional.of(RackModuleSpec.power(
-                    moduleId,
-                    heightU,
-                    Math.max(0L, stats.energyCapacityFe()),
-                    Math.max(0L, stats.energyIoPerTick()),
-                    idleHeat,
-                    maxHeat
-            ));
+            case POWER -> Optional.of(stats.creativePower()
+                    ? RackModuleSpec.creativePower(moduleId, heightU)
+                    : RackModuleSpec.power(
+                            moduleId,
+                            heightU,
+                            Math.max(0L, stats.energyCapacityFe()),
+                            Math.max(0L, stats.energyIoPerTick()),
+                            idleHeat,
+                            maxHeat
+                    ));
             default -> Optional.empty();
         };
     }

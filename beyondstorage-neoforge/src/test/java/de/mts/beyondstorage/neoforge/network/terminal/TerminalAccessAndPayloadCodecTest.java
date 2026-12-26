@@ -129,6 +129,18 @@ class TerminalAccessAndPayloadCodecTest {
         assertEquals(topology, TerminalTopologyDeltaPayload.STREAM_CODEC.decode(tBuf));
         assertEquals(0, tBuf.readableBytes());
 
+        TerminalTopologyDeltaPayload creativeTopology = new TerminalTopologyDeltaPayload(
+                header, 4, 16, 2, 1, 1, 0, 0, 0, 0,
+                0L, 64_000L, 50_000L, 0L, 0L, false, Long.MAX_VALUE,
+                topology.racks(), topology.subnets(), true
+        );
+        RegistryFriendlyByteBuf ctBuf = newRegBuf();
+        TerminalTopologyDeltaPayload.STREAM_CODEC.encode(ctBuf, creativeTopology);
+        TerminalTopologyDeltaPayload decodedCreative = TerminalTopologyDeltaPayload.STREAM_CODEC.decode(ctBuf);
+        assertEquals(creativeTopology, decodedCreative);
+        assertTrue(decodedCreative.creativePowered());
+        assertEquals(0, ctBuf.readableBytes());
+
         TerminalRecipesDeltaPayload recipes = new TerminalRecipesDeltaPayload(
                 header,
                 List.of(new TerminalRecipesDeltaPayload.RecipeView(

@@ -55,7 +55,8 @@ public record RackTelemetryPayload(
         long totalFluidCapacity,
         boolean activeCoolingTower,
         int pulloutMask,
-        int openDrawerBaseU
+        int openDrawerBaseU,
+        boolean creativePowered
 ) implements CustomPacketPayload {
     public RackTelemetryPayload(
             BlockPos rackPos,
@@ -101,7 +102,7 @@ public record RackTelemetryPayload(
                 totalBandwidthPerTick, usedBandwidthSubUnits, totalFeDemand, netFeDelta,
                 totalUpsStoredFe, totalUpsCapacityFe, upsDischarging, autonomyTicks,
                 totalItemUsed, totalItemCapacity, totalFluidUsed, totalFluidCapacity, false,
-                0, -1
+                0, -1, false
         );
     }
 
@@ -150,7 +151,58 @@ public record RackTelemetryPayload(
                 totalBandwidthPerTick, usedBandwidthSubUnits, totalFeDemand, netFeDelta,
                 totalUpsStoredFe, totalUpsCapacityFe, upsDischarging, autonomyTicks,
                 totalItemUsed, totalItemCapacity, totalFluidUsed, totalFluidCapacity, activeCoolingTower,
-                0, -1
+                0, -1, false
+        );
+    }
+
+    public RackTelemetryPayload(
+            BlockPos rackPos,
+            long networkId,
+            long rackId,
+            boolean anchorHost,
+            int occupiedMask,
+            boolean powered,
+            boolean hasPortDeficit,
+            int idleHeatHu,
+            int currentHeatHu,
+            int maxHeatHu,
+            int internalCoolingHu,
+            int externalCoolingHu,
+            boolean hasCoolingTower,
+            byte coolingMode,
+            int efficiencyPercent,
+            List<RackModuleUiEntry> modules,
+            int rackCount,
+            int totalPortsUsed,
+            int totalPortsProvided,
+            int rackLinkPorts,
+            int serverPorts,
+            int externalNodePorts,
+            long totalBandwidthPerTick,
+            long usedBandwidthSubUnits,
+            long totalFeDemand,
+            long netFeDelta,
+            long totalUpsStoredFe,
+            long totalUpsCapacityFe,
+            boolean upsDischarging,
+            long autonomyTicks,
+            long totalItemUsed,
+            long totalItemCapacity,
+            long totalFluidUsed,
+            long totalFluidCapacity,
+            boolean activeCoolingTower,
+            int pulloutMask,
+            int openDrawerBaseU
+    ) {
+        this(
+                rackPos, networkId, rackId, anchorHost, occupiedMask, powered, hasPortDeficit,
+                idleHeatHu, currentHeatHu, maxHeatHu, internalCoolingHu, externalCoolingHu,
+                hasCoolingTower, coolingMode, efficiencyPercent, modules, rackCount,
+                totalPortsUsed, totalPortsProvided, rackLinkPorts, serverPorts, externalNodePorts,
+                totalBandwidthPerTick, usedBandwidthSubUnits, totalFeDemand, netFeDelta,
+                totalUpsStoredFe, totalUpsCapacityFe, upsDischarging, autonomyTicks,
+                totalItemUsed, totalItemCapacity, totalFluidUsed, totalFluidCapacity, activeCoolingTower,
+                pulloutMask, openDrawerBaseU, false
         );
     }
 
@@ -167,7 +219,8 @@ public record RackTelemetryPayload(
                 this.totalBandwidthPerTick, this.usedBandwidthSubUnits, this.totalFeDemand,
                 this.netFeDelta, this.totalUpsStoredFe, this.totalUpsCapacityFe, this.upsDischarging,
                 this.autonomyTicks, this.totalItemUsed, this.totalItemCapacity, this.totalFluidUsed,
-                this.totalFluidCapacity, this.activeCoolingTower, nextPulloutMask, nextOpenDrawerBaseU
+                this.totalFluidCapacity, this.activeCoolingTower, nextPulloutMask, nextOpenDrawerBaseU,
+                this.creativePowered
         );
     }
 
@@ -244,6 +297,7 @@ public record RackTelemetryPayload(
         buf.writeBoolean(p.activeCoolingTower);
         buf.writeVarInt(p.pulloutMask);
         buf.writeVarInt(p.openDrawerBaseU);
+        buf.writeBoolean(p.creativePowered);
     }
 
     public static RackTelemetryPayload decode(FriendlyByteBuf buf) {
@@ -293,6 +347,7 @@ public record RackTelemetryPayload(
         boolean activeCoolingTower = buf.readBoolean();
         int pulloutMask = buf.readVarInt();
         int openDrawerBaseU = buf.readVarInt();
+        boolean creativePowered = buf.readBoolean();
 
         return new RackTelemetryPayload(
                 rackPos,
@@ -331,7 +386,8 @@ public record RackTelemetryPayload(
                 totalFluidCapacity,
                 activeCoolingTower,
                 pulloutMask,
-                openDrawerBaseU
+                openDrawerBaseU,
+                creativePowered
         );
     }
 }

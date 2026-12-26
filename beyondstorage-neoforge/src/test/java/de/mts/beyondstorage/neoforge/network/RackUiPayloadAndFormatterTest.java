@@ -191,4 +191,29 @@ class RackUiPayloadAndFormatterTest {
         assertEquals(16, decoded.modules().size());
         assertTrue(encodedBytes < 2_048, "Expected compact 16U telemetry payload (<2048 B), got " + encodedBytes + " B");
     }
+
+    @Test
+    void creativePowerFlagRoundTripsInEntryAndTelemetryPayload() {
+        RackModuleUiEntry creativeEntry = new RackModuleUiEntry(
+                0, 8, RackModuleKind.POWER, ServerFrontVariant.NONE,
+                UiTokens.STATUS_CODE_VIOLET, "UPS", "Creative Power Module 8U", "∞ FE/t",
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0L, 0, 0L, 0, 0, 0, 0L, 0L, 0L, 0L, 0L, true
+        );
+        RackTelemetryPayload original = new RackTelemetryPayload(
+                new BlockPos(1, 2, 3), 99L, 4L, true, 0xFF, true, false,
+                0, 0, 0, 0, 0, false, CoolingMode.OFF, 100, List.of(creativeEntry),
+                1, 0, 0, 0, 0, 0, 0L, 0L, 1_000_000L, 0L, 0L, 0L, false, Long.MAX_VALUE,
+                0L, 0L, 0L, 0L, false, 0, -1, true
+        );
+        RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        RackTelemetryPayload.STREAM_CODEC.encode(buf, original);
+        RackTelemetryPayload decoded = RackTelemetryPayload.STREAM_CODEC.decode(buf);
+        buf.release();
+
+        assertEquals(original, decoded);
+        assertTrue(decoded.creativePowered());
+        assertTrue(decoded.modules().getFirst().creativePower());
+        assertEquals(decoded, decoded.withTopLoaderState(0, -1));
+        assertTrue(decoded.withTopLoaderState(1, 0).creativePowered());
+    }
 }

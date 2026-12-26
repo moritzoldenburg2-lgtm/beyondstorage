@@ -418,14 +418,15 @@ public record HardwareDefinition(
             int idleHeatHu,
             int loadHeatHu,
             int driveBandwidthPerTick,
-            int fanCoolingHu
+            int fanCoolingHu,
+            boolean creativePower
     ) {
         public static final Stats EMPTY = new Stats(
                 0, 0, 0, false, 0L,
                 0, 0L, 0L, Optional.empty(), 0L,
                 0, 0, 0, 0L, 0L,
                 0, 0, 0, 0, 0,
-                0, 0
+                0, 0, false
         );
 
         public Stats(
@@ -454,7 +455,38 @@ public record HardwareDefinition(
                     gpuBatchFactor, gpuGcuPerSec, gpuMaxNodes, driveKind, driveCapacity,
                     portsProvided, bandwidthPerTick, coolingCapacityHu, energyCapacityFe, energyIoPerTick,
                     chunkRadius, extractorMbPerSec, fePerTick, idleHeatHu, loadHeatHu,
-                    0, 0);
+                    0, 0, false);
+        }
+
+        public Stats(
+                int heightU,
+                int cores,
+                int clockMhz,
+                boolean highClock,
+                long ramMb,
+                int gpuBatchFactor,
+                long gpuGcuPerSec,
+                long gpuMaxNodes,
+                Optional<String> driveKind,
+                long driveCapacity,
+                int portsProvided,
+                int bandwidthPerTick,
+                int coolingCapacityHu,
+                long energyCapacityFe,
+                long energyIoPerTick,
+                int chunkRadius,
+                int extractorMbPerSec,
+                int fePerTick,
+                int idleHeatHu,
+                int loadHeatHu,
+                int driveBandwidthPerTick,
+                int fanCoolingHu
+        ) {
+            this(heightU, cores, clockMhz, highClock, ramMb,
+                    gpuBatchFactor, gpuGcuPerSec, gpuMaxNodes, driveKind, driveCapacity,
+                    portsProvided, bandwidthPerTick, coolingCapacityHu, energyCapacityFe, energyIoPerTick,
+                    chunkRadius, extractorMbPerSec, fePerTick, idleHeatHu, loadHeatHu,
+                    driveBandwidthPerTick, fanCoolingHu, false);
         }
 
         private record PartA(
@@ -495,7 +527,8 @@ public record HardwareDefinition(
                 int idleHeatHu,
                 int loadHeatHu,
                 int driveBandwidthPerTick,
-                int fanCoolingHu
+                int fanCoolingHu,
+                boolean creativePower
         ) {
             static final MapCodec<PartB> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                     Codec.INT.optionalFieldOf("ports_provided", 0).forGetter(PartB::portsProvided),
@@ -509,7 +542,8 @@ public record HardwareDefinition(
                     Codec.INT.optionalFieldOf("idle_heat_hu", 0).forGetter(PartB::idleHeatHu),
                     Codec.INT.optionalFieldOf("load_heat_hu", 0).forGetter(PartB::loadHeatHu),
                     Codec.INT.optionalFieldOf("drive_bandwidth_per_tick", 0).forGetter(PartB::driveBandwidthPerTick),
-                    Codec.INT.optionalFieldOf("fan_cooling_hu", 0).forGetter(PartB::fanCoolingHu)
+                    Codec.INT.optionalFieldOf("fan_cooling_hu", 0).forGetter(PartB::fanCoolingHu),
+                    Codec.BOOL.optionalFieldOf("creative_power", false).forGetter(PartB::creativePower)
             ).apply(instance, PartB::new));
         }
 
@@ -521,14 +555,14 @@ public record HardwareDefinition(
                 PartB.MAP_CODEC.forGetter(s -> new PartB(
                         s.portsProvided, s.bandwidthPerTick, s.coolingCapacityHu, s.energyCapacityFe,
                         s.energyIoPerTick, s.chunkRadius, s.extractorMbPerSec, s.fePerTick, s.idleHeatHu, s.loadHeatHu,
-                        s.driveBandwidthPerTick, s.fanCoolingHu
+                        s.driveBandwidthPerTick, s.fanCoolingHu, s.creativePower
                 ))
         ).apply(instance, (a, b) -> new Stats(
                 a.heightU, a.cores, a.clockMhz, a.highClock, a.ramMb,
                 a.gpuBatchFactor, a.gpuGcuPerSec, a.gpuMaxNodes, a.driveKind, a.driveCapacity,
                 b.portsProvided, b.bandwidthPerTick, b.coolingCapacityHu, b.energyCapacityFe,
                 b.energyIoPerTick, b.chunkRadius, b.extractorMbPerSec, b.fePerTick, b.idleHeatHu, b.loadHeatHu,
-                b.driveBandwidthPerTick, b.fanCoolingHu
+                b.driveBandwidthPerTick, b.fanCoolingHu, b.creativePower
         )));
 
         public Stats {

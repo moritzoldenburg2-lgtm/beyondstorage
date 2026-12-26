@@ -1028,6 +1028,41 @@ class HardwareProfileValidatorTest {
         assertEquals(40, ok.profile().orElseThrow().totalPcieLanes());
     }
 
+    @Test
+    void buildsSimpleRackSpecsFor16uUpsAndCreative8uPowerModules() {
+        HardwareDefinition ups16 = new HardwareDefinition(
+                id("power_module_16u"), "power",
+                HardwareDefinition.Compatibility.EMPTY, HardwareDefinition.Slots.EMPTY,
+                HardwareDefinition.Synergy.DEFAULT, HardwareDefinition.Modifiers.DEFAULT,
+                new HardwareDefinition.Stats(16, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
+                        0, 0, 0, 1_024_000_000L, 2_048_000L, 0, 0, 0, 115, 230)
+        );
+        HardwareDefinition creative8 = new HardwareDefinition(
+                id("power_module_creative_8u"), "power",
+                HardwareDefinition.Compatibility.EMPTY, HardwareDefinition.Slots.EMPTY,
+                HardwareDefinition.Synergy.DEFAULT, HardwareDefinition.Modifiers.DEFAULT,
+                new HardwareDefinition.Stats(8, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
+                        0, 0, 0, 0L, 0L, 0, 0, 0, 0, 0, 0, 0, true)
+        );
+        HardwareLookup lookup = HardwareLookup.ofDefinitions(List.of(ups16, creative8));
+
+        var upsSpec = ServerProfileBuilder.buildSimpleRackModuleSpec(10L, id("power_module_16u"), lookup, ScalingSnapshot.DEFAULT)
+                .orElseThrow();
+        assertEquals(16, upsSpec.getHeightU());
+        assertEquals(1_024_000_000L, upsSpec.getEnergyCapacityFe());
+        assertEquals(2_048_000L, upsSpec.getEnergyIoPerTick());
+        assertFalse(upsSpec.isCreativePower());
+
+        var creativeSpec = ServerProfileBuilder.buildSimpleRackModuleSpec(11L, id("power_module_creative_8u"), lookup, ScalingSnapshot.DEFAULT)
+                .orElseThrow();
+        assertEquals(8, creativeSpec.getHeightU());
+        assertTrue(creativeSpec.isCreativePower());
+        assertEquals(0, creativeSpec.getIdleHeatHu());
+        assertEquals(0, creativeSpec.getMaxHeatHu());
+        assertEquals(0, creativeSpec.getFePerTick());
+        assertEquals(0L, creativeSpec.getEnergyCapacityFe());
+    }
+
     private static HardwareDefinition boardWithLanes(
             String name, int minU, Optional<String> reqTag, List<String> sockets, String memType, String slotType,
             int cpuSockets, int ramSlots, int expSlots, int onboardDrives, int maxGpus, int pcieLanes,

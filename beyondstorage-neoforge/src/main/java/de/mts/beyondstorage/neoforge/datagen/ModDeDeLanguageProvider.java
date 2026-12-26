@@ -619,6 +619,11 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.bench.bp_status_craft_failed", "Auftrag fehlgeschlagen");
         add("beyondstorage.ui.bench.bp_status_save_invalid", "Gültiger Server nötig");
         add("beyondstorage.ui.bench.bp_status_save_limit", "Bauplan-Limit (64)");
+
+        // Addon: 16U UPS & 8U Creative Power Module
+        add("beyondstorage.ui.rack.badge_creative", "KREATIV-STROM");
+        add("beyondstorage.ui.power.infinite", "UNENDLICH");
+        add("beyondstorage.tooltip.power.creative_infinite", "KREATIV · UNENDLICH FE/t");
     }
 
     private static String translateItem(String path) {
@@ -651,6 +656,8 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
             case "power_module_2u" -> "USV-Modul 2U";
             case "power_module_4u" -> "USV-Modul 4U";
             case "power_module_8u" -> "USV-Modul 8U";
+            case "power_module_16u" -> "16U Power-Modul (USV)";
+            case "power_module_creative_8u" -> "8U Creative Power-Modul";
             case "network_tablet" -> "Netzwerk-Tablet";
             case "bezel_proline" -> "ProLine-Blende";
             case "bezel_poweredge" -> "PowerEdge-Blende";

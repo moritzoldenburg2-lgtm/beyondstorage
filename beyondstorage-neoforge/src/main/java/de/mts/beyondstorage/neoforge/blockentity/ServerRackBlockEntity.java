@@ -483,7 +483,9 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         if (data.serverHardware() != null) {
             baseCopy.set(ModDataComponents.SERVER_HARDWARE.get(), data.serverHardware());
         }
-        if (data.energyStoredFe() > 0L || baseCopy.has(ModDataComponents.ENERGY_STORED.get())) {
+        if ("power_module_creative_8u".equals(data.itemId().getPath())) {
+            baseCopy.remove(ModDataComponents.ENERGY_STORED.get());
+        } else if (data.energyStoredFe() > 0L || baseCopy.has(ModDataComponents.ENERGY_STORED.get())) {
             baseCopy.set(ModDataComponents.ENERGY_STORED.get(), Math.max(0L, data.energyStoredFe()));
         }
         return baseCopy;

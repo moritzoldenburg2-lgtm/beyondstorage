@@ -10,6 +10,7 @@ public final class PowerGridState {
     private long lastNetDeltaFe;
     private boolean dischargingUps;
     private boolean powered = true;
+    private boolean creativePowered;
 
     public void configureUps(long totalCapacityFe, long totalIoPerTick) {
         this.totalCapacityFe = Math.max(0L, totalCapacityFe);
@@ -30,11 +31,30 @@ public final class PowerGridState {
     }
 
     /**
-     * Advances power balance by one tick.
+     * Advances power balance by one tick without creative power.
      *
      * @return {@code true} if the full {@code totalDemandFe} was met (or demand is zero).
      */
     public boolean stepTick(long externalInputFe, long totalDemandFe) {
+        return stepTick(externalInputFe, totalDemandFe, false);
+    }
+
+    /**
+     * Advances power balance by one tick, optionally driven by an infinite creative power module.
+     *
+     * @return {@code true} if the full {@code totalDemandFe} was met (or demand is zero / creative power active).
+     */
+    public boolean stepTick(long externalInputFe, long totalDemandFe, boolean creativePower) {
+        if (creativePower) {
+            this.creativePowered = true;
+            this.powered = true;
+            this.dischargingUps = false;
+            this.lastNetDeltaFe = 0L;
+            this.storedFe = this.totalCapacityFe;
+            return true;
+        }
+
+        this.creativePowered = false;
         long input = Math.max(0L, externalInputFe);
         long demand = Math.max(0L, totalDemandFe);
 
@@ -67,7 +87,7 @@ public final class PowerGridState {
     }
 
     public long getAutonomyTicks(long currentDemandFe) {
-        if (currentDemandFe <= 0L) {
+        if (this.creativePowered || currentDemandFe <= 0L) {
             return Long.MAX_VALUE;
         }
         return this.storedFe / currentDemandFe;
@@ -95,5 +115,9 @@ public final class PowerGridState {
 
     public boolean isPowered() {
         return this.powered;
+    }
+
+    public boolean isCreativePowered() {
+        return this.creativePowered;
     }
 }

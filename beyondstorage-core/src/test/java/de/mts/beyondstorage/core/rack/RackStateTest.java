@@ -163,4 +163,41 @@ class RackStateTest {
         assertSame(kvm, rack.removeAt(3));
         assertNull(rack.getModuleAt(3));
     }
+
+    @Test
+    void fullHeight16uPowerModulePlacementAndRemoval() {
+        assertEquals(CoreConstants.RACK_FULL_MASK, RackState.spanMask(0, 16));
+        assertEquals(0xFFFF, RackState.spanMask(0, 16));
+
+        RackState rack = new RackState(10L);
+        assertEquals(0, rack.findFirstFit(16));
+        assertTrue(rack.canPlace(0, 16));
+
+        RackModuleSpec blocker = RackModuleSpec.router(99L, 1, 1, 5, 5, 10);
+        assertTrue(rack.place(5, blocker));
+        assertEquals(-1, rack.findFirstFit(16));
+        assertFalse(rack.canPlace(0, 16));
+        assertSame(blocker, rack.removeAt(5));
+
+        RackModuleSpec power16u = RackModuleSpec.power(100L, 16, 1_024_000_000L, 2_048_000L, 115, 230);
+        assertFalse(power16u.isCreativePower());
+        assertTrue(rack.place(0, power16u));
+        assertEquals(0xFFFF, rack.getOccupiedMask());
+        assertTrue(rack.isFull());
+        assertEquals(-1, rack.findFirstFit(1));
+        assertEquals(-1, rack.findFirstFit(16));
+        for (int u = 0; u < 16; u++) {
+            assertSame(power16u, rack.getModuleAt(u));
+            assertEquals(0, rack.getBaseUAt(u));
+        }
+
+        assertSame(power16u, rack.removeAt(7));
+        assertEquals(0, rack.getOccupiedMask());
+        assertEquals(0, rack.getModuleCount());
+        assertFalse(rack.isFull());
+        for (int u = 0; u < 16; u++) {
+            assertNull(rack.getModuleAt(u));
+            assertEquals(-1, rack.getBaseUAt(u));
+        }
+    }
 }

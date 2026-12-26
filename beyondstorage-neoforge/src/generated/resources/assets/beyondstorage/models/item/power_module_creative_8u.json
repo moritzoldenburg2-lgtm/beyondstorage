@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_module_8u",
+  "textures": {
+    "front": "beyondstorage:item/module/power_module_creative_8u",
+    "particle": "beyondstorage:item/module/power_module_creative_8u"
+  }
+}

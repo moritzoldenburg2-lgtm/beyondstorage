@@ -139,7 +139,7 @@ public final class ModModelProvider extends ModelProvider {
         blockModels.createAirLikeBlock(ModFluids.DOPED_PHOTONIC_FLUID_BLOCK.get(), WATER_STILL);
         blockModels.createAirLikeBlock(ModFluids.DIELECTRIC_COOLANT_BLOCK.get(), WATER_STILL);
 
-        // 7. 3D Hardware Item Models (40 items: 13 switches/router, 4 cooling/power, 9 chassis, 4 servers, 10 bezels)
+        // 7. 3D Hardware Item Models (42 items: 13 switches/router, 6 cooling/power, 9 chassis, 4 servers, 10 bezels)
         Set<Item> custom3dItems = Set.of(
                 // 13 switches & router
                 ModItems.SWITCH_A_T1.get(), ModItems.SWITCH_A_T2.get(), ModItems.SWITCH_A_T3.get(),
@@ -147,9 +147,10 @@ public final class ModModelProvider extends ModelProvider {
                 ModItems.SWITCH_B_T1.get(), ModItems.SWITCH_B_T2.get(), ModItems.SWITCH_B_T3.get(),
                 ModItems.SWITCH_B_T4.get(), ModItems.SWITCH_B_T5.get(), ModItems.SWITCH_B_T6.get(),
                 ModItems.ROUTER_MODULE.get(),
-                // 4 cooling & power modules
+                // 6 cooling & power modules
                 ModItems.COOLING_MODULE_2U.get(),
                 ModItems.POWER_MODULE_2U.get(), ModItems.POWER_MODULE_4U.get(), ModItems.POWER_MODULE_8U.get(),
+                ModItems.POWER_MODULE_16U.get(), ModItems.POWER_MODULE_CREATIVE_8U.get(),
                 // 9 hollow chassis
                 ModItems.CHASSIS_1U.get(), ModItems.CHASSIS_2U.get(), ModItems.CHASSIS_3U.get(), ModItems.CHASSIS_4U.get(),
                 ModItems.CHASSIS_2U_SXM.get(), ModItems.CHASSIS_3U_SXM.get(), ModItems.CHASSIS_4U_SXM.get(),
@@ -1038,14 +1039,18 @@ public final class ModModelProvider extends ModelProvider {
         Identifier template2u = id("item/template_module_2u");
         Identifier template4u = id("item/template_module_4u");
         Identifier template8u = id("item/template_module_8u");
+        Identifier template16u = id("item/template_module_16u");
         itemModels.modelOutput.accept(template2u, () -> buildModuleTemplate(5.5, 10.5));
         itemModels.modelOutput.accept(template4u, () -> buildModuleTemplate(3.5, 12.5));
         itemModels.modelOutput.accept(template8u, () -> buildModuleTemplate(1.0, 15.0));
+        itemModels.modelOutput.accept(template16u, () -> buildModuleTemplate(0.0, 16.0));
 
         registerModuleChild(itemModels, ModItems.COOLING_MODULE_2U, template2u);
         registerModuleChild(itemModels, ModItems.POWER_MODULE_2U, template2u);
         registerModuleChild(itemModels, ModItems.POWER_MODULE_4U, template4u);
         registerModuleChild(itemModels, ModItems.POWER_MODULE_8U, template8u);
+        registerModuleChild(itemModels, ModItems.POWER_MODULE_16U, template16u);
+        registerModuleChild(itemModels, ModItems.POWER_MODULE_CREATIVE_8U, template8u);
     }
 
     private void registerModuleChild(

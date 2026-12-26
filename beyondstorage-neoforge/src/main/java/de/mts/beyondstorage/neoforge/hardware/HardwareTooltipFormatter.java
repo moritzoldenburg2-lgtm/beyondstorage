@@ -815,6 +815,18 @@ public final class HardwareTooltipFormatter {
 
     private static void formatPower(HardwareDefinition def, long storedEnergyFe, Translator tr, List<TooltipLine> lines) {
         HardwareDefinition.Stats s = def.stats();
+        if (s.creativePower()) {
+            lines.add(new TooltipLine(List.of(
+                    new StyledSpan(s.heightU() + "U · ", UiTokens.TEXT_SECONDARY),
+                    new StyledSpan(tr.translate("beyondstorage.tooltip.power.creative_infinite"), UiTokens.CREATIVE_VIOLET)
+            )));
+            lines.add(TooltipLine.labeled(
+                    tr.translate("beyondstorage.tooltip.label.heat"),
+                    "0 HU",
+                    UiTokens.STATUS_EMERALD
+            ));
+            return;
+        }
         lines.add(new TooltipLine(List.of(
                 new StyledSpan(s.heightU() + "U · " + tr.translate("beyondstorage.tooltip.label.capacity") + ": ", UiTokens.TEXT_SECONDARY),
                 new StyledSpan(UiNumberFormatter.formatFe(s.energyCapacityFe()), UiTokens.ACCENT_CYAN),

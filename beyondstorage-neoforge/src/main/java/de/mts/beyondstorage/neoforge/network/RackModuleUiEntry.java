@@ -33,9 +33,51 @@ public record RackModuleUiEntry(
         long driveTotalCapacity,
         long upsStoredFe,
         long upsCapacityFe,
-        long upsIoPerTick
+        long upsIoPerTick,
+        boolean creativePower
 ) {
     private static final int MAX_STRING_LEN = 128;
+
+    public RackModuleUiEntry(
+            int baseU,
+            int heightU,
+            byte moduleKind,
+            byte frontVariant,
+            byte statusColor,
+            String typeTag,
+            String displayName,
+            String shortMetric,
+            int fePerTick,
+            int currentHeatHu,
+            int maxHeatHu,
+            int coolingCapacityHu,
+            int portsProvided,
+            int portsUsedOrConsumed,
+            int bandwidthPerTick,
+            int cores,
+            int clockMhz,
+            long ramMb,
+            int gpuBatchFactor,
+            long gpuGcuPerSec,
+            int activeDriveBays,
+            int maxDriveBays,
+            int driveFillPercent,
+            long driveUsedAmount,
+            long driveTotalCapacity,
+            long upsStoredFe,
+            long upsCapacityFe,
+            long upsIoPerTick
+    ) {
+        this(
+                baseU, heightU, moduleKind, frontVariant, statusColor,
+                typeTag, displayName, shortMetric, fePerTick, currentHeatHu,
+                maxHeatHu, coolingCapacityHu, portsProvided, portsUsedOrConsumed,
+                bandwidthPerTick, cores, clockMhz, ramMb, gpuBatchFactor,
+                gpuGcuPerSec, activeDriveBays, maxDriveBays, driveFillPercent,
+                driveUsedAmount, driveTotalCapacity, upsStoredFe, upsCapacityFe,
+                upsIoPerTick, false
+        );
+    }
 
     public RackModuleUiEntry {
         typeTag = (typeTag == null) ? "" : typeTag;
@@ -72,6 +114,7 @@ public record RackModuleUiEntry(
         buf.writeVarLong(entry.upsStoredFe);
         buf.writeVarLong(entry.upsCapacityFe);
         buf.writeVarLong(entry.upsIoPerTick);
+        buf.writeBoolean(entry.creativePower);
     }
 
     public static RackModuleUiEntry decode(FriendlyByteBuf buf) {
@@ -103,7 +146,8 @@ public record RackModuleUiEntry(
                 buf.readVarLong(),
                 buf.readVarLong(),
                 buf.readVarLong(),
-                buf.readVarLong()
+                buf.readVarLong(),
+                buf.readBoolean()
         );
     }
 }

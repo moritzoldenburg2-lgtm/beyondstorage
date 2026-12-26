@@ -68,6 +68,7 @@ public final class NetworkState {
     private int totalPortsUsed;
     private long totalUpsCapacityFe;
     private long totalUpsIoPerTick;
+    private boolean hasCreativePower;
 
     private long revision;
 
@@ -331,12 +332,14 @@ public final class NetworkState {
         boolean changed = refreshTopologyIfNeeded();
 
         boolean prevPowered = this.powerGrid.isPowered();
+        boolean prevCreative = this.powerGrid.isCreativePowered();
         long prevStoredFe = this.powerGrid.getStoredFe();
         long prevNetDeltaFe = this.powerGrid.getLastNetDeltaFe();
 
         long activeFeDemand = saturatingAdd(this.baseTopologyFeDemand, this.researchManager.getActiveResearchFePerTick());
-        boolean powered = this.powerGrid.stepTick(externalFeInput, activeFeDemand);
+        boolean powered = this.powerGrid.stepTick(externalFeInput, activeFeDemand, this.hasCreativePower);
         if (powered != prevPowered
+                || this.powerGrid.isCreativePowered() != prevCreative
                 || this.powerGrid.getStoredFe() != prevStoredFe
                 || this.powerGrid.getLastNetDeltaFe() != prevNetDeltaFe) {
             changed = true;
@@ -601,6 +604,11 @@ public final class NetworkState {
         return this.totalUpsIoPerTick;
     }
 
+    public boolean hasCreativePower() {
+        refreshTopologyIfNeeded();
+        return this.hasCreativePower;
+    }
+
     public long getRevision() {
         return this.revision;
     }
@@ -628,6 +636,7 @@ public final class NetworkState {
         int portsUsed = this.rackLinkPorts + this.gateCount + this.terminalCount + this.accessPointCount + this.researchBayCount + eCount;
         long upsCap = 0L;
         long upsIo = 0L;
+        boolean creativePower = false;
 
         int highClockCores = 0;
         int bestHighClockStep = 0;
@@ -660,6 +669,9 @@ public final class NetworkState {
                 } else if (kind == RackModuleKind.POWER) {
                     upsCap = saturatingAdd(upsCap, mod.getEnergyCapacityFe());
                     upsIo = saturatingAdd(upsIo, mod.getEnergyIoPerTick());
+                    if (mod.isCreativePower()) {
+                        creativePower = true;
+                    }
                 } else if (kind == RackModuleKind.SERVER && mod.getMaxStorageBwUnitsPerTick() > 0L) {
                     this.storagePool.configureServerBandwidth(mod.getModuleId(), mod.getMaxStorageBwUnitsPerTick());
                 }
@@ -699,6 +711,7 @@ public final class NetworkState {
         this.totalPortsUsed = portsUsed;
         this.totalUpsCapacityFe = upsCap;
         this.totalUpsIoPerTick = upsIo;
+        this.hasCreativePower = creativePower;
         this.powerGrid.configureUps(upsCap, upsIo);
         this.bandwidthPool.configureTotalBwPerTick(bwPerTick);
         this.computePool.reconfigureTotals(

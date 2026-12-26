@@ -34,8 +34,38 @@ public record TerminalTopologyDeltaPayload(
         boolean upsDischarging,
         long autonomyTicks,
         List<RackHealthView> racks,
-        List<SubnetView> subnets
+        List<SubnetView> subnets,
+        boolean creativePowered
 ) implements CustomPacketPayload {
+    public TerminalTopologyDeltaPayload(
+            TerminalHeaderSnapshot header,
+            int portsUsed,
+            int portsProvided,
+            int rackLinkPorts,
+            int serverPorts,
+            int gateCount,
+            int terminalCount,
+            int accessPointCount,
+            int extractorCount,
+            int researchBayCount,
+            long currentBwSubUnits,
+            long maxBwSubUnits,
+            long feDemandPerTick,
+            long storedFe,
+            long upsCapacityFe,
+            boolean upsDischarging,
+            long autonomyTicks,
+            List<RackHealthView> racks,
+            List<SubnetView> subnets
+    ) {
+        this(
+                header, portsUsed, portsProvided, rackLinkPorts, serverPorts,
+                gateCount, terminalCount, accessPointCount, extractorCount, researchBayCount,
+                currentBwSubUnits, maxBwSubUnits, feDemandPerTick, storedFe, upsCapacityFe,
+                upsDischarging, autonomyTicks, racks, subnets, false
+        );
+    }
+
     public static final int MAX_RACKS = 256;
     public static final int MAX_SUBNETS = 128;
 
@@ -211,6 +241,7 @@ public record TerminalTopologyDeltaPayload(
         for (SubnetView s : p.subnets) {
             SubnetView.encode(buf, s);
         }
+        buf.writeBoolean(p.creativePowered);
     }
 
     private static TerminalTopologyDeltaPayload decode(RegistryFriendlyByteBuf buf) {
@@ -241,11 +272,12 @@ public record TerminalTopologyDeltaPayload(
         for (int i = 0; i < subCount; i++) {
             subnets.add(SubnetView.decode(buf));
         }
+        boolean creativePowered = buf.readBoolean();
         return new TerminalTopologyDeltaPayload(
                 header, portsUsed, portsProvided, rackLink, serverPorts,
                 gateCount, termCount, apCount, extCount, resCount,
                 curBw, maxBw, feDemand, storedFe, upsCap, upsDischarging, autonomy,
-                racks, subnets
+                racks, subnets, creativePowered
         );
     }
 

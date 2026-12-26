@@ -2065,7 +2065,10 @@ public final class BeyondStorageRuntimeManager {
                     pool.getTotalCapacity(ResourceKind.ITEM),
                     pool.getTotalUsed(ResourceKind.FLUID),
                     pool.getTotalCapacity(ResourceKind.FLUID),
-                    rack.hasCoolingTower() && rack.getExternalAirCoolingHu() > CoreConstants.COOLING_TOWER_AIR_HU
+                    rack.hasCoolingTower() && rack.getExternalAirCoolingHu() > CoreConstants.COOLING_TOWER_AIR_HU,
+                    0,
+                    -1,
+                    power.isCreativePowered()
             );
         });
         return (payload != null) ? payload : buildOfflineRackPayload(blockPos, localRackId, localModules);
@@ -3162,7 +3165,8 @@ public final class BeyondStorageRuntimeManager {
                     power.isDischargingUps(),
                     power.getAutonomyTicks(feDemand),
                     racks,
-                    subnets
+                    subnets,
+                    power.isCreativePowered()
             );
         });
         return (payload != null) ? payload : new de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload(
@@ -3459,12 +3463,17 @@ public final class BeyondStorageRuntimeManager {
                 ? (int) Math.clamp(Math.round(((double) driveUsed / (double) driveCap) * 100.0), 0L, 100L)
                 : 0;
 
+        boolean creativePower = (kind == RackModuleKind.POWER && spec.isCreativePower());
         String typeTag = resolveTypeTag(kind, stack);
-        byte statusColor = resolveModuleStatus(kind, powered, throttled, hasPortDeficit, upsDischarging, coolingCap, upsStored);
-        String shortMetric = formatShortMetric(
-                kind, spec.getHeightU(), cores, ramMb, driveFillPercent, activeDriveBays,
-                portsProvided, bw, coolingCap, powered, upsStored, upsCap
-        );
+        byte statusColor = creativePower
+                ? UiTokens.STATUS_CODE_VIOLET
+                : resolveModuleStatus(kind, powered, throttled, hasPortDeficit, upsDischarging, coolingCap, upsStored);
+        String shortMetric = creativePower
+                ? "∞ FE/t"
+                : formatShortMetric(
+                        kind, spec.getHeightU(), cores, ramMb, driveFillPercent, activeDriveBays,
+                        portsProvided, bw, coolingCap, powered, upsStored, upsCap
+                );
 
         return new RackModuleUiEntry(
                 baseU,
@@ -3494,7 +3503,8 @@ public final class BeyondStorageRuntimeManager {
                 driveCap,
                 upsStored,
                 upsCap,
-                upsIo
+                upsIo,
+                creativePower
         );
     }
 

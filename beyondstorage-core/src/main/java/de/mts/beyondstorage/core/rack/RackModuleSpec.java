@@ -30,6 +30,7 @@ public final class RackModuleSpec {
     private final int storagePriority;
     private final long maxStorageBwUnitsPerTick;
     private final boolean pulloutCapable;
+    private final boolean creativePower;
 
     public RackModuleSpec(
             long moduleId,
@@ -67,6 +68,7 @@ public final class RackModuleSpec {
                 0,
                 0,
                 0L,
+                false,
                 false
         );
     }
@@ -108,6 +110,7 @@ public final class RackModuleSpec {
                 0,
                 0,
                 0L,
+                false,
                 false
         );
     }
@@ -133,6 +136,54 @@ public final class RackModuleSpec {
             int storagePriority,
             long maxStorageBwUnitsPerTick,
             boolean pulloutCapable
+    ) {
+        this(
+                moduleId,
+                kind,
+                frontVariant,
+                heightU,
+                portsProvided,
+                portsConsumed,
+                bandwidthPerTick,
+                idleHeatHu,
+                maxHeatHu,
+                coolingCapacityHu,
+                fePerTick,
+                energyCapacityFe,
+                energyIoPerTick,
+                partitionIds,
+                computeProfile,
+                chassisBaseHeatHu,
+                internalFanCoolingHu,
+                storagePriority,
+                maxStorageBwUnitsPerTick,
+                pulloutCapable,
+                false
+        );
+    }
+
+    public RackModuleSpec(
+            long moduleId,
+            byte kind,
+            byte frontVariant,
+            int heightU,
+            int portsProvided,
+            int portsConsumed,
+            int bandwidthPerTick,
+            int idleHeatHu,
+            int maxHeatHu,
+            int coolingCapacityHu,
+            int fePerTick,
+            long energyCapacityFe,
+            long energyIoPerTick,
+            long[] partitionIds,
+            ComputeProfile computeProfile,
+            int chassisBaseHeatHu,
+            int internalFanCoolingHu,
+            int storagePriority,
+            long maxStorageBwUnitsPerTick,
+            boolean pulloutCapable,
+            boolean creativePower
     ) {
         if (!RackModuleKind.isValid(kind)) {
             throw new IllegalArgumentException("Invalid RackModuleKind: " + kind);
@@ -196,6 +247,7 @@ public final class RackModuleSpec {
         this.storagePriority = Math.clamp(storagePriority, StoragePartition.MIN_PRIORITY, StoragePartition.MAX_PRIORITY);
         this.maxStorageBwUnitsPerTick = maxStorageBwUnitsPerTick;
         this.pulloutCapable = pulloutCapable;
+        this.creativePower = creativePower;
     }
 
     public static RackModuleSpec server(
@@ -383,6 +435,32 @@ public final class RackModuleSpec {
         );
     }
 
+    public static RackModuleSpec creativePower(long moduleId, int heightU) {
+        return new RackModuleSpec(
+                moduleId,
+                RackModuleKind.POWER,
+                ServerFrontVariant.NONE,
+                heightU,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0L,
+                0L,
+                EMPTY_LONG_ARRAY,
+                ComputeProfile.NONE,
+                0,
+                0,
+                0,
+                0L,
+                false,
+                true
+        );
+    }
+
     public static RackModuleSpec terminal(
             long moduleId,
             int heightU,
@@ -494,6 +572,10 @@ public final class RackModuleSpec {
 
     public boolean isPulloutCapable() {
         return this.pulloutCapable;
+    }
+
+    public boolean isCreativePower() {
+        return this.creativePower;
     }
 
     long[] rawPartitionIds() {

@@ -467,4 +467,61 @@ class NetworkInfrastructureTest {
         net.tick(450L, 2L);
         assertTrue(net.getPowerGrid().isPowered());
     }
+
+    @Test
+    void creativePower8uSustainsExtremeLoadCharges16uUpsAndHandsOverSeamlessly() {
+        NetworkState net = new NetworkState(42L);
+
+        RackState upsRack = new RackState(1L);
+        RackModuleSpec power16u = RackModuleSpec.power(201L, 16, 1_024_000_000L, 2_048_000L, 115, 230);
+        assertTrue(upsRack.place(0, power16u));
+
+        RackState creativeRack = new RackState(2L);
+        RackModuleSpec creative8u = RackModuleSpec.creativePower(202L, 8);
+        assertTrue(creative8u.isCreativePower());
+        assertEquals(8, creative8u.getHeightU());
+        assertEquals(0, creative8u.getIdleHeatHu());
+        assertEquals(0, creative8u.getMaxHeatHu());
+        assertEquals(0, creative8u.getFePerTick());
+        assertEquals(0L, creative8u.getEnergyCapacityFe());
+        assertTrue(creativeRack.place(0, creative8u));
+
+        RackState loadRack = new RackState(3L);
+        RackModuleSpec extremeLoad = RackModuleSpec.server(203L, ServerFrontVariant.COMPUTE, 4, 1, 0, 0, 10_000_000);
+        assertTrue(loadRack.place(0, extremeLoad));
+
+        net.addRack(upsRack);
+        net.addRack(creativeRack);
+        net.addRack(loadRack);
+
+        assertEquals(0L, net.getPowerGrid().getStoredFe());
+        assertTrue(net.hasCreativePower());
+        assertEquals(10_000_000L, net.getTotalFeDemand());
+
+        net.tick(0L, 1L);
+        assertTrue(net.getPowerGrid().isCreativePowered());
+        assertTrue(net.getPowerGrid().isPowered());
+        assertFalse(net.getPowerGrid().isDischargingUps());
+        assertEquals(0L, net.getPowerGrid().getLastNetDeltaFe());
+        assertEquals(Long.MAX_VALUE, net.getPowerGrid().getAutonomyTicks(net.getTotalFeDemand()));
+        assertEquals(1_024_000_000L, net.getPowerGrid().getStoredFe());
+        assertEquals(0, creativeRack.getIdleHeatHu(net.getStoragePool()));
+        assertEquals(0, creativeRack.getMaxHeatHu(net.getStoragePool()));
+        assertEquals(0, creativeRack.getCurrentHeatHu(net.getStoragePool(), 0));
+
+        // Remove creative module and reduce load to 1,000,000 FE/t (<= 2,048,000 FE/t IO of 16U UPS).
+        creativeRack.removeAt(3);
+        loadRack.removeAt(0);
+        RackModuleSpec moderateLoad = RackModuleSpec.server(204L, ServerFrontVariant.COMPUTE, 4, 1, 0, 0, 1_000_000);
+        assertTrue(loadRack.place(0, moderateLoad));
+
+        assertFalse(net.hasCreativePower());
+        net.tick(0L, 2L);
+        assertFalse(net.getPowerGrid().isCreativePowered());
+        assertTrue(net.getPowerGrid().isPowered());
+        assertTrue(net.getPowerGrid().isDischargingUps());
+        assertEquals(-1_000_000L, net.getPowerGrid().getLastNetDeltaFe());
+        assertEquals(1_023_000_000L, net.getPowerGrid().getStoredFe());
+        assertEquals(1_023L, net.getPowerGrid().getAutonomyTicks(1_000_000L));
+    }
 }
