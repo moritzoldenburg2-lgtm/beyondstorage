@@ -85,6 +85,11 @@ public final class ModDataComponents {
                     .persistent(de.mts.beyondstorage.neoforge.component.CreativeBenchmarkComponent.CODEC)
                     .networkSynchronized(de.mts.beyondstorage.neoforge.component.CreativeBenchmarkComponent.STREAM_CODEC));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<de.mts.beyondstorage.neoforge.routing.RouterSlotConfig>> ROUTER_SLOT_CONFIG =
+            DATA_COMPONENTS.registerComponentType("router_slot_config", builder -> builder
+                    .persistent(de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.CODEC)
+                    .networkSynchronized(de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.STREAM_CODEC));
+
     private ModDataComponents() {
     }
 

@@ -6,6 +6,7 @@ import de.mts.beyondstorage.core.rack.column.RackColumnSwitchInfo;
 import de.mts.beyondstorage.core.rack.column.RackColumnTopology;
 import de.mts.beyondstorage.core.rack.column.SwitchMountRole;
 import de.mts.beyondstorage.core.rack.column.VirtualPatchEntry;
+import de.mts.beyondstorage.core.routing.CompiledAclSnapshot;
 import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -43,6 +44,8 @@ public final class RackColumnManager {
     private final Map<Long, String> dimensionByPackedPos = new HashMap<>();
     // Stable dimension-aware FabricNode IDs shared between buildFabricNodes() and CableTrayFabricBridge.
     private final Map<SwitchNodeKey, Integer> switchNodeIds = new HashMap<>();
+    private final Map<Long, CompiledAclSnapshot[]> routerAclByRackPos = new HashMap<>();
+    private final Map<Long, long[]> routerMaxL3ByRackPos = new HashMap<>();
     private int nextFabricNodeId = 1;
 
     private @Nullable FabricTopologyManager boundFabricManager;
@@ -424,8 +427,88 @@ public final class RackColumnManager {
     }
 
     /**
+     * Stores the compiled {@link CompiledAclSnapshot} and aggregate L3 throughput cap for a
+     * {@code CORE_L3} router installed at {@code (packedRackPos, unitIndex)}.
+     */
+    public synchronized void setRouterCompiledAcl(
+            long packedRackPos,
+            int unitIndex,
+            @Nullable CompiledAclSnapshot aclSnapshot,
+            long maxL3Mbps
+    ) {
+        if (unitIndex < 0 || unitIndex >= RackColumnTopology.UNITS_PER_BLOCK) {
+            return;
+        }
+        CompiledAclSnapshot[] arr = this.routerAclByRackPos.computeIfAbsent(
+                packedRackPos, ignored -> new CompiledAclSnapshot[RackColumnTopology.UNITS_PER_BLOCK]
+        );
+        arr[unitIndex] = (aclSnapshot == null) ? CompiledAclSnapshot.DEFAULT_DENY : aclSnapshot;
+        if (maxL3Mbps > 0L) {
+            long[] caps = this.routerMaxL3ByRackPos.computeIfAbsent(
+                    packedRackPos, ignored -> new long[RackColumnTopology.UNITS_PER_BLOCK]
+            );
+            caps[unitIndex] = maxL3Mbps;
+        }
+        markFabricDirty();
+    }
+
+    public synchronized CompiledAclSnapshot getRouterCompiledAcl(long packedRackPos, int unitIndex) {
+        if (unitIndex < 0 || unitIndex >= RackColumnTopology.UNITS_PER_BLOCK) {
+            return CompiledAclSnapshot.DEFAULT_DENY;
+        }
+        CompiledAclSnapshot[] arr = this.routerAclByRackPos.get(packedRackPos);
+        if (arr == null || arr[unitIndex] == null) {
+            return CompiledAclSnapshot.DEFAULT_DENY;
+        }
+        return arr[unitIndex];
+    }
+
+    public synchronized long getRouterMaxL3Mbps(long packedRackPos, int unitIndex) {
+        if (unitIndex < 0 || unitIndex >= RackColumnTopology.UNITS_PER_BLOCK) {
+            return 0L;
+        }
+        long[] caps = this.routerMaxL3ByRackPos.get(packedRackPos);
+        return (caps == null) ? 0L : caps[unitIndex];
+    }
+
+    /**
+     * Resolves the stable {@link FabricNode} ID for a specific rack unit ({@code baseU}) if it
+     * corresponds to an active switch or {@code CORE_L3} router in its column.
+     */
+    public synchronized int getFabricNodeIdForRackUnit(long packedRackPos, int unitIndex) {
+        String dimKey = this.dimensionByPackedPos.get(packedRackPos);
+        if (dimKey == null) {
+            return -1;
+        }
+        DimensionColumnState dimState = this.dimensions.get(dimKey);
+        if (dimState == null) {
+            return -1;
+        }
+        RackColumnId colId = dimState.columnIdByPos.get(packedRackPos);
+        if (colId == null) {
+            return -1;
+        }
+        RackColumnTopology col = dimState.columnsById.get(colId);
+        if (col == null) {
+            return -1;
+        }
+        List<Long> segPositions = col.segmentPosLongs();
+        for (RackColumnSwitchInfo sw : col.activeTorSwitches()) {
+            int segIdx = sw.slot().segmentIndex();
+            if (segIdx >= 0 && segIdx < segPositions.size()
+                    && segPositions.get(segIdx) == packedRackPos
+                    && sw.slot().unitIndex() == unitIndex) {
+                return getOrAllocateSwitchNodeId(dimKey, colId, sw.switchInstanceIndex());
+            }
+        }
+        return -1;
+    }
+
+    /**
      * Builds {@link FabricNode} descriptors for every active ToR/MLAG switch across cached
      * columns using stable dimension-aware node IDs shared with {@link #resolvePrimaryNodeIdForRack}.
+     * All {@code CORE_L3} routers attach their {@link CompiledAclSnapshot} (defaulting to
+     * {@link CompiledAclSnapshot#DEFAULT_DENY}).
      */
     public synchronized List<FabricNode> buildFabricNodes() {
         List<FabricNode> nodes = new ArrayList<>();
@@ -434,11 +517,24 @@ public final class RackColumnManager {
             String dimKey = dimEntry.getKey();
             for (RackColumnTopology col : dimEntry.getValue().columnsById.values()) {
                 RackColumnId colId = col.columnId();
+                List<Long> segPositions = col.segmentPosLongs();
                 for (RackColumnSwitchInfo sw : col.activeTorSwitches()) {
                     int nodeId = getOrAllocateSwitchNodeId(dimKey, colId, sw.switchInstanceIndex());
                     long backplane = sw.downlinkBackplaneMbps();
-                    long l3Cap = sw.isL3Router() ? sw.linkClassMbps() : 0L;
-                    nodes.add(new FabricNode(nodeId, colIdx, sw.isL3Router(), backplane, l3Cap));
+                    if (sw.isL3Router()) {
+                        int segIdx = sw.slot().segmentIndex();
+                        long segPos = (segIdx >= 0 && segIdx < segPositions.size()) ? segPositions.get(segIdx) : 0L;
+                        int unitIdx = sw.slot().unitIndex();
+                        long overrideCap = getRouterMaxL3Mbps(segPos, unitIdx);
+                        long fallbackCap = (sw.uplinkPorts() > 0)
+                                ? (long) sw.uplinkPorts() * (long) sw.linkClassMbps()
+                                : sw.linkClassMbps();
+                        long l3Cap = (overrideCap > 0L) ? overrideCap : fallbackCap;
+                        CompiledAclSnapshot acl = getRouterCompiledAcl(segPos, unitIdx);
+                        nodes.add(new FabricNode(nodeId, colIdx, true, backplane, l3Cap).withCompiledAcl(acl));
+                    } else {
+                        nodes.add(new FabricNode(nodeId, colIdx, false, backplane, 0L));
+                    }
                 }
                 colIdx++;
             }
@@ -450,6 +546,8 @@ public final class RackColumnManager {
         this.dimensions.clear();
         this.dimensionByPackedPos.clear();
         this.switchNodeIds.clear();
+        this.routerAclByRackPos.clear();
+        this.routerMaxL3ByRackPos.clear();
         this.nextFabricNodeId = 1;
         markFabricDirty();
     }

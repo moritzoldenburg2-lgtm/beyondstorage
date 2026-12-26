@@ -1,13 +1,15 @@
 package de.mts.beyondstorage.core.fabric;
 
+import de.mts.beyondstorage.core.routing.CompiledAclSnapshot;
+
 import java.util.Arrays;
 
 /**
  * Active switch node in the compressed network fabric graph.
  *
- * <p>By default, an L3 router permits all inter-VLAN pairs unless explicit ACL rules are
- * configured via allow-list or deny-list mode. ACL checks use binary search over a sorted
- * primitive {@code long[]} and perform zero heap allocations.</p>
+ * <p>When a {@link CompiledAclSnapshot} is attached (used by all runtime {@code CORE_L3} routers),
+ * inter-VLAN routing strictly follows Default-Deny L3 ACL rules and per-route bandwidth caps.
+ * Legacy constructors without a compiled snapshot preserve their existing allow/deny list behavior.</p>
  */
 public final class FabricNode {
     private static final long[] EMPTY_ACL = new long[0];
@@ -19,6 +21,7 @@ public final class FabricNode {
     private final long l3ThroughputMbps;
     private final boolean aclAllowListMode;
     private final long[] aclPairs;
+    private final CompiledAclSnapshot compiledAcl;
 
     public FabricNode(
             int nodeId,
@@ -27,7 +30,7 @@ public final class FabricNode {
             long backplaneMbps,
             long l3ThroughputMbps
     ) {
-        this(nodeId, rackColumnIndex, isL3Router, backplaneMbps, l3ThroughputMbps, false, EMPTY_ACL);
+        this(nodeId, rackColumnIndex, isL3Router, backplaneMbps, l3ThroughputMbps, false, EMPTY_ACL, null);
     }
 
     public FabricNode(
@@ -38,6 +41,19 @@ public final class FabricNode {
             long l3ThroughputMbps,
             boolean aclAllowListMode,
             long[] aclPairs
+    ) {
+        this(nodeId, rackColumnIndex, isL3Router, backplaneMbps, l3ThroughputMbps, aclAllowListMode, aclPairs, null);
+    }
+
+    public FabricNode(
+            int nodeId,
+            int rackColumnIndex,
+            boolean isL3Router,
+            long backplaneMbps,
+            long l3ThroughputMbps,
+            boolean aclAllowListMode,
+            long[] aclPairs,
+            CompiledAclSnapshot compiledAcl
     ) {
         if (rackColumnIndex < -1) {
             throw new IllegalArgumentException("rackColumnIndex must be >= -1, got " + rackColumnIndex);
@@ -61,6 +77,7 @@ public final class FabricNode {
             Arrays.sort(copy);
             this.aclPairs = copy;
         }
+        this.compiledAcl = compiledAcl;
     }
 
     public static long packVlanPair(int srcVlan, int dstVlan) {
@@ -88,11 +105,15 @@ public final class FabricNode {
     }
 
     public boolean hasAcl() {
-        return this.aclAllowListMode || this.aclPairs.length > 0;
+        return this.compiledAcl != null || this.aclAllowListMode || this.aclPairs.length > 0;
     }
 
     public boolean isAclAllowListMode() {
         return this.aclAllowListMode;
+    }
+
+    public CompiledAclSnapshot compiledAcl() {
+        return this.compiledAcl;
     }
 
     /**
@@ -103,8 +124,11 @@ public final class FabricNode {
         if (srcVlan == dstVlan) {
             return true;
         }
-        if (!this.isL3Router) {
+        if (!this.isL3Router || this.l3ThroughputMbps <= 0L) {
             return false;
+        }
+        if (this.compiledAcl != null) {
+            return this.compiledAcl.hasAnyTransitPermission(srcVlan, dstVlan);
         }
         if (this.aclPairs.length == 0) {
             return !this.aclAllowListMode;
@@ -112,6 +136,50 @@ public final class FabricNode {
         long key = packVlanPair(srcVlan, dstVlan);
         boolean matched = Arrays.binarySearch(this.aclPairs, key) >= 0;
         return this.aclAllowListMode ? matched : !matched;
+    }
+
+    /**
+     * Returns the effective per-route bandwidth cap in Mbps for {@code (srcVlan -> dstVlan)}
+     * through this L3 router, clamped to {@link #l3ThroughputMbps()}.
+     */
+    public long resolveInterVlanRouteCapMbps(int srcVlan, int dstVlan) {
+        if (srcVlan == dstVlan) {
+            return this.backplaneMbps;
+        }
+        if (!allowsInterVlan(srcVlan, dstVlan)) {
+            return 0L;
+        }
+        if (this.compiledAcl != null) {
+            return Math.min(this.l3ThroughputMbps, this.compiledAcl.getRouteBandwidthCapMbps(srcVlan, dstVlan));
+        }
+        return this.l3ThroughputMbps;
+    }
+
+    /**
+     * Returns {@code true} if this node is an active L3 router whose ACL denies transit between
+     * {@code srcVlan} and {@code dstVlan}.
+     */
+    public boolean isInterVlanDeniedByAcl(int srcVlan, int dstVlan) {
+        return srcVlan != dstVlan
+                && this.isL3Router
+                && this.l3ThroughputMbps > 0L
+                && !allowsInterVlan(srcVlan, dstVlan);
+    }
+
+    /**
+     * Returns a copy of this node with the supplied {@link CompiledAclSnapshot} attached.
+     */
+    public FabricNode withCompiledAcl(CompiledAclSnapshot snapshot) {
+        return new FabricNode(
+                this.nodeId,
+                this.rackColumnIndex,
+                this.isL3Router,
+                this.backplaneMbps,
+                this.l3ThroughputMbps,
+                this.aclAllowListMode,
+                this.aclPairs,
+                snapshot
+        );
     }
 
     /**
@@ -126,7 +194,8 @@ public final class FabricNode {
                 this.backplaneMbps,
                 this.l3ThroughputMbps,
                 false,
-                next
+                next,
+                null
         );
     }
 
@@ -145,7 +214,8 @@ public final class FabricNode {
                 this.backplaneMbps,
                 this.l3ThroughputMbps,
                 false,
-                next
+                next,
+                null
         );
     }
 
@@ -160,7 +230,8 @@ public final class FabricNode {
                 this.backplaneMbps,
                 this.l3ThroughputMbps,
                 false,
-                packedPairs
+                packedPairs,
+                null
         );
     }
 
@@ -175,7 +246,8 @@ public final class FabricNode {
                 this.backplaneMbps,
                 this.l3ThroughputMbps,
                 true,
-                packedPairs
+                packedPairs,
+                null
         );
     }
 
@@ -193,6 +265,7 @@ public final class FabricNode {
                 + ", backplaneMbps=" + this.backplaneMbps
                 + ", l3ThroughputMbps=" + this.l3ThroughputMbps
                 + ", aclAllowListMode=" + this.aclAllowListMode
-                + ", aclCount=" + this.aclPairs.length + '}';
+                + ", aclCount=" + this.aclPairs.length
+                + ", hasCompiledAcl=" + (this.compiledAcl != null) + '}';
     }
 }

@@ -144,6 +144,8 @@ public final class BeyondStorageRuntimeManager {
     private final NetworkTopologyService topology = new NetworkTopologyService();
     private final RackColumnManager rackColumnManager = new RackColumnManager();
     private final FabricTopologyManager fabricTopologyManager = new FabricTopologyManager();
+    private final de.mts.beyondstorage.neoforge.routing.RouterAclService routerAclService =
+            new de.mts.beyondstorage.neoforge.routing.RouterAclService();
     private final BridgeCommandRingBuffer mainToWorker = new BridgeCommandRingBuffer(RING_BUFFER_CAPACITY);
     private final BridgeCommandRingBuffer workerToMain = new BridgeCommandRingBuffer(RING_BUFFER_CAPACITY);
     private final ReentrantLock simulationLock = new ReentrantLock();
@@ -521,7 +523,11 @@ public final class BeyondStorageRuntimeManager {
                 }
                 for (int i = 0; i < linkCount && mainStored > 0L; i++) {
                     RouterLink link = mainState.getRouterLinkAt(i);
-                    if (!link.isFeBridgeEnabled()) {
+                    de.mts.beyondstorage.neoforge.routing.RouterSlotConfig slotCfg =
+                            this.routerAclService.getConfig(link.getRouterId());
+                    de.mts.beyondstorage.core.routing.SubnetPowerBridgeConfig pwrBridge = slotCfg.powerBridge();
+                    boolean usePwrBridge = pwrBridge.isActive();
+                    if (!link.isFeBridgeEnabled() && !usePwrBridge) {
                         continue;
                     }
                     ManagedNetwork subNet = this.topology.getNetwork(link.getSubNetworkId());
@@ -534,12 +540,26 @@ public final class BeyondStorageRuntimeManager {
                         continue;
                     }
                     long subFeDemand = Math.max(0L, subNet.getState().getTotalFeDemand());
-                    long allowed = link.computeAllowedFeTransfer(subFeDemand);
-                    long transfer = Math.min(mainStored, allowed);
+                    long transfer;
+                    if (usePwrBridge) {
+                        transfer = de.mts.beyondstorage.core.routing.SubnetPowerBridge.transferTick(
+                                mainState.getPowerGrid(),
+                                subNet.getState().getPowerGrid(),
+                                subFeDemand,
+                                pwrBridge
+                        );
+                        mainStored = mainState.getPowerGrid().getStoredFe();
+                    } else {
+                        long allowed = link.computeAllowedFeTransfer(subFeDemand);
+                        transfer = Math.min(mainStored, allowed);
+                        if (transfer > 0L) {
+                            mainStored -= transfer;
+                            mainState.getPowerGrid().setStoredFe(mainStored);
+                        }
+                    }
                     if (transfer > 0L) {
-                        mainStored -= transfer;
-                        mainState.getPowerGrid().setStoredFe(mainStored);
                         subNet.addPendingExternalFe(transfer);
+                        this.routerAclService.getTelemetry(link.getRouterId()).setLastPowerBridgeFePerTick(transfer);
                     }
                 }
             }
@@ -1512,8 +1532,118 @@ public final class BeyondStorageRuntimeManager {
         return this.fabricTopologyManager;
     }
 
+    public de.mts.beyondstorage.neoforge.routing.RouterAclService getRouterAclService() {
+        return this.routerAclService;
+    }
+
     public void markFabricDirty() {
         this.fabricTopologyManager.markDirty();
+    }
+
+    /**
+     * Event-driven recompilation invoked when a {@code CORE_L3} router's ACL rules or
+     * {@code SubnetPowerBridgeConfig} change. Updates {@link RackColumnManager}, pushes the merged
+     * snapshot to active {@link de.mts.beyondstorage.core.storage.hsm.HsmTieringEngine} instances,
+     * and marks {@link FabricTopologyManager} dirty.
+     */
+    public void onRouterSlotConfigChanged(
+            ServerLevel level,
+            ServerRackBlockEntity rackBe,
+            int baseU,
+            long routerModuleId,
+            de.mts.beyondstorage.neoforge.routing.RouterSlotConfig config
+    ) {
+        if (!this.acceptingNewRequests.get() || routerModuleId <= 0L) {
+            return;
+        }
+        String itemId = rackBe.getRouterItemIdAt(baseU);
+        long l3Mbps = de.mts.beyondstorage.neoforge.routing.RouterAclService.resolveRouterL3ThroughputMbps(itemId);
+        Set<Integer> activeVlans = new LinkedHashSet<>();
+        activeVlans.add(1);
+        for (de.mts.beyondstorage.core.routing.RouterAclRule r : config.rules()) {
+            if (r.sourceVlanId() > 0) {
+                activeVlans.add(r.sourceVlanId());
+            }
+            if (r.targetVlanId() > 0) {
+                activeVlans.add(r.targetVlanId());
+            }
+        }
+        withExclusiveBarrier(topo -> {
+            for (ManagedNetwork net : topo.getAllNetworks()) {
+                StoragePool pool = net.getState().getStoragePool();
+                for (int i = 0; i < pool.getPartitionCount(); i++) {
+                    int v = pool.getPartitionAt(i).getVlanId();
+                    if (v >= 1 && v <= 4094) {
+                        activeVlans.add(v);
+                    }
+                }
+            }
+            return null;
+        });
+
+        Set<String> tagFilters = de.mts.beyondstorage.neoforge.routing.RouterAclService.collectTagFilters(config);
+        var keyEntries = de.mts.beyondstorage.neoforge.routing.RouterAclService.buildKeyEntries(
+                this.interner, tagFilters.isEmpty() ? null : ITEM_TAG_RESOLVER, tagFilters
+        );
+        de.mts.beyondstorage.core.routing.CompiledAclSnapshot compiled = this.routerAclService.updateRouterConfig(
+                routerModuleId, config, l3Mbps, activeVlans, keyEntries
+        );
+        long packedPos = RackColumnManager.packPos(rackBe.getBlockPos());
+        this.rackColumnManager.setRouterCompiledAcl(packedPos, baseU, compiled, l3Mbps);
+
+        de.mts.beyondstorage.core.routing.CompiledAclSnapshot merged = this.routerAclService.getMergedSnapshot();
+        runExclusiveBarrier(topo -> {
+            for (ManagedNetwork net : topo.getAllNetworks()) {
+                net.getState().getStoragePool().getHsmEngine().setAclSnapshot(merged);
+            }
+        });
+        this.fabricTopologyManager.markDirty();
+        this.savedData.setDirty();
+    }
+
+    /**
+     * Locates a loaded {@code CORE_L3} router by its {@code routerModuleId} and opens its Router
+     * Overlay UI for {@code player} (invoked when clicking a router row in Terminal Tab 2).
+     */
+    public boolean openRouterOverlayFromTerminal(
+            net.minecraft.server.level.ServerPlayer player,
+            ServerLevel level,
+            long routerModuleId
+    ) {
+        if (routerModuleId <= 0L) {
+            return false;
+        }
+        NodePos foundPos = withExclusiveBarrier(topo -> {
+            for (ManagedNetwork net : topo.getAllNetworks()) {
+                NetworkState state = net.getState();
+                for (int ri = 0; ri < state.getRackCount(); ri++) {
+                    RackState rack = state.getRackAt(ri);
+                    for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
+                        RackModuleSpec mod = rack.getModuleAtBaseU(u);
+                        if (mod != null && mod.getModuleId() == routerModuleId) {
+                            return topo.getRackPos(rack.getRackId());
+                        }
+                    }
+                }
+            }
+            return null;
+        });
+        if (foundPos == null) {
+            return false;
+        }
+        BlockPos bp = foundPos.toBlockPos();
+        if (!level.isLoaded(bp)) {
+            return false;
+        }
+        if (level.getBlockEntity(bp) instanceof ServerRackBlockEntity rackBe) {
+            for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
+                if (rackBe.getModuleIdAt(u) == routerModuleId && rackBe.isRouterModuleAt(u)) {
+                    de.mts.beyondstorage.neoforge.menu.RouterConfigMenu.open(player, rackBe, u);
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -2896,7 +3026,13 @@ public final class BeyondStorageRuntimeManager {
             statesSnapshot.put(net.getNetworkId(), net.getState());
         }
         List<RouterLink> linksSnapshot = new ArrayList<>(topo.getAllRouterLinks());
-        return new SubnetAccessService(statesSnapshot, linksSnapshot, topo.getRouterCycleGuard());
+        return new SubnetAccessService(
+                statesSnapshot::get,
+                linksSnapshot,
+                topo.getRouterCycleGuard(),
+                this.routerAclService,
+                null
+        );
     }
 
     private static de.mts.beyondstorage.neoforge.network.terminal.TerminalHeaderSnapshot buildTerminalHeader(
@@ -3014,11 +3150,43 @@ public final class BeyondStorageRuntimeManager {
             RecipeTable recipeTable = state.getRecipeTable();
 
             Map<Long, Long> localAmounts = new LinkedHashMap<>();
-            pool.forEachEntry((byte) 0, (key, amount) -> {
-                if (amount > 0L) {
-                    localAmounts.merge(key, amount, Long::sum);
+            Map<Long, Integer> routedVlanByKey = new LinkedHashMap<>();
+            final int localVlan = 1;
+            de.mts.beyondstorage.core.routing.CompiledAclSnapshot mergedAcl = this.routerAclService.getMergedSnapshot();
+            boolean multiVlanPool = false;
+            int partCount = pool.getPartitionCount();
+            for (int pi = 0; pi < partCount; pi++) {
+                if (pool.getPartitionAt(pi).getVlanId() != localVlan) {
+                    multiVlanPool = true;
+                    break;
                 }
-            });
+            }
+            if (!multiVlanPool) {
+                pool.forEachEntry((byte) 0, (key, amount) -> {
+                    if (amount > 0L) {
+                        localAmounts.merge(key, amount, Long::sum);
+                    }
+                });
+            } else {
+                for (int pi = 0; pi < partCount; pi++) {
+                    StoragePartition part = pool.getPartitionAt(pi);
+                    int pVlan = part.getVlanId();
+                    part.forEach((key, amount) -> {
+                        if (amount <= 0L) {
+                            return;
+                        }
+                        if (pVlan == localVlan) {
+                            localAmounts.merge(key, amount, Long::sum);
+                        } else if (mergedAcl.hasPermission(
+                                localVlan, pVlan,
+                                de.mts.beyondstorage.core.routing.CompiledAclSnapshot.keyIndexOf(key),
+                                de.mts.beyondstorage.core.routing.RoutePermissions.VIEW_STOCK)) {
+                            localAmounts.merge(key, amount, Long::sum);
+                            routedVlanByKey.putIfAbsent(key, pVlan);
+                        }
+                    });
+                }
+            }
 
             // Collect keys from local stock, visible subnets, and craftable recipe outputs.
             Set<Long> allKeys = new LinkedHashSet<>(localAmounts.keySet());
@@ -3064,7 +3232,8 @@ public final class BeyondStorageRuntimeManager {
                 byte kind = ResourceKey.kindOf(key);
                 long localAmt = localAmounts.getOrDefault(key, 0L);
                 long totalAmt = subnetVisibleTotal.getOrDefault(key, localAmt);
-                boolean fromSubnet = totalAmt > localAmt;
+                int routedVlan = routedVlanByKey.getOrDefault(key, 0);
+                boolean fromSubnet = totalAmt > localAmt || routedVlan > 0;
                 boolean craftable = recipeTable.getRecipeCountForOutput(key) > 0;
                 Identifier regId = resolveResourceIdentifier(key);
 
@@ -3078,7 +3247,7 @@ public final class BeyondStorageRuntimeManager {
                     }
                 }
                 entries.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload.StorageEntryView(
-                        key, kind, regId, tmpl, totalAmt, craftable, fromSubnet
+                        key, kind, regId, tmpl, totalAmt, craftable, fromSubnet, routedVlan
                 ));
             }
             entries.sort(Comparator.comparingLong(
@@ -3437,25 +3606,63 @@ public final class BeyondStorageRuntimeManager {
                     de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.sortServersByUtilization(servers);
 
             List<de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.SubnetView> subnets =
-                    new ArrayList<>(state.getRouterLinkCount());
+                    new ArrayList<>(state.getRouterLinkCount() + 4);
+            Set<Long> seenRouters = new LinkedHashSet<>();
             for (int i = 0; i < state.getRouterLinkCount(); i++) {
                 RouterLink link = state.getRouterLinkAt(i);
+                seenRouters.add(link.getRouterId());
                 NetworkTopologyService.RouterUplinkStatus status =
                         topo.inspectRouterStatus(link.getRouterId(), link.getSubNetworkId());
                 boolean cycleBlocked = (status != null) && status.cycleBlocked();
                 int hopDepth = (status != null) ? status.hopDepth() : 1;
+                de.mts.beyondstorage.neoforge.routing.RouterSlotConfig slotCfg =
+                        this.routerAclService.getConfig(link.getRouterId());
+                int aclCount = slotCfg.rules().size();
+                boolean feOn = link.isFeBridgeEnabled() || slotCfg.powerBridge().isActive();
+                long maxFe = slotCfg.powerBridge().isActive()
+                        ? slotCfg.powerBridge().maxTransferFePerTick()
+                        : link.getMaxFeBridgePerTick();
                 subnets.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.SubnetView(
                         link.getRouterId(),
                         link.getMainNetworkId(),
                         link.getSubNetworkId(),
                         cycleBlocked,
                         hopDepth,
-                        link.isFeBridgeEnabled(),
-                        link.getMaxFeBridgePerTick(),
+                        feOn,
+                        maxFe,
                         link.getLastTransferredSubUnits(),
-                        link.getInboundRules().getRuleCount(),
+                        aclCount > 0 ? aclCount : link.getInboundRules().getRuleCount(),
                         link.getOutboundRules().getRuleCount()
                 ));
+            }
+            for (int ri = 0; ri < state.getRackCount(); ri++) {
+                RackState rack = state.getRackAt(ri);
+                for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
+                    RackModuleSpec mod = rack.getModuleAtBaseU(u);
+                    if (mod == null || mod.getKind() != RackModuleKind.ROUTER) {
+                        continue;
+                    }
+                    long rId = mod.getModuleId();
+                    if (rId <= 0L || !seenRouters.add(rId)) {
+                        continue;
+                    }
+                    de.mts.beyondstorage.neoforge.routing.RouterSlotConfig slotCfg =
+                            this.routerAclService.getConfig(rId);
+                    de.mts.beyondstorage.neoforge.routing.RouterAclService.RouterTelemetry tel =
+                            this.routerAclService.getTelemetry(rId);
+                    subnets.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.SubnetView(
+                            rId,
+                            networkId,
+                            0L,
+                            false,
+                            0,
+                            slotCfg.powerBridge().isActive(),
+                            slotCfg.powerBridge().maxTransferFePerTick(),
+                            tel.getActiveL3Mbps(),
+                            slotCfg.rules().size(),
+                            0
+                    ));
+                }
             }
 
             BandwidthPool bwPool = state.getBandwidthPool();

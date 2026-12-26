@@ -140,6 +140,8 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     private final ItemStack[] modulesByBaseU = new ItemStack[CoreConstants.RACK_UNITS];
     private final int[] heightByBaseU = new int[CoreConstants.RACK_UNITS];
     private final long[] moduleIdsByBaseU = new long[CoreConstants.RACK_UNITS];
+    private final de.mts.beyondstorage.neoforge.routing.RouterSlotConfig[] routerConfigsByBaseU =
+            new de.mts.beyondstorage.neoforge.routing.RouterSlotConfig[CoreConstants.RACK_UNITS];
     private int occupiedMask;
     private int kvmDeployedMask;
     private int openDrawerBaseU = -1;
@@ -165,6 +167,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     public ServerRackBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.SERVER_RACK.get(), pos, state);
         Arrays.fill(this.modulesByBaseU, ItemStack.EMPTY);
+        Arrays.fill(this.routerConfigsByBaseU, de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.EMPTY);
     }
 
     public static void setClientAnimationRegistrar(@Nullable Consumer<ServerRackBlockEntity> registrar) {
@@ -503,8 +506,14 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             return false;
         }
         ItemStack stack = this.modulesByBaseU[baseU];
-        if (!stack.isEmpty() && stack.is(de.mts.beyondstorage.neoforge.registry.ModItems.ROUTER_MODULE.get())) {
-            return true;
+        if (!stack.isEmpty()) {
+            if (stack.is(de.mts.beyondstorage.neoforge.registry.ModItems.ROUTER_MODULE.get())) {
+                return true;
+            }
+            var key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+            if (key != null && SwitchLinkCatalog.isRouter(key.toString())) {
+                return true;
+            }
         }
         for (RackRenderState.SlotVisual slot : this.renderState.slots()) {
             if (slot.baseU() == baseU && slot.moduleKind() == RackModuleKind.ROUTER) {
@@ -512,6 +521,70 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             }
         }
         return false;
+    }
+
+    public String getRouterItemIdAt(int targetU) {
+        int baseU = findBaseUAt(targetU);
+        if (baseU < 0) {
+            return "router_module";
+        }
+        ItemStack stack = this.modulesByBaseU[baseU];
+        if (!stack.isEmpty()) {
+            var key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+            if (key != null) {
+                return key.getPath();
+            }
+        }
+        return "router_module";
+    }
+
+    public de.mts.beyondstorage.neoforge.routing.RouterSlotConfig getRouterSlotConfig(int targetU) {
+        int baseU = findBaseUAt(targetU);
+        if (baseU < 0) {
+            return de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.EMPTY;
+        }
+        de.mts.beyondstorage.neoforge.routing.RouterSlotConfig cached = this.routerConfigsByBaseU[baseU];
+        if (cached != null && !cached.isEmpty()) {
+            return cached;
+        }
+        ItemStack stack = this.modulesByBaseU[baseU];
+        if (!stack.isEmpty()) {
+            de.mts.beyondstorage.neoforge.routing.RouterSlotConfig fromStack =
+                    stack.get(ModDataComponents.ROUTER_SLOT_CONFIG.get());
+            if (fromStack != null) {
+                this.routerConfigsByBaseU[baseU] = fromStack;
+                return fromStack;
+            }
+        }
+        return de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.EMPTY;
+    }
+
+    public void setRouterSlotConfig(int targetU, de.mts.beyondstorage.neoforge.routing.RouterSlotConfig config) {
+        int baseU = findBaseUAt(targetU);
+        if (baseU < 0) {
+            return;
+        }
+        de.mts.beyondstorage.neoforge.routing.RouterSlotConfig safe =
+                (config == null) ? de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.EMPTY : config;
+        this.routerConfigsByBaseU[baseU] = safe;
+        ItemStack stack = this.modulesByBaseU[baseU];
+        if (!stack.isEmpty()) {
+            if (safe.isEmpty()) {
+                stack.remove(ModDataComponents.ROUTER_SLOT_CONFIG.get());
+            } else {
+                stack.set(ModDataComponents.ROUTER_SLOT_CONFIG.get(), safe);
+            }
+        }
+        setChanged();
+        if (this.level instanceof ServerLevel serverLevel) {
+            BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+            if (runtime != null) {
+                long moduleId = getModuleIdAt(baseU);
+                if (moduleId > 0L) {
+                    runtime.onRouterSlotConfigChanged(serverLevel, this, baseU, moduleId, safe);
+                }
+            }
+        }
     }
 
     public long getModuleIdAt(int targetU) {
@@ -857,7 +930,12 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             );
             outHolder[0] = outcome;
             if (outcome.success() && outcome.storedModuleData() != null) {
-                this.modulesByBaseU[outcome.placedBaseU()] = applyModuleData(moduleCopy, outcome.storedModuleData());
+                ItemStack installed = applyModuleData(moduleCopy, outcome.storedModuleData());
+                this.modulesByBaseU[outcome.placedBaseU()] = installed;
+                de.mts.beyondstorage.neoforge.routing.RouterSlotConfig stackCfg =
+                        installed.get(ModDataComponents.ROUTER_SLOT_CONFIG.get());
+                this.routerConfigsByBaseU[outcome.placedBaseU()] =
+                        (stackCfg != null) ? stackCfg : de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.EMPTY;
                 this.kvmDeployedMask &= ~(1 << outcome.placedBaseU());
                 rebuildOccupiedMask();
                 nextRenderHolder[0] = RackDirectInteractionService.buildRackRenderState(
@@ -930,12 +1008,18 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
 
             RackDirectInteractionService.ModuleData[] localData = exportModuleDataArray();
             ItemStack prevStack = this.modulesByBaseU[localBase].copy();
+            de.mts.beyondstorage.neoforge.routing.RouterSlotConfig prevRouterCfg = this.routerConfigsByBaseU[localBase];
+            if (prevRouterCfg != null && !prevRouterCfg.isEmpty()) {
+                prevStack.set(ModDataComponents.ROUTER_SLOT_CONFIG.get(), prevRouterCfg);
+            }
             RackDirectInteractionService.ExtractOutcome outcome = RackDirectInteractionService.extractModuleAt(
                     topo, net, rack, targetU, localData, this.heightByBaseU, this.moduleIdsByBaseU
             );
             outHolder[0] = outcome;
             if (outcome.success() && outcome.extractedModuleData() != null) {
                 this.modulesByBaseU[outcome.removedBaseU()] = ItemStack.EMPTY;
+                this.routerConfigsByBaseU[outcome.removedBaseU()] =
+                        de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.EMPTY;
                 this.kvmDeployedMask &= ~(1 << outcome.removedBaseU());
                 rebuildOccupiedMask();
                 stackHolder[0] = applyModuleData(prevStack, outcome.extractedModuleData());
@@ -1169,11 +1253,18 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     private void applyRackContents(RackContentsComponent contents) {
         Arrays.fill(this.modulesByBaseU, ItemStack.EMPTY);
         Arrays.fill(this.heightByBaseU, 0);
+        Arrays.fill(this.routerConfigsByBaseU, de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.EMPTY);
         this.kvmDeployedMask = 0;
         if (contents != null) {
             for (RackContentsComponent.RackSlotEntry entry : contents.entries()) {
-                this.modulesByBaseU[entry.baseU()] = entry.moduleItem().create();
+                ItemStack stack = entry.moduleItem().create();
+                this.modulesByBaseU[entry.baseU()] = stack;
                 this.heightByBaseU[entry.baseU()] = entry.heightU();
+                de.mts.beyondstorage.neoforge.routing.RouterSlotConfig cfg =
+                        stack.get(ModDataComponents.ROUTER_SLOT_CONFIG.get());
+                if (cfg != null) {
+                    this.routerConfigsByBaseU[entry.baseU()] = cfg;
+                }
             }
         }
         rebuildOccupiedMask();
@@ -1235,6 +1326,23 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         if (!this.relativePatchBindings.isEmpty()) {
             output.store("virtual_patches", RELATIVE_PATCH_CODEC.listOf(), this.relativePatchBindings);
         }
+        List<de.mts.beyondstorage.neoforge.routing.RouterSlotConfig> routerCfgs =
+                new ArrayList<>(CoreConstants.RACK_UNITS);
+        boolean anyRouterCfg = false;
+        for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
+            de.mts.beyondstorage.neoforge.routing.RouterSlotConfig c = this.routerConfigsByBaseU[u];
+            if (c != null && !c.isEmpty()) {
+                anyRouterCfg = true;
+                routerCfgs.add(c);
+            } else {
+                routerCfgs.add(de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.EMPTY);
+            }
+        }
+        if (anyRouterCfg) {
+            output.store("router_acl_configs",
+                    de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.CODEC.listOf(),
+                    routerCfgs);
+        }
     }
 
     @Override
@@ -1256,6 +1364,19 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         this.relativePatchBindings = input.read("virtual_patches", RELATIVE_PATCH_CODEC.listOf())
                 .map(List::copyOf)
                 .orElse(List.of());
+        input.read("router_acl_configs",
+                de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.CODEC.listOf()).ifPresent(list -> {
+            int n = Math.min(list.size(), CoreConstants.RACK_UNITS);
+            for (int i = 0; i < n; i++) {
+                de.mts.beyondstorage.neoforge.routing.RouterSlotConfig c = list.get(i);
+                this.routerConfigsByBaseU[i] = (c == null)
+                        ? de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.EMPTY
+                        : c;
+                if (c != null && !c.isEmpty() && !this.modulesByBaseU[i].isEmpty()) {
+                    this.modulesByBaseU[i].set(ModDataComponents.ROUTER_SLOT_CONFIG.get(), c);
+                }
+            }
+        });
         // Transient animation payload (present in network update packets only).
         this.animNonce = input.getIntOr("anim_nonce", this.animNonce);
         this.animMode = input.getByteOr("anim_mode", ANIM_NONE);

@@ -1,8 +1,10 @@
 package de.mts.beyondstorage.neoforge.client.screen;
 
-import de.mts.beyondstorage.core.network.RouterCycleGuard;
-import de.mts.beyondstorage.core.network.RouterPermission;
-import de.mts.beyondstorage.core.resource.ResourceKind;
+import de.mts.beyondstorage.core.fabric.LinkStandard;
+import de.mts.beyondstorage.core.routing.AclFilterMode;
+import de.mts.beyondstorage.core.routing.RoutePermissions;
+import de.mts.beyondstorage.core.routing.RouterAclRule;
+import de.mts.beyondstorage.core.routing.SubnetPowerBridgeConfig;
 import de.mts.beyondstorage.neoforge.client.network.ClientPayloadHandlers;
 import de.mts.beyondstorage.neoforge.client.ui.FlatButton;
 import de.mts.beyondstorage.neoforge.client.ui.SharpPanel;
@@ -12,7 +14,7 @@ import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
 import de.mts.beyondstorage.neoforge.menu.RouterConfigMenu;
 import de.mts.beyondstorage.neoforge.network.RouterConfigActionPayload;
 import de.mts.beyondstorage.neoforge.network.RouterConfigTelemetryPayload;
-import de.mts.beyondstorage.neoforge.network.RouterConfigTelemetryPayload.RuleUiEntry;
+import de.mts.beyondstorage.neoforge.routing.RouterSlotConfig;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -24,96 +26,117 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.transfer.fluid.FluidUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
 
 /**
- * Design-Freeze Screen 4: Industrial subnet {@code router_module} configuration screen.
+ * Dark industrial L3-ACL & Router Overlay UI for {@code CORE_L3} routers ({@code router_module}
+ * and {@code router_core_*}).
  *
- * <p>Features an FE bridge strip, side-by-side directional {@code INBOUND}/{@code OUTBOUND}
- * phantom rule tables with {@code [V][T][C]} permission toggles, and explicit dirty-state
- * draft protection against periodic pull-delta overwrites.
+ * <p>Uses cached pre-formatted strings (zero per-frame formatting) and sharp 0-px panel geometry
+ * matching the Beyond Storage design system.</p>
  */
 public final class RouterConfigScreen extends AbstractContainerScreen<RouterConfigMenu> {
-    private static final int STRIP_X = 6;
-    private static final int STRIP_Y = 22;
-    private static final int STRIP_W = 348;
-    private static final int STRIP_H = 18;
+    private static final int TOP_STRIP_X = 6;
+    private static final int TOP_STRIP_Y = 22;
+    private static final int TOP_STRIP_W = 372;
+    private static final int TOP_STRIP_H = 17;
 
+    private static final int TABLE_X = 6;
     private static final int TABLE_Y = 42;
-    private static final int TABLE_W = 171;
-    private static final int TABLE_H = 106;
-    private static final int INBOUND_X = 6;
-    private static final int OUTBOUND_X = 183;
-    private static final int TABLE_HEADER_H = 16;
-    private static final int ROW_H = 11;
-    private static final int VISIBLE_ROWS = 8;
+    private static final int TABLE_W = 214;
+    private static final int TABLE_H = 122;
+    private static final int TABLE_HDR_H = 16;
+    private static final int ROW_H = 14;
+    private static final int VISIBLE_ROWS = 7;
 
-    private static final int CHECK_SIZE = 10;
-    private static final int CHECK_GAP = 1;
-    private static final int CHECK_RIGHT_PAD = 3;
-    private static final int CHECK_TOTAL_W = CHECK_SIZE * 3 + CHECK_GAP * 2 + CHECK_RIGHT_PAD;
+    private static final int EDITOR_X = 224;
+    private static final int EDITOR_Y = 42;
+    private static final int EDITOR_W = 154;
+    private static final int EDITOR_H = 122;
 
-    private static final int ACTION_Y = 150;
-    private static final int ACTION_H = 12;
-
-    private static final int INV_PANEL_X = 96;
-    private static final int INV_PANEL_Y = 163;
+    private static final int INV_PANEL_X = 108;
+    private static final int INV_PANEL_Y = 167;
     private static final int INV_PANEL_W = 168;
     private static final int INV_PANEL_H = 81;
 
-    private static final int BACK_BTN_W = 60;
-    private static final int BACK_BTN_H = 12;
-    private static final int FE_BTN_W = 86;
-    private static final int FE_BOX_W = 60;
-    private static final int MODE_BTN_W = 58;
-    private static final int APPLY_BTN_W = 84;
+    private static final int GHOST_X = EDITOR_X + 5;
+    private static final int GHOST_Y = EDITOR_Y + 62;
+    private static final int GHOST_W = 18;
+    private static final int GHOST_H = 14;
+
+    private static final int[] PERM_BITS = {
+            RoutePermissions.VIEW_STOCK,
+            RoutePermissions.ITEM_PULL,
+            RoutePermissions.ITEM_PUSH,
+            RoutePermissions.CRAFT_REQUEST,
+            RoutePermissions.CRAFT_PROVIDE
+    };
+    private static final String[] PERM_SHORT = {"VIEW", "PULL", "PUSH", "CR-R", "CR-P"};
+    private static final String[] PERM_CHIP = {"V", "PL", "PS", "CR", "CP"};
 
     private @Nullable RouterConfigTelemetryPayload telemetry;
-    private long boundRouterModuleId = -1L;
-    private boolean awaitingApplyAck;
+    private List<RouterAclRule> rules = List.of();
+    private int rulesScroll;
+    private int selectedRuleId = -1;
+    private boolean powerTabActive;
 
-    // Local editable draft (preserved across periodic telemetry unless identity changes or applied).
-    private boolean draftFeBridgeEnabled;
-    private long draftMaxFePerTick;
-    private byte draftInboundMode = RouterPermission.MODE_WHITELIST;
-    private byte draftOutboundMode = RouterPermission.MODE_WHITELIST;
-    private final List<RuleUiEntry> draftInboundRules = new ArrayList<>();
-    private final List<RuleUiEntry> draftOutboundRules = new ArrayList<>();
-    private int inboundScroll;
-    private int outboundScroll;
-    private boolean dirty;
-    private boolean suppressMaxFeResponder;
+    // ACL editor draft
+    private int draftRuleId;
+    private int draftPriority = 10;
+    private boolean draftEnabled = true;
+    private int draftPermMask = RoutePermissions.VIEW_STOCK | RoutePermissions.ITEM_PUSH;
+    private AclFilterMode draftMode = AclFilterMode.ALLOW_ALL;
+    private final List<String> draftFilters = new ArrayList<>();
+    private int filterScroll;
 
-    // Pre-formatted telemetry strings (recomputed strictly in applyTelemetry).
-    private String headerTitle = "";
-    private String statusBadgeText = "";
-    private int statusBadgeColor = UiTokens.STATUS_AMBER;
-    private String hopBwText = "";
-    private String maxFeLabel = "";
-    private String inboundHeader = "";
-    private String outboundHeader = "";
-    private String emptySlotHint = "";
-    private String unsavedText = "";
-    private String controlsHint = "";
+    // Power bridge draft
+    private boolean draftPwrEnabled;
+    private boolean syncEditBoxes;
 
-    private @Nullable FlatButton backButton;
-    private @Nullable FlatButton feBridgeButton;
-    private @Nullable EditBox maxFeBox;
-    private @Nullable FlatButton inboundModeButton;
-    private @Nullable FlatButton outboundModeButton;
-    private @Nullable FlatButton applyButton;
+    // Cached pre-formatted telemetry strings (recomputed only on applyTelemetry)
+    private String headerText = "router_module · U0";
+    private String statusBadge = "OFFLINE";
+    private int statusColor = UiTokens.STATUS_CRIMSON;
+    private String vlanPortsText = "VLANs: 1 | 0P";
+    private String l3UtilText = "Active L3: 0.00 Gbit/s / 100 Gbit/s (0%)";
+    private String countersText = "OK: 0  DENY: 0  PWR: 0 FE/t";
+    private String ghostHint = "DROP";
+    private String noRulesHint = "Default-Deny: no ACL rules";
+    private String aclTabLabel = "ACL";
+    private String pwrTabLabel = "PWR";
+    private final List<String> cachedRuleLines = new ArrayList<>();
+    private final List<String> cachedRuleCaps = new ArrayList<>();
+
+    private @Nullable FlatButton backBtn;
+    private @Nullable FlatButton addRuleBtn;
+    private @Nullable FlatButton upRuleBtn;
+    private @Nullable FlatButton dnRuleBtn;
+    private @Nullable FlatButton delRuleBtn;
+
+    private @Nullable FlatButton aclTabBtn;
+    private @Nullable FlatButton pwrTabBtn;
+
+    // ACL Editor widgets
+    private @Nullable EditBox srcVlanBox;
+    private @Nullable EditBox dstVlanBox;
+    private @Nullable EditBox bwCapBox;
+    private @Nullable EditBox filterBox;
+    private @Nullable FlatButton addFilterBtn;
+    private @Nullable FlatButton modeBtn;
+    private @Nullable FlatButton saveRuleBtn;
+    private final FlatButton[] permBtns = new FlatButton[5];
+
+    // Power Bridge widgets
+    private @Nullable FlatButton pwrToggleBtn;
+    private @Nullable EditBox pwrSrcVlanBox;
+    private @Nullable EditBox pwrDstVlanBox;
+    private @Nullable EditBox pwrCapBox;
+    private @Nullable FlatButton pwrApplyBtn;
 
     public RouterConfigScreen(RouterConfigMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, RouterConfigMenu.IMAGE_WIDTH, RouterConfigMenu.IMAGE_HEIGHT);
@@ -121,13 +144,10 @@ public final class RouterConfigScreen extends AbstractContainerScreen<RouterConf
     }
 
     private void refreshStaticLabels() {
-        this.headerTitle = I18n.get("beyondstorage.ui.router.title") + " · U" + this.menu.getRouterBaseU();
-        this.maxFeLabel = I18n.get("beyondstorage.ui.router.max_fe_label");
-        this.inboundHeader = I18n.get("beyondstorage.ui.router.col_inbound");
-        this.outboundHeader = I18n.get("beyondstorage.ui.router.col_outbound");
-        this.emptySlotHint = I18n.get("beyondstorage.ui.router.empty_slot_hint");
-        this.unsavedText = I18n.get("beyondstorage.ui.router.unsaved");
-        this.controlsHint = I18n.get("beyondstorage.ui.router.hint_controls");
+        this.ghostHint = I18n.get("beyondstorage.ui.router.acl_ghost_hint");
+        this.noRulesHint = I18n.get("beyondstorage.ui.router.acl_no_rules");
+        this.aclTabLabel = I18n.get("beyondstorage.ui.router.acl_tab_rules");
+        this.pwrTabLabel = I18n.get("beyondstorage.ui.router.acl_tab_power");
     }
 
     @Override
@@ -137,38 +157,122 @@ public final class RouterConfigScreen extends AbstractContainerScreen<RouterConf
         int x = this.leftPos;
         int y = this.topPos;
 
-        this.backButton = addRenderableWidget(new FlatButton(
-                x + this.imageWidth - BACK_BTN_W - 6,
-                y + 4,
-                BACK_BTN_W,
-                BACK_BTN_H,
+        this.backBtn = addRenderableWidget(new FlatButton(
+                x + this.imageWidth - 52, y + 4, 46, 12,
                 Component.literal(I18n.get("beyondstorage.ui.router.btn_back")),
                 () -> ClientPacketDistributor.sendToServer(
                         RouterConfigActionPayload.backToRack(this.menu.getRackPos(), this.menu.getRouterBaseU()))
         ));
 
-        this.feBridgeButton = addRenderableWidget(new FlatButton(
-                x + STRIP_X + 3,
-                y + STRIP_Y + 3,
-                FE_BTN_W,
-                12,
-                Component.literal(I18n.get("beyondstorage.ui.router.fe_bridge_off")),
-                () -> {
-                    this.draftFeBridgeEnabled = !this.draftFeBridgeEnabled;
-                    refreshDraftWidgets();
-                    refreshDirtyState();
+        // Rule table header buttons
+        this.addRuleBtn = addRenderableWidget(new FlatButton(
+                x + TABLE_X + TABLE_W - 114, y + TABLE_Y + 2, 34, 12,
+                Component.literal("+RULE"), this::startNewRuleDraft
+        ));
+        this.upRuleBtn = addRenderableWidget(new FlatButton(
+                x + TABLE_X + TABLE_W - 78, y + TABLE_Y + 2, 22, 12,
+                Component.literal("UP"), () -> sendReorder(true)
+        ));
+        this.dnRuleBtn = addRenderableWidget(new FlatButton(
+                x + TABLE_X + TABLE_W - 54, y + TABLE_Y + 2, 22, 12,
+                Component.literal("DN"), () -> sendReorder(false)
+        ));
+        this.delRuleBtn = addRenderableWidget(new FlatButton(
+                x + TABLE_X + TABLE_W - 30, y + TABLE_Y + 2, 26, 12,
+                Component.literal("DEL"), this::sendDeleteSelected
+        ));
+
+        // Editor sub-tab buttons
+        this.aclTabBtn = addRenderableWidget(new FlatButton(
+                x + EDITOR_X + 3, y + EDITOR_Y + 2, 72, 12,
+                Component.literal(this.aclTabLabel), () -> {
+                    this.powerTabActive = false;
+                    updateEditorVisibility();
+                }
+        ));
+        this.pwrTabBtn = addRenderableWidget(new FlatButton(
+                x + EDITOR_X + 79, y + EDITOR_Y + 2, 72, 12,
+                Component.literal(this.pwrTabLabel), () -> {
+                    this.powerTabActive = true;
+                    updateEditorVisibility();
                 }
         ));
 
-        int boxX = x + STRIP_X + 3 + FE_BTN_W + 6 + this.font.width(this.maxFeLabel) + 4;
-        this.maxFeBox = addRenderableWidget(new EditBox(
-                this.font,
-                boxX,
-                y + STRIP_Y + 3,
-                FE_BOX_W,
-                12,
-                Component.translatable("beyondstorage.ui.router.max_fe_hint")
-        ) {
+        // ACL editor boxes
+        this.srcVlanBox = createNumericBox(x + EDITOR_X + 5, y + EDITOR_Y + 25, 36, 4, "10");
+        this.dstVlanBox = createNumericBox(x + EDITOR_X + 49, y + EDITOR_Y + 25, 36, 4, "20");
+        this.bwCapBox = createNumericBox(x + EDITOR_X + 91, y + EDITOR_Y + 25, 58, 10, "0");
+
+        int permX = x + EDITOR_X + 5;
+        int permY = y + EDITOR_Y + 41;
+        for (int i = 0; i < 5; i++) {
+            final int bit = PERM_BITS[i];
+            int w = (i < 3) ? 28 : 28;
+            this.permBtns[i] = addRenderableWidget(new FlatButton(
+                    permX, permY, w, 12, Component.literal(PERM_SHORT[i]), () -> {
+                        this.draftPermMask ^= bit;
+                        refreshEditorButtons();
+                    }
+            ));
+            permX += w + 1;
+        }
+
+        this.filterBox = addRenderableWidget(new EditBox(
+                this.font, x + GHOST_X - x + GHOST_W + 3, y + EDITOR_Y + 62, 100, 14,
+                Component.literal("#tag / modid:*")
+        ));
+        this.filterBox.setMaxLength(RouterSlotConfig.MAX_FILTER_LEN);
+        this.filterBox.setBordered(true);
+        this.filterBox.setTextColor(UiTokens.TEXT_PRIMARY);
+        this.filterBox.setHint(Component.literal("#tag / modid:*").withColor(UiTokens.TEXT_SECONDARY));
+
+        this.addFilterBtn = addRenderableWidget(new FlatButton(
+                x + EDITOR_X + EDITOR_W - 22, y + EDITOR_Y + 62, 17, 14,
+                Component.literal("+"), this::addFilterFromBox
+        ));
+
+        this.modeBtn = addRenderableWidget(new FlatButton(
+                x + EDITOR_X + 5, y + EDITOR_Y + 106, 62, 12,
+                Component.literal("ALL"), () -> {
+                    this.draftMode = nextMode(this.draftMode);
+                    refreshEditorButtons();
+                }
+        ));
+        this.saveRuleBtn = addRenderableWidget(new FlatButton(
+                x + EDITOR_X + 71, y + EDITOR_Y + 106, 78, 12,
+                Component.literal(I18n.get("beyondstorage.ui.router.acl_btn_save")),
+                this::sendUpsertRule
+        ));
+
+        // Power Bridge editor widgets
+        this.pwrToggleBtn = addRenderableWidget(new FlatButton(
+                x + EDITOR_X + 5, y + EDITOR_Y + 24, 144, 14,
+                Component.literal("BRIDGE: OFF"), () -> {
+                    this.draftPwrEnabled = !this.draftPwrEnabled;
+                    refreshEditorButtons();
+                }
+        ));
+        this.pwrSrcVlanBox = createNumericBox(x + EDITOR_X + 5, y + EDITOR_Y + 52, 66, 4, "1");
+        this.pwrDstVlanBox = createNumericBox(x + EDITOR_X + 83, y + EDITOR_Y + 52, 66, 4, "20");
+        this.pwrCapBox = createNumericBox(x + EDITOR_X + 5, y + EDITOR_Y + 80, 144, 12, "25000");
+        this.pwrApplyBtn = addRenderableWidget(new FlatButton(
+                x + EDITOR_X + 5, y + EDITOR_Y + 104, 144, 14,
+                Component.literal(I18n.get("beyondstorage.ui.router.acl_btn_apply_pwr")),
+                this::sendUpdatePowerBridge
+        ));
+
+        RouterConfigTelemetryPayload cached = ClientPayloadHandlers.consumeCachedRouterTelemetry(
+                this.menu.getRackPos(), this.menu.getRouterBaseU());
+        if (cached != null) {
+            applyTelemetry(cached);
+        } else {
+            refreshEditorButtons();
+        }
+        updateEditorVisibility();
+    }
+
+    private EditBox createNumericBox(int bx, int by, int bw, int maxLen, String initial) {
+        EditBox box = addRenderableWidget(new EditBox(this.font, bx, by, bw, 12, Component.empty()) {
             @Override
             public void insertText(String textToWrite) {
                 String digits = filterDigits(textToWrite);
@@ -177,57 +281,53 @@ public final class RouterConfigScreen extends AbstractContainerScreen<RouterConf
                 }
             }
         });
-        this.maxFeBox.setMaxLength(12);
-        this.maxFeBox.setBordered(true);
-        this.maxFeBox.setTextColor(UiTokens.TEXT_PRIMARY);
-        this.maxFeBox.setHint(Component.translatable("beyondstorage.ui.router.max_fe_hint").withColor(UiTokens.TEXT_SECONDARY));
-        this.maxFeBox.setResponder(this::onMaxFeChanged);
+        box.setMaxLength(maxLen);
+        box.setBordered(true);
+        box.setTextColor(UiTokens.TEXT_PRIMARY);
+        box.setValue(initial);
+        return box;
+    }
 
-        this.inboundModeButton = addRenderableWidget(new FlatButton(
-                x + INBOUND_X + TABLE_W - MODE_BTN_W - 2,
-                y + TABLE_Y + 2,
-                MODE_BTN_W,
-                12,
-                Component.literal(I18n.get("beyondstorage.ui.router.mode_whitelist")),
-                () -> {
-                    this.draftInboundMode = toggleMode(this.draftInboundMode);
-                    refreshDraftWidgets();
-                    refreshDirtyState();
-                }
-        ));
+    private void updateEditorVisibility() {
+        boolean acl = !this.powerTabActive;
+        setVisible(this.srcVlanBox, acl);
+        setVisible(this.dstVlanBox, acl);
+        setVisible(this.bwCapBox, acl);
+        setVisible(this.filterBox, acl);
+        setVisible(this.addFilterBtn, acl);
+        setVisible(this.modeBtn, acl);
+        setVisible(this.saveRuleBtn, acl);
+        for (FlatButton b : this.permBtns) {
+            if (b != null) {
+                b.visible = acl;
+                b.active = acl;
+            }
+        }
+        setVisible(this.pwrToggleBtn, !acl);
+        setVisible(this.pwrSrcVlanBox, !acl);
+        setVisible(this.pwrDstVlanBox, !acl);
+        setVisible(this.pwrCapBox, !acl);
+        setVisible(this.pwrApplyBtn, !acl);
+        if (this.aclTabBtn != null) {
+            this.aclTabBtn.setToggled(acl);
+        }
+        if (this.pwrTabBtn != null) {
+            this.pwrTabBtn.setToggled(!acl);
+        }
+        refreshEditorButtons();
+    }
 
-        this.outboundModeButton = addRenderableWidget(new FlatButton(
-                x + OUTBOUND_X + TABLE_W - MODE_BTN_W - 2,
-                y + TABLE_Y + 2,
-                MODE_BTN_W,
-                12,
-                Component.literal(I18n.get("beyondstorage.ui.router.mode_whitelist")),
-                () -> {
-                    this.draftOutboundMode = toggleMode(this.draftOutboundMode);
-                    refreshDraftWidgets();
-                    refreshDirtyState();
-                }
-        ));
+    private static void setVisible(@Nullable EditBox box, boolean vis) {
+        if (box != null) {
+            box.visible = vis;
+            box.active = vis;
+        }
+    }
 
-        this.applyButton = addRenderableWidget(new FlatButton(
-                x + this.imageWidth - 6 - APPLY_BTN_W,
-                y + ACTION_Y,
-                APPLY_BTN_W,
-                ACTION_H,
-                Component.literal(I18n.get("beyondstorage.ui.router.btn_apply")),
-                this::sendApplyConfig
-        ));
-
-        RouterConfigTelemetryPayload cached = ClientPayloadHandlers.consumeCachedRouterTelemetry(
-                this.menu.getRackPos(), this.menu.getRouterBaseU());
-        if (cached != null) {
-            applyTelemetry(cached);
-        } else {
-            this.statusBadgeText = I18n.get("beyondstorage.ui.router.badge_standby");
-            this.statusBadgeColor = UiTokens.STATUS_AMBER;
-            this.hopBwText = I18n.get("beyondstorage.ui.router.hop_bw", 0, RouterCycleGuard.DEFAULT_MAX_HOPS, "0");
-            refreshDraftWidgets();
-            refreshDirtyState();
+    private static void setVisible(@Nullable FlatButton btn, boolean vis) {
+        if (btn != null) {
+            btn.visible = vis;
+            btn.active = vis;
         }
     }
 
@@ -239,183 +339,255 @@ public final class RouterConfigScreen extends AbstractContainerScreen<RouterConf
 
     public void applyTelemetry(RouterConfigTelemetryPayload payload) {
         boolean firstLoad = (this.telemetry == null);
-        boolean identityChanged = (payload.routerModuleId() != this.boundRouterModuleId);
         this.telemetry = payload;
-        this.boundRouterModuleId = payload.routerModuleId();
-        refreshStaticLabels();
+        this.rules = payload.slotConfig().rules();
+        this.rulesScroll = Math.clamp(this.rulesScroll, 0, Math.max(0, this.rules.size() - VISIBLE_ROWS));
 
+        this.headerText = payload.routerModelId() + " | U" + this.menu.getRouterBaseU();
         if (payload.cycleBlocked()) {
-            this.statusBadgeText = I18n.get("beyondstorage.ui.router.badge_cycle_blocked");
-            this.statusBadgeColor = UiTokens.STATUS_CRIMSON;
-        } else if (payload.uplinkConnected()) {
-            this.statusBadgeText = I18n.get(
-                    "beyondstorage.ui.router.badge_linked",
-                    payload.mainNetworkId(),
-                    payload.subNetworkId()
-            );
-            this.statusBadgeColor = UiTokens.STATUS_EMERALD;
+            this.statusBadge = I18n.get("beyondstorage.ui.router.badge_cycle_blocked");
+            this.statusColor = UiTokens.STATUS_CRIMSON;
+        } else if (payload.routerOnline()) {
+            this.statusBadge = I18n.get("beyondstorage.ui.router.acl_status_online");
+            this.statusColor = UiTokens.STATUS_EMERALD;
         } else {
-            this.statusBadgeText = I18n.get("beyondstorage.ui.router.badge_standby");
-            this.statusBadgeColor = UiTokens.STATUS_AMBER;
+            this.statusBadge = I18n.get("beyondstorage.ui.router.acl_status_offline");
+            this.statusColor = UiTokens.STATUS_CRIMSON;
         }
 
-        this.hopBwText = I18n.get(
-                "beyondstorage.ui.router.hop_bw",
-                payload.hopDepth(),
-                RouterCycleGuard.DEFAULT_MAX_HOPS,
-                UiNumberFormatter.formatCompact(payload.effectiveBwPerTick())
-        );
-
-        // Preserve unsaved local draft across periodic telemetry unless router changed or apply ack arrived.
-        if (firstLoad || identityChanged || this.awaitingApplyAck || !this.dirty) {
-            this.awaitingApplyAck = false;
-            this.draftFeBridgeEnabled = payload.feBridgeEnabled();
-            this.draftMaxFePerTick = payload.maxFeBridgePerTick();
-            this.draftInboundMode = payload.inboundMode();
-            this.draftOutboundMode = payload.outboundMode();
-            this.draftInboundRules.clear();
-            this.draftInboundRules.addAll(payload.inboundRules());
-            this.draftOutboundRules.clear();
-            this.draftOutboundRules.addAll(payload.outboundRules());
-            this.inboundScroll = Math.clamp(this.inboundScroll, 0, maxScrollFor(this.draftInboundRules));
-            this.outboundScroll = Math.clamp(this.outboundScroll, 0, maxScrollFor(this.draftOutboundRules));
-            refreshDraftWidgets();
-        }
-        refreshDirtyState();
-    }
-
-    private void onMaxFeChanged(String raw) {
-        if (this.suppressMaxFeResponder) {
-            return;
-        }
-        String digits = filterDigits(raw);
-        if (!digits.equals(raw) && this.maxFeBox != null) {
-            this.suppressMaxFeResponder = true;
-            this.maxFeBox.setValue(digits);
-            this.suppressMaxFeResponder = false;
-        }
-        this.draftMaxFePerTick = parseNonNegativeLong(digits);
-        refreshDirtyState();
-    }
-
-    private void refreshDraftWidgets() {
-        if (this.feBridgeButton != null) {
-            this.feBridgeButton.setToggled(this.draftFeBridgeEnabled);
-            this.feBridgeButton.setAccentColor(this.draftFeBridgeEnabled ? UiTokens.STATUS_EMERALD : UiTokens.BORDER_LINE);
-            this.feBridgeButton.setMessage(Component.literal(I18n.get(
-                    this.draftFeBridgeEnabled
-                            ? "beyondstorage.ui.router.fe_bridge_on"
-                            : "beyondstorage.ui.router.fe_bridge_off"
-            )));
-        }
-        if (this.maxFeBox != null) {
-            String desired = (this.draftMaxFePerTick > 0L) ? Long.toString(this.draftMaxFePerTick) : "";
-            if (!desired.equals(this.maxFeBox.getValue())) {
-                this.suppressMaxFeResponder = true;
-                this.maxFeBox.setValue(desired);
-                this.suppressMaxFeResponder = false;
+        StringBuilder vlansSb = new StringBuilder("VLANs: ");
+        List<Integer> vlans = payload.connectedVlans();
+        if (vlans.isEmpty()) {
+            vlansSb.append("1");
+        } else {
+            int show = Math.min(vlans.size(), 5);
+            for (int i = 0; i < show; i++) {
+                if (i > 0) {
+                    vlansSb.append(',');
+                }
+                vlansSb.append(vlans.get(i));
+            }
+            if (vlans.size() > show) {
+                vlansSb.append("...");
             }
         }
-        updateModeButton(this.inboundModeButton, this.draftInboundMode);
-        updateModeButton(this.outboundModeButton, this.draftOutboundMode);
+        vlansSb.append(" | ").append(payload.totalPorts()).append('P');
+        this.vlanPortsText = vlansSb.toString();
+
+        double activeG = payload.activeL3Mbps() / 1_000.0;
+        long maxG = Math.max(1L, payload.routerMaxL3Mbps() / 1_000L);
+        int pct = (payload.routerMaxL3Mbps() > 0L)
+                ? (int) Math.min(100L, (payload.activeL3Mbps() * 100L) / payload.routerMaxL3Mbps())
+                : 0;
+        long itemsPerSec = LinkStandard.toItemsPerTick(payload.activeL3Mbps()) * 20L;
+        this.l3UtilText = String.format("L3: %.2f/%dG (%d%%) %s/s",
+                activeG, maxG, pct, UiNumberFormatter.formatCompact(itemsPerSec));
+        this.countersText = "OK:" + UiNumberFormatter.formatCompact(payload.routedOkCount())
+                + " DENY:" + UiNumberFormatter.formatCompact(payload.aclDeniedCount())
+                + " PWR:" + UiNumberFormatter.formatCompact(payload.activePowerBridgeFePerTick()) + "FE/t";
+
+        rebuildRuleCaches();
+
+        if (firstLoad) {
+            SubnetPowerBridgeConfig pwr = payload.slotConfig().powerBridge();
+            this.draftPwrEnabled = pwr.enabled();
+            if (this.pwrSrcVlanBox != null) {
+                this.pwrSrcVlanBox.setValue(Integer.toString(Math.max(1, pwr.sourceVlanId())));
+            }
+            if (this.pwrDstVlanBox != null) {
+                this.pwrDstVlanBox.setValue(Integer.toString(Math.max(1, pwr.targetVlanId())));
+            }
+            if (this.pwrCapBox != null) {
+                this.pwrCapBox.setValue(Long.toString(pwr.maxTransferFePerTick()));
+            }
+            if (!this.rules.isEmpty()) {
+                loadRuleIntoDraft(this.rules.get(0));
+            }
+        } else if (this.selectedRuleId > 0 && findRuleById(this.selectedRuleId) == null) {
+            this.selectedRuleId = -1;
+        }
+        refreshEditorButtons();
     }
 
-    private static void updateModeButton(@Nullable FlatButton button, byte mode) {
-        if (button == null) {
+    private void rebuildRuleCaches() {
+        this.cachedRuleLines.clear();
+        this.cachedRuleCaps.clear();
+        for (RouterAclRule r : this.rules) {
+            String src = (r.sourceVlanId() == 0) ? "ANY" : Integer.toString(r.sourceVlanId());
+            String dst = (r.targetVlanId() == 0) ? "ANY" : Integer.toString(r.targetVlanId());
+            String mode = switch (r.filterMode()) {
+                case ALLOW_ALL -> "ALL";
+                case WHITELIST -> "WHT";
+                case BLACKLIST -> "BLK";
+            };
+            this.cachedRuleLines.add("#" + r.priority() + " " + src + "->" + dst + " " + mode);
+            if (r.bandwidthCapMbps() <= 0L) {
+                this.cachedRuleCaps.add("UNLIM");
+            } else if (r.bandwidthCapMbps() >= 1_000L) {
+                this.cachedRuleCaps.add((r.bandwidthCapMbps() / 1_000L) + "G");
+            } else {
+                this.cachedRuleCaps.add(r.bandwidthCapMbps() + "M");
+            }
+        }
+    }
+
+    private void startNewRuleDraft() {
+        this.selectedRuleId = -1;
+        this.draftRuleId = 0;
+        this.draftPriority = (this.rules.size() + 1) * 10;
+        this.draftEnabled = true;
+        this.draftPermMask = RoutePermissions.VIEW_STOCK | RoutePermissions.ITEM_PUSH;
+        this.draftMode = AclFilterMode.ALLOW_ALL;
+        this.draftFilters.clear();
+        this.filterScroll = 0;
+        if (this.srcVlanBox != null) {
+            this.srcVlanBox.setValue("10");
+        }
+        if (this.dstVlanBox != null) {
+            this.dstVlanBox.setValue("20");
+        }
+        if (this.bwCapBox != null) {
+            this.bwCapBox.setValue("0");
+        }
+        this.powerTabActive = false;
+        updateEditorVisibility();
+    }
+
+    private void loadRuleIntoDraft(RouterAclRule r) {
+        this.selectedRuleId = r.ruleId();
+        this.draftRuleId = r.ruleId();
+        this.draftPriority = r.priority();
+        this.draftEnabled = r.enabled();
+        this.draftPermMask = r.permissionMask();
+        this.draftMode = r.filterMode();
+        this.draftFilters.clear();
+        this.draftFilters.addAll(r.itemFilterIds());
+        this.filterScroll = 0;
+        this.syncEditBoxes = true;
+        if (this.srcVlanBox != null) {
+            this.srcVlanBox.setValue(Integer.toString(r.sourceVlanId()));
+        }
+        if (this.dstVlanBox != null) {
+            this.dstVlanBox.setValue(Integer.toString(r.targetVlanId()));
+        }
+        if (this.bwCapBox != null) {
+            this.bwCapBox.setValue(Long.toString(r.bandwidthCapMbps()));
+        }
+        this.syncEditBoxes = false;
+        refreshEditorButtons();
+    }
+
+    private void refreshEditorButtons() {
+        for (int i = 0; i < 5; i++) {
+            FlatButton b = this.permBtns[i];
+            if (b != null) {
+                b.setToggled((this.draftPermMask & PERM_BITS[i]) != 0);
+            }
+        }
+        if (this.modeBtn != null) {
+            this.modeBtn.setMessage(Component.literal(switch (this.draftMode) {
+                case ALLOW_ALL -> "MODE: ALL";
+                case WHITELIST -> "MODE: WHT";
+                case BLACKLIST -> "MODE: BLK";
+            }));
+        }
+        if (this.pwrToggleBtn != null) {
+            this.pwrToggleBtn.setMessage(Component.literal(this.draftPwrEnabled ? "BRIDGE: ON" : "BRIDGE: OFF"));
+            this.pwrToggleBtn.setToggled(this.draftPwrEnabled);
+        }
+    }
+
+    private void addFilterFromBox() {
+        if (this.filterBox == null) {
             return;
         }
-        boolean blacklist = (mode == RouterPermission.MODE_BLACKLIST);
-        button.setToggled(true);
-        button.setAccentColor(blacklist ? UiTokens.STATUS_AMBER : UiTokens.ACCENT_CYAN);
-        button.setMessage(Component.literal(I18n.get(
-                blacklist ? "beyondstorage.ui.router.mode_blacklist" : "beyondstorage.ui.router.mode_whitelist"
-        )));
-    }
-
-    private void refreshDirtyState() {
-        this.dirty = computeDirty();
-        if (this.applyButton != null) {
-            this.applyButton.active = (this.telemetry != null);
-            this.applyButton.setToggled(this.dirty);
-            this.applyButton.setAccentColor(this.dirty ? UiTokens.ACCENT_CYAN : UiTokens.BORDER_LINE);
-        }
-    }
-
-    private boolean computeDirty() {
-        if (this.telemetry == null) {
-            return false;
-        }
-        if (this.draftFeBridgeEnabled != this.telemetry.feBridgeEnabled()
-                || this.draftMaxFePerTick != this.telemetry.maxFeBridgePerTick()
-                || this.draftInboundMode != this.telemetry.inboundMode()
-                || this.draftOutboundMode != this.telemetry.outboundMode()) {
-            return true;
-        }
-        return !sortedRules(this.draftInboundRules).equals(sortedRules(this.telemetry.inboundRules()))
-                || !sortedRules(this.draftOutboundRules).equals(sortedRules(this.telemetry.outboundRules()));
-    }
-
-    private static List<RuleUiEntry> sortedRules(List<RuleUiEntry> rules) {
-        List<RuleUiEntry> copy = new ArrayList<>(rules);
-        copy.sort(Comparator
-                .comparingInt((RuleUiEntry e) -> e.resourceKind() & 0xFF)
-                .thenComparing(e -> e.resourceId().toString()));
-        return copy;
-    }
-
-    private void sendApplyConfig() {
-        if (this.telemetry == null) {
+        String raw = this.filterBox.getValue().trim();
+        if (raw.isEmpty() || this.draftFilters.size() >= RouterSlotConfig.MAX_FILTERS_PER_RULE) {
             return;
         }
-        this.awaitingApplyAck = true;
-        ClientPacketDistributor.sendToServer(new RouterConfigActionPayload(
-                this.menu.getRackPos(),
-                this.menu.getRouterBaseU(),
-                RouterConfigActionPayload.ACTION_APPLY_CONFIG,
-                this.draftFeBridgeEnabled,
-                Math.max(0L, this.draftMaxFePerTick),
-                this.draftInboundMode,
-                this.draftOutboundMode,
-                List.copyOf(this.draftInboundRules),
-                List.copyOf(this.draftOutboundRules)
+        if (!this.draftFilters.contains(raw)) {
+            this.draftFilters.add(raw);
+            if (this.draftMode == AclFilterMode.ALLOW_ALL) {
+                this.draftMode = AclFilterMode.WHITELIST;
+                refreshEditorButtons();
+            }
+        }
+        this.filterBox.setValue("");
+    }
+
+    private void addFilterFromStack(ItemStack stack) {
+        if (stack.isEmpty() || this.draftFilters.size() >= RouterSlotConfig.MAX_FILTERS_PER_RULE) {
+            return;
+        }
+        Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id == null) {
+            return;
+        }
+        String token = id.toString();
+        if (!this.draftFilters.contains(token)) {
+            this.draftFilters.add(token);
+            if (this.draftMode == AclFilterMode.ALLOW_ALL) {
+                this.draftMode = AclFilterMode.WHITELIST;
+                refreshEditorButtons();
+            }
+        }
+    }
+
+    private void sendUpsertRule() {
+        int srcVlan = RouterSlotConfig.clampVlan(parseInt(this.srcVlanBox, 0));
+        int dstVlan = RouterSlotConfig.clampVlan(parseInt(this.dstVlanBox, 0));
+        long bwCap = Math.max(0L, parseLong(this.bwCapBox, 0L));
+        RouterAclRule rule = new RouterAclRule(
+                this.draftRuleId,
+                this.draftPriority > 0 ? this.draftPriority : (this.rules.size() + 1) * 10,
+                this.draftEnabled,
+                srcVlan,
+                dstVlan,
+                this.draftPermMask,
+                this.draftMode,
+                this.draftFilters,
+                bwCap
+        );
+        ClientPacketDistributor.sendToServer(RouterConfigActionPayload.upsertAclRule(
+                this.menu.getRackPos(), this.menu.getRouterBaseU(), rule
         ));
     }
 
-    private static byte toggleMode(byte mode) {
-        return (mode == RouterPermission.MODE_BLACKLIST)
-                ? RouterPermission.MODE_WHITELIST
-                : RouterPermission.MODE_BLACKLIST;
+    private void sendDeleteSelected() {
+        if (this.selectedRuleId <= 0) {
+            return;
+        }
+        ClientPacketDistributor.sendToServer(RouterConfigActionPayload.deleteAclRule(
+                this.menu.getRackPos(), this.menu.getRouterBaseU(), this.selectedRuleId
+        ));
     }
 
-    private static int maxScrollFor(List<RuleUiEntry> rules) {
-        int totalRows = Math.min(RouterConfigTelemetryPayload.MAX_RULES_PER_SIDE, rules.size() + 1);
-        return Math.max(0, totalRows - VISIBLE_ROWS);
+    private void sendReorder(boolean moveUp) {
+        if (this.selectedRuleId <= 0) {
+            return;
+        }
+        ClientPacketDistributor.sendToServer(RouterConfigActionPayload.reorderAclRule(
+                this.menu.getRackPos(), this.menu.getRouterBaseU(), this.selectedRuleId, moveUp
+        ));
     }
 
-    private static String filterDigits(String input) {
-        StringBuilder sb = new StringBuilder(input.length());
-        for (int i = 0; i < input.length(); i++) {
-            char c = input.charAt(i);
-            if (c >= '0' && c <= '9') {
-                sb.append(c);
+    private void sendUpdatePowerBridge() {
+        int src = RouterSlotConfig.clampVlan(parseInt(this.pwrSrcVlanBox, 1));
+        int dst = RouterSlotConfig.clampVlan(parseInt(this.pwrDstVlanBox, 20));
+        long cap = Math.max(0L, parseLong(this.pwrCapBox, 0L));
+        SubnetPowerBridgeConfig cfg = new SubnetPowerBridgeConfig(this.draftPwrEnabled, src, dst, cap);
+        ClientPacketDistributor.sendToServer(RouterConfigActionPayload.updatePowerBridge(
+                this.menu.getRackPos(), this.menu.getRouterBaseU(), cfg
+        ));
+    }
+
+    private @Nullable RouterAclRule findRuleById(int ruleId) {
+        for (RouterAclRule r : this.rules) {
+            if (r.ruleId() == ruleId) {
+                return r;
             }
         }
-        return sb.toString();
-    }
-
-    private static long parseNonNegativeLong(String digits) {
-        if (digits.isEmpty()) {
-            return 0L;
-        }
-        try {
-            return Math.max(0L, Long.parseLong(digits));
-        } catch (NumberFormatException ignored) {
-            return Long.MAX_VALUE;
-        }
-    }
-
-    @Override
-    protected void extractLabels(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        return null;
     }
 
     @Override
@@ -424,362 +596,255 @@ public final class RouterConfigScreen extends AbstractContainerScreen<RouterConf
         int x = this.leftPos;
         int y = this.topPos;
 
-        SharpPanel.drawDeepWindow(g, x, y, this.imageWidth, this.imageHeight);
+        // Outer frame & header
+        SharpPanel.draw(g, x, y, this.imageWidth, this.imageHeight, UiTokens.BG_DEEP, UiTokens.BORDER_LINE, false);
+        SharpPanel.draw(g, x, y, this.imageWidth, UiTokens.HEADER_HEIGHT, UiTokens.PANEL_SURFACE, UiTokens.BORDER_LINE, false);
+        g.text(this.font, this.headerText, x + 7, y + 6, UiTokens.TEXT_PRIMARY, false);
+        int badgeX = x + 138;
+        StatusBadge.draw(g, this.font, badgeX, y + 4, this.statusBadge, this.statusColor);
+        g.text(this.font, this.vlanPortsText, badgeX + this.font.width(this.statusBadge) + 12, y + 6, UiTokens.TEXT_SECONDARY, false);
 
-        // Header bar (20 px)
-        g.fill(x + 1, y + 1, x + this.imageWidth - 1, y + UiTokens.HEADER_HEIGHT, UiTokens.PANEL_SURFACE);
-        g.horizontalLine(x + 1, x + this.imageWidth - 2, y + UiTokens.HEADER_HEIGHT - 1, UiTokens.BORDER_LINE);
-        g.text(this.font, this.headerTitle, x + 6, y + 6, UiTokens.TEXT_PRIMARY, false);
+        // Live L3 telemetry strip
+        SharpPanel.drawPanel(g, x + TOP_STRIP_X, y + TOP_STRIP_Y, TOP_STRIP_W, TOP_STRIP_H);
+        g.text(this.font, this.l3UtilText, x + TOP_STRIP_X + 5, y + TOP_STRIP_Y + 5, UiTokens.ACCENT_CYAN, false);
+        int cw = this.font.width(this.countersText);
+        g.text(this.font, this.countersText, x + TOP_STRIP_X + TOP_STRIP_W - cw - 5, y + TOP_STRIP_Y + 5, UiTokens.TEXT_PRIMARY, false);
 
-        int badgeRight = x + this.imageWidth - BACK_BTN_W - 10;
-        StatusBadge.drawRight(g, this.font, badgeRight, y + 4, this.statusBadgeText, this.statusBadgeColor);
+        // Center Rule Table
+        SharpPanel.drawPanel(g, x + TABLE_X, y + TABLE_Y, TABLE_W, TABLE_H);
+        g.text(this.font, "ACL RULES", x + TABLE_X + 5, y + TABLE_Y + 4, UiTokens.ACCENT_CYAN, false);
+        g.horizontalLine(x + TABLE_X + 1, x + TABLE_X + TABLE_W - 2, y + TABLE_Y + TABLE_HDR_H, UiTokens.BORDER_LINE);
 
-        // Energy-Bridge Strip
-        SharpPanel.drawPanel(g, x + STRIP_X, y + STRIP_Y, STRIP_W, STRIP_H);
-        int maxLabelX = x + STRIP_X + 3 + FE_BTN_W + 6;
-        g.text(this.font, this.maxFeLabel, maxLabelX, y + STRIP_Y + 5, UiTokens.TEXT_SECONDARY, false);
-        int hw = this.font.width(this.hopBwText);
-        g.text(this.font, this.hopBwText, x + STRIP_X + STRIP_W - 4 - hw, y + STRIP_Y + 5, UiTokens.ACCENT_CYAN, false);
+        int ry = y + TABLE_Y + TABLE_HDR_H + 2;
+        if (this.rules.isEmpty()) {
+            g.text(this.font, this.noRulesHint, x + TABLE_X + 6, ry + 6, UiTokens.TEXT_SECONDARY, false);
+        } else {
+            int end = Math.min(this.rules.size(), this.rulesScroll + VISIBLE_ROWS);
+            for (int i = this.rulesScroll; i < end; i++) {
+                RouterAclRule r = this.rules.get(i);
+                boolean selected = (r.ruleId() == this.selectedRuleId);
+                if (selected) {
+                    g.fill(x + TABLE_X + 2, ry, x + TABLE_X + TABLE_W - 2, ry + ROW_H - 1, 0xFF1F2B38);
+                }
+                // Active toggle chip
+                int toggleColor = r.enabled() ? UiTokens.STATUS_EMERALD : UiTokens.STATUS_CRIMSON;
+                g.fill(x + TABLE_X + 3, ry + 1, x + TABLE_X + 21, ry + ROW_H - 2, UiTokens.SLOT_SURFACE);
+                g.text(this.font, r.enabled() ? "ON" : "OF", x + TABLE_X + 6, ry + 3, toggleColor, false);
 
-        // Directional Rule Tables
-        drawRuleTable(g, x + INBOUND_X, y + TABLE_Y, this.inboundHeader,
-                this.draftInboundRules, this.inboundScroll, mouseX, mouseY);
-        drawRuleTable(g, x + OUTBOUND_X, y + TABLE_Y, this.outboundHeader,
-                this.draftOutboundRules, this.outboundScroll, mouseX, mouseY);
+                g.text(this.font, this.cachedRuleLines.get(i), x + TABLE_X + 24, ry + 3,
+                        r.enabled() ? UiTokens.TEXT_PRIMARY : UiTokens.TEXT_SECONDARY, false);
 
-        // Action bar hints & dirty indicator
-        g.text(this.font, this.controlsHint, x + 8, y + ACTION_Y + 2, UiTokens.TEXT_SECONDARY, false);
-        if (this.dirty) {
-            StatusBadge.drawRight(g, this.font, x + this.imageWidth - 10 - APPLY_BTN_W, y + ACTION_Y,
-                    this.unsavedText, UiTokens.STATUS_AMBER);
+                // Compact permission chips
+                int cx = x + TABLE_X + 114;
+                for (int b = 0; b < 5; b++) {
+                    boolean on = (r.permissionMask() & PERM_BITS[b]) != 0;
+                    int bg = on ? 0xFF153844 : UiTokens.LED_OFF;
+                    int fg = on ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_SECONDARY;
+                    g.fill(cx, ry + 1, cx + 12, ry + ROW_H - 2, bg);
+                    g.text(this.font, PERM_CHIP[b], cx + (PERM_CHIP[b].length() == 1 ? 3 : 1), ry + 3, fg, false);
+                    cx += 13;
+                }
+
+                String cap = this.cachedRuleCaps.get(i);
+                int capW = this.font.width(cap);
+                g.text(this.font, cap, x + TABLE_X + TABLE_W - capW - 4, ry + 3, UiTokens.TEXT_SECONDARY, false);
+                g.horizontalLine(x + TABLE_X + 2, x + TABLE_X + TABLE_W - 3, ry + ROW_H - 1, UiTokens.GRID_LINE_SUBTLE);
+                ry += ROW_H;
+            }
         }
 
-        // Player Inventory panel + 36 sharp slot frames
+        // Right Editor panel
+        SharpPanel.drawPanel(g, x + EDITOR_X, y + EDITOR_Y, EDITOR_W, EDITOR_H);
+        g.horizontalLine(x + EDITOR_X + 1, x + EDITOR_X + EDITOR_W - 2, y + EDITOR_Y + 15, UiTokens.BORDER_LINE);
+        if (!this.powerTabActive) {
+            g.text(this.font, "SRC", x + EDITOR_X + 5, y + EDITOR_Y + 17, UiTokens.TEXT_SECONDARY, false);
+            g.text(this.font, "DST", x + EDITOR_X + 49, y + EDITOR_Y + 17, UiTokens.TEXT_SECONDARY, false);
+            g.text(this.font, "CAP Mbps", x + EDITOR_X + 91, y + EDITOR_Y + 17, UiTokens.TEXT_SECONDARY, false);
+
+            // Ghost drop box
+            SharpPanel.draw(g, x + GHOST_X - x, y + GHOST_Y - y, GHOST_W, GHOST_H, UiTokens.SLOT_SURFACE, UiTokens.ACCENT_CYAN, false);
+            g.text(this.font, "+", x + GHOST_X - x + 6, y + GHOST_Y - y + 3, UiTokens.ACCENT_CYAN, false);
+
+            // Active filter chips (up to 2 rows x 2 lines readable)
+            int fy = y + EDITOR_Y + 79;
+            int shown = Math.min(2, Math.max(0, this.draftFilters.size() - this.filterScroll));
+            if (shown == 0) {
+                g.text(this.font, this.ghostHint, x + EDITOR_X + 5, fy + 2, UiTokens.TEXT_SECONDARY, false);
+            } else {
+                for (int i = 0; i < shown; i++) {
+                    String token = this.draftFilters.get(this.filterScroll + i);
+                    String disp = (token.length() > 22) ? token.substring(0, 20) + ".." : token;
+                    g.fill(x + EDITOR_X + 5, fy, x + EDITOR_X + EDITOR_W - 5, fy + 11, UiTokens.SLOT_SURFACE);
+                    g.text(this.font, "x " + disp, x + EDITOR_X + 8, fy + 2, UiTokens.TEXT_PRIMARY, false);
+                    fy += 12;
+                }
+            }
+        } else {
+            g.text(this.font, "SRC VLAN", x + EDITOR_X + 5, y + EDITOR_Y + 43, UiTokens.TEXT_SECONDARY, false);
+            g.text(this.font, "DST VLAN", x + EDITOR_X + 83, y + EDITOR_Y + 43, UiTokens.TEXT_SECONDARY, false);
+            g.text(this.font, "MAX TRANSFER (FE/t)", x + EDITOR_X + 5, y + EDITOR_Y + 71, UiTokens.TEXT_SECONDARY, false);
+        }
+
+        // Player inventory panel
         SharpPanel.drawPanel(g, x + INV_PANEL_X, y + INV_PANEL_Y, INV_PANEL_W, INV_PANEL_H);
         for (Slot slot : this.menu.slots) {
-            SharpPanel.drawSlotFrame(g, x + slot.x, y + slot.y);
+            int sx = x + slot.x - 1;
+            int sy = y + slot.y - 1;
+            g.fill(sx, sy, sx + 18, sy + 18, UiTokens.BORDER_LINE);
+            g.fill(sx + 1, sy + 1, sx + 17, sy + 17, UiTokens.SLOT_SURFACE);
         }
-    }
-
-    private void drawRuleTable(
-            GuiGraphicsExtractor g,
-            int px,
-            int py,
-            String headerText,
-            List<RuleUiEntry> rules,
-            int scroll,
-            int mouseX,
-            int mouseY
-    ) {
-        SharpPanel.drawPanel(g, px, py, TABLE_W, TABLE_H);
-        int maxHeaderW = TABLE_W - MODE_BTN_W - 8;
-        g.text(this.font, clipToWidth(headerText, maxHeaderW), px + 4, py + 4, UiTokens.TEXT_SECONDARY, false);
-        g.horizontalLine(px + 1, px + TABLE_W - 2, py + TABLE_HEADER_H - 1, UiTokens.BORDER_LINE);
-
-        int maxScroll = maxScrollFor(rules);
-        boolean showScrollBar = (maxScroll > 0);
-        int rowRightPad = showScrollBar ? 4 : 1;
-
-        for (int vis = 0; vis < VISIBLE_ROWS; vis++) {
-            int idx = scroll + vis;
-            int ry = py + TABLE_HEADER_H + 1 + vis * ROW_H;
-            int rowW = TABLE_W - 2 - rowRightPad;
-            int rx = px + 1;
-
-            boolean rowHovered = mouseX >= rx && mouseX < rx + rowW && mouseY >= ry && mouseY < ry + ROW_H;
-            g.fill(rx, ry, rx + rowW, ry + ROW_H, rowHovered ? UiTokens.SLOT_SURFACE_HOVER : UiTokens.SLOT_SURFACE);
-            if (vis > 0) {
-                g.horizontalLine(rx, rx + rowW - 1, ry - 1, UiTokens.GRID_LINE_SUBTLE);
-            }
-
-            if (idx >= rules.size()) {
-                if (idx < RouterConfigTelemetryPayload.MAX_RULES_PER_SIDE) {
-                    int hintColor = (rowHovered && !this.menu.getCarried().isEmpty())
-                            ? UiTokens.ACCENT_CYAN
-                            : UiTokens.TEXT_SECONDARY;
-                    g.text(this.font, this.emptySlotHint, rx + 4, ry + 2, hintColor, false);
-                }
-                continue;
-            }
-
-            RuleUiEntry rule = rules.get(idx);
-            renderMiniIcon(g, rule, rx + 2, ry + 1);
-
-            int checkStartX = rx + rowW - CHECK_TOTAL_W;
-            int maxNameW = Math.max(12, checkStartX - (rx + 14) - 2);
-            String label = shortResourceName(rule.resourceId());
-            if (rule.resourceKind() == ResourceKind.FLUID) {
-                label = label + " (F)";
-            }
-            g.text(this.font, clipToWidth(label, maxNameW), rx + 14, ry + 2, UiTokens.TEXT_PRIMARY, false);
-
-            drawPermCheckbox(g, checkStartX, ry, "V", (rule.permissions() & RouterPermission.VISIBLE) != 0, mouseX, mouseY);
-            drawPermCheckbox(g, checkStartX + CHECK_SIZE + CHECK_GAP, ry, "T", (rule.permissions() & RouterPermission.TRANSFER) != 0, mouseX, mouseY);
-            drawPermCheckbox(g, checkStartX + (CHECK_SIZE + CHECK_GAP) * 2, ry, "C", (rule.permissions() & RouterPermission.CRAFTING) != 0, mouseX, mouseY);
-        }
-
-        if (showScrollBar) {
-            int trackX = px + TABLE_W - 4;
-            int trackY = py + TABLE_HEADER_H + 1;
-            int trackH = VISIBLE_ROWS * ROW_H - 1;
-            g.fill(trackX, trackY, trackX + 2, trackY + trackH, UiTokens.BG_DEEP);
-            int thumbH = Math.max(10, trackH * VISIBLE_ROWS / (VISIBLE_ROWS + maxScroll));
-            int thumbY = trackY + (trackH - thumbH) * scroll / maxScroll;
-            g.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, UiTokens.ACCENT_CYAN);
-        }
-    }
-
-    private void drawPermCheckbox(
-            GuiGraphicsExtractor g,
-            int bx,
-            int by,
-            String letter,
-            boolean active,
-            int mouseX,
-            int mouseY
-    ) {
-        boolean hovered = mouseX >= bx && mouseX < bx + CHECK_SIZE && mouseY >= by && mouseY < by + CHECK_SIZE;
-        int bg = active ? UiTokens.withAlpha(UiTokens.ACCENT_CYAN, 0x33) : UiTokens.BG_DEEP;
-        int border = active ? UiTokens.ACCENT_CYAN : (hovered ? UiTokens.TEXT_SECONDARY : UiTokens.BORDER_LINE);
-        int textColor = active ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_SECONDARY;
-        g.fill(bx, by, bx + CHECK_SIZE, by + CHECK_SIZE, bg);
-        g.outline(bx, by, CHECK_SIZE, CHECK_SIZE, border);
-        int lw = this.font.width(letter);
-        g.text(this.font, letter, bx + (CHECK_SIZE - lw) / 2, by + 1, textColor, false);
-    }
-
-    private void renderMiniIcon(GuiGraphicsExtractor g, RuleUiEntry rule, int x, int y) {
-        ItemStack iconStack = resolveIconStack(rule);
-        if (!iconStack.isEmpty()) {
-            g.pose().pushMatrix();
-            g.pose().translate(x, y);
-            g.pose().scale(0.5625f, 0.5625f);
-            g.fakeItem(iconStack, 0, 0);
-            g.pose().popMatrix();
-            if (rule.resourceKind() == ResourceKind.FLUID) {
-                g.fill(x + 7, y + 7, x + 9, y + 9, UiTokens.ACCENT_CYAN);
-            }
-            return;
-        }
-        int fill = (rule.resourceKind() == ResourceKind.FLUID) ? UiTokens.ACCENT_CYAN : UiTokens.BORDER_LINE;
-        g.fill(x + 1, y + 1, x + 8, y + 8, fill);
-    }
-
-    private static ItemStack resolveIconStack(RuleUiEntry rule) {
-        Identifier id = rule.resourceId();
-        if (rule.resourceKind() == ResourceKind.FLUID) {
-            if (BuiltInRegistries.FLUID.containsKey(id)) {
-                Fluid fluid = BuiltInRegistries.FLUID.getValue(id);
-                Item bucket = fluid.getBucket();
-                if (bucket != Items.AIR) {
-                    return new ItemStack(bucket);
-                }
-            }
-            return ItemStack.EMPTY;
-        }
-        if (BuiltInRegistries.ITEM.containsKey(id)) {
-            Item item = BuiltInRegistries.ITEM.getValue(id);
-            if (item != Items.AIR) {
-                return new ItemStack(item);
-            }
-        }
-        return ItemStack.EMPTY;
-    }
-
-    private static String shortResourceName(Identifier id) {
-        String path = id.getPath();
-        return path.replace('_', ' ');
     }
 
     @Override
-    protected void extractTooltip(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-        if (tooltipForTable(g, this.leftPos + INBOUND_X, this.topPos + TABLE_Y,
-                this.draftInboundRules, this.inboundScroll, mouseX, mouseY)) {
-            return;
-        }
-        if (tooltipForTable(g, this.leftPos + OUTBOUND_X, this.topPos + TABLE_Y,
-                this.draftOutboundRules, this.outboundScroll, mouseX, mouseY)) {
-            return;
-        }
-        super.extractTooltip(g, mouseX, mouseY);
-    }
-
-    private boolean tooltipForTable(
-            GuiGraphicsExtractor g,
-            int px,
-            int py,
-            List<RuleUiEntry> rules,
-            int scroll,
-            int mouseX,
-            int mouseY
-    ) {
-        HitRow hit = hitTestTable(px, py, rules, scroll, mouseX, mouseY);
-        if (hit == null || hit.ruleIndex >= rules.size()) {
-            return false;
-        }
-        RuleUiEntry rule = rules.get(hit.ruleIndex);
-        if (hit.permBit != 0) {
-            String key = switch (hit.permBit) {
-                case RouterPermission.VISIBLE -> "beyondstorage.ui.router.tooltip_perm_v";
-                case RouterPermission.TRANSFER -> "beyondstorage.ui.router.tooltip_perm_t";
-                default -> "beyondstorage.ui.router.tooltip_perm_c";
-            };
-            g.setComponentTooltipForNextFrame(this.font, List.of(Component.translatable(key).withColor(UiTokens.ACCENT_CYAN)), mouseX, mouseY);
-            return true;
-        }
-        g.setComponentTooltipForNextFrame(this.font, List.of(
-                Component.literal(rule.resourceId().toString()).withColor(UiTokens.ACCENT_CYAN),
-                Component.literal(rule.resourceKind() == ResourceKind.FLUID ? "FLUID" : "ITEM").withColor(UiTokens.TEXT_SECONDARY)
-        ), mouseX, mouseY);
-        return true;
-    }
-
-    private @Nullable HitRow hitTestTable(int px, int py, List<RuleUiEntry> rules, int scroll, double mouseX, double mouseY) {
-        int maxScroll = maxScrollFor(rules);
-        int rowRightPad = (maxScroll > 0) ? 4 : 1;
-        int rx = px + 1;
-        int rowW = TABLE_W - 2 - rowRightPad;
-        int topY = py + TABLE_HEADER_H + 1;
-        if (mouseX < rx || mouseX >= rx + rowW || mouseY < topY || mouseY >= topY + VISIBLE_ROWS * ROW_H) {
-            return null;
-        }
-        int vis = (int) ((mouseY - topY) / ROW_H);
-        int idx = scroll + vis;
-        int ry = topY + vis * ROW_H;
-        byte permBit = 0;
-        if (idx < rules.size() && mouseY >= ry && mouseY < ry + CHECK_SIZE) {
-            int checkStartX = rx + rowW - CHECK_TOTAL_W;
-            if (mouseX >= checkStartX && mouseX < checkStartX + CHECK_SIZE) {
-                permBit = RouterPermission.VISIBLE;
-            } else if (mouseX >= checkStartX + CHECK_SIZE + CHECK_GAP
-                    && mouseX < checkStartX + CHECK_SIZE * 2 + CHECK_GAP) {
-                permBit = RouterPermission.TRANSFER;
-            } else if (mouseX >= checkStartX + (CHECK_SIZE + CHECK_GAP) * 2
-                    && mouseX < checkStartX + CHECK_SIZE * 3 + CHECK_GAP * 2) {
-                permBit = RouterPermission.CRAFTING;
-            }
-        }
-        return new HitRow(idx, permBit);
+    protected void extractLabels(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        // Rendered directly in extractBackground for exact industrial alignment.
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (handleTableClick(this.leftPos + INBOUND_X, this.topPos + TABLE_Y, this.draftInboundRules, true, event)) {
-            return true;
-        }
-        if (handleTableClick(this.leftPos + OUTBOUND_X, this.topPos + TABLE_Y, this.draftOutboundRules, false, event)) {
-            return true;
-        }
-        return super.mouseClicked(event, doubleClick);
-    }
+        double mx = event.x();
+        double my = event.y();
+        int x = this.leftPos;
+        int y = this.topPos;
 
-    private boolean handleTableClick(int px, int py, List<RuleUiEntry> rules, boolean inbound, MouseButtonEvent event) {
-        int scroll = inbound ? this.inboundScroll : this.outboundScroll;
-        HitRow hit = hitTestTable(px, py, rules, scroll, event.x(), event.y());
-        if (hit == null) {
-            return false;
-        }
-        if (event.button() == 1) {
-            if (hit.ruleIndex < rules.size()) {
-                rules.remove(hit.ruleIndex);
-                clampScroll(rules, inbound);
-                refreshDirtyState();
-            }
-            return true;
-        }
-        if (event.button() == 0) {
-            if (hit.ruleIndex < rules.size()) {
-                if (hit.permBit != 0) {
-                    RuleUiEntry old = rules.get(hit.ruleIndex);
-                    byte nextPerms = (byte) ((old.permissions() ^ hit.permBit) & RouterPermission.ALL);
-                    rules.set(hit.ruleIndex, new RuleUiEntry(old.resourceKind(), old.resourceId(), nextPerms));
-                    refreshDirtyState();
+        // Rule table row click / toggle
+        int ry = y + TABLE_Y + TABLE_HDR_H + 2;
+        int end = Math.min(this.rules.size(), this.rulesScroll + VISIBLE_ROWS);
+        for (int i = this.rulesScroll; i < end; i++) {
+            if (mx >= x + TABLE_X + 2 && mx <= x + TABLE_X + TABLE_W - 2 && my >= ry && my < ry + ROW_H) {
+                RouterAclRule r = this.rules.get(i);
+                if (mx <= x + TABLE_X + 22) {
+                    ClientPacketDistributor.sendToServer(RouterConfigActionPayload.toggleAclRule(
+                            this.menu.getRackPos(), this.menu.getRouterBaseU(), r.ruleId()
+                    ));
+                } else {
+                    loadRuleIntoDraft(r);
                 }
                 return true;
             }
-            if (rules.size() < RouterConfigTelemetryPayload.MAX_RULES_PER_SIDE) {
+            ry += ROW_H;
+        }
+
+        if (!this.powerTabActive) {
+            // Ghost drop box: click with carried item adds filter without consuming stack
+            if (mx >= x + (GHOST_X - x) && mx < x + (GHOST_X - x) + GHOST_W
+                    && my >= y + (GHOST_Y - y) && my < y + (GHOST_Y - y) + GHOST_H) {
                 ItemStack carried = this.menu.getCarried();
                 if (!carried.isEmpty()) {
-                    FluidStack fluid = FluidUtil.getFirstStackContained(carried);
-                    byte kind = !fluid.isEmpty() ? ResourceKind.FLUID : ResourceKind.ITEM;
-                    Identifier id = !fluid.isEmpty()
-                            ? BuiltInRegistries.FLUID.getKey(fluid.getFluid())
-                            : BuiltInRegistries.ITEM.getKey(carried.getItem());
-                    if (id != null && !containsRule(rules, kind, id)) {
-                        rules.add(new RuleUiEntry(kind, id, RouterPermission.ALL));
-                        clampScroll(rules, inbound);
-                        refreshDirtyState();
-                    }
+                    addFilterFromStack(carried);
+                    return true;
                 }
             }
-            return true;
-        }
-        return false;
-    }
-
-    private void clampScroll(List<RuleUiEntry> rules, boolean inbound) {
-        int max = maxScrollFor(rules);
-        if (inbound) {
-            this.inboundScroll = Math.clamp(this.inboundScroll, 0, max);
-        } else {
-            this.outboundScroll = Math.clamp(this.outboundScroll, 0, max);
-        }
-    }
-
-    private static boolean containsRule(List<RuleUiEntry> rules, byte kind, Identifier id) {
-        for (RuleUiEntry entry : rules) {
-            if (entry.resourceKind() == kind && Objects.equals(entry.resourceId(), id)) {
-                return true;
+            // Shift-click inventory item adds filter without moving the item
+            if (event.hasShiftDown()) {
+                Slot hovered = getSlotUnderMouse();
+                if (hovered != null && hovered.hasItem()) {
+                    addFilterFromStack(hovered.getItem());
+                    return true;
+                }
+            }
+            // Click filter chip to remove
+            int fy = y + EDITOR_Y + 79;
+            int shown = Math.min(2, Math.max(0, this.draftFilters.size() - this.filterScroll));
+            for (int i = 0; i < shown; i++) {
+                if (mx >= x + EDITOR_X + 5 && mx <= x + EDITOR_X + EDITOR_W - 5 && my >= fy && my < fy + 11) {
+                    this.draftFilters.remove(this.filterScroll + i);
+                    this.filterScroll = Math.clamp(this.filterScroll, 0, Math.max(0, this.draftFilters.size() - 2));
+                    return true;
+                }
+                fy += 12;
             }
         }
-        return false;
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         int delta = (scrollY > 0) ? -1 : 1;
-        if (isInsidePanel(mouseX, mouseY, this.leftPos + INBOUND_X, this.topPos + TABLE_Y)) {
-            this.inboundScroll = Math.clamp(this.inboundScroll + delta, 0, maxScrollFor(this.draftInboundRules));
+        if (mouseX >= this.leftPos + TABLE_X && mouseX <= this.leftPos + TABLE_X + TABLE_W
+                && mouseY >= this.topPos + TABLE_Y && mouseY <= this.topPos + TABLE_Y + TABLE_H) {
+            this.rulesScroll = Math.clamp(this.rulesScroll + delta, 0, Math.max(0, this.rules.size() - VISIBLE_ROWS));
             return true;
         }
-        if (isInsidePanel(mouseX, mouseY, this.leftPos + OUTBOUND_X, this.topPos + TABLE_Y)) {
-            this.outboundScroll = Math.clamp(this.outboundScroll + delta, 0, maxScrollFor(this.draftOutboundRules));
+        if (!this.powerTabActive
+                && mouseX >= this.leftPos + EDITOR_X && mouseX <= this.leftPos + EDITOR_X + EDITOR_W
+                && mouseY >= this.topPos + EDITOR_Y + 76 && mouseY <= this.topPos + EDITOR_Y + 104) {
+            this.filterScroll = Math.clamp(this.filterScroll + delta, 0, Math.max(0, this.draftFilters.size() - 2));
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
-    private static boolean isInsidePanel(double mouseX, double mouseY, int px, int py) {
-        return mouseX >= px && mouseX < px + TABLE_W && mouseY >= py && mouseY < py + TABLE_H;
-    }
-
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (this.maxFeBox != null && this.maxFeBox.isFocused()) {
+        EditBox focused = findFocusedBox();
+        if (focused != null) {
             if (event.isEscape()) {
-                this.maxFeBox.setFocused(false);
+                focused.setFocused(false);
                 return true;
             }
-            if (this.maxFeBox.keyPressed(event) || this.maxFeBox.canConsumeInput()) {
+            if (focused == this.filterBox && (event.key() == 257 || event.key() == 335)) {
+                addFilterFromBox();
                 return true;
             }
+            if (focused.keyPressed(event)) {
+                return true;
+            }
+            return true;
         }
         return super.keyPressed(event);
     }
 
-    private String clipToWidth(String text, int maxWidth) {
-        if (this.font.width(text) <= maxWidth) {
-            return text;
+    private @Nullable EditBox findFocusedBox() {
+        for (EditBox b : new EditBox[]{
+                this.srcVlanBox, this.dstVlanBox, this.bwCapBox, this.filterBox,
+                this.pwrSrcVlanBox, this.pwrDstVlanBox, this.pwrCapBox
+        }) {
+            if (b != null && b.visible && b.isFocused()) {
+                return b;
+            }
         }
-        String ellipsis = "…";
-        int ellW = this.font.width(ellipsis);
-        int end = text.length();
-        while (end > 0 && this.font.width(text.substring(0, end)) + ellW > maxWidth) {
-            end--;
-        }
-        return (end == 0) ? ellipsis : text.substring(0, end) + ellipsis;
+        return null;
     }
 
-    private record HitRow(int ruleIndex, byte permBit) {
+    private static AclFilterMode nextMode(AclFilterMode m) {
+        return switch (m) {
+            case ALLOW_ALL -> AclFilterMode.WHITELIST;
+            case WHITELIST -> AclFilterMode.BLACKLIST;
+            case BLACKLIST -> AclFilterMode.ALLOW_ALL;
+        };
+    }
+
+    private static String filterDigits(String raw) {
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c >= '0' && c <= '9') {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static int parseInt(@Nullable EditBox box, int fallback) {
+        if (box == null || box.getValue().isBlank()) {
+            return fallback;
+        }
+        try {
+            return Integer.parseInt(box.getValue().trim());
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    private static long parseLong(@Nullable EditBox box, long fallback) {
+        if (box == null || box.getValue().isBlank()) {
+            return fallback;
+        }
+        try {
+            return Long.parseLong(box.getValue().trim());
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
     }
 }

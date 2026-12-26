@@ -16,7 +16,9 @@ public final class FabricSnapshot {
             EMPTY_LONGS,
             EMPTY_LONGS,
             0L,
-            0
+            0,
+            PrimitiveLong2LongMap.EMPTY,
+            PrimitiveLong2LongMap.EMPTY
     );
 
     private final PrimitiveLong2LongMap intraVlanMbps;
@@ -27,6 +29,8 @@ public final class FabricSnapshot {
     private final long totalAllocatedMbps;
     private final int flowCount;
     private final double maxEdgeUtilization;
+    private final PrimitiveLong2LongMap aclDeniedFlows;
+    private final PrimitiveLong2LongMap routerAllocatedL3Mbps;
 
     public FabricSnapshot(
             PrimitiveLong2LongMap intraVlanMbps,
@@ -36,6 +40,30 @@ public final class FabricSnapshot {
             long[] edgeCapacityMbps,
             long totalAllocatedMbps,
             int flowCount
+    ) {
+        this(
+                intraVlanMbps,
+                interVlanMbps,
+                intraColumnBackplaneMbps,
+                edgeUtilizationMbps,
+                edgeCapacityMbps,
+                totalAllocatedMbps,
+                flowCount,
+                PrimitiveLong2LongMap.EMPTY,
+                PrimitiveLong2LongMap.EMPTY
+        );
+    }
+
+    public FabricSnapshot(
+            PrimitiveLong2LongMap intraVlanMbps,
+            PrimitiveLong2LongMap interVlanMbps,
+            long[] intraColumnBackplaneMbps,
+            long[] edgeUtilizationMbps,
+            long[] edgeCapacityMbps,
+            long totalAllocatedMbps,
+            int flowCount,
+            PrimitiveLong2LongMap aclDeniedFlows,
+            PrimitiveLong2LongMap routerAllocatedL3Mbps
     ) {
         this.intraVlanMbps = intraVlanMbps != null ? intraVlanMbps : PrimitiveLong2LongMap.EMPTY;
         this.interVlanMbps = interVlanMbps != null ? interVlanMbps : PrimitiveLong2LongMap.EMPTY;
@@ -51,6 +79,8 @@ public final class FabricSnapshot {
         this.totalAllocatedMbps = totalAllocatedMbps;
         this.flowCount = flowCount;
         this.maxEdgeUtilization = computeMaxEdgeUtilization(this.edgeUtilizationMbps, this.edgeCapacityMbps);
+        this.aclDeniedFlows = aclDeniedFlows != null ? aclDeniedFlows : PrimitiveLong2LongMap.EMPTY;
+        this.routerAllocatedL3Mbps = routerAllocatedL3Mbps != null ? routerAllocatedL3Mbps : PrimitiveLong2LongMap.EMPTY;
     }
 
     private static double computeMaxEdgeUtilization(long[] utilization, long[] capacity) {
@@ -109,6 +139,25 @@ public final class FabricSnapshot {
     }
 
     /**
+     * Returns {@code true} if an inter-VLAN flow had a physical path over an L3 router but was
+     * blocked by ACL rules ({@code ACL_DENIED}). Zero allocations.
+     */
+    public boolean isAclDenied(int srcColIdx, int dstColIdx, int srcVlan, int dstVlan) {
+        if (srcVlan == dstVlan) {
+            return false;
+        }
+        return this.aclDeniedFlows.getOrDefault(packInterVlanKey(srcColIdx, dstColIdx, srcVlan, dstVlan), 0L) != 0L;
+    }
+
+    /**
+     * Returns the allocated L3 routing load in Mbps for the specified router node ID.
+     * Zero allocations.
+     */
+    public long getRouterAllocatedL3Mbps(int routerNodeId) {
+        return this.routerAllocatedL3Mbps.getOrDefault(routerNodeId, 0L);
+    }
+
+    /**
      * Returns allowed items/tick ({@code mbps >>> 1}) for an intra-VLAN flow.
      */
     public long getAllowedItemsPerTick(int srcColIdx, int dstColIdx, int vlanId) {
@@ -159,5 +208,9 @@ public final class FabricSnapshot {
 
     public int getFlowCount() {
         return this.flowCount;
+    }
+
+    public int getAclDeniedFlowCount() {
+        return this.aclDeniedFlows.size();
     }
 }

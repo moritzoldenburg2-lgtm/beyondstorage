@@ -1549,7 +1549,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                     : "FE:OFF";
             String detail = "IN:" + s.inboundRuleCount() + " OUT:" + s.outboundRuleCount()
                     + " · " + feTxt + " · " + bw + " BW/t";
-            this.cachedSubnets.add(new CachedSubnet(title, hopText, hopColor, clipToWidth(detail, SUBNETS_PANEL_W - 10)));
+            this.cachedSubnets.add(new CachedSubnet(s.routerId(), title, hopText, hopColor, clipToWidth(detail, SUBNETS_PANEL_W - 10)));
         }
         this.subnetsScroll = Math.clamp(this.subnetsScroll, 0, Math.max(0, this.cachedSubnets.size() - SUBNETS_VISIBLE));
     }
@@ -2734,6 +2734,18 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                     }
                 }
             }
+            int spx = this.leftPos + SUBNETS_PANEL_X;
+            int sy = this.topPos + TOPO_LIST_ROWS_Y;
+            for (int i = this.subnetsScroll; i < Math.min(this.cachedSubnets.size(), this.subnetsScroll + SUBNETS_VISIBLE); i++) {
+                if (inRect(event.x(), event.y(), spx + 2, sy - 1, SUBNETS_PANEL_W - 8, SUBNET_ROW_H)) {
+                    CachedSubnet sub = this.cachedSubnets.get(i);
+                    if (sub.routerId() > 0L) {
+                        ClientPacketDistributor.sendToServer(TerminalActionPayload.openRouterOverlay(sub.routerId()));
+                        return true;
+                    }
+                }
+                sy += SUBNET_ROW_H;
+            }
         } else if (tab == TerminalMenu.TAB_RECIPES_KERNELS) {
             int recIdx = hoveredRecipeRow(event.x(), event.y());
             if (recIdx >= 0 && recIdx < this.filteredRecipes.size()) {
@@ -3087,7 +3099,10 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         if (e.craftable()) {
             lines.add(Component.translatable("beyondstorage.ui.terminal.tooltip_craftable").withColor(UiTokens.ACCENT_CYAN));
         }
-        if (e.fromSubnet()) {
+        if (e.routedVlanId() > 0) {
+            lines.add(Component.translatable("beyondstorage.ui.terminal.routed_vlan", e.routedVlanId())
+                    .withColor(UiTokens.ACCENT_CYAN));
+        } else if (e.fromSubnet()) {
             lines.add(Component.translatable("beyondstorage.ui.terminal.tooltip_subnet").withColor(UiTokens.STATUS_AMBER));
         }
         lines.add(Component.literal(e.resourceId().toString()).withColor(UiTokens.TEXT_SECONDARY));
@@ -3216,7 +3231,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     ) {
     }
 
-    private record CachedSubnet(String title, String hopText, int hopColor, String detail) {
+    private record CachedSubnet(long routerId, String title, String hopText, int hopColor, String detail) {
     }
 
     private record CachedRecipeRow(

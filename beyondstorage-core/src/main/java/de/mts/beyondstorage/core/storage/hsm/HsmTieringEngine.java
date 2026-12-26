@@ -4,6 +4,8 @@ import de.mts.beyondstorage.core.CoreConstants;
 import de.mts.beyondstorage.core.fabric.FabricSnapshot;
 import de.mts.beyondstorage.core.resource.ResourceKey;
 import de.mts.beyondstorage.core.resource.ResourceKind;
+import de.mts.beyondstorage.core.routing.CompiledAclSnapshot;
+import de.mts.beyondstorage.core.routing.RoutePermissions;
 import de.mts.beyondstorage.core.storage.StoragePartition;
 import de.mts.beyondstorage.core.storage.StoragePool;
 
@@ -39,6 +41,7 @@ public final class HsmTieringEngine {
     private final PrimitiveHeatTracker heatTracker;
 
     private boolean thermalReliefEnabled = true;
+    private CompiledAclSnapshot aclSnapshot = CompiledAclSnapshot.DEFAULT_DENY;
     private long lastTickSeen = -1L;
     private long migrationBudgetPerTick = DEFAULT_UNTHROTTLED_MIGRATION_BUDGET_PER_TICK;
     private int decaySliceBudget = DEFAULT_DECAY_SLICE_BUDGET;
@@ -167,6 +170,14 @@ public final class HsmTieringEngine {
 
     public long getLastTickSeen() {
         return this.lastTickSeen;
+    }
+
+    public CompiledAclSnapshot getAclSnapshot() {
+        return this.aclSnapshot;
+    }
+
+    public void setAclSnapshot(CompiledAclSnapshot snapshot) {
+        this.aclSnapshot = (snapshot == null) ? CompiledAclSnapshot.DEFAULT_DENY : snapshot;
     }
 
     // -------------------------------------------------------------------------
@@ -917,9 +928,10 @@ public final class HsmTieringEngine {
         if (src == null || toMove <= 0L) {
             return 0L;
         }
-        long inserted = insertIntoRole(volumeId, StorageLayerRole.WARM_ACTIVE.code(), victimKey, kind, toMove, true, false, currentTick, false);
+        int srcVlan = src.getVlanId();
+        long inserted = insertIntoRoleWithVlanGuard(volumeId, StorageLayerRole.WARM_ACTIVE.code(), victimKey, kind, toMove, true, false, currentTick, false, srcVlan);
         if (inserted < toMove) {
-            inserted += insertIntoRole(volumeId, StorageLayerRole.COLD_BULK.code(), victimKey, kind, toMove - inserted, true, false, currentTick, false);
+            inserted += insertIntoRoleWithVlanGuard(volumeId, StorageLayerRole.COLD_BULK.code(), victimKey, kind, toMove - inserted, true, false, currentTick, false, srcVlan);
         }
         if (inserted > 0L) {
             src.extract(victimKey, inserted, false);
@@ -1021,6 +1033,8 @@ public final class HsmTieringEngine {
         if (attempt <= 0L) {
             return 0L;
         }
+        int srcVlan = src.getVlanId();
+        int keyIdx = CompiledAclSnapshot.keyIndexOf(key);
 
         int n = this.pool.getPartitionCount();
         for (int i = 0; i < n; i++) {
@@ -1029,6 +1043,11 @@ public final class HsmTieringEngine {
                 continue;
             }
             if (dst.getResourceKind() != kind || dst.getRemainingCapacity() <= 0L) {
+                continue;
+            }
+            int dstVlan = dst.getVlanId();
+            if (srcVlan != dstVlan
+                    && !this.aclSnapshot.hasPermission(srcVlan, dstVlan, keyIdx, RoutePermissions.ITEM_PUSH)) {
                 continue;
             }
             long dstAvail = this.pool.getRemainingServerBandwidthUnits(dst.getServerModuleId(), unitCost);
@@ -1104,18 +1123,24 @@ public final class HsmTieringEngine {
     private long remainingCrossColumnBudget(StoragePartition src, StoragePartition dst, FabricSnapshot snapshot) {
         int srcCol = src.getRackColumnIndex();
         int dstCol = dst.getRackColumnIndex();
-        if (srcCol < 0 || dstCol < 0 || srcCol == dstCol || snapshot == null || snapshot == FabricSnapshot.EMPTY) {
-            // Same column (ToR backplane) or unconfigured fabric -> unthrottled by inter-column fabric
+        int srcVlan = src.getVlanId();
+        int dstVlan = dst.getVlanId();
+        if (srcCol < 0 || dstCol < 0 || (srcCol == dstCol && srcVlan == dstVlan)
+                || snapshot == null || snapshot == FabricSnapshot.EMPTY) {
+            // Same column & VLAN (ToR backplane) or unconfigured fabric -> unthrottled by inter-column fabric
             return Long.MAX_VALUE;
         }
-        int vlan = src.getVlanId();
-        long pairKey = FabricSnapshot.packKey(srcCol, dstCol, vlan);
+        long pairKey = (srcVlan == dstVlan)
+                ? FabricSnapshot.packKey(srcCol, dstCol, srcVlan)
+                : FabricSnapshot.packInterVlanKey(srcCol, dstCol, srcVlan, dstVlan);
         for (int i = 0; i < this.fabricPairCount; i++) {
             if (this.fabricPairKeys[i] == pairKey) {
                 return this.fabricPairRemaining[i];
             }
         }
-        long allowed = snapshot.getAllowedItemsPerTick(srcCol, dstCol, vlan);
+        long allowed = (srcVlan == dstVlan)
+                ? snapshot.getAllowedItemsPerTick(srcCol, dstCol, srcVlan)
+                : snapshot.getAllowedItemsPerTick(srcCol, dstCol, srcVlan, dstVlan);
         if (this.fabricPairCount < FABRIC_PAIR_SCRATCH_CAP) {
             this.fabricPairKeys[this.fabricPairCount] = pairKey;
             this.fabricPairRemaining[this.fabricPairCount] = allowed;
@@ -1127,10 +1152,14 @@ public final class HsmTieringEngine {
     private void consumeCrossColumnBudget(StoragePartition src, StoragePartition dst, long items) {
         int srcCol = src.getRackColumnIndex();
         int dstCol = dst.getRackColumnIndex();
-        if (srcCol < 0 || dstCol < 0 || srcCol == dstCol || items <= 0L) {
+        int srcVlan = src.getVlanId();
+        int dstVlan = dst.getVlanId();
+        if (srcCol < 0 || dstCol < 0 || (srcCol == dstCol && srcVlan == dstVlan) || items <= 0L) {
             return;
         }
-        long pairKey = FabricSnapshot.packKey(srcCol, dstCol, src.getVlanId());
+        long pairKey = (srcVlan == dstVlan)
+                ? FabricSnapshot.packKey(srcCol, dstCol, srcVlan)
+                : FabricSnapshot.packInterVlanKey(srcCol, dstCol, srcVlan, dstVlan);
         for (int i = 0; i < this.fabricPairCount; i++) {
             if (this.fabricPairKeys[i] == pairKey) {
                 long next = this.fabricPairRemaining[i] - items;
@@ -1151,11 +1180,27 @@ public final class HsmTieringEngine {
             long currentTick,
             boolean anyVolume
     ) {
+        return insertIntoRoleWithVlanGuard(volumeId, roleCode, key, kind, amount, throttled, simulate, currentTick, anyVolume, 0);
+    }
+
+    private long insertIntoRoleWithVlanGuard(
+            int volumeId,
+            byte roleCode,
+            long key,
+            byte kind,
+            long amount,
+            boolean throttled,
+            boolean simulate,
+            long currentTick,
+            boolean anyVolume,
+            int requiredSrcVlan
+    ) {
         if (amount <= 0L) {
             return 0L;
         }
         long remaining = amount;
         long unitCost = ResourceKind.bandwidthUnitsFor(kind, 1L);
+        int keyIdx = (requiredSrcVlan > 0) ? CompiledAclSnapshot.keyIndexOf(key) : 0;
         int n = this.pool.getPartitionCount();
 
         // Pass 1: defragmentation (partitions already containing key)
@@ -1166,6 +1211,11 @@ public final class HsmTieringEngine {
                     || p.getResourceKind() != kind
                     || p.getRemainingCapacity() <= 0L
                     || p.getAmount(key) <= 0L) {
+                continue;
+            }
+            if (requiredSrcVlan > 0
+                    && p.getVlanId() != requiredSrcVlan
+                    && !this.aclSnapshot.hasPermission(requiredSrcVlan, p.getVlanId(), keyIdx, RoutePermissions.ITEM_PUSH)) {
                 continue;
             }
             long attempt = remaining;
@@ -1198,6 +1248,11 @@ public final class HsmTieringEngine {
                     || p.getResourceKind() != kind
                     || p.getRemainingCapacity() <= 0L
                     || p.getAmount(key) > 0L) {
+                continue;
+            }
+            if (requiredSrcVlan > 0
+                    && p.getVlanId() != requiredSrcVlan
+                    && !this.aclSnapshot.hasPermission(requiredSrcVlan, p.getVlanId(), keyIdx, RoutePermissions.ITEM_PUSH)) {
                 continue;
             }
             long attempt = remaining;

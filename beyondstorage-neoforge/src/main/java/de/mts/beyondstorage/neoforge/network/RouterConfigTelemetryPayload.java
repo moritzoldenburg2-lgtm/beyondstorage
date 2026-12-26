@@ -3,9 +3,11 @@ package de.mts.beyondstorage.neoforge.network;
 import de.mts.beyondstorage.core.network.RouterPermission;
 import de.mts.beyondstorage.core.resource.ResourceKind;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.routing.RouterSlotConfig;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
@@ -33,15 +35,56 @@ public record RouterConfigTelemetryPayload(
         byte inboundMode,
         byte outboundMode,
         List<RuleUiEntry> inboundRules,
-        List<RuleUiEntry> outboundRules
+        List<RuleUiEntry> outboundRules,
+        String routerModelId,
+        boolean routerOnline,
+        int totalPorts,
+        long routerMaxL3Mbps,
+        long activeL3Mbps,
+        long routedOkCount,
+        long aclDeniedCount,
+        long activePowerBridgeFePerTick,
+        List<Integer> connectedVlans,
+        RouterSlotConfig slotConfig
 ) implements CustomPacketPayload {
     public static final int MAX_RULES_PER_SIDE = 64;
+    public static final int MAX_CONNECTED_VLANS = 64;
 
     public static final CustomPacketPayload.Type<RouterConfigTelemetryPayload> TYPE =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "router_config_telemetry"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, RouterConfigTelemetryPayload> STREAM_CODEC =
             StreamCodec.of(RouterConfigTelemetryPayload::encode, RouterConfigTelemetryPayload::decode);
+
+    /**
+     * Backward-compatible 17-argument constructor overload defaulting L3-ACL fields.
+     */
+    public RouterConfigTelemetryPayload(
+            BlockPos rackPos,
+            int routerBaseU,
+            long routerModuleId,
+            long hostNetworkId,
+            long mainNetworkId,
+            long subNetworkId,
+            boolean uplinkConnected,
+            boolean cycleBlocked,
+            int hopDepth,
+            long effectiveBwPerTick,
+            long lastTransferredSubUnits,
+            boolean feBridgeEnabled,
+            long maxFeBridgePerTick,
+            byte inboundMode,
+            byte outboundMode,
+            List<RuleUiEntry> inboundRules,
+            List<RuleUiEntry> outboundRules
+    ) {
+        this(
+                rackPos, routerBaseU, routerModuleId, hostNetworkId, mainNetworkId, subNetworkId,
+                uplinkConnected, cycleBlocked, hopDepth, effectiveBwPerTick, lastTransferredSubUnits,
+                feBridgeEnabled, maxFeBridgePerTick, inboundMode, outboundMode, inboundRules, outboundRules,
+                "router_module", uplinkConnected, 0, 100_000L, 0L, 0L, 0L, 0L, List.of(1), RouterSlotConfig.EMPTY
+        );
+    }
 
     public record RuleUiEntry(byte resourceKind, Identifier resourceId, byte permissions) {
         public static final StreamCodec<ByteBuf, RuleUiEntry> STREAM_CODEC =
@@ -75,6 +118,20 @@ public record RouterConfigTelemetryPayload(
         outboundMode = clampMode(outboundMode);
         inboundRules = clampRuleList(inboundRules);
         outboundRules = clampRuleList(outboundRules);
+        routerModelId = (routerModelId == null || routerModelId.isBlank()) ? "router_module" : routerModelId;
+        totalPorts = Math.max(0, totalPorts);
+        routerMaxL3Mbps = Math.max(0L, routerMaxL3Mbps);
+        activeL3Mbps = Math.max(0L, activeL3Mbps);
+        routedOkCount = Math.max(0L, routedOkCount);
+        aclDeniedCount = Math.max(0L, aclDeniedCount);
+        activePowerBridgeFePerTick = Math.max(0L, activePowerBridgeFePerTick);
+        if (connectedVlans == null || connectedVlans.isEmpty()) {
+            connectedVlans = List.of();
+        } else {
+            int limit = Math.min(connectedVlans.size(), MAX_CONNECTED_VLANS);
+            connectedVlans = List.copyOf(connectedVlans.subList(0, limit));
+        }
+        slotConfig = (slotConfig == null) ? RouterSlotConfig.EMPTY : slotConfig;
     }
 
     @Override
@@ -121,6 +178,20 @@ public record RouterConfigTelemetryPayload(
         buf.writeByte(p.outboundMode);
         encodeRules(buf, p.inboundRules);
         encodeRules(buf, p.outboundRules);
+        ByteBufCodecs.STRING_UTF8.encode(buf, p.routerModelId);
+        buf.writeBoolean(p.routerOnline);
+        buf.writeVarInt(p.totalPorts);
+        buf.writeVarLong(p.routerMaxL3Mbps);
+        buf.writeVarLong(p.activeL3Mbps);
+        buf.writeVarLong(p.routedOkCount);
+        buf.writeVarLong(p.aclDeniedCount);
+        buf.writeVarLong(p.activePowerBridgeFePerTick);
+        int vlanCount = Math.min(p.connectedVlans.size(), MAX_CONNECTED_VLANS);
+        buf.writeVarInt(vlanCount);
+        for (int i = 0; i < vlanCount; i++) {
+            buf.writeVarInt(p.connectedVlans.get(i));
+        }
+        RouterSlotConfig.encode(buf, p.slotConfig);
     }
 
     public static RouterConfigTelemetryPayload decode(RegistryFriendlyByteBuf buf) {
@@ -141,11 +212,27 @@ public record RouterConfigTelemetryPayload(
         byte outboundMode = buf.readByte();
         List<RuleUiEntry> inboundRules = decodeRules(buf);
         List<RuleUiEntry> outboundRules = decodeRules(buf);
+        String routerModelId = ByteBufCodecs.STRING_UTF8.decode(buf);
+        boolean routerOnline = buf.readBoolean();
+        int totalPorts = buf.readVarInt();
+        long routerMaxL3Mbps = buf.readVarLong();
+        long activeL3Mbps = buf.readVarLong();
+        long routedOkCount = buf.readVarLong();
+        long aclDeniedCount = buf.readVarLong();
+        long activePowerBridgeFePerTick = buf.readVarLong();
+        int vlanCount = Math.clamp(buf.readVarInt(), 0, MAX_CONNECTED_VLANS);
+        List<Integer> connectedVlans = (vlanCount == 0) ? List.of() : new ArrayList<>(vlanCount);
+        for (int i = 0; i < vlanCount; i++) {
+            connectedVlans.add(RouterSlotConfig.clampVlan(buf.readVarInt()));
+        }
+        RouterSlotConfig slotConfig = RouterSlotConfig.decode(buf);
         return new RouterConfigTelemetryPayload(
                 rackPos, routerBaseU, routerModuleId, hostNetworkId, mainNetworkId, subNetworkId,
                 uplinkConnected, cycleBlocked, hopDepth, effectiveBwPerTick, lastTransferredSubUnits,
                 feBridgeEnabled, maxFeBridgePerTick, inboundMode, outboundMode,
-                inboundRules, outboundRules
+                inboundRules, outboundRules,
+                routerModelId, routerOnline, totalPorts, routerMaxL3Mbps, activeL3Mbps,
+                routedOkCount, aclDeniedCount, activePowerBridgeFePerTick, connectedVlans, slotConfig
         );
     }
 

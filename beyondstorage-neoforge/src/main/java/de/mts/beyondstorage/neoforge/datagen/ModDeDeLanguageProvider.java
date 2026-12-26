@@ -266,6 +266,7 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.terminal.recent_jobs", "LETZTE JOBS");
         add("beyondstorage.ui.terminal.tooltip_craftable", "Shift+Klick / Mittelklick für Craft-Auftrag");
         add("beyondstorage.ui.terminal.tooltip_subnet", "Sichtbar über Subnetz-Router");
+        add("beyondstorage.ui.terminal.routed_vlan", "[ROUTED VLAN %s]");
         add("beyondstorage.ui.terminal.warning_offline", "NETZ OFFLINE / STROMLOS");
         add("beyondstorage.ui.terminal.warning_full", "SPEICHER VOLL");
         add("beyondstorage.ui.terminal.hint_lmb", "LMB: Stack · Shift: Inv");
@@ -453,6 +454,14 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         // Router Config UI (Screen 4)
         add("beyondstorage.ui.router.title", "SUBNETZ-ROUTER");
         add("beyondstorage.ui.router.btn_back", "< RACK");
+        add("beyondstorage.ui.router.acl_status_online", "ONLINE");
+        add("beyondstorage.ui.router.acl_status_offline", "OFFLINE");
+        add("beyondstorage.ui.router.acl_tab_rules", "ACL-EDITOR");
+        add("beyondstorage.ui.router.acl_tab_power", "STROM-BRIDGE");
+        add("beyondstorage.ui.router.acl_ghost_hint", "Item droppen / #tag / mod:*");
+        add("beyondstorage.ui.router.acl_no_rules", "Default-Deny: keine ACL-Regeln");
+        add("beyondstorage.ui.router.acl_btn_save", "SPEICHERN");
+        add("beyondstorage.ui.router.acl_btn_apply_pwr", "STROM ANWENDEN");
         add("beyondstorage.ui.router.badge_linked", "AKTIV #%s → #%s");
         add("beyondstorage.ui.router.badge_cycle_blocked", "ZYKLUS BLOCKIERT");
         add("beyondstorage.ui.router.badge_standby", "BEREIT");
@@ -682,6 +691,7 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.benchmark.status.port_deficit", "PORT-DEFIZIT");
         add("beyondstorage.ui.benchmark.status.capability_active", "PIPE AKTIV");
         add("beyondstorage.ui.benchmark.status.cache_saturated_bypass", "CACHE-BYPASS");
+        add("beyondstorage.ui.benchmark.status.acl_denied", "ACL BLOCKIERT");
         add("beyondstorage.tooltip.benchmark.creative_header", "KREATIV · BENCHMARK-WERKZEUG");
         add("beyondstorage.tooltip.benchmark.pool_desc", "Unendliche virtuelle Item-Quelle (Ingress)");
         add("beyondstorage.tooltip.benchmark.drain_desc", "Unendlicher Item-Void-Drain (Egress)");

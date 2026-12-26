@@ -258,7 +258,9 @@ public final class SwitchLinkCatalog {
         if (path.startsWith("router_core_")) {
             int tier = inferTier(path, 4);
             int mbps = linkClassMbpsForTier(tier);
-            return new SwitchLinkSpec(path, tier, false, true, mbps, 0, 0, mbps, mbps);
+            int ports = inferRouterPortCount(path, 8);
+            long totalMbps = (long) ports * (long) mbps;
+            return new SwitchLinkSpec(path, tier, false, true, mbps, 0, ports, totalMbps, totalMbps);
         }
         if (path.startsWith("switch_acc_")) {
             int tier = inferTier(path, 1);
@@ -315,6 +317,25 @@ public final class SwitchLinkCatalog {
             return 1;
         }
         return defaultTier;
+    }
+
+    private static int inferRouterPortCount(String path, int defaultPorts) {
+        if (path.contains("_16p_")) {
+            return 16;
+        }
+        if (path.contains("_8p_")) {
+            return 8;
+        }
+        if (path.contains("_4p_")) {
+            return 4;
+        }
+        if (path.contains("_32p_")) {
+            return 32;
+        }
+        if (path.contains("_2p_")) {
+            return 2;
+        }
+        return defaultPorts;
     }
 
     public static boolean isSwitch(@Nullable String itemIdOrPath) {

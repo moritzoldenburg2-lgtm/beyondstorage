@@ -495,6 +495,11 @@ public final class TerminalMenu extends AbstractContainerMenu {
                 this.autoRefillEnabled = payload.boolArg();
                 this.autoRefillDataSlot.set(this.autoRefillEnabled ? 1 : 0);
             }
+            case TerminalActionPayload.ACTION_OPEN_ROUTER_OVERLAY -> {
+                if (runtime != null && payload.primaryId() > 0L) {
+                    runtime.openRouterOverlayFromTerminal(serverPlayer, serverLevel, payload.primaryId());
+                }
+            }
             default -> {
             }
         }

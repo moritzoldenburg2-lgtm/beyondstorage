@@ -18,12 +18,13 @@ public final class BenchmarkBottleneck {
     public static final byte PORT_DEFICIT = 8;
     public static final byte CAPABILITY_ACTIVE = 9;
     public static final byte CACHE_SATURATED_BYPASS = 10;
+    public static final byte ACL_DENIED = 11;
 
     private BenchmarkBottleneck() {
     }
 
     public static byte clamp(byte code) {
-        if (code < IDLE || code > CACHE_SATURATED_BYPASS) {
+        if (code < IDLE || code > ACL_DENIED) {
             return IDLE;
         }
         return code;
@@ -41,6 +42,7 @@ public final class BenchmarkBottleneck {
             case PORT_DEFICIT -> "beyondstorage.ui.benchmark.status.port_deficit";
             case CAPABILITY_ACTIVE -> "beyondstorage.ui.benchmark.status.capability_active";
             case CACHE_SATURATED_BYPASS -> "beyondstorage.ui.benchmark.status.cache_saturated_bypass";
+            case ACL_DENIED -> "beyondstorage.ui.benchmark.status.acl_denied";
             default -> "beyondstorage.ui.benchmark.status.idle";
         };
     }
@@ -49,7 +51,7 @@ public final class BenchmarkBottleneck {
         return switch (code) {
             case NOMINAL, CAPABILITY_ACTIVE -> UiTokens.STATUS_EMERALD;
             case SWITCH_BW_LIMITED, DRIVE_BW_LIMITED, RATE_CAPPED, CACHE_SATURATED_BYPASS -> UiTokens.STATUS_AMBER;
-            case STORAGE_FULL, STORAGE_EMPTY, NO_POWER, PORT_DEFICIT -> UiTokens.STATUS_CRIMSON;
+            case STORAGE_FULL, STORAGE_EMPTY, NO_POWER, PORT_DEFICIT, ACL_DENIED -> UiTokens.STATUS_CRIMSON;
             default -> UiTokens.TEXT_SECONDARY;
         };
     }

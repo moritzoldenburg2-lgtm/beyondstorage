@@ -289,6 +289,7 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.terminal.recent_jobs", "RECENT JOBS");
         add("beyondstorage.ui.terminal.tooltip_craftable", "Shift+Click / Middle-Click to request craft");
         add("beyondstorage.ui.terminal.tooltip_subnet", "Visible via subnet router");
+        add("beyondstorage.ui.terminal.routed_vlan", "[ROUTED VLAN %s]");
         add("beyondstorage.ui.terminal.warning_offline", "NET OFFLINE / UNPOWERED");
         add("beyondstorage.ui.terminal.warning_full", "STORAGE FULL");
         add("beyondstorage.ui.terminal.hint_lmb", "LMB: Stack · Shift: Inv");
@@ -476,6 +477,14 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         // Router Config UI (Screen 4)
         add("beyondstorage.ui.router.title", "SUBNET ROUTER");
         add("beyondstorage.ui.router.btn_back", "< RACK");
+        add("beyondstorage.ui.router.acl_status_online", "ONLINE");
+        add("beyondstorage.ui.router.acl_status_offline", "OFFLINE");
+        add("beyondstorage.ui.router.acl_tab_rules", "ACL EDITOR");
+        add("beyondstorage.ui.router.acl_tab_power", "PWR BRIDGE");
+        add("beyondstorage.ui.router.acl_ghost_hint", "Drop item or add #tag / mod:*");
+        add("beyondstorage.ui.router.acl_no_rules", "Default-Deny: no ACL rules");
+        add("beyondstorage.ui.router.acl_btn_save", "SAVE RULE");
+        add("beyondstorage.ui.router.acl_btn_apply_pwr", "APPLY PWR BRIDGE");
         add("beyondstorage.ui.router.badge_linked", "LINKED #%s → #%s");
         add("beyondstorage.ui.router.badge_cycle_blocked", "CYCLE BLOCKED");
         add("beyondstorage.ui.router.badge_standby", "STANDBY");
@@ -705,6 +714,7 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.benchmark.status.port_deficit", "PORT DEFICIT");
         add("beyondstorage.ui.benchmark.status.capability_active", "PIPE ACTIVE");
         add("beyondstorage.ui.benchmark.status.cache_saturated_bypass", "CACHE BYPASS");
+        add("beyondstorage.ui.benchmark.status.acl_denied", "ACL DENIED");
         add("beyondstorage.tooltip.benchmark.creative_header", "CREATIVE · BENCHMARK TOOL");
         add("beyondstorage.tooltip.benchmark.pool_desc", "Infinite virtual item source (Ingress)");
         add("beyondstorage.tooltip.benchmark.drain_desc", "Infinite item void drain (Egress)");

@@ -6,12 +6,18 @@ import de.mts.beyondstorage.core.network.RouterRuleSet;
 import de.mts.beyondstorage.core.resource.ResourceKey;
 import de.mts.beyondstorage.core.resource.ResourceKeyInterner;
 import de.mts.beyondstorage.core.resource.ResourceKind;
+import de.mts.beyondstorage.core.routing.RouterAclRule;
+import de.mts.beyondstorage.core.storage.StoragePool;
 import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
+import de.mts.beyondstorage.neoforge.fabric.RackColumnManager;
+import de.mts.beyondstorage.neoforge.fabric.SwitchLinkCatalog;
 import de.mts.beyondstorage.neoforge.network.RouterConfigActionPayload;
 import de.mts.beyondstorage.neoforge.network.RouterConfigTelemetryPayload;
 import de.mts.beyondstorage.neoforge.network.RouterConfigTelemetryPayload.RuleUiEntry;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModMenus;
+import de.mts.beyondstorage.neoforge.routing.RouterAclService;
+import de.mts.beyondstorage.neoforge.routing.RouterSlotConfig;
 import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
 import de.mts.beyondstorage.neoforge.runtime.ManagedNetwork;
 import de.mts.beyondstorage.neoforge.runtime.NetworkTopologyService;
@@ -37,17 +43,20 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
- * Container menu for configuring an installed {@code router_module} inside a {@code server_rack}.
+ * Container menu for configuring an installed {@code CORE_L3} router ({@code router_module} or
+ * {@code router_core_*}) inside a {@code server_rack}.
  *
- * <p>Provides standard 36 player inventory slots and 5-tick pull-delta telemetry sync while open.
+ * <p>Provides standard 36 player inventory slots and 5-tick pull-delta telemetry sync while open.</p>
  */
 public final class RouterConfigMenu extends AbstractContainerMenu {
-    public static final int IMAGE_WIDTH = 360;
-    public static final int IMAGE_HEIGHT = 248;
-    public static final int INV_LEFT_X = 100;
-    public static final int INV_TOP_Y = 166;
+    public static final int IMAGE_WIDTH = 384;
+    public static final int IMAGE_HEIGHT = 252;
+    public static final int INV_LEFT_X = 112;
+    public static final int INV_TOP_Y = 170;
     public static final int PLAYER_SLOT_COUNT = 36;
     public static final int MAIN_INV_END = 27;
     public static final int POLL_INTERVAL_TICKS = 5;
@@ -168,13 +177,27 @@ public final class RouterConfigMenu extends AbstractContainerMenu {
 
     private RouterConfigTelemetryPayload buildTelemetry(ServerLevel serverLevel) {
         if (this.rackBe == null) {
-            return standbyPayload(0L);
+            return standbyPayload(0L, "router_module", RouterSlotConfig.EMPTY);
         }
+        String modelId = this.rackBe.getRouterItemIdAt(this.routerBaseU);
+        RouterSlotConfig slotCfg = this.rackBe.getRouterSlotConfig(this.routerBaseU);
         long routerModuleId = this.rackBe.getModuleIdAt(this.routerBaseU);
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null || routerModuleId <= 0L) {
-            return standbyPayload(routerModuleId);
+            return standbyPayload(routerModuleId, modelId, slotCfg);
         }
+
+        SwitchLinkCatalog.SwitchLinkSpec spec = SwitchLinkCatalog.lookup(modelId);
+        int totalPorts = (spec != null) ? spec.totalPorts() : 0;
+        long maxL3Mbps = RouterAclService.resolveRouterL3ThroughputMbps(modelId);
+        RouterAclService aclService = runtime.getRouterAclService();
+        RouterAclService.RouterTelemetry tel = aclService.getTelemetry(routerModuleId);
+        long packedPos = RackColumnManager.packPos(this.rackPos);
+        int nodeId = runtime.getRackColumnManager().getFabricNodeIdForRackUnit(packedPos, this.routerBaseU);
+        long activeL3Mbps = (nodeId > 0)
+                ? runtime.getFabricTopologyManager().getActiveSnapshot().getRouterAllocatedL3Mbps(nodeId)
+                : tel.getActiveL3Mbps();
+        tel.setActiveL3Mbps(activeL3Mbps);
 
         ResourceVariantRegistry variants = runtime.getVariantRegistry();
         ResourceKeyInterner interner = runtime.getInterner();
@@ -183,6 +206,26 @@ public final class RouterConfigMenu extends AbstractContainerMenu {
         RouterConfigTelemetryPayload result = runtime.withExclusiveBarrier(topo -> {
             ManagedNetwork hostNet = topo.getNetworkAt(gPos);
             long hostNetId = (hostNet != null) ? hostNet.getNetworkId() : 0L;
+            boolean online = hostNet != null && hostNet.getState().getPowerGrid().isPowered();
+            Set<Integer> vlans = new TreeSet<>();
+            vlans.add(1);
+            if (hostNet != null) {
+                StoragePool pool = hostNet.getState().getStoragePool();
+                for (int i = 0; i < pool.getPartitionCount(); i++) {
+                    int v = pool.getPartitionAt(i).getVlanId();
+                    if (v >= 1 && v <= 4094) {
+                        vlans.add(v);
+                    }
+                }
+            }
+            for (RouterAclRule r : slotCfg.rules()) {
+                if (r.sourceVlanId() > 0) {
+                    vlans.add(r.sourceVlanId());
+                }
+                if (r.targetVlanId() > 0) {
+                    vlans.add(r.targetVlanId());
+                }
+            }
             NetworkTopologyService.RouterUplinkStatus status = topo.inspectRouterStatus(routerModuleId, hostNetId);
             RouterLink link = status.link();
             return new RouterConfigTelemetryPayload(
@@ -197,24 +240,38 @@ public final class RouterConfigMenu extends AbstractContainerMenu {
                     status.hopDepth(),
                     status.effectiveBwPerTick(),
                     link.getLastTransferredSubUnits(),
-                    link.isFeBridgeEnabled(),
-                    link.getMaxFeBridgePerTick(),
+                    link.isFeBridgeEnabled() || slotCfg.powerBridge().isActive(),
+                    slotCfg.powerBridge().isActive() ? slotCfg.powerBridge().maxTransferFePerTick() : link.getMaxFeBridgePerTick(),
                     link.getInboundRules().getMode(),
                     link.getOutboundRules().getMode(),
                     extractUiRules(link.getInboundRules(), variants, interner),
-                    extractUiRules(link.getOutboundRules(), variants, interner)
+                    extractUiRules(link.getOutboundRules(), variants, interner),
+                    modelId,
+                    online,
+                    totalPorts,
+                    maxL3Mbps,
+                    activeL3Mbps,
+                    tel.getRoutedOkCount(),
+                    tel.getAclDeniedCount(),
+                    tel.getLastPowerBridgeFePerTick(),
+                    new ArrayList<>(vlans),
+                    slotCfg
             );
         });
-        return (result != null) ? result : standbyPayload(routerModuleId);
+        return (result != null) ? result : standbyPayload(routerModuleId, modelId, slotCfg);
     }
 
-    private RouterConfigTelemetryPayload standbyPayload(long routerModuleId) {
+    private RouterConfigTelemetryPayload standbyPayload(long routerModuleId, String modelId, RouterSlotConfig slotCfg) {
+        SwitchLinkCatalog.SwitchLinkSpec spec = SwitchLinkCatalog.lookup(modelId);
+        int totalPorts = (spec != null) ? spec.totalPorts() : 0;
+        long maxL3 = RouterAclService.resolveRouterL3ThroughputMbps(modelId);
         return new RouterConfigTelemetryPayload(
                 this.rackPos, this.routerBaseU, routerModuleId, 0L, 0L, 0L,
                 false, false, 0, 0L, 0L,
-                false, 0L,
+                slotCfg.powerBridge().isActive(), slotCfg.powerBridge().maxTransferFePerTick(),
                 RouterPermission.MODE_WHITELIST, RouterPermission.MODE_WHITELIST,
-                List.of(), List.of()
+                List.of(), List.of(),
+                modelId, false, totalPorts, maxL3, 0L, 0L, 0L, 0L, List.of(1), slotCfg
         );
     }
 
@@ -251,11 +308,54 @@ public final class RouterConfigMenu extends AbstractContainerMenu {
         if (this.rackBe == null || !(this.rackBe.getLevel() instanceof ServerLevel serverLevel)) {
             return;
         }
-        if (payload.action() == RouterConfigActionPayload.ACTION_BACK_TO_RACK) {
+        byte action = payload.action();
+        if (action == RouterConfigActionPayload.ACTION_BACK_TO_RACK) {
             serverPlayer.openMenu(this.rackBe, this.rackPos);
             return;
         }
-        if (payload.action() == RouterConfigActionPayload.ACTION_APPLY_CONFIG) {
+
+        if (action == RouterConfigActionPayload.ACTION_UPSERT_ACL_RULE && payload.aclRule() != null) {
+            RouterSlotConfig current = this.rackBe.getRouterSlotConfig(this.routerBaseU);
+            RouterSlotConfig next = current.withAddedOrUpdatedRule(payload.aclRule());
+            this.rackBe.setRouterSlotConfig(this.routerBaseU, next);
+            this.initialSent = false;
+            forcePushTelemetry();
+            return;
+        }
+        if (action == RouterConfigActionPayload.ACTION_DELETE_ACL_RULE) {
+            RouterSlotConfig current = this.rackBe.getRouterSlotConfig(this.routerBaseU);
+            RouterSlotConfig next = current.withRemovedRule(payload.targetRuleId());
+            this.rackBe.setRouterSlotConfig(this.routerBaseU, next);
+            this.initialSent = false;
+            forcePushTelemetry();
+            return;
+        }
+        if (action == RouterConfigActionPayload.ACTION_TOGGLE_ACL_RULE) {
+            RouterSlotConfig current = this.rackBe.getRouterSlotConfig(this.routerBaseU);
+            RouterSlotConfig next = current.withToggledRule(payload.targetRuleId());
+            this.rackBe.setRouterSlotConfig(this.routerBaseU, next);
+            this.initialSent = false;
+            forcePushTelemetry();
+            return;
+        }
+        if (action == RouterConfigActionPayload.ACTION_REORDER_ACL_RULE) {
+            RouterSlotConfig current = this.rackBe.getRouterSlotConfig(this.routerBaseU);
+            RouterSlotConfig next = current.withMovedRuleOrder(payload.targetRuleId(), payload.moveUp());
+            this.rackBe.setRouterSlotConfig(this.routerBaseU, next);
+            this.initialSent = false;
+            forcePushTelemetry();
+            return;
+        }
+        if (action == RouterConfigActionPayload.ACTION_UPDATE_POWER_BRIDGE && payload.powerBridge() != null) {
+            RouterSlotConfig current = this.rackBe.getRouterSlotConfig(this.routerBaseU);
+            RouterSlotConfig next = current.withPowerBridge(payload.powerBridge());
+            this.rackBe.setRouterSlotConfig(this.routerBaseU, next);
+            this.initialSent = false;
+            forcePushTelemetry();
+            return;
+        }
+
+        if (action == RouterConfigActionPayload.ACTION_APPLY_CONFIG) {
             long routerModuleId = this.rackBe.getModuleIdAt(this.routerBaseU);
             BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
             if (runtime == null || routerModuleId <= 0L) {
@@ -276,7 +376,6 @@ public final class RouterConfigMenu extends AbstractContainerMenu {
                 applyRules(link.getOutboundRules(), payload.outboundMode(), payload.outboundRules(), variants);
             });
             this.rackBe.setChanged();
-            // Always send an acknowledgement snapshot back so the client clears its dirty draft state.
             this.initialSent = false;
             forcePushTelemetry();
         }

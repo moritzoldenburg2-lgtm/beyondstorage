@@ -1,6 +1,7 @@
 package de.mts.beyondstorage.neoforge.crafting;
 
 import de.mts.beyondstorage.core.CoreConstants;
+import de.mts.beyondstorage.core.fabric.LinkStandard;
 import de.mts.beyondstorage.core.network.BandwidthPool;
 import de.mts.beyondstorage.core.network.NetworkState;
 import de.mts.beyondstorage.core.network.RouterCycleGuard;
@@ -9,7 +10,11 @@ import de.mts.beyondstorage.core.network.RouterPermission;
 import de.mts.beyondstorage.core.network.RouterRuleSet;
 import de.mts.beyondstorage.core.resource.ResourceKey;
 import de.mts.beyondstorage.core.resource.ResourceKind;
+import de.mts.beyondstorage.core.routing.CompiledAclSnapshot;
+import de.mts.beyondstorage.core.routing.RoutePermissions;
 import de.mts.beyondstorage.core.storage.StoragePool;
+import de.mts.beyondstorage.neoforge.routing.RouterAclService;
+import de.mts.beyondstorage.neoforge.routing.RouterSlotConfig;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -21,24 +26,32 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.LongFunction;
+import java.util.function.LongToIntFunction;
 
 /**
- * Enforces directional subnet router permissions, cycle prevention, hop limits, and symmetric
- * bandwidth accounting for cross-subnet visibility, resource transfers, and autocrafting requests.
+ * Enforces directional subnet router permissions, L3 ACL rules, cycle prevention, hop limits,
+ * and symmetric bandwidth accounting for cross-subnet visibility, resource transfers, and
+ * autocrafting requests.
  *
  * <p>Directionality conventions match {@code BeyondStorageRuntimeManager} and {@code RouterConfigScreen}:
  * <ul>
  *   <li>{@code MAIN -> SUB} is governed by {@link RouterLink#getInboundRules()}.</li>
  *   <li>{@code SUB -> MAIN} is governed by {@link RouterLink#getOutboundRules()}.</li>
  * </ul>
+ * When a router has an active L3 {@link RouterSlotConfig} attached via {@link #withRouterAclService},
+ * its compiled {@link CompiledAclSnapshot} takes precedence (enforcing {@code VIEW_STOCK},
+ * {@code ITEM_PULL}, {@code ITEM_PUSH}, {@code CRAFT_REQUEST}, {@code CRAFT_PROVIDE}, and
+ * per-route bandwidth caps).</p>
  */
 public final class SubnetAccessService {
     private final LongFunction<@Nullable NetworkState> networkLookup;
     private final Collection<RouterLink> links;
     private final RouterCycleGuard cycleGuard;
+    private final @Nullable RouterAclService routerAclService;
+    private final @Nullable LongToIntFunction networkVlanResolver;
 
     public SubnetAccessService(Map<Long, NetworkState> networks, Collection<RouterLink> links) {
-        this(Objects.requireNonNull(networks, "networks")::get, links, new RouterCycleGuard());
+        this(Objects.requireNonNull(networks, "networks")::get, links, new RouterCycleGuard(), null, null);
     }
 
     public SubnetAccessService(
@@ -46,7 +59,7 @@ public final class SubnetAccessService {
             Collection<RouterLink> links,
             RouterCycleGuard cycleGuard
     ) {
-        this(Objects.requireNonNull(networks, "networks")::get, links, cycleGuard);
+        this(Objects.requireNonNull(networks, "networks")::get, links, cycleGuard, null, null);
     }
 
     public SubnetAccessService(
@@ -54,9 +67,82 @@ public final class SubnetAccessService {
             Collection<RouterLink> links,
             RouterCycleGuard cycleGuard
     ) {
+        this(networkLookup, links, cycleGuard, null, null);
+    }
+
+    public SubnetAccessService(
+            LongFunction<@Nullable NetworkState> networkLookup,
+            Collection<RouterLink> links,
+            RouterCycleGuard cycleGuard,
+            @Nullable RouterAclService routerAclService,
+            @Nullable LongToIntFunction networkVlanResolver
+    ) {
         this.networkLookup = Objects.requireNonNull(networkLookup, "networkLookup");
         this.links = Objects.requireNonNull(links, "links");
         this.cycleGuard = Objects.requireNonNull(cycleGuard, "cycleGuard");
+        this.routerAclService = routerAclService;
+        this.networkVlanResolver = networkVlanResolver;
+    }
+
+    public SubnetAccessService withRouterAclService(
+            @Nullable RouterAclService aclService,
+            @Nullable LongToIntFunction vlanResolver
+    ) {
+        return new SubnetAccessService(this.networkLookup, this.links, this.cycleGuard, aclService, vlanResolver);
+    }
+
+    private boolean hasActiveL3Acl(RouterLink link) {
+        if (this.routerAclService == null || link == null) {
+            return false;
+        }
+        RouterSlotConfig cfg = this.routerAclService.getConfig(link.getRouterId());
+        return !cfg.rules().isEmpty();
+    }
+
+    private int resolveVlanForNetwork(long networkId, RouterLink link) {
+        if (this.networkVlanResolver != null) {
+            int resolved = this.networkVlanResolver.applyAsInt(networkId);
+            if (resolved >= 1 && resolved <= 4094) {
+                return resolved;
+            }
+        }
+        return (networkId == link.getMainNetworkId()) ? 1 : (int) ((Math.abs(networkId) % 4093L) + 2L);
+    }
+
+    private boolean isL3Permitted(RouterLink link, long fromNetId, long toNetId, long resourceKey, int permBit) {
+        if (this.routerAclService == null) {
+            return false;
+        }
+        int srcVlan = resolveVlanForNetwork(fromNetId, link);
+        int dstVlan = resolveVlanForNetwork(toNetId, link);
+        int keyIdx = CompiledAclSnapshot.keyIndexOf(resourceKey);
+        CompiledAclSnapshot acl = this.routerAclService.getCompiledSnapshot(link.getRouterId());
+        boolean ok = acl.hasPermission(srcVlan, dstVlan, keyIdx, permBit);
+        RouterAclService.RouterTelemetry tel = this.routerAclService.getTelemetry(link.getRouterId());
+        if (ok) {
+            tel.recordRoutedOk();
+        } else {
+            tel.recordAclDenied();
+        }
+        return ok;
+    }
+
+    private long resolveL3RouteCapSubUnits(RouterLink link, long fromNetId, long toNetId, long defaultRemainingSubUnits) {
+        if (this.routerAclService == null || !hasActiveL3Acl(link)) {
+            return defaultRemainingSubUnits;
+        }
+        int srcVlan = resolveVlanForNetwork(fromNetId, link);
+        int dstVlan = resolveVlanForNetwork(toNetId, link);
+        long capMbps = this.routerAclService.getCompiledSnapshot(link.getRouterId())
+                .getRouteBandwidthCapMbps(srcVlan, dstVlan);
+        if (capMbps <= 0L) {
+            return 0L;
+        }
+        long itemsPerTick = LinkStandard.toItemsPerTick(capMbps);
+        long capSubUnits = (itemsPerTick > Long.MAX_VALUE / CoreConstants.ITEM_BANDWIDTH_UNITS)
+                ? Long.MAX_VALUE
+                : itemsPerTick * CoreConstants.ITEM_BANDWIDTH_UNITS;
+        return Math.min(defaultRemainingSubUnits, capSubUnits);
     }
 
     /**
@@ -151,9 +237,17 @@ public final class SubnetAccessService {
         if (sourceNet.getNetworkId() != sourceNetId || targetNet.getNetworkId() != targetNetId) {
             return 0L;
         }
-        RouterRuleSet rules = resolveRulesForDirection(link, sourceNetId, targetNetId);
-        if (rules == null || !rules.isTransferAllowed(resourceKey)) {
-            return 0L;
+        if (hasActiveL3Acl(link)) {
+            boolean allowed = isL3Permitted(link, sourceNetId, targetNetId, resourceKey, RoutePermissions.ITEM_PUSH)
+                    || isL3Permitted(link, targetNetId, sourceNetId, resourceKey, RoutePermissions.ITEM_PULL);
+            if (!allowed) {
+                return 0L;
+            }
+        } else {
+            RouterRuleSet rules = resolveRulesForDirection(link, sourceNetId, targetNetId);
+            if (rules == null || !rules.isTransferAllowed(resourceKey)) {
+                return 0L;
+            }
         }
 
         byte kind = ResourceKey.kindOf(resourceKey);
@@ -164,6 +258,7 @@ public final class SubnetAccessService {
                 srcBw.getRemainingSubUnits(),
                 dstBw.getRemainingSubUnits()
         );
+        effBwSubUnits = resolveL3RouteCapSubUnits(link, sourceNetId, targetNetId, effBwSubUnits);
         long maxByBw = effBwSubUnits / unitCost;
         if (maxByBw <= 0L) {
             return 0L;
@@ -395,7 +490,10 @@ public final class SubnetAccessService {
                 if (this.networkLookup.apply(nextNetId) == null) {
                     continue;
                 }
-                if (rules.isVisible(resourceKey)) {
+                boolean visible = hasActiveL3Acl(link)
+                        ? isL3Permitted(link, currentNetId, nextNetId, resourceKey, RoutePermissions.VIEW_STOCK)
+                        : rules.isVisible(resourceKey);
+                if (visible) {
                     dfsVisible(nextNetId, resourceKey, currentHops + 1, maxHops, counted, bestHops, totalOut);
                 }
             }
@@ -445,7 +543,11 @@ public final class SubnetAccessService {
                 if (this.networkLookup.apply(nextNetId) == null) {
                     continue;
                 }
-                if (rules.isCraftingAllowed(resourceKey)
+                boolean craftAllowed = hasActiveL3Acl(link)
+                        ? (isL3Permitted(link, currentNetId, nextNetId, resourceKey, RoutePermissions.CRAFT_REQUEST)
+                        && isL3Permitted(link, nextNetId, currentNetId, resourceKey, RoutePermissions.CRAFT_PROVIDE))
+                        : rules.isCraftingAllowed(resourceKey);
+                if (craftAllowed
                         && dfsCanCraft(nextNetId, targetNetId, resourceKey, currentHops + 1, maxHops, bestHops)) {
                     return true;
                 }
@@ -499,7 +601,11 @@ public final class SubnetAccessService {
                 if (this.networkLookup.apply(nextNetId) == null) {
                     continue;
                 }
-                if (rules.isTransferAllowed(resourceKey)) {
+                boolean transferAllowed = hasActiveL3Acl(link)
+                        ? (isL3Permitted(link, currentNetId, nextNetId, resourceKey, RoutePermissions.ITEM_PUSH)
+                        || isL3Permitted(link, nextNetId, currentNetId, resourceKey, RoutePermissions.ITEM_PULL))
+                        : rules.isTransferAllowed(resourceKey);
+                if (transferAllowed) {
                     pathLinks.add(link);
                     pathNetIds.add(nextNetId);
                     if (findTransferPath(nextNetId, targetNetId, resourceKey, currentHops + 1, maxHops, bestHops, pathLinks, pathNetIds)) {

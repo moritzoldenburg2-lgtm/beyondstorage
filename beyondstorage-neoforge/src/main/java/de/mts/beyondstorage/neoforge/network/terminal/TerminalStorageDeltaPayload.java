@@ -89,8 +89,21 @@ public record TerminalStorageDeltaPayload(
             Optional<ItemStackTemplate> itemTemplate,
             long amount,
             boolean craftable,
-            boolean fromSubnet
+            boolean fromSubnet,
+            int routedVlanId
     ) {
+        public StorageEntryView(
+                long resourceKey,
+                byte resourceKind,
+                Identifier resourceId,
+                Optional<ItemStackTemplate> itemTemplate,
+                long amount,
+                boolean craftable,
+                boolean fromSubnet
+        ) {
+            this(resourceKey, resourceKind, resourceId, itemTemplate, amount, craftable, fromSubnet, 0);
+        }
+
         public static void encode(RegistryFriendlyByteBuf buf, StorageEntryView e) {
             ByteBufCodecs.VAR_LONG.encode(buf, e.resourceKey);
             buf.writeByte(e.resourceKind);
@@ -98,9 +111,13 @@ public record TerminalStorageDeltaPayload(
             ByteBufCodecs.VAR_LONG.encode(buf, e.amount);
             int flags = (e.craftable ? 1 : 0)
                     | (e.fromSubnet ? 2 : 0)
-                    | (e.itemTemplate.isPresent() ? 4 : 0);
+                    | (e.itemTemplate.isPresent() ? 4 : 0)
+                    | (e.routedVlanId > 0 ? 8 : 0);
             buf.writeByte(flags);
             e.itemTemplate.ifPresent(t -> ItemStackTemplate.STREAM_CODEC.encode(buf, t));
+            if (e.routedVlanId > 0) {
+                ByteBufCodecs.VAR_INT.encode(buf, e.routedVlanId);
+            }
         }
 
         public static StorageEntryView decode(RegistryFriendlyByteBuf buf) {
@@ -112,7 +129,8 @@ public record TerminalStorageDeltaPayload(
             Optional<ItemStackTemplate> tmpl = (flags & 4) != 0
                     ? Optional.of(ItemStackTemplate.STREAM_CODEC.decode(buf))
                     : Optional.empty();
-            return new StorageEntryView(key, kind, id, tmpl, amount, (flags & 1) != 0, (flags & 2) != 0);
+            int routedVlan = (flags & 8) != 0 ? Math.clamp(ByteBufCodecs.VAR_INT.decode(buf), 0, 4094) : 0;
+            return new StorageEntryView(key, kind, id, tmpl, amount, (flags & 1) != 0, (flags & 2) != 0, routedVlan);
         }
     }
 

@@ -381,7 +381,16 @@ public class ServerRackBlock extends Block implements EntityBlock, IRackColumnMe
             }
         }
 
-        // Case C: normal empty-hand click on non-KVM slot, empty slot, rails, or non-front face opens Rack GUI.
+        // Case C: normal empty-hand click on a CORE_L3 router slot opens its Router Overlay UI directly.
+        if (fh.isFront() && !fh.onRail() && !player.isSecondaryUseActive()
+                && rackBe.hasModuleAt(fh.targetU())
+                && rackBe.isRouterModuleAt(fh.targetU())
+                && player instanceof net.minecraft.server.level.ServerPlayer sp) {
+            de.mts.beyondstorage.neoforge.menu.RouterConfigMenu.open(sp, rackBe, rackBe.findBaseUAt(fh.targetU()));
+            return InteractionResult.SUCCESS;
+        }
+
+        // Case D: normal empty-hand click on non-KVM/non-router slot, empty slot, rails, or non-front face opens Rack GUI.
         player.openMenu(rackBe, pos);
         return InteractionResult.SUCCESS;
     }

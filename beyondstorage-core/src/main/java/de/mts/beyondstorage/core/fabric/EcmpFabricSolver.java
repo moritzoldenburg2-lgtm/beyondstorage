@@ -84,21 +84,25 @@ public final class EcmpFabricSolver {
         }
 
         // Build adjacency list and initial constraint capacities:
-        // [0 .. edgeCount-1] = LAG edges, [edgeCount .. edgeCount+nodeCount-1] = L3 routers.
+        // [0 .. edgeCount-1] = LAG edges, [edgeCount .. edgeCount+nodeCount-1] = L3 routers,
+        // [edgeCount+nodeCount ..] = per-(routerIdx, srcVlan, dstVlan) ACL route bandwidth caps.
         List<List<AdjEdge>> adj = new ArrayList<>(nodeCount);
         for (int i = 0; i < nodeCount; i++) {
             adj.add(new ArrayList<>());
         }
 
         long[] edgeCapacityMbps = new long[edgeCount];
-        int constraintCount = edgeCount + nodeCount;
-        double[] remainingCap = new double[constraintCount];
+        int baseConstraintCount = edgeCount + nodeCount;
+        List<Double> routeCapList = new ArrayList<>();
+        Map<String, Integer> routeCapIndex = new HashMap<>();
+
+        double[] baseRemainingCap = new double[baseConstraintCount];
 
         for (int e = 0; e < edgeCount; e++) {
             AggregatedLinkEdge edge = edges.get(e);
             long cap = edge.effectiveMbps();
             edgeCapacityMbps[e] = cap;
-            remainingCap[e] = (double) cap;
+            baseRemainingCap[e] = (double) cap;
             if (cap <= 0L) {
                 continue;
             }
@@ -113,7 +117,7 @@ public final class EcmpFabricSolver {
 
         for (int n = 0; n < nodeCount; n++) {
             FabricNode node = nodes.get(n);
-            remainingCap[edgeCount + n] = node.isL3Router() ? (double) node.l3ThroughputMbps() : 0.0;
+            baseRemainingCap[edgeCount + n] = node.isL3Router() ? (double) node.l3ThroughputMbps() : 0.0;
         }
 
         // Compute ECMP-DAG load fractions w_{f,c} for each flow.
@@ -121,6 +125,7 @@ public final class EcmpFabricSolver {
         long[] allocatedMbps = new long[flowCount];
         boolean[] frozen = new boolean[flowCount];
         FlowConstraintWeights[] flowWeights = new FlowConstraintWeights[flowCount];
+        PrimitiveLong2LongMap.Builder aclDeniedBuilder = PrimitiveLong2LongMap.builder(Math.max(4, flowCount));
 
         for (int f = 0; f < flowCount; f++) {
             FabricFlowDemand d = demands.get(f);
@@ -176,16 +181,34 @@ public final class EcmpFabricSolver {
                 }
             } else {
                 FlowConstraintWeights w = computeInterVlanEcmpWeights(
-                        nodes, adj, edgeCount, srcIdx, dstIdx, d.srcVlan(), d.dstVlan()
+                        nodes, adj, edgeCount, srcIdx, dstIdx, d.srcVlan(), d.dstVlan(), false
                 );
                 if (w == null) {
                     frozen[f] = true;
                     allocatedMbps[f] = 0L;
                     flowWeights[f] = FlowConstraintWeights.NONE;
+                    // Check whether a physical path over any L3 router exists ignoring ACLs.
+                    if (computeInterVlanEcmpWeights(nodes, adj, edgeCount, srcIdx, dstIdx, d.srcVlan(), d.dstVlan(), true) != null) {
+                        aclDeniedBuilder.put(
+                                FabricSnapshot.packInterVlanKey(d.srcColIdx(), d.dstColIdx(), d.srcVlan(), d.dstVlan()),
+                                1L
+                        );
+                    }
                 } else {
-                    flowWeights[f] = w;
+                    flowWeights[f] = appendPerRouteCapConstraints(
+                            w, nodes, edgeCount, baseConstraintCount, d.srcVlan(), d.dstVlan(),
+                            routeCapIndex, routeCapList
+                    );
                 }
             }
+        }
+
+        int routeCapCount = routeCapList.size();
+        int constraintCount = baseConstraintCount + routeCapCount;
+        double[] remainingCap = new double[constraintCount];
+        System.arraycopy(baseRemainingCap, 0, remainingCap, 0, baseConstraintCount);
+        for (int i = 0; i < routeCapCount; i++) {
+            remainingCap[baseConstraintCount + i] = routeCapList.get(i);
         }
 
         // Progressive water-filling (max-min proportional fairness).
@@ -285,11 +308,13 @@ public final class EcmpFabricSolver {
             }
         }
 
-        // Aggregate edge utilization telemetry and snapshot lookup maps.
+        // Aggregate edge utilization telemetry, L3 router load, and snapshot lookup maps.
         double[] edgeLoad = new double[edgeCount];
+        double[] routerL3Load = new double[nodeCount];
         long totalAllocatedMbps = 0L;
         PrimitiveLong2LongMap.Builder intraBuilder = PrimitiveLong2LongMap.builder(Math.max(4, flowCount));
         PrimitiveLong2LongMap.Builder interBuilder = PrimitiveLong2LongMap.builder(Math.max(4, flowCount));
+        PrimitiveLong2LongMap.Builder routerLoadBuilder = PrimitiveLong2LongMap.builder(Math.max(4, nodeCount));
 
         for (int f = 0; f < flowCount; f++) {
             long alloc = allocatedMbps[f];
@@ -302,6 +327,8 @@ public final class EcmpFabricSolver {
                     int c = fw.constraintIndices[i];
                     if (c < edgeCount) {
                         edgeLoad[c] += allocD * fw.weights[i];
+                    } else if (c < baseConstraintCount) {
+                        routerL3Load[c - edgeCount] += allocD * fw.weights[i];
                     }
                 }
             }
@@ -331,6 +358,17 @@ public final class EcmpFabricSolver {
             edgeUtilizationMbps[e] = used;
         }
 
+        for (int n = 0; n < nodeCount; n++) {
+            FabricNode node = nodes.get(n);
+            if (node.isL3Router() && routerL3Load[n] > 0.0) {
+                long used = Math.round(routerL3Load[n]);
+                if (used > node.l3ThroughputMbps()) {
+                    used = node.l3ThroughputMbps();
+                }
+                routerLoadBuilder.put(node.nodeId(), used);
+            }
+        }
+
         return new FabricSnapshot(
                 intraBuilder.build(),
                 interBuilder.build(),
@@ -338,8 +376,66 @@ public final class EcmpFabricSolver {
                 edgeUtilizationMbps,
                 edgeCapacityMbps,
                 totalAllocatedMbps,
-                flowCount
+                flowCount,
+                aclDeniedBuilder.build(),
+                routerLoadBuilder.build()
         );
+    }
+
+    private static FlowConstraintWeights appendPerRouteCapConstraints(
+            FlowConstraintWeights base,
+            List<FabricNode> nodes,
+            int edgeCount,
+            int baseConstraintCount,
+            int srcVlan,
+            int dstVlan,
+            Map<String, Integer> routeCapIndex,
+            List<Double> routeCapList
+    ) {
+        int[] baseIdx = base.constraintIndices;
+        double[] baseWeights = base.weights;
+        int extraCount = 0;
+        for (int i = 0; i < baseIdx.length; i++) {
+            int c = baseIdx[i];
+            if (c >= edgeCount && c < baseConstraintCount) {
+                int nodeIdx = c - edgeCount;
+                FabricNode node = nodes.get(nodeIdx);
+                long routeCap = node.resolveInterVlanRouteCapMbps(srcVlan, dstVlan);
+                if (routeCap > 0L && routeCap < node.l3ThroughputMbps()) {
+                    extraCount++;
+                }
+            }
+        }
+        if (extraCount == 0) {
+            return base;
+        }
+        int[] nextIdx = Arrays.copyOf(baseIdx, baseIdx.length + extraCount);
+        double[] nextWeights = Arrays.copyOf(baseWeights, baseWeights.length + extraCount);
+        int write = baseIdx.length;
+        for (int i = 0; i < baseIdx.length; i++) {
+            int c = baseIdx[i];
+            if (c >= edgeCount && c < baseConstraintCount) {
+                int nodeIdx = c - edgeCount;
+                FabricNode node = nodes.get(nodeIdx);
+                long routeCap = node.resolveInterVlanRouteCapMbps(srcVlan, dstVlan);
+                if (routeCap > 0L && routeCap < node.l3ThroughputMbps()) {
+                    String key = nodeIdx + ":" + srcVlan + ":" + dstVlan;
+                    Integer existing = routeCapIndex.get(key);
+                    int constraintIdx;
+                    if (existing != null) {
+                        constraintIdx = existing;
+                    } else {
+                        constraintIdx = baseConstraintCount + routeCapList.size();
+                        routeCapList.add((double) routeCap);
+                        routeCapIndex.put(key, constraintIdx);
+                    }
+                    nextIdx[write] = constraintIdx;
+                    nextWeights[write] = baseWeights[i];
+                    write++;
+                }
+            }
+        }
+        return new FlowConstraintWeights(nextIdx, nextWeights);
     }
 
     private static FlowConstraintWeights computeIntraVlanEcmpWeights(
@@ -453,14 +549,17 @@ public final class EcmpFabricSolver {
             int srcIdx,
             int dstIdx,
             int srcVlan,
-            int dstVlan
+            int dstVlan,
+            boolean ignoreAcl
     ) {
         int nodeCount = nodes.size();
         int stateCount = nodeCount * 2;
         boolean[] canRoute = new boolean[nodeCount];
         for (int i = 0; i < nodeCount; i++) {
             FabricNode n = nodes.get(i);
-            canRoute[i] = n.isL3Router() && n.l3ThroughputMbps() > 0L && n.allowsInterVlan(srcVlan, dstVlan);
+            canRoute[i] = n.isL3Router()
+                    && n.l3ThroughputMbps() > 0L
+                    && (ignoreAcl || n.allowsInterVlan(srcVlan, dstVlan));
         }
 
         int startState = canRoute[srcIdx] ? (srcIdx * 2 + 1) : (srcIdx * 2);

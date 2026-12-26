@@ -43,8 +43,8 @@ class ZeroAllocationNetworkTickTest {
         assertTrue(pool.mount(fluidPart));
 
         // Generous steady-state stock so no key hits 0 or capacity during warmup + measurement.
-        pool.insert(coolantKey, 100_000_000L, false);
-        pool.insert(itemInKey, 50_000_000L, false);
+        pool.insert(coolantKey, 500_000_000L, false);
+        pool.insert(itemInKey, 500_000_000L, false);
         pool.insert(monoKey, 1_000L, false);
         pool.insert(dopedKey, 1_000L, false);
 
@@ -100,6 +100,9 @@ class ZeroAllocationNetworkTickTest {
         tick += WARMUP_TICKS;
 
         sink ^= threadBean.getCurrentThreadAllocatedBytes();
+        sink ^= runTicks(net, link, guard, monoKey, dopedKey, tick, MEASURED_TICKS);
+        tick += MEASURED_TICKS;
+
         long before = threadBean.getCurrentThreadAllocatedBytes();
         sink ^= runTicks(net, link, guard, monoKey, dopedKey, tick, MEASURED_TICKS);
         long after = threadBean.getCurrentThreadAllocatedBytes();
