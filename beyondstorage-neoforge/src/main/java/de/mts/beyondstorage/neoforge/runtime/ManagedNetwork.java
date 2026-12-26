@@ -1,6 +1,7 @@
 package de.mts.beyondstorage.neoforge.runtime;
 
 import de.mts.beyondstorage.core.network.NetworkState;
+import de.mts.beyondstorage.neoforge.fabric.FabricTopologyManager;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -12,6 +13,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class ManagedNetwork {
     private final NetworkState state;
+    private final FabricTopologyManager fabricTopology = new FabricTopologyManager();
     private final Set<NodePos> memberRacks = new LinkedHashSet<>();
     private final Set<NodePos> memberNodes = new LinkedHashSet<>();
     private final AtomicLong pendingExternalFe = new AtomicLong();
@@ -36,6 +38,14 @@ public final class ManagedNetwork {
 
     public NetworkState getState() {
         return this.state;
+    }
+
+    public FabricTopologyManager getFabricTopology() {
+        return this.fabricTopology;
+    }
+
+    public void markFabricDirty() {
+        this.fabricTopology.markDirty();
     }
 
     public Set<NodePos> getMemberRacks() {

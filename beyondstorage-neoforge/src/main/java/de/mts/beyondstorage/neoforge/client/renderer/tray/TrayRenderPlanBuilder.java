@@ -1,0 +1,1089 @@
+package de.mts.beyondstorage.neoforge.client.renderer.tray;
+
+import de.mts.beyondstorage.core.cabling.CableBundleNode;
+import de.mts.beyondstorage.core.cabling.CablePalette;
+import de.mts.beyondstorage.core.cabling.CableSpec;
+import de.mts.beyondstorage.core.cabling.TrayStrand;
+
+import java.util.Arrays;
+import java.util.Objects;
+
+/**
+ * Pure-Java, FML-free geometry builder that compiles a {@link TraySnapshotInput} into an immutable
+ * {@link TrayRenderPlan}.
+ *
+ * <p>Invoked ONLY when tray state or neighbor sync changes — never per frame.
+ */
+public final class TrayRenderPlanBuilder {
+    // Direction indices match TrayStrand & Minecraft Direction.get3DDataValue().
+    public static final int DIR_DOWN = TrayStrand.DIR_DOWN;
+    public static final int DIR_UP = TrayStrand.DIR_UP;
+    public static final int DIR_NORTH = TrayStrand.DIR_NORTH;
+    public static final int DIR_SOUTH = TrayStrand.DIR_SOUTH;
+    public static final int DIR_WEST = TrayStrand.DIR_WEST;
+    public static final int DIR_EAST = TrayStrand.DIR_EAST;
+
+    // Theme ordinals matching TrayVisualTheme.
+    public static final int THEME_INDUSTRIAL_GALVANIZED = 0;
+    public static final int THEME_DATACENTER_ANTHRACITE = 1;
+    public static final int THEME_FIBER_RACEWAY_YELLOW = 2;
+
+    // U-channel bounds in block-local pixel units (0..16).
+    public static final float CHANNEL_MIN = 3.0f;
+    public static final float CHANNEL_MAX = 13.0f;
+    public static final float WALL_THICK = 0.80f;
+    public static final float FLOOR_THICK = 0.85f;
+    public static final float FLANGE_OVERHANG = 0.13f;
+    public static final float FLANGE_HEIGHT = 0.56f;
+
+    public static final float FLOOR_CHANNEL_Y0 = 2.0f;
+    public static final float FLOOR_CHANNEL_Y1 = 7.4f;
+    public static final float CEILING_OFFSET_Y = 6.6f;
+    public static final float CEILING_CHANNEL_Y0 = FLOOR_CHANNEL_Y0 + CEILING_OFFSET_Y; // 8.6f
+    public static final float CEILING_CHANNEL_Y1 = FLOOR_CHANNEL_Y1 + CEILING_OFFSET_Y; // 14.0f
+
+    // Threaded ceiling hanger rods (0.5 x 2.0 x 0.5 px at x=2.5..3.0 and 13.0..13.5, y=14.0..16.0, z centered).
+    public static final float HANGER_ROD_LEFT_X0 = 2.5f;
+    public static final float HANGER_ROD_LEFT_X1 = 3.0f;
+    public static final float HANGER_ROD_RIGHT_X0 = 13.0f;
+    public static final float HANGER_ROD_RIGHT_X1 = 13.5f;
+    public static final float HANGER_ROD_Y0 = 14.0f;
+    public static final float HANGER_ROD_Y1 = 16.0f;
+    public static final float HANGER_ROD_Z0 = 7.75f;
+    public static final float HANGER_ROD_Z1 = 8.25f;
+
+    // Waterfall brush-strip grommet margin around [minCol, maxCol] exiting lanes.
+    public static final float WATERFALL_MARGIN_PX = 0.6f;
+    public static final float SINGLE_GLAND_HALF_WIDTH_PX = 1.35f;
+
+    // Industrial wire termination colors (no pure #000000).
+    private static final int RGB_VDE_BROWN = 0x8F4A22;
+    private static final int RGB_VDE_BLACK = 0x252D3A;
+    private static final int RGB_VDE_BLUE = 0x2968C8;
+    private static final int RGB_CAT_ORANGE = 0xD9772B;
+    private static final int RGB_CAT_GREEN = 0x36B34E;
+    private static final int RGB_COPPER_TIP = 0xE59E49;
+    private static final int RGB_ACCENT_DATA = 0x3B8DF8;
+    private static final int RGB_ACCENT_POWER = 0xE0A82E;
+    private static final int RGB_EMI_WARN = 0xF59E0B;
+    private static final int RGB_COLLAR_DARK = 0x333E4F;
+
+    private static final float MIN_BOX_EXTENT = 0.002f;
+    private static final float[] ZERO_DOCK_STUBS = new float[6];
+
+    private TrayRenderPlanBuilder() {
+    }
+
+    /**
+     * Pure-primitive snapshot describing a cable tray block and its immediate neighborhood.
+     */
+    public record TraySnapshotInput(
+            CableBundleNode node,
+            boolean ceilingMount,
+            boolean ceilingSupportedAbove,
+            int themeOrdinal,
+            byte trayConnectionMask,
+            byte neighborCeilingMask,
+            float[] dockStubPxByDir6
+    ) {
+        public TraySnapshotInput {
+            Objects.requireNonNull(node, "node");
+            dockStubPxByDir6 = (dockStubPxByDir6 == null || dockStubPxByDir6.length < 6)
+                    ? ZERO_DOCK_STUBS
+                    : Arrays.copyOf(dockStubPxByDir6, 6);
+        }
+
+        public float dockStubPx(int dir) {
+            return (dir >= 0 && dir < 6) ? Math.max(0.0f, this.dockStubPxByDir6[dir]) : 0.0f;
+        }
+
+        public boolean isTrayConnected(int dir) {
+            return (this.trayConnectionMask & (1 << dir)) != 0;
+        }
+
+        public boolean isNeighborCeiling(int dir) {
+            return (this.neighborCeilingMask & (1 << dir)) != 0;
+        }
+    }
+
+    private record ThemePalette(
+            int steelRgb,
+            int flangeRgb,
+            int rungRgb,
+            int rodRgb,
+            int glandRgb,
+            int bevelRgb,
+            int grommetRgb
+    ) {
+    }
+
+    private static final ThemePalette PALETTE_GALVANIZED = new ThemePalette(
+            0x677891, 0x8CA0BA, 0x4A586D, 0x9AA8BC, 0x1F2733, 0x414E61, 0x2A3444);
+    private static final ThemePalette PALETTE_ANTHRACITE = new ThemePalette(
+            0x2A313C, 0x455061, 0x1F252E, 0x6B778A, 0x1B2029, 0x384252, 0x232934);
+    private static final ThemePalette PALETTE_RACEWAY_YELLOW = new ThemePalette(
+            0xD49B1A, 0xF2BE38, 0x9E710E, 0x9AA8BC, 0x252B36, 0x485263, 0x2C3442);
+
+    private static ThemePalette paletteFor(int themeOrdinal) {
+        return switch (themeOrdinal) {
+            case THEME_DATACENTER_ANTHRACITE -> PALETTE_ANTHRACITE;
+            case THEME_FIBER_RACEWAY_YELLOW -> PALETTE_RACEWAY_YELLOW;
+            default -> PALETTE_GALVANIZED;
+        };
+    }
+
+    /**
+     * Lateral lane center in block-local pixels ({@code 4.7, 6.9, 9.1, 11.3 px}).
+     */
+    public static float laneCoordPx(int slot) {
+        int col = slot & 3;
+        return 4.7f + col * 2.2f;
+    }
+
+    /**
+     * Vertical lane center in block-local pixels adjusted for {@code FLOOR} vs {@code CEILING} mount.
+     */
+    public static float laneYPx(int slot, boolean ceilingMount) {
+        int layer = (slot >> 2) & 1;
+        return (ceilingMount ? CEILING_OFFSET_Y : 0.0f) + 4.1f + layer * 1.9f;
+    }
+
+    public static float channelMinY(boolean ceilingMount) {
+        return ceilingMount ? CEILING_CHANNEL_Y0 : FLOOR_CHANNEL_Y0;
+    }
+
+    public static float channelMaxY(boolean ceilingMount) {
+        return ceilingMount ? CEILING_CHANNEL_Y1 : FLOOR_CHANNEL_Y1;
+    }
+
+    /**
+     * Compiles the given tray snapshot into an immutable flat-primitive {@link TrayRenderPlan}.
+     */
+    public static TrayRenderPlan build(TraySnapshotInput input) {
+        Objects.requireNonNull(input, "input");
+        Buffer buf = new Buffer(96);
+        ThemePalette palette = paletteFor(input.themeOrdinal());
+        boolean ceil = input.ceilingMount();
+        float floor0 = channelMinY(ceil);
+        float floor1 = floor0 + FLOOR_THICK;
+        float wallTop = channelMaxY(ceil);
+
+        // 1. Galvanized / Anthracite / Raceway-Yellow U-channel housing
+        appendTrayChannel(buf, input, palette, floor0, floor1, wallTop);
+
+        // 2. Automatic dual threaded hanger rods when ceiling-mounted and supported above
+        if (ceil && input.ceilingSupportedAbove()) {
+            appendCeilingHangerRods(buf, palette);
+        }
+
+        // 3. Per-face external exits: single gland vs wide multi-strand waterfall brush grommet
+        CableBundleNode node = input.node();
+        for (int dir = 0; dir < TrayStrand.DIRECTION_COUNT; dir++) {
+            appendFaceExits(buf, node, dir, ceil, floor0, wallTop, input.dockStubPx(dir), palette);
+        }
+
+        // 4. EMI hazard dividers (230V over copper in the same vertical column)
+        appendEmiWarnings(buf, node, ceil);
+
+        // 5. Individual isolated strands (lanes 0..7)
+        for (int slot = 0; slot < CableBundleNode.MAX_SLOTS; slot++) {
+            TrayStrand strand = node.getStrand(slot);
+            if (strand.isEmpty()) {
+                continue;
+            }
+            CableSpec spec = CablePalette.byPaletteId(strand.getCablePaletteId());
+            if (spec == null) {
+                continue;
+            }
+            appendStrand(buf, input, slot, strand, spec, ceil, floor0, wallTop);
+        }
+
+        return buf.toPlan();
+    }
+
+    private static void appendCeilingHangerRods(Buffer buf, ThemePalette palette) {
+        byte rodFlags = (byte) (TrayRenderPlan.FLAG_SHADED | TrayRenderPlan.FLAG_HANGER_ROD);
+        buf.addBox(HANGER_ROD_LEFT_X0, HANGER_ROD_Y0, HANGER_ROD_Z0,
+                HANGER_ROD_LEFT_X1, HANGER_ROD_Y1, HANGER_ROD_Z1,
+                palette.rodRgb(), rodFlags);
+        buf.hangerRodCount++;
+
+        buf.addBox(HANGER_ROD_RIGHT_X0, HANGER_ROD_Y0, HANGER_ROD_Z0,
+                HANGER_ROD_RIGHT_X1, HANGER_ROD_Y1, HANGER_ROD_Z1,
+                palette.rodRgb(), rodFlags);
+        buf.hangerRodCount++;
+
+        // Top ceiling anchor plates flanking the rod ends (y = 15.65 .. 16.0)
+        buf.addBox(2.3f, 15.65f, 7.55f, 3.2f, 16.0f, 8.45f, palette.bevelRgb(), TrayRenderPlan.FLAG_SHADED);
+        buf.addBox(12.8f, 15.65f, 7.55f, 13.7f, 16.0f, 8.45f, palette.bevelRgb(), TrayRenderPlan.FLAG_SHADED);
+    }
+
+    private static void appendTrayChannel(
+            Buffer buf,
+            TraySnapshotInput input,
+            ThemePalette palette,
+            float floor0,
+            float floor1,
+            float wallTop
+    ) {
+        boolean n = input.isTrayConnected(DIR_NORTH);
+        boolean s = input.isTrayConnected(DIR_SOUTH);
+        boolean w = input.isTrayConnected(DIR_WEST);
+        boolean e = input.isTrayConnected(DIR_EAST);
+        boolean u = input.isTrayConnected(DIR_UP);
+        boolean d = input.isTrayConnected(DIR_DOWN);
+        boolean ceil = input.ceilingMount();
+
+        byte chFlags = (byte) (TrayRenderPlan.FLAG_SHADED | TrayRenderPlan.FLAG_CHANNEL);
+
+        if (!n && !s && !w && !e && !u && !d) {
+            appendUChannelSegmentZ(buf, 1.5f, 14.5f, CHANNEL_MIN, CHANNEL_MAX,
+                    floor0, floor1, wallTop, WALL_THICK, palette, chFlags);
+            return;
+        }
+
+        // Central tray junction floor plate + recessed cross rung
+        buf.addBox(CHANNEL_MIN, floor0, CHANNEL_MIN, CHANNEL_MAX, floor1, CHANNEL_MAX,
+                palette.steelRgb(), chFlags);
+        buf.addBox(CHANNEL_MIN + 0.64f, floor1, CHANNEL_MIN + 0.64f,
+                CHANNEL_MAX - 0.64f, floor1 + 0.24f, CHANNEL_MAX - 0.64f,
+                palette.rungRgb(), chFlags);
+
+        if (!n) {
+            appendTrayWallX(buf, CHANNEL_MIN, CHANNEL_MAX, CHANNEL_MIN, CHANNEL_MIN + WALL_THICK,
+                    floor1, wallTop, palette, chFlags);
+        } else {
+            appendUChannelSegmentZ(buf, 0.0f, CHANNEL_MIN, CHANNEL_MIN, CHANNEL_MAX,
+                    floor0, floor1, wallTop, WALL_THICK, palette, chFlags);
+            if (input.isNeighborCeiling(DIR_NORTH) != ceil) {
+                appendHorizontalTransitionRiserLadder(buf, DIR_NORTH, ceil, palette);
+            }
+        }
+
+        if (!s) {
+            appendTrayWallX(buf, CHANNEL_MIN, CHANNEL_MAX, CHANNEL_MAX - WALL_THICK, CHANNEL_MAX,
+                    floor1, wallTop, palette, chFlags);
+        } else {
+            appendUChannelSegmentZ(buf, CHANNEL_MAX, 16.0f, CHANNEL_MIN, CHANNEL_MAX,
+                    floor0, floor1, wallTop, WALL_THICK, palette, chFlags);
+            if (input.isNeighborCeiling(DIR_SOUTH) != ceil) {
+                appendHorizontalTransitionRiserLadder(buf, DIR_SOUTH, ceil, palette);
+            }
+        }
+
+        if (!w) {
+            appendTrayWallZ(buf, CHANNEL_MIN, CHANNEL_MIN + WALL_THICK, CHANNEL_MIN, CHANNEL_MAX,
+                    floor1, wallTop, palette, chFlags);
+        } else {
+            appendUChannelSegmentX(buf, 0.0f, CHANNEL_MIN, CHANNEL_MIN, CHANNEL_MAX,
+                    floor0, floor1, wallTop, WALL_THICK, palette, chFlags);
+            if (input.isNeighborCeiling(DIR_WEST) != ceil) {
+                appendHorizontalTransitionRiserLadder(buf, DIR_WEST, ceil, palette);
+            }
+        }
+
+        if (!e) {
+            appendTrayWallZ(buf, CHANNEL_MAX - WALL_THICK, CHANNEL_MAX, CHANNEL_MIN, CHANNEL_MAX,
+                    floor1, wallTop, palette, chFlags);
+        } else {
+            appendUChannelSegmentX(buf, CHANNEL_MAX, 16.0f, CHANNEL_MIN, CHANNEL_MAX,
+                    floor0, floor1, wallTop, WALL_THICK, palette, chFlags);
+            if (input.isNeighborCeiling(DIR_EAST) != ceil) {
+                appendHorizontalTransitionRiserLadder(buf, DIR_EAST, ceil, palette);
+            }
+        }
+
+        if (u) {
+            appendVerticalRiserLadder(buf, wallTop, 16.0f, CHANNEL_MIN, CHANNEL_MAX,
+                    CHANNEL_MIN, WALL_THICK, palette, false);
+        }
+        if (d) {
+            appendVerticalRiserLadder(buf, 0.0f, floor0, CHANNEL_MIN, CHANNEL_MAX,
+                    CHANNEL_MIN, WALL_THICK, palette, false);
+        }
+    }
+
+    private static void appendUChannelSegmentZ(
+            Buffer buf,
+            float z0, float z1, float x0, float x1,
+            float floor0, float floor1, float wallTop, float wt,
+            ThemePalette palette, byte chFlags
+    ) {
+        buf.addBox(x0, floor0, z0, x1, floor1, z1, palette.steelRgb(), chFlags);
+        float midZ = 0.5f * (z0 + z1);
+        buf.addBox(x0 + wt, floor1, midZ - 0.40f, x1 - wt, floor1 + 0.28f, midZ + 0.40f,
+                palette.rungRgb(), chFlags);
+        appendTrayWallZ(buf, x0, x0 + wt, z0, z1, floor1, wallTop, palette, chFlags);
+        appendTrayWallZ(buf, x1 - wt, x1, z0, z1, floor1, wallTop, palette, chFlags);
+    }
+
+    private static void appendUChannelSegmentX(
+            Buffer buf,
+            float x0, float x1, float z0, float z1,
+            float floor0, float floor1, float wallTop, float wt,
+            ThemePalette palette, byte chFlags
+    ) {
+        buf.addBox(x0, floor0, z0, x1, floor1, z1, palette.steelRgb(), chFlags);
+        float midX = 0.5f * (x0 + x1);
+        buf.addBox(midX - 0.40f, floor1, z0 + wt, midX + 0.40f, floor1 + 0.28f, z1 - wt,
+                palette.rungRgb(), chFlags);
+        appendTrayWallX(buf, x0, x1, z0, z0 + wt, floor1, wallTop, palette, chFlags);
+        appendTrayWallX(buf, x0, x1, z1 - wt, z1, floor1, wallTop, palette, chFlags);
+    }
+
+    private static void appendTrayWallZ(
+            Buffer buf,
+            float x0, float x1, float z0, float z1, float y0, float y1,
+            ThemePalette palette, byte chFlags
+    ) {
+        buf.addBox(x0, y0, z0, x1, y1 - FLANGE_HEIGHT, z1, palette.steelRgb(), chFlags);
+        buf.addBox(x0 - FLANGE_OVERHANG, y1 - FLANGE_HEIGHT, z0, x1 + FLANGE_OVERHANG, y1, z1,
+                palette.flangeRgb(), chFlags);
+    }
+
+    private static void appendTrayWallX(
+            Buffer buf,
+            float x0, float x1, float z0, float z1, float y0, float y1,
+            ThemePalette palette, byte chFlags
+    ) {
+        buf.addBox(x0, y0, z0, x1, y1 - FLANGE_HEIGHT, z1, palette.steelRgb(), chFlags);
+        buf.addBox(x0, y1 - FLANGE_HEIGHT, z0 - FLANGE_OVERHANG, x1, y1, z1 + FLANGE_OVERHANG,
+                palette.flangeRgb(), chFlags);
+    }
+
+    /**
+     * Emits a stepped vertical riser ladder bridging between {@code FLOOR} ({@code 2.0..7.4 px})
+     * and {@code CEILING} ({@code 8.6..14.0 px}) trays meeting across a horizontal boundary.
+     */
+    private static void appendHorizontalTransitionRiserLadder(
+            Buffer buf,
+            int dir,
+            boolean thisCeiling,
+            ThemePalette palette
+    ) {
+        float yLow = thisCeiling ? CEILING_CHANNEL_Y0 : FLOOR_CHANNEL_Y1;
+        float yHigh = thisCeiling ? FLOOR_CHANNEL_Y1 : CEILING_CHANNEL_Y0;
+        // Always bridge across the full vertical separation gap [FLOOR_CHANNEL_Y0 .. CEILING_CHANNEL_Y1]
+        float y0 = Math.min(FLOOR_CHANNEL_Y0, Math.min(yLow, yHigh));
+        float y1 = Math.max(CEILING_CHANNEL_Y1, Math.max(yLow, yHigh));
+        float faceDepth = 1.12f;
+        boolean alongX = (dir == DIR_WEST || dir == DIR_EAST);
+        float tFace = dirSign(dir) > 0 ? (16.0f - faceDepth) : 0.0f;
+        appendVerticalRiserLadder(buf, y0, y1, CHANNEL_MIN, CHANNEL_MAX, tFace, WALL_THICK, palette, alongX);
+    }
+
+    /**
+     * Publicly reusable vertical riser ladder builder (rails + evenly spaced rungs).
+     */
+    public static void appendVerticalRiserLadder(
+            Buffer buf,
+            float y0,
+            float y1,
+            float c0,
+            float c1,
+            float backOffset,
+            float wt,
+            ThemePalette palette,
+            boolean railAlongX
+    ) {
+        if (y1 - y0 <= 0.1f) {
+            return;
+        }
+        byte riserFlags = (byte) (TrayRenderPlan.FLAG_SHADED | TrayRenderPlan.FLAG_RISER_LADDER);
+        float railDepth = wt * 1.4f;
+        if (!railAlongX) {
+            buf.addBox(c0, y0, backOffset, c0 + wt, y1, backOffset + railDepth, palette.flangeRgb(), riserFlags);
+            buf.addBox(c1 - wt, y0, backOffset, c1, y1, backOffset + railDepth, palette.flangeRgb(), riserFlags);
+            float span = y1 - y0;
+            int rungs = Math.max(1, Math.min(4, Math.round(span / 3.0f)));
+            for (int i = 0; i < rungs; i++) {
+                float ry = y0 + (i + 0.5f) * (span / rungs);
+                buf.addBox(c0 + wt, ry - 0.30f, backOffset, c1 - wt, ry + 0.30f, backOffset + wt,
+                        palette.rungRgb(), riserFlags);
+            }
+        } else {
+            buf.addBox(backOffset, y0, c0, backOffset + railDepth, y1, c0 + wt, palette.flangeRgb(), riserFlags);
+            buf.addBox(backOffset, y0, c1 - wt, backOffset + railDepth, y1, c1, palette.flangeRgb(), riserFlags);
+            float span = y1 - y0;
+            int rungs = Math.max(1, Math.min(4, Math.round(span / 3.0f)));
+            for (int i = 0; i < rungs; i++) {
+                float ry = y0 + (i + 0.5f) * (span / rungs);
+                buf.addBox(backOffset, ry - 0.30f, c0 + wt, backOffset + wt, ry + 0.30f, c1 - wt,
+                        palette.rungRgb(), riserFlags);
+            }
+        }
+        buf.riserLadderCount++;
+    }
+
+    private static void appendFaceExits(
+            Buffer buf,
+            CableBundleNode node,
+            int dir,
+            boolean ceil,
+            float floor0,
+            float wallTop,
+            float dockStubPx,
+            ThemePalette palette
+    ) {
+        int exitCount = 0;
+        int minCol = 4;
+        int maxCol = -1;
+        int singleSlot = -1;
+        boolean hasPower = false;
+        boolean hasData = false;
+        float maxRad = 0.48f;
+
+        for (int slot = 0; slot < CableBundleNode.MAX_SLOTS; slot++) {
+            TrayStrand strand = node.getStrand(slot);
+            if (strand.isEmpty() || !strand.isExternalExit(dir)) {
+                continue;
+            }
+            exitCount++;
+            singleSlot = slot;
+            int col = strand.column();
+            if (col < minCol) {
+                minCol = col;
+            }
+            if (col > maxCol) {
+                maxCol = col;
+            }
+            if (strand.getDomain().isPower()) {
+                hasPower = true;
+            } else {
+                hasData = true;
+            }
+            CableSpec spec = CablePalette.byPaletteId(strand.getCablePaletteId());
+            if (spec != null && spec.radiusPx() > maxRad) {
+                maxRad = spec.radiusPx();
+            }
+        }
+
+        if (exitCount == 0) {
+            return;
+        }
+
+        int accentRgb = (hasPower && !hasData) ? RGB_ACCENT_POWER : RGB_ACCENT_DATA;
+        byte gFlags = (byte) (TrayRenderPlan.FLAG_SHADED | TrayRenderPlan.FLAG_GROMMET);
+
+        if (dir == DIR_UP || dir == DIR_DOWN) {
+            appendVerticalFaceGland(buf, dir, ceil, floor0, wallTop, exitCount, minCol, maxCol,
+                    singleSlot, maxRad, accentRgb, palette, gFlags);
+            return;
+        }
+
+        int ax = axisOf(dir);
+        float s = dirSign(dir);
+        float tInner = s > 0 ? 13.1f : 0.9f;
+        float tOuter = s > 0 ? 15.1f : 2.9f;
+        float g0 = s > 0 ? 15.1f : 0.0f;
+        float g1 = s > 0 ? 16.0f : 0.9f;
+
+        float bodyY0 = floor0 + 0.85f;
+        float bodyY1 = wallTop + 1.0f;
+
+        if (exitCount == 1) {
+            // Compact single transition blackbox gland centered around the exiting lane
+            float c = laneCoordPx(singleSlot);
+            float spanMin = c - SINGLE_GLAND_HALF_WIDTH_PX;
+            float spanMax = c + SINGLE_GLAND_HALF_WIDTH_PX;
+            float gMin = c - Math.max(0.95f, maxRad + 0.35f);
+            float gMax = c + Math.max(0.95f, maxRad + 0.35f);
+
+            addFaceBox(buf, ax, tInner, tOuter, spanMin, spanMax, bodyY0, bodyY1, palette.glandRgb(), gFlags);
+            addFaceBox(buf, ax, tInner - 0.16f, tOuter + 0.16f, spanMin - 0.18f, spanMax + 0.18f,
+                    bodyY1 - 0.38f, bodyY1 + 0.24f, palette.bevelRgb(), gFlags);
+            addFaceBox(buf, ax, g0, g1, gMin, gMax, laneYPx(singleSlot, ceil) - 1.15f,
+                    laneYPx(singleSlot, ceil) + 1.15f, palette.grommetRgb(), gFlags);
+            addFaceBox(buf, ax, tInner + 0.3f, tOuter - 0.3f, c - 0.45f, c + 0.45f,
+                    bodyY1 + 0.24f, bodyY1 + 0.42f, accentRgb,
+                    (byte) (TrayRenderPlan.FLAG_GROMMET | TrayRenderPlan.FLAG_EMISSIVE));
+            buf.singleGlandCount++;
+        } else {
+            // Continuous wide micro-chamfered waterfall brush-strip grommet spanning [minCol, maxCol] + margin
+            float spanMin = laneCoordPx(minCol) - maxRad - WATERFALL_MARGIN_PX;
+            float spanMax = laneCoordPx(maxCol) + maxRad + WATERFALL_MARGIN_PX;
+            float brushInset = 0.32f;
+
+            // Main housing block
+            addFaceBox(buf, ax, tInner, tOuter, spanMin, spanMax, bodyY0, bodyY1, palette.glandRgb(), gFlags);
+            // Top & bottom micro-chamfered bevel flange strips
+            addFaceBox(buf, ax, tInner - 0.18f, tOuter + 0.18f, spanMin - 0.20f, spanMax + 0.20f,
+                    bodyY1 - 0.36f, bodyY1 + 0.28f, palette.bevelRgb(), gFlags);
+            addFaceBox(buf, ax, tInner - 0.14f, tOuter + 0.14f, spanMin - 0.16f, spanMax + 0.16f,
+                    bodyY0 - 0.22f, bodyY0 + 0.24f, palette.bevelRgb(), gFlags);
+            // Left & right side bevel flange cheeks
+            addFaceBox(buf, ax, tInner - 0.16f, tOuter + 0.16f, spanMin - 0.22f, spanMin + 0.22f,
+                    bodyY0, bodyY1, palette.bevelRgb(), gFlags);
+            addFaceBox(buf, ax, tInner - 0.16f, tOuter + 0.16f, spanMax - 0.22f, spanMax + 0.22f,
+                    bodyY0, bodyY1, palette.bevelRgb(), gFlags);
+            // Continuous brush-strip throat facing the exiting boundary
+            addFaceBox(buf, ax, g0, g1, spanMin + brushInset, spanMax - brushInset,
+                    bodyY0 + 0.55f, bodyY1 - 0.45f, palette.grommetRgb(), gFlags);
+            // Top media marker bar
+            float mid = 0.5f * (spanMin + spanMax);
+            addFaceBox(buf, ax, tInner + 0.32f, tOuter - 0.32f, mid - 0.9f, mid + 0.9f,
+                    bodyY1 + 0.28f, bodyY1 + 0.46f, accentRgb,
+                    (byte) (TrayRenderPlan.FLAG_GROMMET | TrayRenderPlan.FLAG_EMISSIVE));
+            buf.waterfallGrommetCount++;
+        }
+
+        // Docking stub extension beyond block boundary for BACK_HALF_BLOCK cabinets (0 px for FULL_BLOCK)
+        if (dockStubPx > 0.0f) {
+            float stubStart = s > 0 ? 16.0f : -dockStubPx;
+            float stubEnd = stubStart + dockStubPx;
+            for (int slot = 0; slot < CableBundleNode.MAX_SLOTS; slot++) {
+                TrayStrand strand = node.getStrand(slot);
+                if (strand.isEmpty() || !strand.isExternalExit(dir)) {
+                    continue;
+                }
+                CableSpec spec = CablePalette.byPaletteId(strand.getCablePaletteId());
+                if (spec == null) {
+                    continue;
+                }
+                float rad = spec.radiusPx();
+                float cLat = laneCoordPx(slot);
+                float cY = laneYPx(slot, ceil);
+                byte sFlags = strandFlags(spec);
+                addFaceBox(buf, ax, stubStart, stubEnd, cLat - rad, cLat + rad, cY - rad, cY + rad,
+                        spec.jacketRgb(), sFlags);
+                buf.strandSegmentCount++;
+            }
+        }
+    }
+
+    private static void appendVerticalFaceGland(
+            Buffer buf,
+            int dir,
+            boolean ceil,
+            float floor0,
+            float wallTop,
+            int exitCount,
+            int minCol,
+            int maxCol,
+            int singleSlot,
+            float maxRad,
+            int accentRgb,
+            ThemePalette palette,
+            byte gFlags
+    ) {
+        if (exitCount == 1) {
+            float cx = laneCoordPx(singleSlot);
+            float cz = laneCoordPx(singleSlot);
+            float r = SINGLE_GLAND_HALF_WIDTH_PX;
+            if (dir == DIR_UP) {
+                buf.addBox(cx - r, wallTop - 0.6f, cz - r, cx + r, 15.2f, cz + r, palette.glandRgb(), gFlags);
+                buf.addBox(cx - (r - 0.35f), 15.2f, cz - (r - 0.35f), cx + (r - 0.35f), 16.0f, cz + (r - 0.35f),
+                        palette.grommetRgb(), gFlags);
+            } else {
+                buf.addBox(cx - r, 0.8f, cz - r, cx + r, floor0 + 0.3f, cz + r, palette.glandRgb(), gFlags);
+                buf.addBox(cx - (r - 0.35f), 0.0f, cz - (r - 0.35f), cx + (r - 0.35f), 0.8f, cz + (r - 0.35f),
+                        palette.grommetRgb(), gFlags);
+            }
+            buf.singleGlandCount++;
+        } else {
+            float x0 = laneCoordPx(minCol) - maxRad - WATERFALL_MARGIN_PX;
+            float x1 = laneCoordPx(maxCol) + maxRad + WATERFALL_MARGIN_PX;
+            float z0 = x0;
+            float z1 = x1;
+            if (dir == DIR_UP) {
+                buf.addBox(x0, wallTop - 0.8f, z0, x1, 15.2f, z1, palette.glandRgb(), gFlags);
+                buf.addBox(x0 - 0.25f, wallTop - 0.8f, z0 - 0.25f, x1 + 0.25f, wallTop + 0.2f, z1 + 0.25f,
+                        palette.bevelRgb(), gFlags);
+                buf.addBox(x0 + 0.35f, 15.2f, z0 + 0.35f, x1 - 0.35f, 16.0f, z1 - 0.35f,
+                        palette.grommetRgb(), gFlags);
+                float mid = 0.5f * (x0 + x1);
+                buf.addBox(mid - 0.8f, ceil ? 14.3f : 10.2f, z0 - 0.12f, mid + 0.8f, ceil ? 15.0f : 11.4f, z0 + 0.05f,
+                        accentRgb, (byte) (TrayRenderPlan.FLAG_GROMMET | TrayRenderPlan.FLAG_EMISSIVE));
+            } else {
+                buf.addBox(x0, 0.8f, z0, x1, floor0 + 0.25f, z1, palette.glandRgb(), gFlags);
+                buf.addBox(x0 + 0.35f, 0.0f, z0 + 0.35f, x1 - 0.35f, 0.8f, z1 - 0.35f,
+                        palette.grommetRgb(), gFlags);
+            }
+            buf.waterfallGrommetCount++;
+        }
+    }
+
+    private static void appendEmiWarnings(Buffer buf, CableBundleNode node, boolean ceil) {
+        byte warnFlags = (byte) (TrayRenderPlan.FLAG_EMI_WARN | TrayRenderPlan.FLAG_EMISSIVE);
+        float midY = 0.5f * (laneYPx(0, ceil) + laneYPx(4, ceil));
+        for (int col = 0; col < TrayStrand.COLUMNS; col++) {
+            if (!node.hasColumnEmiHazard(col)) {
+                continue;
+            }
+            float cx = laneCoordPx(col);
+            buf.addBox(cx - 0.65f, midY - 0.14f, 3.2f, cx + 0.65f, midY + 0.14f, 12.8f, RGB_EMI_WARN, warnFlags);
+        }
+    }
+
+    private static void appendStrand(
+            Buffer buf,
+            TraySnapshotInput input,
+            int slot,
+            TrayStrand strand,
+            CableSpec spec,
+            boolean ceil,
+            float floor0,
+            float wallTop
+    ) {
+        int rgb = spec.jacketRgb();
+        float rad = spec.radiusPx();
+        byte sFlags = strandFlags(spec);
+        float cx = laneCoordPx(slot);
+        float cy = laneYPx(slot, ceil);
+        float cz = laneCoordPx(slot);
+
+        int connMask = strand.getConnectionMask() & 0x3F;
+        int[] conn = new int[6];
+        int deg = 0;
+        for (int dir = 0; dir < TrayStrand.DIRECTION_COUNT; dir++) {
+            if ((connMask & (1 << dir)) != 0) {
+                conn[deg++] = dir;
+            }
+        }
+
+        if (deg == 0) {
+            float z0 = 3.84f;
+            float z1 = 12.16f;
+            appendAxialBox(buf, 2, z0, z1, cx - rad, cx + rad, cy - rad, cy + rad, rgb, sFlags);
+            appendStrippedEnd(buf, 2, z0, -1.0f, 1.15f, cx, cy, rad, strand.getDomain().isPower());
+            appendStrippedEnd(buf, 2, z1, 1.0f, 1.15f, cx, cy, rad, strand.getDomain().isPower());
+            return;
+        }
+
+        if (deg == 1) {
+            int dir = conn[0];
+            appendStrandArm(buf, input, slot, strand, dir, cx, cy, cz, rad, rgb, sFlags, ceil, floor0, wallTop);
+            int tailAxis = (dir == DIR_UP || dir == DIR_DOWN) ? 2 : axisOf(dir);
+            float outSign = (dir == DIR_UP || dir == DIR_DOWN) ? 1.0f : -dirSign(dir);
+            float ca = compAxis(cx, cy, cz, tailAxis);
+            float cu = compU(cx, cy, cz, tailAxis);
+            float cv = compV(cx, cy, cz, tailAxis);
+            float tEnd = ca + outSign * 2.24f;
+            appendAxialBox(buf, tailAxis, ca - outSign * rad, tEnd, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
+            appendStrippedEnd(buf, tailAxis, tEnd, outSign, 1.2f, cu, cv, rad, strand.getDomain().isPower());
+            return;
+        }
+
+        // Fast path: straight same-lane pass-through with no external exit and matching mount height
+        if (deg == 2
+                && conn[0] == oppositeDir(conn[1])
+                && strand.getNeighborSlot(conn[0]) == slot
+                && strand.getNeighborSlot(conn[1]) == slot
+                && !needsHeightTransition(input, conn[0], ceil)
+                && !needsHeightTransition(input, conn[1], ceil)) {
+            int ax = axisOf(conn[0]);
+            float cu = compU(cx, cy, cz, ax);
+            float cv = compV(cx, cy, cz, ax);
+            appendAxialBox(buf, ax, 0.0f, 16.0f, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
+            return;
+        }
+
+        // Fast path: smooth 90-degree mitered bend within the same lane and mount height
+        if (deg == 2
+                && conn[0] != oppositeDir(conn[1])
+                && strand.getNeighborSlot(conn[0]) == slot
+                && strand.getNeighborSlot(conn[1]) == slot
+                && !needsHeightTransition(input, conn[0], ceil)
+                && !needsHeightTransition(input, conn[1], ceil)) {
+            appendSmoothVoxelBend(buf, cx, cy, cz, rad, conn[0], conn[1], rgb, sFlags);
+            return;
+        }
+
+        // General case: center hub + per-direction routed arms (supports external exits, cross-lane jogs, risers)
+        buf.addBox(cx - rad, cy - rad, cz - rad, cx + rad, cy + rad, cz + rad, rgb, sFlags);
+        buf.strandSegmentCount++;
+        for (int i = 0; i < deg; i++) {
+            appendStrandArm(buf, input, slot, strand, conn[i], cx, cy, cz, rad, rgb, sFlags, ceil, floor0, wallTop);
+        }
+    }
+
+    private static boolean needsHeightTransition(TraySnapshotInput input, int dir, boolean thisCeiling) {
+        return dir >= DIR_NORTH && input.isTrayConnected(dir) && input.isNeighborCeiling(dir) != thisCeiling;
+    }
+
+    private static void appendStrandArm(
+            Buffer buf,
+            TraySnapshotInput input,
+            int slot,
+            TrayStrand strand,
+            int dir,
+            float cx,
+            float cy,
+            float cz,
+            float rad,
+            int rgb,
+            byte sFlags,
+            boolean ceil,
+            float floor0,
+            float wallTop
+    ) {
+        int ax = axisOf(dir);
+        float s = dirSign(dir);
+        float ca = compAxis(cx, cy, cz, ax);
+        float cu = compU(cx, cy, cz, ax);
+        float cv = compV(cx, cy, cz, ax);
+
+        if (strand.isExternalExit(dir)) {
+            if (dir == DIR_UP) {
+                float topY = Math.max(wallTop, 15.2f);
+                appendAxialBox(buf, 1, cy, topY, cx - rad, cx + rad, cz - rad, cz + rad, rgb, sFlags);
+            } else if (dir == DIR_DOWN) {
+                appendAxialBox(buf, 1, 0.8f, cy, cx - rad, cx + rad, cz - rad, cz + rad, rgb, sFlags);
+            } else {
+                // Route collision-free in own lane X/Z via smooth bend into face grommet mouth
+                float tGland = s > 0 ? 15.4f : 0.6f;
+                float tExit = s > 0 ? 16.0f : 0.0f;
+                float bendPos = s > 0 ? 13.6f : 2.4f;
+                appendAxialBox(buf, ax, ca, bendPos, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
+                appendAxialBox(buf, ax, bendPos, tGland, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
+                appendAxialBox(buf, ax, tGland, tExit, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
+            }
+            return;
+        }
+
+        int nbSlot = strand.getNeighborSlot(dir);
+        // Horizontal FLOOR <-> CEILING riser cable path using smooth mitered voxel bends
+        if (needsHeightTransition(input, dir, ceil)) {
+            boolean nbCeil = input.isNeighborCeiling(dir);
+            int targetSlot = (nbSlot >= 0) ? nbSlot : slot;
+            float nbY = laneYPx(targetSlot, nbCeil);
+            float tRiser = s > 0 ? 14.9f : 1.1f;
+            float tFace = s > 0 ? 16.0f : 0.0f;
+            float midY = 0.5f * (cy + nbY);
+
+            // Run horizontally along lane to riser face
+            appendAxialBox(buf, ax, ca, tRiser, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
+            // Smooth bend corner at lower/upper transition
+            float bx = (ax == 0) ? tRiser : cx;
+            float bz = (ax == 2) ? tRiser : cz;
+            int vertDir = (midY > cy) ? DIR_UP : DIR_DOWN;
+            appendCornerMiter(buf, bx, cy, bz, rad, oppositeDir(dir), vertDir, rgb, sFlags);
+            // Vertical riser climb to midpoint height (neighbor climbs the remaining half)
+            appendAxialBox(buf, 1, cy, midY, bx - rad, bx + rad, bz - rad, bz + rad, rgb, sFlags);
+            // Horizontal exit stub at midpoint height so opposing sides meet seamlessly
+            float midLat = (ax == 0) ? bz : bx;
+            float targetLat = laneCoordPx(targetSlot);
+            float cMin = Math.min(midLat, targetLat) - rad;
+            float cMax = Math.max(midLat, targetLat) + rad;
+            if (ax == 0) {
+                buf.addBox(Math.min(tRiser, tFace), midY - rad, cMin, Math.max(tRiser, tFace), midY + rad, cMax,
+                        rgb, sFlags);
+            } else {
+                buf.addBox(cMin, midY - rad, Math.min(tRiser, tFace), cMax, midY + rad, Math.max(tRiser, tFace),
+                        rgb, sFlags);
+            }
+            buf.strandSegmentCount++;
+            return;
+        }
+
+        if (nbSlot >= 0 && nbSlot != slot) {
+            float nbCx = laneCoordPx(nbSlot);
+            float nbCy = laneYPx(nbSlot, ceil);
+            float nbCz = laneCoordPx(nbSlot);
+            float midU = 0.5f * (cu + compU(nbCx, nbCy, nbCz, ax));
+            float midV = 0.5f * (cv + compV(nbCx, nbCy, nbCz, ax));
+            float tJog = s > 0 ? 13.76f : 2.24f;
+            float tFace = s > 0 ? 16.0f : 0.0f;
+
+            appendAxialBox(buf, ax, ca, tJog, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
+            appendAxialBox(buf, ax, tJog - 0.32f, tJog + 0.32f,
+                    Math.min(cu, midU) - rad, Math.max(cu, midU) + rad,
+                    Math.min(cv, midV) - rad, Math.max(cv, midV) + rad, rgb, sFlags);
+            appendAxialBox(buf, ax, tJog, tFace, midU - rad, midU + rad, midV - rad, midV + rad, rgb, sFlags);
+            return;
+        }
+
+        float tFace = s > 0 ? 16.0f : 0.0f;
+        appendAxialBox(buf, ax, ca, tFace, cu - rad, cu + rad, cv - rad, cv + rad, rgb, sFlags);
+    }
+
+    /**
+     * Emits a smooth rounded 90-degree mitered elbow connecting two perpendicular directions
+     * around {@code (cx, cy, cz)} in block-local pixel coordinates.
+     */
+    public static void appendSmoothVoxelBend(
+            Buffer buf,
+            float cx,
+            float cy,
+            float cz,
+            float rad,
+            int d1,
+            int d2,
+            int rgb,
+            byte flags
+    ) {
+        int ax1 = axisOf(d1);
+        int ax2 = axisOf(d2);
+        float s1 = dirSign(d1);
+        float s2 = dirSign(d2);
+        float c1 = compAxis(cx, cy, cz, ax1);
+        float c2 = compAxis(cx, cy, cz, ax2);
+
+        float arm1Start = c1 + s1 * (rad + 0.024f);
+        float arm1End = s1 > 0 ? 16.0f : 0.0f;
+        if ((s1 > 0 && arm1Start < arm1End) || (s1 < 0 && arm1Start > arm1End)) {
+            appendAxialBox(buf, ax1, arm1Start, arm1End,
+                    compU(cx, cy, cz, ax1) - rad, compU(cx, cy, cz, ax1) + rad,
+                    compV(cx, cy, cz, ax1) - rad, compV(cx, cy, cz, ax1) + rad, rgb, flags);
+        }
+
+        float arm2Start = c2 + s2 * (rad + 0.024f);
+        float arm2End = s2 > 0 ? 16.0f : 0.0f;
+        if ((s2 > 0 && arm2Start < arm2End) || (s2 < 0 && arm2Start > arm2End)) {
+            appendAxialBox(buf, ax2, arm2Start, arm2End,
+                    compU(cx, cy, cz, ax2) - rad, compU(cx, cy, cz, ax2) + rad,
+                    compV(cx, cy, cz, ax2) - rad, compV(cx, cy, cz, ax2) + rad, rgb, flags);
+        }
+
+        appendCornerMiter(buf, cx, cy, cz, rad, d1, d2, rgb, flags);
+    }
+
+    private static void appendCornerMiter(
+            Buffer buf,
+            float cx,
+            float cy,
+            float cz,
+            float rad,
+            int d1,
+            int d2,
+            int rgb,
+            byte flags
+    ) {
+        int ax1 = axisOf(d1);
+        int ax2 = axisOf(d2);
+        int ax3 = 3 - ax1 - ax2;
+        if (ax3 < 0 || ax3 > 2 || ax1 == ax2) {
+            buf.addBox(cx - rad, cy - rad, cz - rad, cx + rad, cy + rad, cz + rad, rgb, flags);
+            buf.strandSegmentCount++;
+            return;
+        }
+        float s1 = dirSign(d1);
+        float s2 = dirSign(d2);
+        float c1 = compAxis(cx, cy, cz, ax1);
+        float c2 = compAxis(cx, cy, cz, ax2);
+        float c3 = compAxis(cx, cy, cz, ax3);
+
+        addLocalBendBox(buf, ax1, ax2, ax3, c1, c2, c3, s1, s2, -rad, rad, 0.20f * rad, rad, -rad, rad, rgb, flags);
+        addLocalBendBox(buf, ax1, ax2, ax3, c1, c2, c3, s1, s2, -0.65f * rad, rad, -0.35f * rad, 0.198f * rad, -rad, rad, rgb, flags);
+        addLocalBendBox(buf, ax1, ax2, ax3, c1, c2, c3, s1, s2, -0.35f * rad, rad, -0.65f * rad, -0.352f * rad, -rad, rad, rgb, flags);
+        addLocalBendBox(buf, ax1, ax2, ax3, c1, c2, c3, s1, s2, 0.20f * rad, rad, -rad, -0.652f * rad, -rad, rad, rgb, flags);
+    }
+
+    private static void addLocalBendBox(
+            Buffer buf,
+            int ax1, int ax2, int ax3,
+            float c1, float c2, float c3,
+            float s1, float s2,
+            float a0, float a1, float b0, float b1, float w0, float w1,
+            int rgb, byte flags
+    ) {
+        float pa0 = c1 + s1 * a0;
+        float pa1 = c1 + s1 * a1;
+        float pb0 = c2 + s2 * b0;
+        float pb1 = c2 + s2 * b1;
+        float minX = 0, minY = 0, minZ = 0, maxX = 0, maxY = 0, maxZ = 0;
+
+        float l1 = Math.min(pa0, pa1), h1 = Math.max(pa0, pa1);
+        float l2 = Math.min(pb0, pb1), h2 = Math.max(pb0, pb1);
+        float l3 = c3 + Math.min(w0, w1), h3 = c3 + Math.max(w0, w1);
+
+        if (ax1 == 0) { minX = l1; maxX = h1; } else if (ax1 == 1) { minY = l1; maxY = h1; } else { minZ = l1; maxZ = h1; }
+        if (ax2 == 0) { minX = l2; maxX = h2; } else if (ax2 == 1) { minY = l2; maxY = h2; } else { minZ = l2; maxZ = h2; }
+        if (ax3 == 0) { minX = l3; maxX = h3; } else if (ax3 == 1) { minY = l3; maxY = h3; } else { minZ = l3; maxZ = h3; }
+
+        buf.addBox(minX, minY, minZ, maxX, maxY, maxZ, rgb, flags);
+        buf.strandSegmentCount++;
+    }
+
+    private static void appendStrippedEnd(
+            Buffer buf,
+            int axis,
+            float tBase,
+            float outSign,
+            float length,
+            float cu,
+            float cv,
+            float rad,
+            boolean isPower
+    ) {
+        float tIns = tBase + outSign * (length * 0.56f);
+        float tTip = tBase + outSign * length;
+        byte f = TrayRenderPlan.FLAG_SHADED;
+        appendAxialBoxNoCount(buf, axis, tBase, tBase + outSign * 0.18f, cu - rad, cu + rad, cv - rad, cv + rad,
+                RGB_COLLAR_DARK, f);
+        if (isPower) {
+            appendSubLead(buf, axis, tBase, tIns, tTip, cu, cv, rad, 3.0f, 3.0f, 7.0f, 7.0f, RGB_VDE_BROWN);
+            appendSubLead(buf, axis, tBase, tIns, tTip, cu, cv, rad, 9.0f, 3.0f, 13.0f, 7.0f, RGB_VDE_BLACK);
+            appendSubLead(buf, axis, tBase, tIns, tTip, cu, cv, rad, 6.0f, 9.0f, 10.0f, 13.0f, RGB_VDE_BLUE);
+        } else {
+            appendSubLead(buf, axis, tBase, tIns, tTip, cu, cv, rad, 3.2f, 3.2f, 6.6f, 6.6f, RGB_VDE_BLUE);
+            appendSubLead(buf, axis, tBase, tIns, tTip, cu, cv, rad, 9.4f, 3.2f, 12.8f, 6.6f, RGB_CAT_ORANGE);
+            appendSubLead(buf, axis, tBase, tIns, tTip, cu, cv, rad, 3.2f, 9.4f, 6.6f, 12.8f, RGB_CAT_GREEN);
+            appendSubLead(buf, axis, tBase, tIns, tTip, cu, cv, rad, 9.4f, 9.4f, 12.8f, 12.8f, RGB_VDE_BROWN);
+        }
+    }
+
+    private static void appendSubLead(
+            Buffer buf,
+            int axis,
+            float tBase, float tIns, float tTip,
+            float cu, float cv, float halfR,
+            float px0, float py0, float px1, float py1,
+            int insRgb
+    ) {
+        byte f = TrayRenderPlan.FLAG_SHADED;
+        float u0 = cu + ((px0 - 8.0f) / 8.0f) * halfR;
+        float u1 = cu + ((px1 - 8.0f) / 8.0f) * halfR;
+        float v0 = cv + ((py0 - 8.0f) / 8.0f) * halfR;
+        float v1 = cv + ((py1 - 8.0f) / 8.0f) * halfR;
+        appendAxialBoxNoCount(buf, axis, tBase, tIns, u0, u1, v0, v1, insRgb, f);
+        float tu0 = cu + ((px0 + 0.8f - 8.0f) / 8.0f) * halfR;
+        float tu1 = cu + ((px1 - 0.8f - 8.0f) / 8.0f) * halfR;
+        float tv0 = cv + ((py0 + 0.8f - 8.0f) / 8.0f) * halfR;
+        float tv1 = cv + ((py1 - 0.8f - 8.0f) / 8.0f) * halfR;
+        appendAxialBoxNoCount(buf, axis, tIns, tTip, tu0, tu1, tv0, tv1, RGB_COPPER_TIP, f);
+    }
+
+    private static byte strandFlags(CableSpec spec) {
+        return spec.brushedSheath()
+                ? (byte) (TrayRenderPlan.FLAG_SHADED | TrayRenderPlan.FLAG_BRUSHED_SHEATH)
+                : TrayRenderPlan.FLAG_SHADED;
+    }
+
+    private static void addFaceBox(
+            Buffer buf,
+            int axis,
+            float t0, float t1,
+            float lat0, float lat1,
+            float y0, float y1,
+            int rgb,
+            byte flags
+    ) {
+        if (axis == 0) {
+            // X-axis face: u = Y, v = Z (lateral)
+            buf.addBox(t0, y0, lat0, t1, y1, lat1, rgb, flags);
+        } else {
+            // Z-axis face: u = X (lateral), v = Y
+            buf.addBox(lat0, y0, t0, lat1, y1, t1, rgb, flags);
+        }
+    }
+
+    private static void appendAxialBox(
+            Buffer buf, int axis, float t0, float t1, float u0, float u1, float v0, float v1, int rgb, byte flags
+    ) {
+        if (appendAxialBoxNoCount(buf, axis, t0, t1, u0, u1, v0, v1, rgb, flags)) {
+            buf.strandSegmentCount++;
+        }
+    }
+
+    private static boolean appendAxialBoxNoCount(
+            Buffer buf, int axis, float t0, float t1, float u0, float u1, float v0, float v1, int rgb, byte flags
+    ) {
+        return switch (axis) {
+            case 0 -> buf.addBox(t0, u0, v0, t1, u1, v1, rgb, flags);
+            case 1 -> buf.addBox(u0, t0, v0, u1, t1, v1, rgb, flags);
+            default -> buf.addBox(u0, v0, t0, u1, v1, t1, rgb, flags);
+        };
+    }
+
+    private static int axisOf(int dir) {
+        return switch (dir) {
+            case DIR_WEST, DIR_EAST -> 0;
+            case DIR_DOWN, DIR_UP -> 1;
+            default -> 2;
+        };
+    }
+
+    private static float dirSign(int dir) {
+        return (dir == DIR_UP || dir == DIR_SOUTH || dir == DIR_EAST) ? 1.0f : -1.0f;
+    }
+
+    private static int oppositeDir(int dir) {
+        return dir ^ 1;
+    }
+
+    private static float compAxis(float cx, float cy, float cz, int axis) {
+        return axis == 0 ? cx : (axis == 1 ? cy : cz);
+    }
+
+    private static float compU(float cx, float cy, float cz, int axis) {
+        return axis == 0 ? cy : cx;
+    }
+
+    private static float compV(float cx, float cy, float cz, int axis) {
+        return axis == 2 ? cy : cz;
+    }
+
+    /**
+     * Growable primitive-array accumulator used during cache rebuilds (never per frame).
+     */
+    public static final class Buffer {
+        private float[] boxes;
+        private int[] colors;
+        private byte[] flags;
+        private int count;
+        int hangerRodCount;
+        int waterfallGrommetCount;
+        int singleGlandCount;
+        int riserLadderCount;
+        int strandSegmentCount;
+
+        Buffer(int initialCapacity) {
+            int cap = Math.max(16, initialCapacity);
+            this.boxes = new float[cap * TrayRenderPlan.BOX_STRIDE];
+            this.colors = new int[cap];
+            this.flags = new byte[cap];
+        }
+
+        boolean addBox(float x0, float y0, float z0, float x1, float y1, float z1, int rgb, byte boxFlags) {
+            float minX = Math.min(x0, x1);
+            float maxX = Math.max(x0, x1);
+            float minY = Math.min(y0, y1);
+            float maxY = Math.max(y0, y1);
+            float minZ = Math.min(z0, z1);
+            float maxZ = Math.max(z0, z1);
+            if (maxX - minX < MIN_BOX_EXTENT || maxY - minY < MIN_BOX_EXTENT || maxZ - minZ < MIN_BOX_EXTENT) {
+                return false;
+            }
+            ensureCapacity(this.count + 1);
+            int base = this.count * TrayRenderPlan.BOX_STRIDE;
+            this.boxes[base] = minX;
+            this.boxes[base + 1] = minY;
+            this.boxes[base + 2] = minZ;
+            this.boxes[base + 3] = maxX;
+            this.boxes[base + 4] = maxY;
+            this.boxes[base + 5] = maxZ;
+            this.colors[this.count] = 0xFF000000 | (rgb & 0xFFFFFF);
+            this.flags[this.count] = boxFlags;
+            this.count++;
+            return true;
+        }
+
+        private void ensureCapacity(int needed) {
+            if (needed <= this.colors.length) {
+                return;
+            }
+            int next = Math.max(needed, this.colors.length * 2);
+            this.boxes = Arrays.copyOf(this.boxes, next * TrayRenderPlan.BOX_STRIDE);
+            this.colors = Arrays.copyOf(this.colors, next);
+            this.flags = Arrays.copyOf(this.flags, next);
+        }
+
+        TrayRenderPlan toPlan() {
+            if (this.count == 0) {
+                return TrayRenderPlan.EMPTY;
+            }
+            return new TrayRenderPlan(
+                    Arrays.copyOf(this.boxes, this.count * TrayRenderPlan.BOX_STRIDE),
+                    Arrays.copyOf(this.colors, this.count),
+                    Arrays.copyOf(this.flags, this.count),
+                    this.count,
+                    this.hangerRodCount,
+                    this.waterfallGrommetCount,
+                    this.singleGlandCount,
+                    this.riserLadderCount,
+                    this.strandSegmentCount
+            );
+        }
+    }
+}

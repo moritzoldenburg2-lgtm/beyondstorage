@@ -26,6 +26,7 @@ public final class ModBlockTagsProvider extends BlockTagsProvider {
                 ModBlocks.COOLING_TOWER.get(),
                 ModBlocks.ACTIVE_COOLING_TOWER.get(),
                 ModBlocks.NETWORK_CABLE.get(),
+                ModBlocks.CABLE_TRAY.get(),
                 ModBlocks.MACHINE_GATE.get(),
                 ModBlocks.TERMINAL.get(),
                 ModBlocks.ACCESS_POINT.get(),

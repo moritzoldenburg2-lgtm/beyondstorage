@@ -36,6 +36,7 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add(ModBlocks.COOLING_TOWER.get(), "Kühlturm");
         add(ModBlocks.ACTIVE_COOLING_TOWER.get(), "Aktiver Kühlturm");
         add(ModBlocks.NETWORK_CABLE.get(), "Netzwerkkabel");
+        add(ModBlocks.CABLE_TRAY.get(), "Kabeltrasse");
         add(ModBlocks.MACHINE_GATE.get(), "Maschinen-Gate");
         add(ModBlocks.TERMINAL.get(), "Terminal");
         add(ModBlocks.ACCESS_POINT.get(), "Access Point");
@@ -737,6 +738,15 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
             case "front_bay_lff" -> "Front 3,5\"-LFF-Laufwerkskäfig (4×)";
             case "front_bay_sff" -> "Front 2,5\"-SFF-Laufwerkskäfig (8×)";
             case "front_bay_nvme" -> "Front U.2-NVMe-Laufwerkskäfig (8×)";
+            case "cat_6a_10g" -> "Cat6a-Kabel (10G)";
+            case "cat_7_25g" -> "Cat7-Kabel (25G)";
+            case "dac_100g" -> "SFP28-DAC-Twinax (100G)";
+            case "fiber_om4_100g" -> "OM4-Multimode-Glasfaser (100G)";
+            case "fiber_os2_100g" -> "OS2-Singlemode-Glasfaser (100G)";
+            case "mpo_400g" -> "MPO-16-Glasfaser-Trunk (400G)";
+            case "osfp_800g" -> "OSFP-Optik-Link (800G)";
+            case "power_cable_230v" -> "230V-AC-Stromkabel";
+            case "power_cable_48v_dc" -> "48V-DC-Rack-Stromkabel";
             case "hdd_item_t1", "hdd_item_t2", "hdd_item_t3", "hdd_item_t4", "hdd_item_t5", "hdd_item_t6" ->
                     "HDD-Item-Laufwerk T" + path.charAt(path.length() - 1);
             case "hdd_fluid_t1", "hdd_fluid_t2", "hdd_fluid_t3", "hdd_fluid_t4", "hdd_fluid_t5", "hdd_fluid_t6" ->

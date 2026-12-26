@@ -45,6 +45,10 @@ public final class ModBlockEntities {
             BLOCK_ENTITIES.register("network_cable",
                     () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.NetworkCableBlockEntity::new, ModBlocks.NETWORK_CABLE.get()));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity>> CABLE_TRAY =
+            BLOCK_ENTITIES.register("cable_tray",
+                    () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity::new, ModBlocks.CABLE_TRAY.get()));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.CondensateBasinBlockEntity>> CONDENSATE_BASIN =
             BLOCK_ENTITIES.register("condensate_basin",
                     () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.CondensateBasinBlockEntity::new, ModBlocks.CONDENSATE_BASIN.get()));

@@ -35,6 +35,7 @@ public final class ModItems {
     public static final DeferredItem<BlockItem> COOLING_TOWER = ITEMS.registerSimpleBlockItem(ModBlocks.COOLING_TOWER);
     public static final DeferredItem<BlockItem> ACTIVE_COOLING_TOWER = ITEMS.registerSimpleBlockItem(ModBlocks.ACTIVE_COOLING_TOWER);
     public static final DeferredItem<BlockItem> NETWORK_CABLE = ITEMS.registerSimpleBlockItem(ModBlocks.NETWORK_CABLE);
+    public static final DeferredItem<BlockItem> CABLE_TRAY = ITEMS.registerSimpleBlockItem(ModBlocks.CABLE_TRAY);
     public static final DeferredItem<BlockItem> MACHINE_GATE =
             ITEMS.registerItem("machine_gate", props -> new de.mts.beyondstorage.neoforge.item.MachineGateItem(ModBlocks.MACHINE_GATE.get(), props));
     public static final DeferredItem<BlockItem> TERMINAL = ITEMS.registerSimpleBlockItem(ModBlocks.TERMINAL);
@@ -307,11 +308,27 @@ public final class ModItems {
     public static final DeferredItem<Item> BEZEL_IBM_POWER = simple("bezel_ibm_power");
     public static final DeferredItem<Item> BEZEL_APPLE_XSERVE = simple("bezel_apple_xserve");
 
+    // -------------------------------------------------------------------------
+    // Structured Cabling Strands (9, stacksTo(64), matching CablePalette IDs)
+    // -------------------------------------------------------------------------
+    public static final DeferredItem<Item> CAT_6A_10G = cableStrand("cat_6a_10g");
+    public static final DeferredItem<Item> CAT_7_25G = cableStrand("cat_7_25g");
+    public static final DeferredItem<Item> DAC_100G = cableStrand("dac_100g");
+    public static final DeferredItem<Item> FIBER_OM4_100G = cableStrand("fiber_om4_100g");
+    public static final DeferredItem<Item> FIBER_OS2_100G = cableStrand("fiber_os2_100g");
+    public static final DeferredItem<Item> MPO_400G = cableStrand("mpo_400g");
+    public static final DeferredItem<Item> OSFP_800G = cableStrand("osfp_800g");
+    public static final DeferredItem<Item> POWER_CABLE_230V = cableStrand("power_cable_230v");
+    public static final DeferredItem<Item> POWER_CABLE_48V_DC = cableStrand("power_cable_48v_dc");
+
     // Ordered display lists for CreativeModeTabs matching Design-Freeze v1.0
     // (excluding silicon_stalactite and empty server_1u..4u).
     public static final List<DeferredItem<? extends Item>> HARDWARE_TAB_ITEMS = List.of(
-            // 1. Infrastruktur & Rack (7)
-            SERVER_RACK, COOLING_TOWER, ACTIVE_COOLING_TOWER, NETWORK_CABLE, MACHINE_GATE, TERMINAL, ACCESS_POINT,
+            // 1. Infrastruktur & Rack (8)
+            SERVER_RACK, COOLING_TOWER, ACTIVE_COOLING_TOWER, NETWORK_CABLE, CABLE_TRAY, MACHINE_GATE, TERMINAL, ACCESS_POINT,
+            // 1b. Strukturierte Verkabelung (9)
+            CAT_6A_10G, CAT_7_25G, DAC_100G, FIBER_OM4_100G, FIBER_OS2_100G,
+            MPO_400G, OSFP_800G, POWER_CABLE_230V, POWER_CABLE_48V_DC,
             // 2. Workstations & Verarbeitung (6)
             SERVER_BENCH, RESEARCH_BAY, WAFER_PRESS, CONDENSATE_EXTRACTOR, SILICA_MATRIX, CONDENSATE_BASIN,
             // 3. Rack-Module (20)
@@ -405,6 +422,14 @@ public final class ModItems {
 
     private static DeferredItem<Item> drive(String name) {
         return ITEMS.registerSimpleItem(name, p -> p.stacksTo(DriveStackingLogic.UNBOUND_DRIVE_MAX_STACK));
+    }
+
+    private static DeferredItem<Item> cableStrand(String name) {
+        return ITEMS.registerItem(
+                name,
+                props -> new de.mts.beyondstorage.neoforge.cabling.CableStrandItem(props, name),
+                p -> p.stacksTo(64)
+        );
     }
 
     private static DeferredItem<BucketItem> bucket(String name, Supplier<? extends Fluid> fluid) {

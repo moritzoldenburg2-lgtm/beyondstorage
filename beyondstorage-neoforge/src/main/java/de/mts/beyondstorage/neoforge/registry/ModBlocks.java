@@ -33,6 +33,9 @@ public final class ModBlocks {
     public static final DeferredBlock<NetworkCableBlock> NETWORK_CABLE =
             BLOCKS.registerBlock("network_cable", NetworkCableBlock::new,
                     p -> p.strength(1.0f).noOcclusion());
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.cabling.CableTrayBlock> CABLE_TRAY =
+            BLOCKS.registerBlock("cable_tray", de.mts.beyondstorage.neoforge.cabling.CableTrayBlock::new,
+                    p -> p.strength(2.5f).requiresCorrectToolForDrops().sound(net.minecraft.world.level.block.SoundType.METAL).noOcclusion());
     public static final DeferredBlock<MachineGateBlock> MACHINE_GATE =
             BLOCKS.registerBlock("machine_gate", MachineGateBlock::new,
                     p -> p.strength(1.5f).noOcclusion());

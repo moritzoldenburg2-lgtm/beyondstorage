@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "G": "minecraft:glass_pane",
+    "O": "beyondstorage:optic_bus",
+    "P": "minecraft:cyan_dye"
+  },
+  "pattern": [
+    " O ",
+    "GPG",
+    " O "
+  ],
+  "result": {
+    "count": 4,
+    "id": "beyondstorage:fiber_om4_100g"
+  }
+}

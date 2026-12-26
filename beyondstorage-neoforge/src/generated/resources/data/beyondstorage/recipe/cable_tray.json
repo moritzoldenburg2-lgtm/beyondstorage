@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "B": "minecraft:iron_bars",
+    "I": "minecraft:iron_ingot"
+  },
+  "pattern": [
+    "I I",
+    "III",
+    "B B"
+  ],
+  "result": {
+    "count": 8,
+    "id": "beyondstorage:cable_tray"
+  }
+}

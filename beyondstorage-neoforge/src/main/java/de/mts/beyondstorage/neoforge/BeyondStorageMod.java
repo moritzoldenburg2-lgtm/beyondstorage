@@ -41,6 +41,28 @@ public class BeyondStorageMod {
         ModBlockEntities.register(modEventBus);
         ModMenus.register(modEventBus);
         ModItems.register(modEventBus);
+        de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity.setTypeSupplier(ModBlockEntities.CABLE_TRAY);
+        de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity.setCableItemResolver(id -> {
+            String path = de.mts.beyondstorage.neoforge.cabling.CableTypeRegistry.getItemPath(id);
+            if (path == null) {
+                return null;
+            }
+            return switch (path) {
+                case "cat_6a_10g" -> ModItems.CAT_6A_10G.get();
+                case "cat_7_25g" -> ModItems.CAT_7_25G.get();
+                case "dac_100g" -> ModItems.DAC_100G.get();
+                case "fiber_om4_100g" -> ModItems.FIBER_OM4_100G.get();
+                case "fiber_os2_100g" -> ModItems.FIBER_OS2_100G.get();
+                case "mpo_400g" -> ModItems.MPO_400G.get();
+                case "osfp_800g" -> ModItems.OSFP_800G.get();
+                case "power_cable_230v" -> ModItems.POWER_CABLE_230V.get();
+                case "power_cable_48v_dc" -> ModItems.POWER_CABLE_48V_DC.get();
+                default -> null;
+            };
+        });
+        de.mts.beyondstorage.neoforge.cabling.CableTrayBlockEntity.setOnTopologyChangedListener(
+                de.mts.beyondstorage.neoforge.fabric.CableTrayFabricBridge::onTrayTopologyChanged
+        );
         ModCreativeTabs.register(modEventBus);
         ModDatapackRegistries.register(modEventBus);
         ModRecipeTypes.register(modEventBus);

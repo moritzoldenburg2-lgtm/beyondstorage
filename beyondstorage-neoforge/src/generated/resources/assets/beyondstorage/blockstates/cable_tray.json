@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "mount=ceiling,theme=datacenter_anthracite": {
+      "model": "beyondstorage:block/cable_tray"
+    },
+    "mount=ceiling,theme=fiber_raceway_yellow": {
+      "model": "beyondstorage:block/cable_tray"
+    },
+    "mount=ceiling,theme=industrial_galvanized": {
+      "model": "beyondstorage:block/cable_tray"
+    },
+    "mount=floor,theme=datacenter_anthracite": {
+      "model": "beyondstorage:block/cable_tray"
+    },
+    "mount=floor,theme=fiber_raceway_yellow": {
+      "model": "beyondstorage:block/cable_tray"
+    },
+    "mount=floor,theme=industrial_galvanized": {
+      "model": "beyondstorage:block/cable_tray"
+    }
+  }
+}

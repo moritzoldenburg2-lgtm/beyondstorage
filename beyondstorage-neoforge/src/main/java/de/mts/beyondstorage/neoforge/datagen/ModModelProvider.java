@@ -77,6 +77,9 @@ public final class ModModelProvider extends ModelProvider {
         // 3. Network Cable (dynamic chunk-mesh model + braided inventory model)
         registerNetworkCable(blockModels);
 
+        // 3b. Cable Tray (dynamic BER geometry + particle model + 3D U-channel item model)
+        registerCableTray(blockModels);
+
         // 4. Machine Gate (6-way clamp + neck x 4 status LEDs; flat bus icon item model)
         registerMachineGate(blockModels);
         itemModels.generateFlatItem(ModItems.MACHINE_GATE.get(), ModelTemplates.FLAT_ITEM);
@@ -118,6 +121,7 @@ public final class ModModelProvider extends ModelProvider {
                     || block == ModBlocks.COOLING_TOWER.get()
                     || block == ModBlocks.ACTIVE_COOLING_TOWER.get()
                     || block == ModBlocks.NETWORK_CABLE.get()
+                    || block == ModBlocks.CABLE_TRAY.get()
                     || block == ModBlocks.MACHINE_GATE.get()
                     || block == ModBlocks.ACCESS_POINT.get()
                     || block == ModBlocks.CONDENSATE_EXTRACTOR.get()
@@ -352,6 +356,60 @@ public final class ModModelProvider extends ModelProvider {
                 )
         );
         blockModels.registerSimpleItemModel(cable, invId);
+    }
+
+    private void registerCableTray(BlockModelGenerators blockModels) {
+        Block tray = ModBlocks.CABLE_TRAY.get();
+        String trayTex = id("block/cable_tray").toString();
+        Identifier particleId = id("block/cable_tray");
+        Identifier invId = id("block/cable_tray_inventory");
+
+        blockModels.modelOutput.accept(particleId, () -> buildCableTrayParticleModel(trayTex));
+        blockModels.modelOutput.accept(invId, () -> buildCableTrayInventoryModel(trayTex));
+
+        PropertyDispatch.C2<MultiVariant, de.mts.beyondstorage.neoforge.cabling.TrayMountPosition, de.mts.beyondstorage.neoforge.cabling.TrayVisualTheme> dispatch =
+                PropertyDispatch.initial(
+                        de.mts.beyondstorage.neoforge.cabling.CableTrayBlock.MOUNT_POSITION,
+                        de.mts.beyondstorage.neoforge.cabling.CableTrayBlock.THEME
+                );
+        for (de.mts.beyondstorage.neoforge.cabling.TrayMountPosition mount : de.mts.beyondstorage.neoforge.cabling.TrayMountPosition.values()) {
+            for (de.mts.beyondstorage.neoforge.cabling.TrayVisualTheme theme : de.mts.beyondstorage.neoforge.cabling.TrayVisualTheme.values()) {
+                dispatch.select(mount, theme, BlockModelGenerators.plainVariant(particleId));
+            }
+        }
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(tray).with(dispatch));
+        blockModels.registerSimpleItemModel(tray, invId);
+    }
+
+    private static JsonObject buildCableTrayParticleModel(String trayTex) {
+        JsonObject root = new JsonObject();
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", trayTex);
+        root.add("textures", textures);
+        return root;
+    }
+
+    private static JsonObject buildCableTrayInventoryModel(String trayTex) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", trayTex);
+        textures.addProperty("tray", trayTex);
+        root.add("textures", textures);
+
+        JsonArray elements = new JsonArray();
+        // Left and right galvanized U-channel side rails
+        elements.add(cuboid(2, 4, 0, 3, 9, 16, "#tray"));
+        elements.add(cuboid(13, 4, 0, 14, 9, 16, "#tray"));
+        // Bottom cross rungs forming a crisp perforated ladder silhouette
+        elements.add(cuboid(3, 4, 1, 13, 5, 3, "#tray"));
+        elements.add(cuboid(3, 4, 7, 13, 5, 9, "#tray"));
+        elements.add(cuboid(3, 4, 13, 13, 5, 15, "#tray"));
+        // Subtle inner deck lips
+        elements.add(cuboid(2.2, 8.2, 0, 3.3, 9.0, 16, "#tray"));
+        elements.add(cuboid(12.7, 8.2, 0, 13.8, 9.0, 16, "#tray"));
+        root.add("elements", elements);
+        return root;
     }
 
     private static JsonObject buildCableInventoryModel(String cableTex, String collarTex, String stripTex) {

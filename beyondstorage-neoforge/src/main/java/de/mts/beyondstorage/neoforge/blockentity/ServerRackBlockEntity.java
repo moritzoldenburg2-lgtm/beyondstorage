@@ -1,10 +1,14 @@
 package de.mts.beyondstorage.neoforge.blockentity;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import de.mts.beyondstorage.core.CoreConstants;
 import de.mts.beyondstorage.core.rack.RackModuleKind;
 import de.mts.beyondstorage.core.rack.RackModuleSpec;
 import de.mts.beyondstorage.core.rack.RackState;
+import de.mts.beyondstorage.core.rack.column.RackColumnTopology;
+import de.mts.beyondstorage.core.rack.column.RackSlotAddress;
+import de.mts.beyondstorage.core.rack.column.VirtualPatchEntry;
 import de.mts.beyondstorage.core.storage.StoragePartition;
 import de.mts.beyondstorage.core.storage.StoragePool;
 import de.mts.beyondstorage.neoforge.block.CoolingTowerBlock;
@@ -16,6 +20,9 @@ import de.mts.beyondstorage.neoforge.component.RackContentsComponent;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareCategory;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import de.mts.beyondstorage.neoforge.fabric.RackColumnManager;
+import de.mts.beyondstorage.neoforge.fabric.RackColumnScannerLogic;
+import de.mts.beyondstorage.neoforge.fabric.SwitchLinkCatalog;
 import de.mts.beyondstorage.neoforge.hardware.BezelCatalog;
 import de.mts.beyondstorage.neoforge.hardware.DriveStackingLogic;
 import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
@@ -84,6 +91,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -97,6 +105,17 @@ import java.util.function.Consumer;
  */
 public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     private static final long MIN_ENERGY_INTAKE_BUFFER = 1_000_000L;
+
+    private static final Codec<VirtualPatchEntry> RELATIVE_PATCH_CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            Codec.intRange(0, CoreConstants.RACK_UNITS - 1).fieldOf("unit").forGetter(e -> e.sourceSlot().unitIndex()),
+            Codec.intRange(0, Integer.MAX_VALUE).fieldOf("switch_idx").forGetter(VirtualPatchEntry::switchInstanceIndex),
+            Codec.intRange(0, Integer.MAX_VALUE).fieldOf("port_idx").forGetter(VirtualPatchEntry::downlinkPortIndex),
+            Codec.LONG.fieldOf("mbps").forGetter(VirtualPatchEntry::negotiatedMbps),
+            Codec.intRange(VirtualPatchEntry.MIN_VLAN_ID, VirtualPatchEntry.MAX_VLAN_ID)
+                    .optionalFieldOf("vlan", VirtualPatchEntry.DEFAULT_VLAN_ID)
+                    .forGetter(VirtualPatchEntry::vlanId)
+    ).apply(instance, (unit, swIdx, portIdx, mbps, vlan) ->
+            new VirtualPatchEntry(new RackSlotAddress(0, unit), swIdx, portIdx, mbps, vlan)));
 
     public static final int ANIM_DURATION_TICKS = 6;
     public static final int KVM_ANIM_DURATION_TICKS = de.mts.beyondstorage.neoforge.runtime.KvmAnimationLogic.TOTAL_TICKS;
@@ -124,6 +143,8 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
     private int occupiedMask;
     private int kvmDeployedMask;
     private int openDrawerBaseU = -1;
+    // Per-segment relative virtual patch bindings (segmentIndex always normalized to 0).
+    private List<VirtualPatchEntry> relativePatchBindings = List.of();
 
     // Server & client synced chunk-mesh snapshot.
     private RackRenderState renderState = RackRenderState.EMPTY;
@@ -252,6 +273,95 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         return kinds;
     }
 
+    public List<VirtualPatchEntry> getRelativePatchBindings() {
+        return this.relativePatchBindings;
+    }
+
+    /**
+     * Stores reconciled segment-local virtual patch bindings ({@code segmentIndex == 0}).
+     * Does not trigger a recursive column rebuild.
+     */
+    public void applyReconciledColumnPatches(List<VirtualPatchEntry> patches) {
+        List<VirtualPatchEntry> normalized;
+        if (patches == null || patches.isEmpty()) {
+            normalized = List.of();
+        } else {
+            List<VirtualPatchEntry> copy = new ArrayList<>(patches.size());
+            for (VirtualPatchEntry entry : patches) {
+                if (entry != null) {
+                    copy.add(RackColumnScannerLogic.toRelativeEntry(entry));
+                }
+            }
+            normalized = copy.isEmpty() ? List.of() : List.copyOf(copy);
+        }
+        if (!this.relativePatchBindings.equals(normalized)) {
+            this.relativePatchBindings = normalized;
+            setChanged();
+        }
+    }
+
+    /**
+     * Builds the pure-Java {@link RackColumnTopology.SegmentInput} descriptor for this 16U rack
+     * segment. L3 {@code router_module} items are intentionally excluded from L2 ToR/MLAG peer
+     * election so they never put an active ToR switch into {@code CONFLICT_STANDBY}.
+     */
+    public RackColumnTopology.SegmentInput buildColumnSegmentInput(BlockState state) {
+        Direction facing = state.getValue(ServerRackBlock.FACING);
+        List<RackColumnTopology.SwitchCandidate> switches = new ArrayList<>();
+        List<Integer> serverUnits = new ArrayList<>();
+        for (int baseU = 0; baseU < CoreConstants.RACK_UNITS; baseU++) {
+            ItemStack stack = this.modulesByBaseU[baseU];
+            if (stack.isEmpty()) {
+                continue;
+            }
+            Identifier itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+            if (itemId == null) {
+                continue;
+            }
+            SwitchLinkCatalog.SwitchLinkSpec swSpec = SwitchLinkCatalog.lookup(itemId.toString());
+            if (swSpec != null) {
+                if (!swSpec.isL3Router()) {
+                    switches.add(swSpec.toCandidate(baseU));
+                }
+                continue;
+            }
+            if (ServerBenchEngine.isAssembledServerItemId(itemId)
+                    || stack.has(ModDataComponents.SERVER_HARDWARE.get())) {
+                serverUnits.add(baseU);
+            }
+        }
+        Map<Integer, Integer> vlanMap = RackColumnScannerLogic.extractUnitVlanMap(this.relativePatchBindings);
+        return new RackColumnTopology.SegmentInput(
+                RackColumnManager.packPos(this.worldPosition),
+                facing.get2DDataValue(),
+                switches,
+                serverUnits,
+                vlanMap
+        );
+    }
+
+    private static RackRenderState.SlotVisual withLedState(RackRenderState.SlotVisual slot, byte ledState) {
+        if (slot.ledState() == ledState) {
+            return slot;
+        }
+        return new RackRenderState.SlotVisual(
+                slot.baseU(),
+                slot.heightU(),
+                slot.moduleKind(),
+                slot.frontVariant(),
+                slot.switchVariant(),
+                slot.tierAccentArgb(),
+                ledState,
+                slot.fillRatio(),
+                slot.bezelKind(),
+                slot.switchTier(),
+                slot.frontModuleKinds(),
+                slot.pulloutCapable(),
+                slot.drawerOpen(),
+                slot.creativePower()
+        );
+    }
+
     private RackRenderState decorateWithBezels(RackRenderState rs) {
         if (rs == null) {
             return RackRenderState.EMPTY;
@@ -263,6 +373,9 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         }
         boolean isServer = (this.level != null && !this.level.isClientSide());
         HardwareLookup lookup = isServer ? HardwareLookup.fromRegistry(this.level.registryAccess()) : null;
+        BeyondStorageRuntimeManager activeRuntime = isServer ? BeyondStorageRuntimeManager.getActive() : null;
+        RackColumnManager columnManager = (activeRuntime != null) ? activeRuntime.getRackColumnManager() : null;
+        long packedPos = (columnManager != null) ? RackColumnManager.packPos(this.worldPosition) : 0L;
 
         boolean changed = false;
         ArrayList<RackRenderState.SlotVisual> updated = null;
@@ -281,6 +394,11 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                 next = slot.withVisualMetadata(bezel, frontKinds, pullout, drawerOpen);
             } else {
                 next = slot.withBezelKind(bezel);
+            }
+            if (columnManager != null
+                    && slot.moduleKind() == RackModuleKind.SWITCH
+                    && columnManager.isUnitConflictStandby(packedPos, bU)) {
+                next = withLedState(next, RackRenderState.LED_AMBER);
             }
             if (next != slot) {
                 if (!changed) {
@@ -577,6 +695,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             );
         });
         reconcileOpenTopLoaderWithWorld(serverLevel, lookup);
+        runtime.onRackColumnChanged(serverLevel, this.worldPosition);
         this.renderState = decorateWithBezels(updatedRenderState[0]);
         this.animMode = ANIM_NONE;
         this.animSlot = null;
@@ -761,6 +880,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         if (consumeOne) {
             sourceStack.shrink(1);
         }
+        runtime.onRackColumnChanged(serverLevel, this.worldPosition);
         commitRenderStateWithAnimation(nextRenderHolder[0], ANIM_INSERT, outcome.visual());
         if (sendOverlayFeedback) {
             String span = outcome.heightU() > 1
@@ -837,6 +957,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                     BezelCatalog.kindOf(outcome.extractedModuleData().serverHardware().bezelId())
             );
         }
+        runtime.onRackColumnChanged(serverLevel, this.worldPosition);
         commitRenderStateWithAnimation(nextRenderHolder[0], ANIM_EXTRACT, animVisual);
         return stackHolder[0];
     }
@@ -1111,6 +1232,9 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             ids.add(id);
         }
         output.store("module_ids", Codec.LONG.listOf(), ids);
+        if (!this.relativePatchBindings.isEmpty()) {
+            output.store("virtual_patches", RELATIVE_PATCH_CODEC.listOf(), this.relativePatchBindings);
+        }
     }
 
     @Override
@@ -1129,6 +1253,9 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
                 this.moduleIdsByBaseU[i] = list.get(i);
             }
         });
+        this.relativePatchBindings = input.read("virtual_patches", RELATIVE_PATCH_CODEC.listOf())
+                .map(List::copyOf)
+                .orElse(List.of());
         // Transient animation payload (present in network update packets only).
         this.animNonce = input.getIntOr("anim_nonce", this.animNonce);
         this.animMode = input.getByteOr("anim_mode", ANIM_NONE);

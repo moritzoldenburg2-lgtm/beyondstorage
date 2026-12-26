@@ -299,6 +299,106 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .unlockedBy(M_WAFER, has(ModItems.SILICON_WAFER.get()))
                 .save(this.output, key("network_cable"));
 
+        // Structured Cabling: Cable Tray + 9 TIA-598 Strand Items
+        shaped(RecipeCategory.BUILDING_BLOCKS, ModItems.CABLE_TRAY.get(), 8)
+                .pattern("I I")
+                .pattern("III")
+                .pattern("B B")
+                .define('I', Items.IRON_INGOT)
+                .define('B', Items.IRON_BARS)
+                .unlockedBy("has_iron", has(Items.IRON_INGOT))
+                .save(this.output, key("cable_tray"));
+
+        shaped(RecipeCategory.REDSTONE, ModItems.CAT_6A_10G.get(), 4)
+                .pattern(" C ")
+                .pattern("RBR")
+                .pattern(" C ")
+                .define('C', ModItems.COPPER_TRACE.get())
+                .define('R', Items.REDSTONE)
+                .define('B', Items.BLUE_DYE)
+                .unlockedBy(M_WAFER, has(ModItems.SILICON_WAFER.get()))
+                .save(this.output, key("cat_6a_10g"));
+
+        shaped(RecipeCategory.REDSTONE, ModItems.CAT_7_25G.get(), 4)
+                .pattern(" C ")
+                .pattern("ROR")
+                .pattern(" C ")
+                .define('C', ModItems.COPPER_TRACE.get())
+                .define('R', Items.REDSTONE)
+                .define('O', Items.ORANGE_DYE)
+                .unlockedBy(M_WAFER, has(ModItems.SILICON_WAFER.get()))
+                .save(this.output, key("cat_7_25g"));
+
+        shaped(RecipeCategory.REDSTONE, ModItems.DAC_100G.get(), 2)
+                .pattern("N N")
+                .pattern("CKC")
+                .pattern("N N")
+                .define('N', Items.IRON_NUGGET)
+                .define('C', ModItems.COPPER_TRACE.get())
+                .define('K', Items.BLACK_DYE)
+                .unlockedBy(M_WAFER, has(ModItems.SILICON_WAFER.get()))
+                .save(this.output, key("dac_100g"));
+
+        shaped(RecipeCategory.REDSTONE, ModItems.FIBER_OM4_100G.get(), 4)
+                .pattern(" O ")
+                .pattern("GPG")
+                .pattern(" O ")
+                .define('O', ModItems.OPTIC_BUS.get())
+                .define('G', Items.GLASS_PANE)
+                .define('P', Items.CYAN_DYE)
+                .unlockedBy(M_OPTIC, has(ModItems.OPTIC_DIE.get()))
+                .save(this.output, key("fiber_om4_100g"));
+
+        shaped(RecipeCategory.REDSTONE, ModItems.FIBER_OS2_100G.get(), 4)
+                .pattern(" O ")
+                .pattern("GYG")
+                .pattern(" O ")
+                .define('O', ModItems.OPTIC_BUS.get())
+                .define('G', Items.GLASS_PANE)
+                .define('Y', Items.YELLOW_DYE)
+                .unlockedBy(M_OPTIC, has(ModItems.OPTIC_DIE.get()))
+                .save(this.output, key("fiber_os2_100g"));
+
+        shaped(RecipeCategory.REDSTONE, ModItems.MPO_400G.get(), 2)
+                .pattern("M M")
+                .pattern("OPO")
+                .pattern("M M")
+                .define('M', ModItems.FIBER_OM4_100G.get())
+                .define('O', ModItems.OPTIC_BUS.get())
+                .define('P', Items.MAGENTA_DYE)
+                .unlockedBy(M_OPTIC, has(ModItems.OPTIC_DIE.get()))
+                .save(this.output, key("mpo_400g"));
+
+        shaped(RecipeCategory.REDSTONE, ModItems.OSFP_800G.get(), 2)
+                .pattern("M M")
+                .pattern("OPO")
+                .pattern("M M")
+                .define('M', ModItems.FIBER_OS2_100G.get())
+                .define('O', ModItems.OPTIC_DIE.get())
+                .define('P', Items.PINK_DYE)
+                .unlockedBy(M_OPTIC, has(ModItems.OPTIC_DIE.get()))
+                .save(this.output, key("osfp_800g"));
+
+        shaped(RecipeCategory.REDSTONE, ModItems.POWER_CABLE_230V.get(), 4)
+                .pattern(" R ")
+                .pattern("CDC")
+                .pattern(" R ")
+                .define('R', Items.REDSTONE)
+                .define('C', Items.COPPER_INGOT)
+                .define('D', Items.RED_DYE)
+                .unlockedBy("has_copper", has(Items.COPPER_INGOT))
+                .save(this.output, key("power_cable_230v"));
+
+        shaped(RecipeCategory.REDSTONE, ModItems.POWER_CABLE_48V_DC.get(), 4)
+                .pattern(" G ")
+                .pattern("CDC")
+                .pattern(" G ")
+                .define('G', Items.GOLD_NUGGET)
+                .define('C', Items.COPPER_INGOT)
+                .define('D', Items.ORANGE_DYE)
+                .unlockedBy("has_copper", has(Items.COPPER_INGOT))
+                .save(this.output, key("power_cable_48v_dc"));
+
         shaped(RecipeCategory.REDSTONE, ModItems.MACHINE_GATE.get())
                 .pattern("IHI")
                 .pattern("CPF")

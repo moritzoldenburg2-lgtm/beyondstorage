@@ -123,6 +123,10 @@ public final class BeyondStorageClient {
                 ModBlockEntities.RESEARCH_BAY.get(),
                 de.mts.beyondstorage.neoforge.client.renderer.ResearchBayBlockEntityRenderer::new
         );
+        event.registerBlockEntityRenderer(
+                ModBlockEntities.CABLE_TRAY.get(),
+                de.mts.beyondstorage.neoforge.client.renderer.tray.CableTrayBlockEntityRenderer::new
+        );
     }
 
     private static void onRegisterMenuScreens(RegisterMenuScreensEvent event) {

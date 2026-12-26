@@ -2,6 +2,7 @@ package de.mts.beyondstorage.neoforge.datagen;
 
 import com.google.common.hash.HashCode;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.neoforge.datagen.texture.CableAndTrayIconDrawer;
 import de.mts.beyondstorage.neoforge.datagen.texture.ComputeHardwareIconDrawer;
 import de.mts.beyondstorage.neoforge.datagen.texture.ExpansionAndPeriphIconDrawer;
 import de.mts.beyondstorage.neoforge.datagen.texture.MaterialIconDrawer;
@@ -148,6 +149,8 @@ public final class ModTextureProvider implements DataProvider {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/network_cable.png"), drawNetworkCable()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/network_cable_collar.png"), drawNetworkCableCollar()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cable_white.png"), drawCableWhite()));
+            } else if ("cable_tray".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/cable_tray.png"), CableAndTrayIconDrawer.drawCableTrayBlock()));
             } else if ("machine_gate".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/machine_gate.png"), drawMachineGateSide()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/machine_gate_plate.png"), drawMachineGatePlate()));
@@ -1554,6 +1557,11 @@ public final class ModTextureProvider implements DataProvider {
 
         // 4. Industrial materials (11 base/wafer/substrate + 4 dies + 6 processors + 6 storage cells + 6 switch fabrics)
         if ((img = MaterialIconDrawer.drawMaterial(name)) != null) {
+            return img;
+        }
+
+        // 4b. Structured cabling strand icons (9 TIA-598 cables)
+        if ((img = CableAndTrayIconDrawer.drawCableItem(name)) != null) {
             return img;
         }
 

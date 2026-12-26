@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "C": "beyondstorage:copper_trace",
+    "O": "minecraft:orange_dye",
+    "R": "minecraft:redstone"
+  },
+  "pattern": [
+    " C ",
+    "ROR",
+    " C "
+  ],
+  "result": {
+    "count": 4,
+    "id": "beyondstorage:cat_7_25g"
+  }
+}

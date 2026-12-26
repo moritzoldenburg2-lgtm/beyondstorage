@@ -49,6 +49,8 @@ import de.mts.beyondstorage.neoforge.crafting.PlanRequestSnapshot;
 import de.mts.beyondstorage.neoforge.crafting.SubnetAccessService;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
 import de.mts.beyondstorage.neoforge.data.research.ResearchProfileDefinition;
+import de.mts.beyondstorage.neoforge.fabric.FabricTopologyManager;
+import de.mts.beyondstorage.neoforge.fabric.RackColumnManager;
 import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
 import de.mts.beyondstorage.neoforge.hardware.HardwareProfileValidator;
 import de.mts.beyondstorage.neoforge.hardware.HardwareValidationResult;
@@ -140,6 +142,8 @@ public final class BeyondStorageRuntimeManager {
     private final ResourceKeyInterner interner = new ResourceKeyInterner();
     private final ResourceVariantRegistry variantRegistry = new ResourceVariantRegistry(this.interner);
     private final NetworkTopologyService topology = new NetworkTopologyService();
+    private final RackColumnManager rackColumnManager = new RackColumnManager();
+    private final FabricTopologyManager fabricTopologyManager = new FabricTopologyManager();
     private final BridgeCommandRingBuffer mainToWorker = new BridgeCommandRingBuffer(RING_BUFFER_CAPACITY);
     private final BridgeCommandRingBuffer workerToMain = new BridgeCommandRingBuffer(RING_BUFFER_CAPACITY);
     private final ReentrantLock simulationLock = new ReentrantLock();
@@ -180,6 +184,9 @@ public final class BeyondStorageRuntimeManager {
         this.topology.setRackBindingCallback(this::syncRackBlockEntityBinding);
         this.topology.setGateRemovedCallback(this::handleGateRemovedLocked);
         this.researchStateChangedListener = this::syncNetworkResearchBays;
+        this.rackColumnManager.bindFabricTopologyManager(this.fabricTopologyManager);
+        this.rackColumnManager.setConflictLedRefreshCallback(this::syncSingleRackRenderState);
+        this.fabricTopologyManager.setNodeProvider(this.rackColumnManager::buildFabricNodes);
     }
 
     private void syncNetworkResearchBays(long networkId) {
@@ -422,7 +429,11 @@ public final class BeyondStorageRuntimeManager {
                     for (ManagedNetwork managed : this.topology.getAllNetworks()) {
                         NetworkState state = managed.getState();
                         state.getCraftingJobManager().cancelAllJobs(state.getStoragePool(), state.getComputePool());
+                        managed.getFabricTopology().reset();
                     }
+                    this.rackColumnManager.clear();
+                    this.fabricTopologyManager.reset();
+                    de.mts.beyondstorage.neoforge.fabric.CableTrayFabricBridge.reset();
                 },
                 this::flushToSavedDataLocked
         );
@@ -437,6 +448,9 @@ public final class BeyondStorageRuntimeManager {
     private void tickMainThread() {
         long tick = ++this.serverTickCounter;
 
+        // O(1) clean fast-path: returns in 1 boolean check when fabric topology is unchanged.
+        this.fabricTopologyManager.tick(tick);
+
         if (this.acceptingNewRequests.get() && (this.allRecipesDirty || !this.dirtyRecipeNetworks.isEmpty())) {
             syncDirtyRecipesOnMainThread();
         }
@@ -444,6 +458,7 @@ public final class BeyondStorageRuntimeManager {
         ManagedNetwork[] snapshot = this.tickSnapshotNetworks;
         boolean offeredAny = false;
         for (ManagedNetwork net : snapshot) {
+            net.getFabricTopology().tick(tick);
             long pulse = net.harvestPendingExternalFe();
             long rate = net.getDebugFeRatePerTick();
             long sum = pulse + rate;
@@ -1481,6 +1496,78 @@ public final class BeyondStorageRuntimeManager {
 
     public ServerTopologyAccess getWorldAccess() {
         return this.worldAccess;
+    }
+
+    public RackColumnManager getRackColumnManager() {
+        return this.rackColumnManager;
+    }
+
+    public FabricTopologyManager getFabricTopologyManager() {
+        return this.fabricTopologyManager;
+    }
+
+    public void markFabricDirty() {
+        this.fabricTopologyManager.markDirty();
+    }
+
+    /**
+     * Event-driven vertical 64U rack column rebuild and fabric dirty notification.
+     * Must be invoked outside {@code simulationLock} on the server thread.
+     */
+    public void onRackColumnChanged(ServerLevel level, BlockPos pos) {
+        if (!this.acceptingNewRequests.get()) {
+            return;
+        }
+        this.rackColumnManager.rebuildColumnAt(level, pos);
+        NodePos gPos = NodePos.of(level.dimension(), pos);
+        ManagedNetwork net = findNetworkVolatile(getNetworkIdAtVolatile(gPos));
+        if (net != null) {
+            net.markFabricDirty();
+        }
+    }
+
+    private long getNetworkIdAtVolatile(NodePos gPos) {
+        if (!this.simulationLock.tryLock()) {
+            return 0L;
+        }
+        try {
+            ManagedNetwork net = this.topology.getNetworkAt(gPos);
+            return (net == null) ? 0L : net.getNetworkId();
+        } finally {
+            this.simulationLock.unlock();
+        }
+    }
+
+    /**
+     * Rebuilds and syncs a single rack's {@code RackRenderState} from live runtime state so
+     * switches entering or leaving {@code CONFLICT_STANDBY} update their amber LED accurately.
+     */
+    public void syncSingleRackRenderState(ServerLevel level, BlockPos pos) {
+        if (!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe)) {
+            return;
+        }
+        if (!this.simulationLock.tryLock()) {
+            return;
+        }
+        de.mts.beyondstorage.neoforge.blockentity.RackRenderState nextState = null;
+        try {
+            NodePos gPos = NodePos.of(level.dimension(), pos);
+            ManagedNetwork managed = this.topology.getNetworkAt(gPos);
+            if (managed != null) {
+                RackState rack = managed.getState().getRack(rackBe.getRackId());
+                if (rack != null) {
+                    nextState = RackDirectInteractionService.buildRackRenderState(
+                            managed, rack, rackBe.exportModuleDataArray(), rackBe.exportHeightsByBaseU(),
+                            rackBe.getKvmDeployedMask()
+                    );
+                }
+            }
+        } finally {
+            this.simulationLock.unlock();
+        }
+        if (nextState != null) {
+            rackBe.setRenderStateFromRuntime(nextState);
+        }
     }
 
     public long allocatePartitionId() {

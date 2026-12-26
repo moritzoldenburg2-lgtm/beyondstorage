@@ -17,6 +17,7 @@ public final class BeyondStorageConfig {
     public static final ModConfigSpec.DoubleValue GCU_COST_MULTIPLIER;
     public static final ModConfigSpec.DoubleValue VIRTUALIZATION_FE_MULTIPLIER;
     public static final ModConfigSpec.BooleanValue ALLOW_UNPROFILED_CLASS_C;
+    public static final ModConfigSpec.BooleanValue ENABLE_TRAY_EMI_CHECK;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -61,6 +62,12 @@ public final class BeyondStorageConfig {
         ALLOW_UNPROFILED_CLASS_C = builder
                 .comment("Allow unprofiled Class-C exotic stations to be researched without an adapter.")
                 .define("allow_unprofiled_class_c", false);
+        builder.pop();
+
+        builder.push("cabling");
+        ENABLE_TRAY_EMI_CHECK = builder
+                .comment("Enable optional EMI penalty checks when 230V AC power shares a vertical column with sensitive copper strands in a cable tray.")
+                .define("enable_tray_emi_check", false);
         builder.pop();
 
         SPEC = builder.build();

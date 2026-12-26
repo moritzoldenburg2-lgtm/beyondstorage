@@ -1,6 +1,11 @@
 package de.mts.beyondstorage.neoforge.block;
 
+import de.mts.beyondstorage.core.cabling.StrandDomain;
 import de.mts.beyondstorage.neoforge.blockentity.ServerRackBlockEntity;
+import de.mts.beyondstorage.neoforge.cabling.CableTrayDockingProfile;
+import de.mts.beyondstorage.neoforge.cabling.ICableTrayDockable;
+import de.mts.beyondstorage.neoforge.cabling.IHighDensityCableEndpoint;
+import de.mts.beyondstorage.neoforge.fabric.IRackColumnMember;
 import de.mts.beyondstorage.neoforge.registry.ModTags;
 import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
 import de.mts.beyondstorage.neoforge.runtime.NodePos;
@@ -23,6 +28,8 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -38,7 +45,7 @@ import org.jspecify.annotations.Nullable;
  * raycast module insert/extract, and dynamic chunk-mesh slot rendering. Uses <strong>zero
  * BlockEntity ticks</strong> (no {@code getTicker} override).
  */
-public class ServerRackBlock extends Block implements EntityBlock {
+public class ServerRackBlock extends Block implements EntityBlock, IRackColumnMember, ICableTrayDockable, IHighDensityCableEndpoint {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<RackStackPart> STACK_PART = EnumProperty.create("stack_part", RackStackPart.class);
 
@@ -133,11 +140,63 @@ public class ServerRackBlock extends Block implements EntityBlock {
     }
 
     @Override
+    public Direction getRackColumnFacing(BlockState state) {
+        return state.getValue(FACING);
+    }
+
+    @Override
+    public boolean isSameRackColumnFacing(BlockState state, Direction expectedFacing) {
+        return state.is(this) && state.getValue(FACING) == expectedFacing;
+    }
+
+    @Override
+    public CableTrayDockingProfile dockingProfile(BlockState state) {
+        return CableTrayDockingProfile.FULL_BLOCK;
+    }
+
+    @Override
+    public Direction backDirection(BlockState state) {
+        return state.getValue(FACING).getOpposite();
+    }
+
+    @Override
+    public int getMaxExitsOnFace(Direction face, StrandDomain domain) {
+        return 8;
+    }
+
+    @Override
+    protected BlockState rotate(BlockState state, Rotation rotation) {
+        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+    }
+
+    @Override
+    protected BlockState mirror(BlockState state, Mirror mirror) {
+        return state.rotate(mirror.getRotation(state.getValue(FACING)));
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (level instanceof ServerLevel serverLevel
+                && oldState.is(this)
+                && oldState.getValue(FACING) != state.getValue(FACING)) {
+            BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+            if (runtime != null) {
+                runtime.onRackColumnChanged(serverLevel, pos);
+            }
+        }
+    }
+
+    @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (level instanceof ServerLevel serverLevel) {
             if (serverLevel.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe) {
                 rackBe.registerWithRuntime(serverLevel);
+            }
+            BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+            if (runtime != null) {
+                runtime.onRackColumnChanged(serverLevel, pos);
             }
             // Align any existing cooling_tower directly behind this rack to face the same direction.
             Direction facing = state.getValue(FACING);
@@ -156,6 +215,7 @@ public class ServerRackBlock extends Block implements EntityBlock {
         if (runtime != null) {
             NodePos gPos = NodePos.of(level.dimension(), pos);
             runtime.runExclusiveBarrier(topo -> topo.onRackRemoved(gPos, runtime.getWorldAccess()));
+            runtime.onRackColumnChanged(level, pos);
         }
         // Reset any coupled cooling_tower behind this removed rack back to OFF.
         BlockPos backPos = pos.relative(state.getValue(FACING).getOpposite());

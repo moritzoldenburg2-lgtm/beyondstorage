@@ -76,6 +76,15 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
                 case "card_nvme_expander_16" -> "NVMe Expander 16-Lane";
                 case "card_nvme_carrier_4" -> "M.2 NVMe Carrier (4×)";
                 case "card_nvme_carrier_8" -> "M.2 NVMe Carrier (8×)";
+                case "cat_6a_10g" -> "Cat6a Cable (10G)";
+                case "cat_7_25g" -> "Cat7 Cable (25G)";
+                case "dac_100g" -> "SFP28 DAC Twinax (100G)";
+                case "fiber_om4_100g" -> "OM4 Multimode Fiber (100G)";
+                case "fiber_os2_100g" -> "OS2 Singlemode Fiber (100G)";
+                case "mpo_400g" -> "MPO-16 Optical Trunk (400G)";
+                case "osfp_800g" -> "OSFP Optical Link (800G)";
+                case "power_cable_230v" -> "230V AC Power Cable";
+                case "power_cable_48v_dc" -> "48V DC Rack Power Cable";
                 default -> humanize(path);
             };
             add(item, label);

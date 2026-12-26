@@ -50,7 +50,7 @@ class DataGenAuditTest {
     private static final Path GENERATED_ROOT = Path.of("src/generated/resources");
 
     private static final List<String> GAMEPLAY_BLOCKS = List.of(
-            "server_rack", "toploader_drawer", "cooling_tower", "active_cooling_tower", "network_cable", "machine_gate", "terminal", "access_point",
+            "server_rack", "toploader_drawer", "cooling_tower", "active_cooling_tower", "network_cable", "cable_tray", "machine_gate", "terminal", "access_point",
             "server_bench", "research_bay", "wafer_press", "condensate_extractor",
             "silica_matrix", "silicon_stalactite", "condensate_basin", "silicate_ore", "deepslate_silicate_ore",
             "creative_item_pool", "creative_item_drain"
@@ -963,10 +963,10 @@ class DataGenAuditTest {
         }
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/neoforge/biome_modifier/add_silicate_ores.json")));
 
-        // 3. Blockstates (19 gameplay + 3 fluid blocks = 22) and client item defs (210)
+        // 3. Blockstates (20 gameplay + 3 fluid blocks = 23) and client item defs (220)
         Path blockstatesDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
         List<Path> blockstates = listJsonFiles(blockstatesDir);
-        assertEquals(22, blockstates.size(), "Expected 22 blockstates (19 gameplay + 3 fluid blocks)");
+        assertEquals(23, blockstates.size(), "Expected 23 blockstates (20 gameplay + 3 fluid blocks)");
         for (String block : GAMEPLAY_BLOCKS) {
             assertTrue(Files.isRegularFile(blockstatesDir.resolve(block + ".json")), "Missing blockstate: " + block);
         }
@@ -981,13 +981,20 @@ class DataGenAuditTest {
 
         Path itemsDir = GENERATED_ROOT.resolve("assets/beyondstorage/items");
         List<Path> itemDefs = listJsonFiles(itemsDir);
-        assertEquals(210, itemDefs.size(), "Expected 210 client item definitions");
+        assertEquals(220, itemDefs.size(), "Expected 220 client item definitions");
         assertFalse(Files.exists(itemsDir.resolve("toploader_drawer.json")),
                 "Technical proxy block toploader_drawer must NOT have a client item definition");
         assertFalse(Files.exists(GENERATED_ROOT.resolve("data/beyondstorage/recipe/toploader_drawer.json")),
                 "Technical proxy block toploader_drawer must NOT have a recipe");
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/recipe/power_module_16u.json")),
                 "power_module_16u must have a survival recipe");
+        assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/recipe/cable_tray.json")),
+                "cable_tray must have a survival recipe");
+        for (String cableId : List.of("cat_6a_10g", "cat_7_25g", "dac_100g", "fiber_om4_100g",
+                "fiber_os2_100g", "mpo_400g", "osfp_800g", "power_cable_230v", "power_cable_48v_dc")) {
+            assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/recipe/" + cableId + ".json")),
+                    cableId + " must have a survival recipe");
+        }
         assertFalse(Files.exists(GENERATED_ROOT.resolve("data/beyondstorage/recipe/power_module_creative_8u.json")),
                 "power_module_creative_8u must NOT have a recipe");
         assertFalse(Files.exists(GENERATED_ROOT.resolve("data/beyondstorage/recipe/creative_item_pool.json")),
@@ -1166,6 +1173,8 @@ class DataGenAuditTest {
                 "creative_item_pool must be listed in beyondstorage:network_nodes block tag");
         assertTrue(networkNodesTag.contains("beyondstorage:creative_item_drain"),
                 "creative_item_drain must be listed in beyondstorage:network_nodes block tag");
+        assertFalse(networkNodesTag.contains("beyondstorage:cable_tray"),
+                "cable_tray must NOT be listed in beyondstorage:network_nodes block tag");
     }
 
     @Test
