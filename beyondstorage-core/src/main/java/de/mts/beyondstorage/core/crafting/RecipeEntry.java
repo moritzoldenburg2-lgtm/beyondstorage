@@ -18,6 +18,9 @@ public final class RecipeEntry {
     private final long externalGateId;
     private final long[] inputKeys;
     private final long[] inputAmounts;
+    private final int[] inputAltOffsets;
+    private final long[] inputAltKeys;
+    private final boolean hasAlternatives;
     private final long[] catalystKeys;
     private final long outputKey;
     private final long outputAmount;
@@ -47,6 +50,8 @@ public final class RecipeEntry {
                 externalGateId,
                 inputKeys,
                 inputAmounts,
+                null,
+                null,
                 EMPTY_LONGS,
                 outputKey,
                 outputAmount,
@@ -64,6 +69,42 @@ public final class RecipeEntry {
             long externalGateId,
             long[] inputKeys,
             long[] inputAmounts,
+            long[] catalystKeys,
+            long outputKey,
+            long outputAmount,
+            int baseCores,
+            int baseStepTicks,
+            long baseFeCost,
+            int heatHuWhileActive,
+            long ramMbPerNode
+    ) {
+        this(
+                recipeId,
+                kernelId,
+                externalGateId,
+                inputKeys,
+                inputAmounts,
+                null,
+                null,
+                catalystKeys,
+                outputKey,
+                outputAmount,
+                baseCores,
+                baseStepTicks,
+                baseFeCost,
+                heatHuWhileActive,
+                ramMbPerNode
+        );
+    }
+
+    public RecipeEntry(
+            int recipeId,
+            short kernelId,
+            long externalGateId,
+            long[] inputKeys,
+            long[] inputAmounts,
+            int[] inputAltOffsets,
+            long[] inputAltKeys,
             long[] catalystKeys,
             long outputKey,
             long outputAmount,
@@ -95,6 +136,59 @@ public final class RecipeEntry {
                 throw new IllegalArgumentException("inputAmount must be > 0 at index " + i + ": " + inputAmounts[i]);
             }
         }
+
+        int[] copiedOffsets = null;
+        long[] copiedAltKeys = null;
+        boolean anyMultiAlt = false;
+        if (inputAltOffsets != null || inputAltKeys != null) {
+            if (inputAltOffsets == null || inputAltKeys == null) {
+                throw new IllegalArgumentException("inputAltOffsets and inputAltKeys must both be null or both non-null");
+            }
+            if (inputAltOffsets.length != inputKeys.length + 1) {
+                throw new IllegalArgumentException(
+                        "inputAltOffsets.length (" + inputAltOffsets.length + ") must equal inputKeys.length + 1 ("
+                                + (inputKeys.length + 1) + ")"
+                );
+            }
+            if (inputAltOffsets[0] != 0) {
+                throw new IllegalArgumentException("inputAltOffsets[0] must be 0: " + inputAltOffsets[0]);
+            }
+            if (inputAltOffsets[inputKeys.length] != inputAltKeys.length) {
+                throw new IllegalArgumentException(
+                        "inputAltOffsets[last] (" + inputAltOffsets[inputKeys.length]
+                                + ") must equal inputAltKeys.length (" + inputAltKeys.length + ")"
+                );
+            }
+            for (int i = 0; i < inputKeys.length; i++) {
+                int start = inputAltOffsets[i];
+                int end = inputAltOffsets[i + 1];
+                if (end <= start) {
+                    throw new IllegalArgumentException(
+                            "Each input alternative slice must be non-empty at index " + i
+                                    + ": [" + start + ", " + end + ")"
+                    );
+                }
+                if (end - start > 1) {
+                    anyMultiAlt = true;
+                }
+                boolean containsPrimary = false;
+                for (int j = start; j < end; j++) {
+                    long altKey = inputAltKeys[j];
+                    if (!ResourceKey.isValid(altKey)) {
+                        throw new IllegalArgumentException("Invalid inputAltKey at index " + j + ": " + altKey);
+                    }
+                    if (altKey == inputKeys[i]) {
+                        containsPrimary = true;
+                    }
+                }
+                if (!containsPrimary) {
+                    anyMultiAlt = true;
+                }
+            }
+            copiedOffsets = inputAltOffsets.clone();
+            copiedAltKeys = inputAltKeys.clone();
+        }
+
         long[] copiedCatalysts;
         if (catalystKeys == null || catalystKeys.length == 0) {
             copiedCatalysts = EMPTY_LONGS;
@@ -133,6 +227,9 @@ public final class RecipeEntry {
         this.externalGateId = externalGateId;
         this.inputKeys = inputKeys.clone();
         this.inputAmounts = inputAmounts.clone();
+        this.inputAltOffsets = copiedOffsets;
+        this.inputAltKeys = copiedAltKeys;
+        this.hasAlternatives = anyMultiAlt;
         this.catalystKeys = copiedCatalysts;
         this.outputKey = outputKey;
         this.outputAmount = outputAmount;
@@ -141,6 +238,42 @@ public final class RecipeEntry {
         this.baseFeCost = baseFeCost;
         this.heatHuWhileActive = heatHuWhileActive;
         this.ramMbPerNode = ramMbPerNode;
+    }
+
+    public RecipeEntry(
+            int recipeId,
+            short kernelId,
+            long externalGateId,
+            long[] inputKeys,
+            long[] inputAmounts,
+            long[] catalystKeys,
+            long outputKey,
+            long outputAmount,
+            int baseCores,
+            int baseStepTicks,
+            long baseFeCost,
+            int heatHuWhileActive,
+            long ramMbPerNode,
+            int[] inputAltOffsets,
+            long[] inputAltKeys
+    ) {
+        this(
+                recipeId,
+                kernelId,
+                externalGateId,
+                inputKeys,
+                inputAmounts,
+                inputAltOffsets,
+                inputAltKeys,
+                catalystKeys,
+                outputKey,
+                outputAmount,
+                baseCores,
+                baseStepTicks,
+                baseFeCost,
+                heatHuWhileActive,
+                ramMbPerNode
+        );
     }
 
     public int getRecipeId() {
@@ -175,6 +308,42 @@ public final class RecipeEntry {
         return this.inputAmounts.clone();
     }
 
+    public boolean hasInputAlternatives() {
+        return this.hasAlternatives;
+    }
+
+    public int getInputAlternativeCount(int inputIndex) {
+        if (inputIndex < 0 || inputIndex >= this.inputKeys.length) {
+            throw new IndexOutOfBoundsException(
+                    "inputIndex " + inputIndex + " out of bounds for length " + this.inputKeys.length
+            );
+        }
+        if (this.inputAltOffsets == null) {
+            return 1;
+        }
+        return this.inputAltOffsets[inputIndex + 1] - this.inputAltOffsets[inputIndex];
+    }
+
+    public long getInputAlternativeKey(int inputIndex, int altIndex) {
+        if (inputIndex < 0 || inputIndex >= this.inputKeys.length) {
+            throw new IndexOutOfBoundsException(
+                    "inputIndex " + inputIndex + " out of bounds for length " + this.inputKeys.length
+            );
+        }
+        if (this.inputAltOffsets == null) {
+            if (altIndex != 0) {
+                throw new IndexOutOfBoundsException("altIndex " + altIndex + " out of bounds for length 1");
+            }
+            return this.inputKeys[inputIndex];
+        }
+        int start = this.inputAltOffsets[inputIndex];
+        int count = this.inputAltOffsets[inputIndex + 1] - start;
+        if (altIndex < 0 || altIndex >= count) {
+            throw new IndexOutOfBoundsException("altIndex " + altIndex + " out of bounds for length " + count);
+        }
+        return this.inputAltKeys[start + altIndex];
+    }
+
     public int getCatalystCount() {
         return this.catalystKeys.length;
     }
@@ -193,6 +362,14 @@ public final class RecipeEntry {
 
     long[] rawInputAmounts() {
         return this.inputAmounts;
+    }
+
+    int[] rawInputAltOffsets() {
+        return this.inputAltOffsets;
+    }
+
+    long[] rawInputAltKeys() {
+        return this.inputAltKeys;
     }
 
     long[] rawCatalystKeys() {

@@ -266,9 +266,114 @@ public final class ResearchStationBridge {
         netState.getResearchManager().applyConfigUpdate(kernelSpec, netState.getComputePool());
         if (recipes != null) {
             for (DiscoveredStationRecipe recipe : recipes) {
-                netState.getRecipeTable().register(recipe.coreEntry());
+                if (netState.getRecipeTable().getRecipeById(recipe.recipeId()) == null) {
+                    netState.getRecipeTable().register(recipe.coreEntry());
+                }
             }
         }
+    }
+
+    /**
+     * Pure, FML-free collector gathering ALL Stage-2 recipes across every researched
+     * ({@link de.mts.beyondstorage.core.research.KernelStatus#LOADED} or
+     * {@link de.mts.beyondstorage.core.research.KernelStatus#UNLOADED}) Stage-2 machine kernel in
+     * {@code netState}, strictly excluding Stage-1 kernels ({@code crafting_table}, {@code stonecutter})
+     * and manual patterns ({@code kernelId == 0}).
+     */
+    public static List<de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload.RecipeUiEntry> collectResearchedStage2Recipes(
+            NetworkState netState,
+            NetworkTopologyService topo,
+            ResourceVariantRegistry variants,
+            Collection<ResearchProfileDefinition> profiles,
+            ScalingSnapshot scaling
+    ) {
+        if (netState == null || topo == null || variants == null) {
+            return List.of();
+        }
+        ScalingSnapshot effectiveScaling = (scaling == null) ? ScalingSnapshot.DEFAULT : scaling;
+        Collection<ResearchProfileDefinition> effectiveProfiles = (profiles == null) ? List.of() : profiles;
+        de.mts.beyondstorage.core.research.ResearchManager rm = netState.getResearchManager();
+
+        int kernelCount = rm.getKernelCount();
+        if (kernelCount <= 0) {
+            return List.of();
+        }
+
+        java.util.Map<Short, String> machineNameByKernel = new java.util.LinkedHashMap<>();
+        java.util.Map<Short, ResearchProfileDefinition> profileByKernel = new java.util.LinkedHashMap<>();
+        java.util.Map<Short, EmulationKernelSpec> specByKernel = new java.util.LinkedHashMap<>();
+
+        for (int i = 0; i < kernelCount; i++) {
+            short kId = rm.getKernelIdAt(i);
+            EmulationKernelSpec spec = rm.getKernelSpec(kId);
+            if (spec == null || !isStage2RecipeAnalysisTier(spec.getResearchTier())) {
+                continue;
+            }
+            if (!rm.isKernelResearched(kId)) {
+                continue;
+            }
+            byte status = rm.getKernelStatus(kId);
+            if (status != de.mts.beyondstorage.core.research.KernelStatus.LOADED
+                    && status != de.mts.beyondstorage.core.research.KernelStatus.UNLOADED) {
+                continue;
+            }
+            Identifier stationId = topo.getStationIdForKernel(kId);
+            String machineName = (stationId != null)
+                    ? formatDisplayName(stationId)
+                    : ("Kernel #" + kId);
+            machineNameByKernel.put(kId, machineName);
+            specByKernel.put(kId, spec);
+            if (stationId != null) {
+                Identifier inferredRt = inferredRecipeType(stationId);
+                ResearchProfileResolver.resolve(effectiveProfiles, stationId, inferredRt, stationId.getNamespace())
+                        .ifPresent(p -> profileByKernel.put(kId, p));
+            }
+        }
+
+        if (machineNameByKernel.isEmpty()) {
+            return List.of();
+        }
+
+        List<de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload.RecipeUiEntry> out = new ArrayList<>();
+        netState.getRecipeTable().forEachRecipe(entry -> {
+            short kId = entry.getKernelId();
+            if (kId <= 0 || !machineNameByKernel.containsKey(kId)) {
+                return;
+            }
+            String machineName = machineNameByKernel.get(kId);
+            EmulationKernelSpec spec = specByKernel.get(kId);
+            ResearchProfileDefinition profile = profileByKernel.get(kId);
+            int tierBonus = (profile != null)
+                    ? Math.max(1, profile.complexityTier())
+                    : ((spec != null) ? Math.max(1, spec.getAbstractComplexityLevel()) : 1);
+            long reqGcu = computeRecipeAnalysisGcu(profile, Math.max(1, entry.getInputCount()), tierBonus, effectiveScaling);
+            boolean unlocked = rm.isRecipeUnlocked(kId, entry.getRecipeId());
+
+            Identifier outId = variants.getRegistryId(entry.getOutputKey());
+            String outIdStr = (outId != null) ? outId.toString() : "beyondstorage:unknown";
+            String label = (outId != null) ? formatDisplayName(outId) : ("Recipe #" + entry.getRecipeId());
+
+            out.add(new de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload.RecipeUiEntry(
+                    kId,
+                    machineName,
+                    entry.getRecipeId(),
+                    label,
+                    outIdStr,
+                    entry.getOutputAmount(),
+                    reqGcu,
+                    unlocked
+            ));
+        });
+
+        out.sort(Comparator
+                .comparing(de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload.RecipeUiEntry::machineName)
+                .thenComparing(de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload.RecipeUiEntry::label)
+                .thenComparingInt(de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload.RecipeUiEntry::recipeId));
+
+        if (out.size() > de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload.MAX_RECIPE_ENTRIES) {
+            return List.copyOf(out.subList(0, de.mts.beyondstorage.neoforge.network.ResearchBayTelemetryPayload.MAX_RECIPE_ENTRIES));
+        }
+        return List.copyOf(out);
     }
 
     /**

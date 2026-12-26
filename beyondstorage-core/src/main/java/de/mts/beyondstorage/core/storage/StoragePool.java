@@ -16,6 +16,7 @@ import java.util.Objects;
 public final class StoragePool {
     private static final int DEFAULT_INITIAL_CAPACITY = 16;
     private static final int DEFAULT_SERVER_CAPACITY = 8;
+    private static final int BW_HISTORY_WINDOW = 20;
 
     private StoragePartition[] partitions;
     private int count;
@@ -24,6 +25,10 @@ public final class StoragePool {
     private long[] serverBwCapacitySubUnits;
     private long[] serverBwUsedSubUnits;
     private long[] simServerBwUsedSubUnits;
+    private long[] serverBwLastTickUsedSubUnits;
+    private long[] serverBwRollingSum20;
+    private long[] serverBwHistory20;
+    private int bwHistoryCursor;
     private int serverCount;
 
     public StoragePool() {
@@ -40,6 +45,9 @@ public final class StoragePool {
         this.serverBwCapacitySubUnits = new long[serverCap];
         this.serverBwUsedSubUnits = new long[serverCap];
         this.simServerBwUsedSubUnits = new long[serverCap];
+        this.serverBwLastTickUsedSubUnits = new long[serverCap];
+        this.serverBwRollingSum20 = new long[serverCap];
+        this.serverBwHistory20 = new long[serverCap * BW_HISTORY_WINDOW];
     }
 
     /**
@@ -131,25 +139,60 @@ public final class StoragePool {
             this.serverBwCapacitySubUnits = Arrays.copyOf(this.serverBwCapacitySubUnits, newSize);
             this.serverBwUsedSubUnits = Arrays.copyOf(this.serverBwUsedSubUnits, newSize);
             this.simServerBwUsedSubUnits = Arrays.copyOf(this.simServerBwUsedSubUnits, newSize);
+            this.serverBwLastTickUsedSubUnits = Arrays.copyOf(this.serverBwLastTickUsedSubUnits, newSize);
+            this.serverBwRollingSum20 = Arrays.copyOf(this.serverBwRollingSum20, newSize);
+            this.serverBwHistory20 = Arrays.copyOf(this.serverBwHistory20, newSize * BW_HISTORY_WINDOW);
         }
         int next = this.serverCount++;
         this.serverIds[next] = serverModuleId;
         this.serverBwCapacitySubUnits[next] = cap;
         this.serverBwUsedSubUnits[next] = 0L;
         this.simServerBwUsedSubUnits[next] = 0L;
+        this.serverBwLastTickUsedSubUnits[next] = 0L;
+        this.serverBwRollingSum20[next] = 0L;
+        int histBase = next * BW_HISTORY_WINDOW;
+        Arrays.fill(this.serverBwHistory20, histBase, histBase + BW_HISTORY_WINDOW, 0L);
     }
 
     /**
-     * Resets consumed per-server bandwidth counters for the start of a new tick.
+     * Latches finished-tick per-server drive bandwidth usage into 20-tick rolling history before
+     * resetting consumed per-server bandwidth counters for the start of a new tick.
      */
     public void resetServerBandwidthTick() {
-        Arrays.fill(this.serverBwUsedSubUnits, 0, this.serverCount, 0L);
+        final int n = this.serverCount;
+        final int cur = this.bwHistoryCursor;
+        if (n > 0) {
+            final long[] usedArr = this.serverBwUsedSubUnits;
+            final long[] lastArr = this.serverBwLastTickUsedSubUnits;
+            final long[] sumArr = this.serverBwRollingSum20;
+            final long[] histArr = this.serverBwHistory20;
+            for (int i = 0; i < n; i++) {
+                long used = usedArr[i];
+                lastArr[i] = used;
+                int slot = i * BW_HISTORY_WINDOW + cur;
+                long evicted = histArr[slot];
+                histArr[slot] = used;
+                sumArr[i] += used - evicted;
+                usedArr[i] = 0L;
+            }
+        }
+        int nextCur = cur + 1;
+        this.bwHistoryCursor = (nextCur >= BW_HISTORY_WINDOW) ? 0 : nextCur;
     }
 
     /**
      * Clears all registered per-server bandwidth entries without shrinking backing arrays.
      */
     public void clearServerBandwidths() {
+        if (this.serverCount > 0) {
+            int active = this.serverCount;
+            Arrays.fill(this.serverBwUsedSubUnits, 0, active, 0L);
+            Arrays.fill(this.simServerBwUsedSubUnits, 0, active, 0L);
+            Arrays.fill(this.serverBwLastTickUsedSubUnits, 0, active, 0L);
+            Arrays.fill(this.serverBwRollingSum20, 0, active, 0L);
+            Arrays.fill(this.serverBwHistory20, 0, active * BW_HISTORY_WINDOW, 0L);
+        }
+        this.bwHistoryCursor = 0;
         this.serverCount = 0;
     }
 
@@ -165,6 +208,82 @@ public final class StoragePool {
     public long getServerBandwidthUsedSubUnits(long serverModuleId) {
         int idx = findServerIndex(serverModuleId);
         return idx < 0 ? 0L : this.serverBwUsedSubUnits[idx];
+    }
+
+    public long getServerDriveBwCapacitySubUnits(long serverModuleId) {
+        int idx = findServerIndex(serverModuleId);
+        if (idx < 0) {
+            return 0L;
+        }
+        long cap = this.serverBwCapacitySubUnits[idx];
+        return (cap == Long.MAX_VALUE) ? 0L : cap;
+    }
+
+    public long getServerDriveBwLastTickUsedSubUnits(long serverModuleId) {
+        int idx = findServerIndex(serverModuleId);
+        return idx < 0 ? 0L : this.serverBwLastTickUsedSubUnits[idx];
+    }
+
+    public long getServerDriveBwRollingAvgSubUnitsPerTick(long serverModuleId) {
+        int idx = findServerIndex(serverModuleId);
+        return idx < 0 ? 0L : (this.serverBwRollingSum20[idx] / BW_HISTORY_WINDOW);
+    }
+
+    public long getServerDriveBwEffectiveSubUnitsPerTick(long serverModuleId) {
+        int idx = findServerIndex(serverModuleId);
+        if (idx < 0) {
+            return 0L;
+        }
+        long used = this.serverBwUsedSubUnits[idx];
+        long last = this.serverBwLastTickUsedSubUnits[idx];
+        long avg = this.serverBwRollingSum20[idx] / BW_HISTORY_WINDOW;
+        return Math.max(used, Math.max(last, avg));
+    }
+
+    public long getTotalDriveBwCapacitySubUnits() {
+        long total = 0L;
+        final long[] caps = this.serverBwCapacitySubUnits;
+        final int n = this.serverCount;
+        for (int i = 0; i < n; i++) {
+            long cap = caps[i];
+            if (cap > 0L && cap != Long.MAX_VALUE) {
+                total = saturatingAdd(total, cap);
+            }
+        }
+        return total;
+    }
+
+    public long getTotalDriveBwLastTickUsedSubUnits() {
+        long total = 0L;
+        final long[] lastArr = this.serverBwLastTickUsedSubUnits;
+        final int n = this.serverCount;
+        for (int i = 0; i < n; i++) {
+            total = saturatingAdd(total, lastArr[i]);
+        }
+        return total;
+    }
+
+    public long getTotalDriveBwRollingAvgSubUnitsPerTick() {
+        long total = 0L;
+        final long[] sums = this.serverBwRollingSum20;
+        final int n = this.serverCount;
+        for (int i = 0; i < n; i++) {
+            total = saturatingAdd(total, sums[i] / BW_HISTORY_WINDOW);
+        }
+        return total;
+    }
+
+    public long getTotalDriveBwEffectiveSubUnitsPerTick() {
+        long total = 0L;
+        final long[] usedArr = this.serverBwUsedSubUnits;
+        final long[] lastArr = this.serverBwLastTickUsedSubUnits;
+        final long[] sums = this.serverBwRollingSum20;
+        final int n = this.serverCount;
+        for (int i = 0; i < n; i++) {
+            long eff = Math.max(usedArr[i], Math.max(lastArr[i], sums[i] / BW_HISTORY_WINDOW));
+            total = saturatingAdd(total, eff);
+        }
+        return total;
     }
 
     /**
@@ -462,6 +581,38 @@ public final class StoragePool {
             StoragePartition p = parts[i];
             if (p.getResourceKind() == kind) {
                 total = saturatingAdd(total, p.getUsedAmount());
+            }
+        }
+        return total;
+    }
+
+    public long getServerStorageUsed(long serverModuleId) {
+        if (serverModuleId == 0L || this.count == 0) {
+            return 0L;
+        }
+        long total = 0L;
+        final StoragePartition[] parts = this.partitions;
+        final int n = this.count;
+        for (int i = 0; i < n; i++) {
+            StoragePartition p = parts[i];
+            if (p.getServerModuleId() == serverModuleId) {
+                total = saturatingAdd(total, p.getUsedAmount());
+            }
+        }
+        return total;
+    }
+
+    public long getServerStorageCapacity(long serverModuleId) {
+        if (serverModuleId == 0L || this.count == 0) {
+            return 0L;
+        }
+        long total = 0L;
+        final StoragePartition[] parts = this.partitions;
+        final int n = this.count;
+        for (int i = 0; i < n; i++) {
+            StoragePartition p = parts[i];
+            if (p.getServerModuleId() == serverModuleId) {
+                total = saturatingAdd(total, p.getCapacity());
             }
         }
         return total;

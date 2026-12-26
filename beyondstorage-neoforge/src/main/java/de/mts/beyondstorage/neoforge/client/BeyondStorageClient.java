@@ -62,15 +62,20 @@ public final class BeyondStorageClient {
         de.mts.beyondstorage.neoforge.block.ServerRackBlock.setClientKvmDeployCallback(ClientRackAnimationTracker::scheduleKvmOpen);
         modEventBus.addListener(de.mts.beyondstorage.neoforge.client.renderer.TopLoaderClientOverlay::onRegisterGuiLayers);
         modEventBus.addListener(de.mts.beyondstorage.neoforge.client.renderer.CreativeBenchmarkHudOverlay::onRegisterGuiLayers);
+        modEventBus.addListener(de.mts.beyondstorage.neoforge.client.renderer.ServerLocatorBeaconRenderer::onRegisterRenderPipelines);
+        modEventBus.addListener(de.mts.beyondstorage.neoforge.client.renderer.ServerLocatorBeaconRenderer::onRegisterGuiLayers);
         NeoForge.EVENT_BUS.addListener(ClientRackAnimationTracker::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.TopLoaderDrawerBlockEntityRenderer::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.TopLoaderClientOverlay::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.TopLoaderClientOverlay::onExtractBlockOutline);
         NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.CreativeBenchmarkHudOverlay::onClientTickPost);
+        NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.ServerLocatorBeaconRenderer::onClientTickPost);
         NeoForge.EVENT_BUS.addListener(RackFrontHighlightRenderer::onExtractBlockOutline);
         NeoForge.EVENT_BUS.addListener(CableBusHighlightRenderer::onExtractBlockOutline);
         NeoForge.EVENT_BUS.addListener(AccessPointRangeRenderer::onExtractLevelRenderState);
         NeoForge.EVENT_BUS.addListener(AccessPointRangeRenderer::onSubmitCustomGeometry);
+        NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.ServerLocatorBeaconRenderer::onExtractLevelRenderState);
+        NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.ServerLocatorBeaconRenderer::onSubmitCustomGeometry);
         NeoForge.EVENT_BUS.addListener(HardwareTooltipHandler::onItemTooltip);
     }
 

@@ -84,7 +84,7 @@ public final class CreativeBenchmarkEngine {
         long cappedBySwitch = Math.min(unthrottledFit, switchLimit);
         long inserted = storage.insertThrottled(itemKey, cappedBySwitch, false);
         if (inserted > 0L) {
-            bwPool.consumeUpTo(inserted * CoreConstants.ITEM_BANDWIDTH_UNITS);
+            bwPool.consumeUpTo(inserted * CoreConstants.ITEM_BANDWIDTH_UNITS, BandwidthPool.DIR_INGRESS);
         }
         this.lastTransferred = inserted;
 
@@ -166,7 +166,7 @@ public final class CreativeBenchmarkEngine {
             long cappedBySwitch = Math.min(unthrottledAvailable, switchLimit);
             long extracted = storage.extractThrottled(key, cappedBySwitch, false);
             if (extracted > 0L) {
-                bwPool.consumeUpTo(extracted * CoreConstants.ITEM_BANDWIDTH_UNITS);
+                bwPool.consumeUpTo(extracted * CoreConstants.ITEM_BANDWIDTH_UNITS, BandwidthPool.DIR_EGRESS);
                 totalExtracted += extracted;
                 remaining -= extracted;
             }
@@ -216,7 +216,7 @@ public final class CreativeBenchmarkEngine {
         long cappedBySwitch = Math.min(unthrottledAvailable, switchLimit);
         long extracted = storage.extractThrottled(itemKey, cappedBySwitch, false);
         if (extracted > 0L) {
-            bwPool.consumeUpTo(extracted * CoreConstants.ITEM_BANDWIDTH_UNITS);
+            bwPool.consumeUpTo(extracted * CoreConstants.ITEM_BANDWIDTH_UNITS, BandwidthPool.DIR_EGRESS);
         }
         this.lastTransferred = extracted;
 

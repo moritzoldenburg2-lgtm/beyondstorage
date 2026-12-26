@@ -47,7 +47,7 @@ public record ResearchBayTelemetryPayload(
         List<RecipeUiEntry> recipes,
         List<KernelUiEntry> kernels
 ) implements CustomPacketPayload {
-    public static final int MAX_RECIPE_ENTRIES = 256;
+    public static final int MAX_RECIPE_ENTRIES = 512;
     public static final int MAX_KERNEL_ENTRIES = 256;
 
     public static final Type<ResearchBayTelemetryPayload> TYPE =
@@ -55,6 +55,7 @@ public record ResearchBayTelemetryPayload(
 
     public record RecipeUiEntry(
             short kernelId,
+            String machineName,
             int recipeId,
             String label,
             String outputId,
@@ -62,7 +63,20 @@ public record ResearchBayTelemetryPayload(
             long requiredGcu,
             boolean unlocked
     ) {
+        public RecipeUiEntry(
+                short kernelId,
+                int recipeId,
+                String label,
+                String outputId,
+                long outputAmount,
+                long requiredGcu,
+                boolean unlocked
+        ) {
+            this(kernelId, "", recipeId, label, outputId, outputAmount, requiredGcu, unlocked);
+        }
+
         public RecipeUiEntry {
+            machineName = (machineName == null) ? "" : machineName;
             label = (label == null) ? "" : label;
             outputId = (outputId == null) ? "" : outputId;
         }
@@ -131,6 +145,7 @@ public record ResearchBayTelemetryPayload(
                     for (int i = 0; i < recipeCount; i++) {
                         recipes.add(new RecipeUiEntry(
                                 buf.readShort(),
+                                ByteBufCodecs.STRING_UTF8.decode(buf),
                                 ByteBufCodecs.VAR_INT.decode(buf),
                                 ByteBufCodecs.STRING_UTF8.decode(buf),
                                 ByteBufCodecs.STRING_UTF8.decode(buf),
@@ -208,6 +223,7 @@ public record ResearchBayTelemetryPayload(
                     for (int i = 0; i < recipeCount; i++) {
                         RecipeUiEntry r = value.recipes().get(i);
                         buf.writeShort(r.kernelId());
+                        ByteBufCodecs.STRING_UTF8.encode(buf, r.machineName());
                         ByteBufCodecs.VAR_INT.encode(buf, r.recipeId());
                         ByteBufCodecs.STRING_UTF8.encode(buf, r.label());
                         ByteBufCodecs.STRING_UTF8.encode(buf, r.outputId());

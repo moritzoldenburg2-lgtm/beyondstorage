@@ -211,8 +211,8 @@ public final class SubnetAccessService {
             return 0L;
         }
 
-        srcBw.tryConsumeExact(actualCost);
-        dstBw.tryConsumeExact(actualCost);
+        srcBw.tryConsumeExact(actualCost, BandwidthPool.DIR_EGRESS);
+        dstBw.tryConsumeExact(actualCost, BandwidthPool.DIR_INGRESS);
         link.setLastTransferredSubUnits(actualCost);
         return inserted;
     }
@@ -311,10 +311,14 @@ public final class SubnetAccessService {
                 return 0L;
             }
         }
-        for (long netId : pathNetIds) {
+        for (int hopIdx = 0; hopIdx < pathNetIds.size(); hopIdx++) {
+            long netId = pathNetIds.get(hopIdx);
             NetworkState hopNet = this.networkLookup.apply(netId);
             if (hopNet != null) {
-                hopNet.getBandwidthPool().tryConsumeExact(actualCost);
+                byte dir = (hopIdx == 0)
+                        ? BandwidthPool.DIR_EGRESS
+                        : (hopIdx == pathNetIds.size() - 1 ? BandwidthPool.DIR_INGRESS : BandwidthPool.DIR_INTERNAL);
+                hopNet.getBandwidthPool().tryConsumeExact(actualCost, dir);
             }
         }
         for (RouterLink hopLink : pathLinks) {

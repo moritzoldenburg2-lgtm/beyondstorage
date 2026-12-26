@@ -25,7 +25,13 @@ public record TerminalStorageDeltaPayload(
         long currentBwSubUnits,
         long maxBwSubUnits,
         List<RecentJobSummary> recentJobs,
-        List<MiniJobEntry> miniJobs
+        List<MiniJobEntry> miniJobs,
+        long ingressBwSubUnitsPerTick,
+        long egressBwSubUnitsPerTick,
+        long totalBwSubUnitsPerTick,
+        long maxBwSubUnitsPerTick,
+        long driveBwUsedSubUnitsPerTick,
+        long driveBwCapacitySubUnitsPerTick
 ) implements CustomPacketPayload {
     public static final int MAX_ENTRIES = 1_024;
     public static final int MAX_RECENT_JOBS = 5;
@@ -38,7 +44,8 @@ public record TerminalStorageDeltaPayload(
             StreamCodec.of(TerminalStorageDeltaPayload::encode, TerminalStorageDeltaPayload::decode);
 
     /**
-     * Backward-compatible constructor overload defaulting {@code miniJobs} to an empty list.
+     * Backward-compatible constructor overload defaulting {@code miniJobs} to an empty list
+     * and live latched bandwidth metrics from {@code currentBwSubUnits}/{@code maxBwSubUnits}.
      */
     public TerminalStorageDeltaPayload(
             TerminalHeaderSnapshot header,
@@ -53,6 +60,26 @@ public record TerminalStorageDeltaPayload(
     ) {
         this(header, entries, itemUsed, itemCapacity, fluidUsed, fluidCapacity,
                 currentBwSubUnits, maxBwSubUnits, recentJobs, List.of());
+    }
+
+    /**
+     * Backward-compatible 10-argument constructor overload defaulting latched bandwidth metrics.
+     */
+    public TerminalStorageDeltaPayload(
+            TerminalHeaderSnapshot header,
+            List<StorageEntryView> entries,
+            long itemUsed,
+            long itemCapacity,
+            long fluidUsed,
+            long fluidCapacity,
+            long currentBwSubUnits,
+            long maxBwSubUnits,
+            List<RecentJobSummary> recentJobs,
+            List<MiniJobEntry> miniJobs
+    ) {
+        this(header, entries, itemUsed, itemCapacity, fluidUsed, fluidCapacity,
+                currentBwSubUnits, maxBwSubUnits, recentJobs, miniJobs,
+                0L, 0L, currentBwSubUnits, maxBwSubUnits, 0L, 0L);
     }
 
     public record StorageEntryView(
@@ -168,6 +195,12 @@ public record TerminalStorageDeltaPayload(
         for (MiniJobEntry m : p.miniJobs) {
             MiniJobEntry.encode(buf, m);
         }
+        ByteBufCodecs.VAR_LONG.encode(buf, p.ingressBwSubUnitsPerTick);
+        ByteBufCodecs.VAR_LONG.encode(buf, p.egressBwSubUnitsPerTick);
+        ByteBufCodecs.VAR_LONG.encode(buf, p.totalBwSubUnitsPerTick);
+        ByteBufCodecs.VAR_LONG.encode(buf, p.maxBwSubUnitsPerTick);
+        ByteBufCodecs.VAR_LONG.encode(buf, p.driveBwUsedSubUnitsPerTick);
+        ByteBufCodecs.VAR_LONG.encode(buf, p.driveBwCapacitySubUnitsPerTick);
     }
 
     private static TerminalStorageDeltaPayload decode(RegistryFriendlyByteBuf buf) {
@@ -193,8 +226,15 @@ public record TerminalStorageDeltaPayload(
         for (int i = 0; i < miniCount; i++) {
             miniJobs.add(MiniJobEntry.decode(buf));
         }
+        long inBw = ByteBufCodecs.VAR_LONG.decode(buf);
+        long outBw = ByteBufCodecs.VAR_LONG.decode(buf);
+        long totalBw = ByteBufCodecs.VAR_LONG.decode(buf);
+        long maxBwPerTick = ByteBufCodecs.VAR_LONG.decode(buf);
+        long driveBwUsed = ByteBufCodecs.VAR_LONG.decode(buf);
+        long driveBwCap = ByteBufCodecs.VAR_LONG.decode(buf);
         return new TerminalStorageDeltaPayload(
-                header, entries, itemUsed, itemCap, fluidUsed, fluidCap, curBw, maxBw, jobs, miniJobs
+                header, entries, itemUsed, itemCap, fluidUsed, fluidCap, curBw, maxBw, jobs, miniJobs,
+                inBw, outBw, totalBw, maxBwPerTick, driveBwUsed, driveBwCap
         );
     }
 

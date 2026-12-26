@@ -2,6 +2,7 @@ package de.mts.beyondstorage.neoforge.network.terminal;
 
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -26,6 +27,7 @@ public record TerminalTopologyDeltaPayload(
         int accessPointCount,
         int extractorCount,
         int researchBayCount,
+        int serverBenchCount,
         long currentBwSubUnits,
         long maxBwSubUnits,
         long feDemandPerTick,
@@ -35,7 +37,14 @@ public record TerminalTopologyDeltaPayload(
         long autonomyTicks,
         List<RackHealthView> racks,
         List<SubnetView> subnets,
-        boolean creativePowered
+        boolean creativePowered,
+        long ingressBwSubUnitsPerTick,
+        long egressBwSubUnitsPerTick,
+        long totalBwSubUnitsPerTick,
+        long maxBwSubUnitsPerTick,
+        long driveBwUsedSubUnitsPerTick,
+        long driveBwCapacitySubUnitsPerTick,
+        List<ServerUtilizationView> servers
 ) implements CustomPacketPayload {
     public TerminalTopologyDeltaPayload(
             TerminalHeaderSnapshot header,
@@ -66,14 +75,60 @@ public record TerminalTopologyDeltaPayload(
         );
     }
 
+    public TerminalTopologyDeltaPayload(
+            TerminalHeaderSnapshot header,
+            int portsUsed,
+            int portsProvided,
+            int rackLinkPorts,
+            int serverPorts,
+            int gateCount,
+            int terminalCount,
+            int accessPointCount,
+            int extractorCount,
+            int researchBayCount,
+            long currentBwSubUnits,
+            long maxBwSubUnits,
+            long feDemandPerTick,
+            long storedFe,
+            long upsCapacityFe,
+            boolean upsDischarging,
+            long autonomyTicks,
+            List<RackHealthView> racks,
+            List<SubnetView> subnets,
+            boolean creativePowered
+    ) {
+        this(
+                header, portsUsed, portsProvided, rackLinkPorts, serverPorts,
+                gateCount, terminalCount, accessPointCount, extractorCount, researchBayCount, 0,
+                currentBwSubUnits, maxBwSubUnits, feDemandPerTick, storedFe, upsCapacityFe,
+                upsDischarging, autonomyTicks, racks, subnets, creativePowered,
+                0L, 0L, currentBwSubUnits, maxBwSubUnits, 0L, 0L, List.of()
+        );
+    }
+
     public static final int MAX_RACKS = 256;
     public static final int MAX_SUBNETS = 128;
+    public static final int MAX_SERVERS = 512;
 
     public static final CustomPacketPayload.Type<TerminalTopologyDeltaPayload> TYPE =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "terminal_topology_delta"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, TerminalTopologyDeltaPayload> STREAM_CODEC =
             StreamCodec.of(TerminalTopologyDeltaPayload::encode, TerminalTopologyDeltaPayload::decode);
+
+    /**
+     * Returns the exact sum of all port breakdown components in this payload.
+     */
+    public int sumPortBreakdown() {
+        return this.rackLinkPorts
+                + this.serverPorts
+                + this.gateCount
+                + this.terminalCount
+                + this.accessPointCount
+                + this.extractorCount
+                + this.researchBayCount
+                + this.serverBenchCount;
+    }
 
     public record RackHealthView(
             long rackId,
@@ -193,6 +248,98 @@ public record TerminalTopologyDeltaPayload(
         }
     }
 
+    public record ServerUtilizationView(
+            long moduleId,
+            long rackId,
+            BlockPos rackPos,
+            Direction rackFacing,
+            byte baseU,
+            byte heightU,
+            String label,
+            byte frontVariant,
+            long driveBwUsedSubUnits,
+            long driveBwCapSubUnits,
+            long storageUsed,
+            long storageCap,
+            int currentHeatHu,
+            int maxHeatHu
+    ) {
+        public ServerUtilizationView {
+            rackFacing = (rackFacing == null) ? Direction.NORTH : rackFacing;
+            label = (label == null) ? "" : label;
+        }
+
+        public double driveBwUtilizationRatio() {
+            return (this.driveBwCapSubUnits > 0L)
+                    ? ((double) this.driveBwUsedSubUnits / (double) this.driveBwCapSubUnits)
+                    : 0.0;
+        }
+
+        public double storageFillRatio() {
+            return (this.storageCap > 0L)
+                    ? ((double) this.storageUsed / (double) this.storageCap)
+                    : 0.0;
+        }
+
+        public static void encode(RegistryFriendlyByteBuf buf, ServerUtilizationView s) {
+            ByteBufCodecs.VAR_LONG.encode(buf, s.moduleId);
+            ByteBufCodecs.VAR_LONG.encode(buf, s.rackId);
+            BlockPos.STREAM_CODEC.encode(buf, s.rackPos);
+            buf.writeByte(s.rackFacing.get3DDataValue());
+            buf.writeByte(s.baseU);
+            buf.writeByte(s.heightU);
+            ByteBufCodecs.STRING_UTF8.encode(buf, s.label);
+            buf.writeByte(s.frontVariant);
+            ByteBufCodecs.VAR_LONG.encode(buf, s.driveBwUsedSubUnits);
+            ByteBufCodecs.VAR_LONG.encode(buf, s.driveBwCapSubUnits);
+            ByteBufCodecs.VAR_LONG.encode(buf, s.storageUsed);
+            ByteBufCodecs.VAR_LONG.encode(buf, s.storageCap);
+            ByteBufCodecs.VAR_INT.encode(buf, s.currentHeatHu);
+            ByteBufCodecs.VAR_INT.encode(buf, s.maxHeatHu);
+        }
+
+        public static ServerUtilizationView decode(RegistryFriendlyByteBuf buf) {
+            long moduleId = ByteBufCodecs.VAR_LONG.decode(buf);
+            long rackId = ByteBufCodecs.VAR_LONG.decode(buf);
+            BlockPos rackPos = BlockPos.STREAM_CODEC.decode(buf);
+            Direction rackFacing = Direction.from3DDataValue(buf.readUnsignedByte() % 6);
+            byte baseU = buf.readByte();
+            byte heightU = buf.readByte();
+            String label = ByteBufCodecs.STRING_UTF8.decode(buf);
+            byte frontVariant = buf.readByte();
+            long driveBwUsed = ByteBufCodecs.VAR_LONG.decode(buf);
+            long driveBwCap = ByteBufCodecs.VAR_LONG.decode(buf);
+            long storageUsed = ByteBufCodecs.VAR_LONG.decode(buf);
+            long storageCap = ByteBufCodecs.VAR_LONG.decode(buf);
+            int curHeat = ByteBufCodecs.VAR_INT.decode(buf);
+            int maxHeat = ByteBufCodecs.VAR_INT.decode(buf);
+            return new ServerUtilizationView(
+                    moduleId, rackId, rackPos, rackFacing, baseU, heightU,
+                    label, frontVariant, driveBwUsed, driveBwCap, storageUsed, storageCap, curHeat, maxHeat
+            );
+        }
+    }
+
+    public static Comparator<ServerUtilizationView> serverUtilizationComparator() {
+        return Comparator.comparingDouble(ServerUtilizationView::driveBwUtilizationRatio).reversed()
+                .thenComparing(Comparator.comparingDouble(ServerUtilizationView::storageFillRatio).reversed())
+                .thenComparing(Comparator.comparingInt(ServerUtilizationView::currentHeatHu).reversed())
+                .thenComparingLong(ServerUtilizationView::rackId)
+                .thenComparingInt(s -> Byte.toUnsignedInt(s.baseU()));
+    }
+
+    public static List<ServerUtilizationView> sortServersByUtilization(List<ServerUtilizationView> servers) {
+        if (servers == null || servers.isEmpty()) {
+            return List.of();
+        }
+        if (servers.size() == 1) {
+            return List.copyOf(servers);
+        }
+        List<ServerUtilizationView> sorted = new ArrayList<>(servers);
+        sorted.sort(serverUtilizationComparator());
+        return List.copyOf(sorted);
+    }
+
     public static Comparator<RackHealthView> urgencyComparator(boolean networkPowered) {
         return Comparator.comparingInt((RackHealthView r) -> r.urgencyTier(networkPowered))
                 .thenComparingDouble(RackHealthView::efficiency)
@@ -213,6 +360,9 @@ public record TerminalTopologyDeltaPayload(
     public TerminalTopologyDeltaPayload {
         racks = (racks.size() > MAX_RACKS) ? List.copyOf(racks.subList(0, MAX_RACKS)) : List.copyOf(racks);
         subnets = (subnets.size() > MAX_SUBNETS) ? List.copyOf(subnets.subList(0, MAX_SUBNETS)) : List.copyOf(subnets);
+        servers = (servers == null)
+                ? List.of()
+                : ((servers.size() > MAX_SERVERS) ? List.copyOf(servers.subList(0, MAX_SERVERS)) : List.copyOf(servers));
     }
 
     private static void encode(RegistryFriendlyByteBuf buf, TerminalTopologyDeltaPayload p) {
@@ -226,6 +376,7 @@ public record TerminalTopologyDeltaPayload(
         ByteBufCodecs.VAR_INT.encode(buf, p.accessPointCount);
         ByteBufCodecs.VAR_INT.encode(buf, p.extractorCount);
         ByteBufCodecs.VAR_INT.encode(buf, p.researchBayCount);
+        ByteBufCodecs.VAR_INT.encode(buf, p.serverBenchCount);
         ByteBufCodecs.VAR_LONG.encode(buf, p.currentBwSubUnits);
         ByteBufCodecs.VAR_LONG.encode(buf, p.maxBwSubUnits);
         ByteBufCodecs.VAR_LONG.encode(buf, p.feDemandPerTick);
@@ -242,6 +393,16 @@ public record TerminalTopologyDeltaPayload(
             SubnetView.encode(buf, s);
         }
         buf.writeBoolean(p.creativePowered);
+        ByteBufCodecs.VAR_LONG.encode(buf, p.ingressBwSubUnitsPerTick);
+        ByteBufCodecs.VAR_LONG.encode(buf, p.egressBwSubUnitsPerTick);
+        ByteBufCodecs.VAR_LONG.encode(buf, p.totalBwSubUnitsPerTick);
+        ByteBufCodecs.VAR_LONG.encode(buf, p.maxBwSubUnitsPerTick);
+        ByteBufCodecs.VAR_LONG.encode(buf, p.driveBwUsedSubUnitsPerTick);
+        ByteBufCodecs.VAR_LONG.encode(buf, p.driveBwCapacitySubUnitsPerTick);
+        ByteBufCodecs.VAR_INT.encode(buf, p.servers.size());
+        for (ServerUtilizationView sv : p.servers) {
+            ServerUtilizationView.encode(buf, sv);
+        }
     }
 
     private static TerminalTopologyDeltaPayload decode(RegistryFriendlyByteBuf buf) {
@@ -255,6 +416,7 @@ public record TerminalTopologyDeltaPayload(
         int apCount = ByteBufCodecs.VAR_INT.decode(buf);
         int extCount = ByteBufCodecs.VAR_INT.decode(buf);
         int resCount = ByteBufCodecs.VAR_INT.decode(buf);
+        int benchCount = ByteBufCodecs.VAR_INT.decode(buf);
         long curBw = ByteBufCodecs.VAR_LONG.decode(buf);
         long maxBw = ByteBufCodecs.VAR_LONG.decode(buf);
         long feDemand = ByteBufCodecs.VAR_LONG.decode(buf);
@@ -273,11 +435,23 @@ public record TerminalTopologyDeltaPayload(
             subnets.add(SubnetView.decode(buf));
         }
         boolean creativePowered = buf.readBoolean();
+        long inBw = ByteBufCodecs.VAR_LONG.decode(buf);
+        long outBw = ByteBufCodecs.VAR_LONG.decode(buf);
+        long totalBw = ByteBufCodecs.VAR_LONG.decode(buf);
+        long maxBwPerTick = ByteBufCodecs.VAR_LONG.decode(buf);
+        long driveBwUsed = ByteBufCodecs.VAR_LONG.decode(buf);
+        long driveBwCap = ByteBufCodecs.VAR_LONG.decode(buf);
+        int serverCount = Math.clamp(ByteBufCodecs.VAR_INT.decode(buf), 0, MAX_SERVERS);
+        List<ServerUtilizationView> servers = new ArrayList<>(serverCount);
+        for (int i = 0; i < serverCount; i++) {
+            servers.add(ServerUtilizationView.decode(buf));
+        }
         return new TerminalTopologyDeltaPayload(
                 header, portsUsed, portsProvided, rackLink, serverPorts,
-                gateCount, termCount, apCount, extCount, resCount,
+                gateCount, termCount, apCount, extCount, resCount, benchCount,
                 curBw, maxBw, feDemand, storedFe, upsCap, upsDischarging, autonomy,
-                racks, subnets, creativePowered
+                racks, subnets, creativePowered,
+                inBw, outBw, totalBw, maxBwPerTick, driveBwUsed, driveBwCap, servers
         );
     }
 

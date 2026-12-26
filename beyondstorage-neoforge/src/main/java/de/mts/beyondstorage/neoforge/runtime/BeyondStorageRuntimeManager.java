@@ -661,6 +661,7 @@ public final class BeyondStorageRuntimeManager {
         int nodeIndex;
         boolean finalRootNode;
         RecipeEntry entry;
+        CompiledCraftingPlan plan;
         try {
             ManagedNetwork managed = this.topology.getNetwork(networkId);
             if (managed == null) {
@@ -672,14 +673,14 @@ public final class BeyondStorageRuntimeManager {
             if (slot == null || entry == null) {
                 return;
             }
-            CompiledCraftingPlan plan = slot.getPlan();
+            plan = slot.getPlan();
             nodeIndex = slot.getCurrentNodeIndex();
             finalRootNode = (plan != null && nodeIndex == plan.getNodeCount() - 1);
         } finally {
             this.simulationLock.unlock();
         }
         this.externalCraftingDispatchManager.enqueueDispatch(
-                networkId, jobId, gateId, (int) recipeId, batches, nodeIndex, finalRootNode, entry
+                networkId, jobId, gateId, (int) recipeId, batches, nodeIndex, finalRootNode, entry, plan
         );
     }
 
@@ -872,7 +873,7 @@ public final class BeyondStorageRuntimeManager {
                     int extracted = itemHandler.extract(i, res, toPull, tx);
                     if (extracted > 0) {
                         long inserted = pool.insertThrottled(key, extracted, false);
-                        if (inserted == extracted && bw.tryConsumeExact(extracted * (long) CoreConstants.ITEM_BANDWIDTH_UNITS)) {
+                        if (inserted == extracted && bw.tryConsumeExact(extracted * (long) CoreConstants.ITEM_BANDWIDTH_UNITS, BandwidthPool.DIR_INGRESS)) {
                             tx.commit();
                             remainingItems -= extracted;
                             movedAny = true;
@@ -910,7 +911,7 @@ public final class BeyondStorageRuntimeManager {
                     int extracted = fluidHandler.extract(i, res, toPull, tx);
                     if (extracted > 0) {
                         long inserted = pool.insertThrottled(key, extracted, false);
-                        if (inserted == extracted && bw.tryConsumeExact(extracted)) {
+                        if (inserted == extracted && bw.tryConsumeExact(extracted, BandwidthPool.DIR_INGRESS)) {
                             tx.commit();
                             remainingMb -= extracted;
                             movedAny = true;
@@ -963,7 +964,7 @@ public final class BeyondStorageRuntimeManager {
                 }
                 try (Transaction tx = Transaction.openRoot()) {
                     int accepted = itemHandler.insert(res, toPush, tx);
-                    if (accepted > 0 && bw.tryConsumeExact(accepted * (long) CoreConstants.ITEM_BANDWIDTH_UNITS)) {
+                    if (accepted > 0 && bw.tryConsumeExact(accepted * (long) CoreConstants.ITEM_BANDWIDTH_UNITS, BandwidthPool.DIR_EGRESS)) {
                         pool.extractThrottled(key, accepted, false);
                         tx.commit();
                         remainingItems -= accepted;
@@ -996,7 +997,7 @@ public final class BeyondStorageRuntimeManager {
                 }
                 try (Transaction tx = Transaction.openRoot()) {
                     int accepted = fluidHandler.insert(res, toPush, tx);
-                    if (accepted > 0 && bw.tryConsumeExact(accepted)) {
+                    if (accepted > 0 && bw.tryConsumeExact(accepted, BandwidthPool.DIR_EGRESS)) {
                         pool.extractThrottled(key, accepted, false);
                         tx.commit();
                         remainingMb -= accepted;
@@ -1088,7 +1089,8 @@ public final class BeyondStorageRuntimeManager {
             long space = dst.insert(key, avail, true);
             if (space > 0L) {
                 long cost = space * (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
-                if (srcBw.tryConsumeExact(cost) && dstBw.tryConsumeExact(cost)) {
+                if (srcBw.tryConsumeExact(cost, BandwidthPool.DIR_EGRESS)
+                        && dstBw.tryConsumeExact(cost, BandwidthPool.DIR_INGRESS)) {
                     src.extract(key, space, false);
                     dst.insert(key, space, false);
                     effBw -= cost;
@@ -1111,7 +1113,9 @@ public final class BeyondStorageRuntimeManager {
             }
             long avail = src.extract(key, Math.min(MAX_FLUID_TRANSFER_MB_PER_PASS, effBw), true);
             long space = dst.insert(key, avail, true);
-            if (space > 0L && srcBw.tryConsumeExact(space) && dstBw.tryConsumeExact(space)) {
+            if (space > 0L
+                    && srcBw.tryConsumeExact(space, BandwidthPool.DIR_EGRESS)
+                    && dstBw.tryConsumeExact(space, BandwidthPool.DIR_INGRESS)) {
                 src.extract(key, space, false);
                 dst.insert(key, space, false);
                 effBw -= space;
@@ -1819,7 +1823,7 @@ public final class BeyondStorageRuntimeManager {
             if (fit <= 0L) {
                 return 0;
             }
-            if (!bw.tryConsumeExact(fit * (long) CoreConstants.ITEM_BANDWIDTH_UNITS)) {
+            if (!bw.tryConsumeExact(fit * (long) CoreConstants.ITEM_BANDWIDTH_UNITS, BandwidthPool.DIR_INGRESS)) {
                 return 0;
             }
             long actual = state.getStoragePool().insertThrottled(key, fit, false);
@@ -1990,16 +1994,19 @@ public final class BeyondStorageRuntimeManager {
             boolean powered = power.isPowered();
 
             int occupiedMask = rack.getOccupiedMask();
-            int totalPortsUsed = state.getTotalPortsUsed();
-            int totalPortsProvided = state.getTotalPortsProvided();
+            NetworkTopologyService.PortBreakdown portBreakdown = topo.computePortBreakdown(managed);
+            int totalPortsUsed = portBreakdown.portsUsed();
+            int totalPortsProvided = portBreakdown.portsProvided();
             boolean hasPortDeficit = totalPortsUsed > totalPortsProvided;
 
-            int rackLinkPorts = state.getRackLinkPorts();
-            int externalNodePorts = state.getGateCount()
-                    + state.getTerminalCount()
-                    + state.getAccessPointCount()
-                    + state.getExtractorCount();
-            int serverPorts = Math.max(0, totalPortsUsed - rackLinkPorts - externalNodePorts);
+            int rackLinkPorts = portBreakdown.rackLinkPorts();
+            int serverPorts = portBreakdown.serverPorts();
+            int externalNodePorts = portBreakdown.gateCount()
+                    + portBreakdown.terminalCount()
+                    + portBreakdown.accessPointCount()
+                    + portBreakdown.extractorCount()
+                    + portBreakdown.researchBayCount()
+                    + portBreakdown.serverBenchCount();
 
             int idleHeat = rack.getIdleHeatHu(pool);
             int maxHeat = rack.getMaxHeatHu(pool);
@@ -2054,7 +2061,7 @@ public final class BeyondStorageRuntimeManager {
                     serverPorts,
                     externalNodePorts,
                     state.getTotalBwPerTick(),
-                    state.getBandwidthPool().getUsedSubUnits(),
+                    state.getBandwidthPool().getEffectiveDisplayedSubUnits(),
                     feDemand,
                     power.getLastNetDeltaFe(),
                     totalUpsStored,
@@ -2194,7 +2201,7 @@ public final class BeyondStorageRuntimeManager {
                 return 0L;
             }
             long cost = fit * (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
-            if (!bw.tryConsumeExact(cost)) {
+            if (!bw.tryConsumeExact(cost, BandwidthPool.DIR_INGRESS)) {
                 return 0L;
             }
             return state.getStoragePool().insertThrottled(key, fit, false);
@@ -2235,7 +2242,7 @@ public final class BeyondStorageRuntimeManager {
             if (fit < fluidStack.getAmount()) {
                 return 0L;
             }
-            if (!bw.tryConsumeExact(fit)) {
+            if (!bw.tryConsumeExact(fit, BandwidthPool.DIR_INGRESS)) {
                 return 0L;
             }
             return state.getStoragePool().insertThrottled(key, fit, false);
@@ -2293,7 +2300,7 @@ public final class BeyondStorageRuntimeManager {
             long totalTaken = 0L;
             if (localTaken > 0L) {
                 long cost = localTaken * (long) CoreConstants.ITEM_BANDWIDTH_UNITS;
-                if (bw.tryConsumeExact(cost)) {
+                if (bw.tryConsumeExact(cost, BandwidthPool.DIR_EGRESS)) {
                     totalTaken = pool.extractThrottled(resourceKey, localTaken, false);
                 }
             }
@@ -2374,7 +2381,7 @@ public final class BeyondStorageRuntimeManager {
             if (pool.extractThrottled(resourceKey, 1_000L, true) < 1_000L) {
                 return Boolean.FALSE;
             }
-            if (!bw.tryConsumeExact(1_000L)) {
+            if (!bw.tryConsumeExact(1_000L, BandwidthPool.DIR_EGRESS)) {
                 return Boolean.FALSE;
             }
             return pool.extractThrottled(resourceKey, 1_000L, false) == 1_000L;
@@ -3010,6 +3017,14 @@ public final class BeyondStorageRuntimeManager {
                 ));
             }
 
+            BandwidthPool bwPool = state.getBandwidthPool();
+            long effTotalBw = bwPool.getEffectiveDisplayedSubUnits();
+            long effInBw = bwPool.getEffectiveDisplayedIngressSubUnits();
+            long effOutBw = bwPool.getEffectiveDisplayedEgressSubUnits();
+            long maxBwCap = bwPool.getCapacitySubUnits();
+            long driveBwUsed = pool.getTotalDriveBwEffectiveSubUnitsPerTick();
+            long driveBwCap = pool.getTotalDriveBwCapacitySubUnits();
+
             return new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload(
                     header,
                     entries,
@@ -3017,10 +3032,16 @@ public final class BeyondStorageRuntimeManager {
                     pool.getTotalCapacity(ResourceKind.ITEM),
                     pool.getTotalUsed(ResourceKind.FLUID),
                     pool.getTotalCapacity(ResourceKind.FLUID),
-                    state.getBandwidthPool().getUsedSubUnits(),
-                    state.getBandwidthPool().getCapacitySubUnits(),
+                    effTotalBw,
+                    maxBwCap,
                     recent,
-                    miniJobs
+                    miniJobs,
+                    effInBw,
+                    effOutBw,
+                    effTotalBw,
+                    maxBwCap,
+                    driveBwUsed,
+                    driveBwCap
             );
         });
         return (payload != null) ? payload : new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload(
@@ -3040,7 +3061,7 @@ public final class BeyondStorageRuntimeManager {
             var header = buildTerminalHeader(managed, wireless, apDist, apRange);
             if (managed == null) {
                 return new de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload(
-                        header, 0, 0, 0, 0, 0, 0, 0L, 0L, 0L, 0L, false, 0, 1, 0L, 0L, 0L, List.of(), List.of()
+                        header, 0, 0, 0, 0, 0, 0, 0L, 0L, 0L, 0L, false, 0, 1, 0L, 0L, 0L, List.of(), List.of(), List.of()
                 );
             }
             NetworkState state = managed.getState();
@@ -3095,6 +3116,24 @@ public final class BeyondStorageRuntimeManager {
                 ));
             }
 
+            int recentCount = Math.min(
+                    jobsMgr.getRecentJobCount(),
+                    de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload.MAX_RECENT_JOBS
+            );
+            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload.RecentJobView> recentViews =
+                    new ArrayList<>(recentCount);
+            for (int i = 0; i < recentCount; i++) {
+                long targetKey = jobsMgr.getRecentTargetKeyAt(i);
+                recentViews.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload.RecentJobView(
+                        jobsMgr.getRecentJobIdAt(i),
+                        resolveResourceIdentifier(targetKey),
+                        ResourceKey.kindOf(targetKey),
+                        jobsMgr.getRecentTargetAmountAt(i),
+                        jobsMgr.getRecentFinalStatusAt(i),
+                        jobsMgr.getRecentElapsedTicksAt(i)
+                ));
+            }
+
             return new de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload(
                     header,
                     compute.getAllocatedHighClockCores(),
@@ -3114,13 +3153,38 @@ public final class BeyondStorageRuntimeManager {
                     compute.getTotalGpuGcuPerSec(),
                     compute.getTotalGpuMaxGraphNodes(),
                     activeJobs,
-                    pinnedViews
+                    pinnedViews,
+                    recentViews
             );
         });
         return (payload != null) ? payload : new de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload(
                 new de.mts.beyondstorage.neoforge.network.terminal.TerminalHeaderSnapshot(0L, false, false, false, false, wireless, apDist, apRange, 0L),
-                0, 0, 0, 0, 0, 0, 0L, 0L, 0L, 0L, false, 0, 1, 0L, 0L, 0L, List.of(), List.of()
+                0, 0, 0, 0, 0, 0, 0L, 0L, 0L, 0L, false, 0, 1, 0L, 0L, 0L, List.of(), List.of(), List.of()
         );
+    }
+
+    public static String formatServerUtilizationLabel(byte frontVariant, int heightU, boolean pulloutCapable) {
+        if (pulloutCapable) {
+            return heightU + "U Storage Cluster";
+        }
+        return switch (frontVariant) {
+            case ServerFrontVariant.STORAGE -> heightU + "U Storage Server";
+            case ServerFrontVariant.COMPUTE -> heightU + "U Compute Server";
+            case ServerFrontVariant.GPU -> heightU + "U GPU Server";
+            case ServerFrontVariant.SXM -> heightU + "U SXM GPU Server";
+            case ServerFrontVariant.BLADE -> heightU + "U Blade Chassis";
+            default -> heightU + "U Server";
+        };
+    }
+
+    public static String formatUnboundMachineSourceLabel(@Nullable Identifier stationId, short kernelId) {
+        if (stationId != null) {
+            return ResearchStationBridge.formatDisplayName(stationId) + " (No Gate)";
+        }
+        if (kernelId > 0) {
+            return "Kernel #" + kernelId + " (No Gate)";
+        }
+        return "No Gate";
     }
 
     public de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload buildTerminalTopologyDelta(
@@ -3142,23 +3206,32 @@ public final class BeyondStorageRuntimeManager {
             PowerGridState power = state.getPowerGrid();
             boolean powered = power.isPowered();
 
-            int portsUsed = state.getTotalPortsUsed();
-            int portsProvided = state.getTotalPortsProvided();
-            int rackLinkPorts = state.getRackLinkPorts();
-            int gateCount = state.getGateCount();
-            int terminalCount = state.getTerminalCount();
-            int apCount = state.getAccessPointCount();
-            int extractorCount = state.getExtractorCount();
-            int researchBayCount = state.getResearchBayCount();
-            int serverPorts = Math.max(0, portsUsed - rackLinkPorts - gateCount - terminalCount - apCount - extractorCount - researchBayCount);
+            NetworkTopologyService.PortBreakdown pb = topo.computePortBreakdown(managed);
             long feDemand = state.getTotalFeDemand();
 
             List<de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.RackHealthView> racks =
                     new ArrayList<>(state.getRackCount());
+            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.ServerUtilizationView> servers =
+                    new ArrayList<>();
+
             for (int i = 0; i < state.getRackCount(); i++) {
                 RackState rack = state.getRackAt(i);
                 NodePos rPos = topo.getRackPos(rack.getRackId());
                 BlockPos bp = (rPos != null) ? rPos.toBlockPos() : BlockPos.ZERO;
+                Direction rackFacing = (rPos != null) ? this.worldAccess.getRackFacing(rPos) : null;
+                if (rackFacing == null) {
+                    rackFacing = Direction.NORTH;
+                }
+
+                ServerRackBlockEntity loadedRackBe = null;
+                if (rPos != null && this.server.isSameThread()) {
+                    ServerLevel rLevel = this.server.getLevel(rPos.toDimensionKey());
+                    if (rLevel != null && rLevel.isLoaded(bp)
+                            && rLevel.getBlockEntity(bp) instanceof ServerRackBlockEntity rbe) {
+                        loadedRackBe = rbe;
+                    }
+                }
+
                 int idleHeat = rack.getIdleHeatHu(pool);
                 int maxHeat = rack.getMaxHeatHu(pool);
                 int currentHeat = rack.getCurrentHeatHu(pool, rack.getExtraComputeHeatHu());
@@ -3180,8 +3253,65 @@ public final class BeyondStorageRuntimeManager {
                         rack.hasCoolingTower(),
                         activeTower
                 ));
+
+                for (int baseU = 0; baseU < CoreConstants.RACK_UNITS; baseU++) {
+                    RackModuleSpec mod = rack.getModuleAtBaseU(baseU);
+                    if (mod == null || mod.getKind() != RackModuleKind.SERVER) {
+                        continue;
+                    }
+                    long moduleId = mod.getModuleId();
+                    long srvBwUsed = pool.getServerDriveBwEffectiveSubUnitsPerTick(moduleId);
+                    long srvBwCap = pool.getServerDriveBwCapacitySubUnits(moduleId);
+                    if (srvBwCap <= 0L && mod.getMaxStorageBwUnitsPerTick() > 0L) {
+                        srvBwCap = !powered ? 0L : (long) Math.floor((double) mod.getMaxStorageBwUnitsPerTick() * eff);
+                    }
+                    long srvStorageUsed = pool.getServerStorageUsed(moduleId);
+                    long srvStorageCap = pool.getServerStorageCapacity(moduleId);
+
+                    int srvCurHeat = powered ? mod.getIdleHeatHu() : 0;
+                    int srvMaxHeat = mod.getMaxHeatHu();
+                    for (long pid : mod.getPartitionIds()) {
+                        StoragePartition part = pool.getPartition(pid);
+                        if (part != null) {
+                            if (powered) {
+                                srvCurHeat += part.getCurrentHeatHu();
+                            }
+                            srvMaxHeat += part.getMaxHeatHu();
+                        }
+                    }
+
+                    String label = null;
+                    if (loadedRackBe != null) {
+                        ItemStack modStack = loadedRackBe.peekModuleAt(baseU);
+                        if (!modStack.isEmpty()) {
+                            label = trimText(modStack.getHoverName().getString(), 28);
+                        }
+                    }
+                    if (label == null || label.isEmpty()) {
+                        label = formatServerUtilizationLabel(mod.getFrontVariant(), mod.getHeightU(), mod.isPulloutCapable());
+                    }
+
+                    servers.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.ServerUtilizationView(
+                            moduleId,
+                            rack.getRackId(),
+                            bp,
+                            rackFacing,
+                            (byte) baseU,
+                            (byte) mod.getHeightU(),
+                            label,
+                            mod.getFrontVariant(),
+                            srvBwUsed,
+                            srvBwCap,
+                            srvStorageUsed,
+                            srvStorageCap,
+                            srvCurHeat,
+                            srvMaxHeat
+                    ));
+                }
             }
             racks = de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.sortByUrgency(racks, powered);
+            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.ServerUtilizationView> sortedServers =
+                    de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.sortServersByUtilization(servers);
 
             List<de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload.SubnetView> subnets =
                     new ArrayList<>(state.getRouterLinkCount());
@@ -3205,19 +3335,28 @@ public final class BeyondStorageRuntimeManager {
                 ));
             }
 
+            BandwidthPool bwPool = state.getBandwidthPool();
+            long effTotalBw = bwPool.getEffectiveDisplayedSubUnits();
+            long effInBw = bwPool.getEffectiveDisplayedIngressSubUnits();
+            long effOutBw = bwPool.getEffectiveDisplayedEgressSubUnits();
+            long maxBwCap = bwPool.getCapacitySubUnits();
+            long driveBwUsed = pool.getTotalDriveBwEffectiveSubUnitsPerTick();
+            long driveBwCap = pool.getTotalDriveBwCapacitySubUnits();
+
             return new de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload(
                     header,
-                    portsUsed,
-                    portsProvided,
-                    rackLinkPorts,
-                    serverPorts,
-                    gateCount,
-                    terminalCount,
-                    apCount,
-                    extractorCount,
-                    researchBayCount,
-                    state.getBandwidthPool().getUsedSubUnits(),
-                    state.getBandwidthPool().getCapacitySubUnits(),
+                    pb.portsUsed(),
+                    pb.portsProvided(),
+                    pb.rackLinkPorts(),
+                    pb.serverPorts(),
+                    pb.gateCount(),
+                    pb.terminalCount(),
+                    pb.accessPointCount(),
+                    pb.extractorCount(),
+                    pb.researchBayCount(),
+                    pb.serverBenchCount(),
+                    effTotalBw,
+                    maxBwCap,
                     feDemand,
                     power.getStoredFe(),
                     state.getTotalUpsCapacityFe(),
@@ -3225,7 +3364,14 @@ public final class BeyondStorageRuntimeManager {
                     power.getAutonomyTicks(feDemand),
                     racks,
                     subnets,
-                    power.isCreativePowered()
+                    power.isCreativePowered(),
+                    effInBw,
+                    effOutBw,
+                    effTotalBw,
+                    maxBwCap,
+                    driveBwUsed,
+                    driveBwCap,
+                    sortedServers
             );
         });
         return (payload != null) ? payload : new de.mts.beyondstorage.neoforge.network.terminal.TerminalTopologyDeltaPayload(
@@ -3284,7 +3430,7 @@ public final class BeyondStorageRuntimeManager {
                         );
                     }
                     Identifier stId = topo.getStationIdForKernel(entry.getKernelId());
-                    sourceLabel = (stId != null) ? stId.getPath() : ("Kernel #" + entry.getKernelId());
+                    sourceLabel = (stId != null) ? ResearchStationBridge.formatDisplayName(stId) : ("Kernel #" + entry.getKernelId());
                 } else {
                     execKind = de.mts.beyondstorage.core.crafting.NodeExecutionKind.EXTERNAL_GATE;
                     if (entry.getKernelId() > 0) {
@@ -3299,7 +3445,10 @@ public final class BeyondStorageRuntimeManager {
                     } else if (gateId > 0L) {
                         sourceLabel = "Gate #" + gateId;
                     } else {
-                        sourceLabel = "No Gate";
+                        Identifier stId = (entry.getKernelId() > 0)
+                                ? topo.getStationIdForKernel(entry.getKernelId())
+                                : null;
+                        sourceLabel = formatUnboundMachineSourceLabel(stId, entry.getKernelId());
                     }
                 }
                 views.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalRecipesDeltaPayload.RecipeView(

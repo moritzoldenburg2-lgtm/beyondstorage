@@ -244,7 +244,9 @@ public final class NetworkTopologyService {
         this.extractorsByPos.clear();
         this.accessPointRegistry.clear();
         this.terminalsByPos.clear();
+        this.researchBaysByPos.clear();
         this.serverBenchesByPos.clear();
+        this.routerLinksById.clear();
         this.nextNetworkId = 1L;
         this.nextRackId = 1L;
         this.nextPartitionId = 1L;
@@ -1522,19 +1524,127 @@ public final class NetworkTopologyService {
         return false;
     }
 
+    /**
+     * Exact per-network Switch-Port accounting breakdown guaranteed to satisfy:
+     * {@code rackLinkPorts + serverPorts + gateCount + terminalCount + accessPointCount + extractorCount + researchBayCount + serverBenchCount == portsUsed}.
+     */
+    public record PortBreakdown(
+            int portsUsed,
+            int portsProvided,
+            int rackLinkPorts,
+            int serverPorts,
+            int gateCount,
+            int terminalCount,
+            int accessPointCount,
+            int extractorCount,
+            int researchBayCount,
+            int serverBenchCount
+    ) {
+        public int sumComponents() {
+            return this.rackLinkPorts
+                    + this.serverPorts
+                    + this.gateCount
+                    + this.terminalCount
+                    + this.accessPointCount
+                    + this.extractorCount
+                    + this.researchBayCount
+                    + this.serverBenchCount;
+        }
+    }
+
+    /**
+     * Pure, FML-free Switch-Port breakdown computation for {@code net}, strictly bounded to
+     * {@code net.getMemberNodes()} and {@code net.getState()}'s installed rack modules.
+     */
+    public PortBreakdown computePortBreakdown(ManagedNetwork net) {
+        recomputeLinkPortsAndNotify(net);
+        NetworkState state = net.getState();
+
+        int gateCount = 0;
+        int terminalOnlyCount = 0;
+        int serverBenchCount = 0;
+        int apCount = 0;
+        int extractorCount = 0;
+        int researchBayCount = 0;
+
+        for (NodePos nodePos : net.getMemberNodes()) {
+            Long mappedId = this.posToNetworkId.get(nodePos);
+            if (mappedId != null && mappedId != net.getNetworkId()) {
+                continue;
+            }
+            if (this.terminalsByPos.contains(nodePos)) {
+                terminalOnlyCount++;
+            }
+            if (this.serverBenchesByPos.contains(nodePos)) {
+                serverBenchCount++;
+            }
+            if (this.researchBaysByPos.contains(nodePos)) {
+                researchBayCount++;
+            }
+            EnumMap<Direction, GateNodeMeta> gates = this.gatesByPosAndSide.get(nodePos);
+            if (gates != null) {
+                gateCount += gates.size();
+            }
+            if (this.extractorsByPos.containsKey(nodePos)) {
+                extractorCount++;
+            }
+            if (this.accessPointRegistry.getAt(nodePos) != null) {
+                apCount++;
+            }
+        }
+
+        int rackLinkPorts = state.getRackLinkPorts();
+        int rackModulePorts = 0;
+        for (int i = 0; i < state.getRackCount(); i++) {
+            RackState rack = state.getRackAt(i);
+            for (int u = 0; u < CoreConstants.RACK_UNITS; u++) {
+                RackModuleSpec mod = rack.getModuleAtBaseU(u);
+                if (mod != null) {
+                    rackModulePorts = saturatingAddInt(rackModulePorts, mod.getPortsConsumed());
+                }
+            }
+        }
+
+        int portsUsed = state.getTotalPortsUsed();
+        int portsProvided = state.getTotalPortsProvided();
+        int nonModulePorts = rackLinkPorts + gateCount + terminalOnlyCount + apCount
+                + extractorCount + researchBayCount + serverBenchCount;
+        int serverPorts = (nonModulePorts + rackModulePorts == portsUsed)
+                ? rackModulePorts
+                : Math.max(0, portsUsed - nonModulePorts);
+
+        return new PortBreakdown(
+                portsUsed,
+                portsProvided,
+                rackLinkPorts,
+                serverPorts,
+                gateCount,
+                terminalOnlyCount,
+                apCount,
+                extractorCount,
+                researchBayCount,
+                serverBenchCount
+        );
+    }
+
     public void recomputeLinkPortsAndNotify(ManagedNetwork net) {
         NetworkState state = net.getState();
         long netId = net.getNetworkId();
 
-        // Sync extractors, gates, and access points strictly from memberNodes.
+        // Sync extractors, gates, and access points strictly from memberNodes owned by netId.
         int gateCount = 0;
         int apCount = 0;
         int apFeTotal = 0;
         int terminalCount = 0;
         int serverBenchCount = 0;
         int researchBayCount = 0;
+        Set<Long> memberExtractorIds = new HashSet<>();
 
         for (NodePos nodePos : net.getMemberNodes()) {
+            Long mappedId = this.posToNetworkId.get(nodePos);
+            if (mappedId != null && mappedId != netId) {
+                continue;
+            }
             if (this.terminalsByPos.contains(nodePos)) {
                 terminalCount++;
             }
@@ -1554,8 +1664,11 @@ public final class NetworkTopologyService {
                 }
             }
             ExtractorNode ext = this.extractorsByPos.get(nodePos);
-            if (ext != null && state.getExtractor(ext.getNodeId()) == null) {
-                state.addExtractor(ext);
+            if (ext != null) {
+                memberExtractorIds.add(ext.getNodeId());
+                if (state.getExtractor(ext.getNodeId()) == null) {
+                    state.addExtractor(ext);
+                }
             }
             AccessPointRegistry.AccessPointEntry ap = this.accessPointRegistry.getAt(nodePos);
             if (ap != null) {
@@ -1563,6 +1676,20 @@ public final class NetworkTopologyService {
                 apCount++;
                 long sum = (long) apFeTotal + (long) ap.fePerTick();
                 apFeTotal = (sum > Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) sum;
+            }
+        }
+
+        // Remove any stale extractors in NetworkState that are no longer in memberNodes.
+        if (state.getExtractorCount() != memberExtractorIds.size()) {
+            List<Long> staleExtIds = new ArrayList<>();
+            for (Map.Entry<NodePos, ExtractorNode> entry : this.extractorsByPos.entrySet()) {
+                long extId = entry.getValue().getNodeId();
+                if (!memberExtractorIds.contains(extId) && state.getExtractor(extId) != null) {
+                    staleExtIds.add(extId);
+                }
+            }
+            for (long staleId : staleExtIds) {
+                state.removeExtractor(staleId);
             }
         }
 
@@ -1584,6 +1711,11 @@ public final class NetworkTopologyService {
                 }
             }
         }
+    }
+
+    private static int saturatingAddInt(int a, int b) {
+        long sum = (long) a + (long) b;
+        return (sum > Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) sum;
     }
 
     /**

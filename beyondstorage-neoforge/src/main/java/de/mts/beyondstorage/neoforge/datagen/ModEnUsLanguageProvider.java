@@ -401,7 +401,7 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         // Research Bay UI (Screen 3)
         add("beyondstorage.ui.research.title", "RESEARCH BAY");
         add("beyondstorage.ui.research.tab_analysis", "1 · ANALYSIS");
-        add("beyondstorage.ui.research.tab_kernels", "2 · KERNEL RAM");
+        add("beyondstorage.ui.research.tab_kernels", "2 KERNELS");
         add("beyondstorage.ui.research.status_online", "ONLINE");
         add("beyondstorage.ui.research.status_offline", "OFFLINE");
         add("beyondstorage.ui.research.status_unpowered", "UNPOWERED");
@@ -674,6 +674,25 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.tooltip.benchmark.pool_desc", "Infinite virtual item source (Ingress)");
         add("beyondstorage.tooltip.benchmark.drain_desc", "Infinite item void drain (Egress)");
         add("beyondstorage.tooltip.benchmark.zero_overhead", "0 Switch-Ports · 0 FE/t");
+
+        // Hotfix 3.0B2-C: HP iLO Locator Beacon, Live BW, Recent Jobs, Stage-2 Filter & ANY ITEM
+        add("beyondstorage.ui.locator.hud_prefix", "LOCATOR");
+        add("beyondstorage.ui.locator.badge_loc", "LOC");
+        add("beyondstorage.ui.terminal.lbl_switch_bw", "SWITCH BW");
+        add("beyondstorage.ui.terminal.lbl_drive_bw", "DRIVE BW");
+        add("beyondstorage.ui.terminal.lbl_bw_in", "IN");
+        add("beyondstorage.ui.terminal.lbl_bw_out", "OUT");
+        add("beyondstorage.ui.terminal.no_recent_jobs", "No recent jobs");
+        add("beyondstorage.ui.terminal.job_done", "DONE");
+        add("beyondstorage.ui.terminal.job_cancelled", "CANCEL");
+        add("beyondstorage.ui.terminal.btn_racks", "RACKS");
+        add("beyondstorage.ui.terminal.btn_servers", "SERVERS");
+        add("beyondstorage.ui.terminal.btn_clear_beacon", "CLEAR BEACON");
+        add("beyondstorage.ui.terminal.no_servers", "No mounted servers");
+        add("beyondstorage.ui.terminal.no_gate_named", "%s (No Gate)");
+        add("beyondstorage.ui.research.stage2_search_hint", "Search");
+        add("beyondstorage.ui.research.filter_all", "ALL");
+        add("beyondstorage.ui.benchmark.any_item", "ANY ITEM");
     }
 
     static String humanize(String path) {

@@ -7,6 +7,7 @@ import de.mts.beyondstorage.core.crafting.NodeExecutionKind;
 import de.mts.beyondstorage.core.crafting.PlanValidity;
 import de.mts.beyondstorage.core.rack.CoolingMode;
 import de.mts.beyondstorage.core.resource.ResourceKind;
+import de.mts.beyondstorage.neoforge.client.locator.ServerLocatorBeaconManager;
 import de.mts.beyondstorage.neoforge.client.network.ClientPayloadHandlers;
 import de.mts.beyondstorage.neoforge.client.ui.FlatButton;
 import de.mts.beyondstorage.neoforge.client.ui.SharpPanel;
@@ -31,6 +32,7 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -51,7 +53,8 @@ import java.util.Locale;
 
 /**
  * Unified 4-tab industrial control screen for {@code terminal}, 1U {@code rack_terminal} KVM console,
- * and wireless {@code network_tablet}, including the Crafting Request Modal overlay.
+ * and wireless {@code network_tablet}, including the Crafting Request Modal overlay and HP iLO Locator
+ * Beacon row triggers.
  *
  * <p>All telemetry strings, clipped names, and hover tooltips are pre-formatted strictly when delta
  * payloads arrive or user filters change — zero per-frame formatting or Component allocations.
@@ -74,10 +77,10 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private static final int STG_STATS_X = 6;
     private static final int STG_STATS_W = 86;
     private static final int STG_STATS_Y = 39;
-    private static final int STG_STATS_H = 104;
-    private static final int STG_JOBS_Y = 147;
-    private static final int STG_JOBS_H = 87;
-    private static final int MINI_JOB_ROW_H = 12;
+    private static final int STG_STATS_H = 122;
+    private static final int STG_JOBS_Y = 164;
+    private static final int STG_JOBS_H = 70;
+    private static final int MINI_JOB_ROW_H = 10;
 
     // Center column (x = 96..282, w = 186)
     private static final int STG_CENTER_X = 96;
@@ -115,21 +118,25 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private static final int RAM_BAR_Y = COMP_CARD_Y + 23;
     private static final int RAM_BAR_W = CARD_W - 10;
     private static final int RAM_BAR_H = 8;
-    private static final int JOBS_PANEL_Y = 87;
-    private static final int JOBS_PANEL_H = 74;
-    private static final int JOBS_ROW_H = 14;
-    private static final int JOBS_VISIBLE = 4;
-    private static final int PINS_PANEL_Y = 165;
-    private static final int PINS_PANEL_H = 69;
+    private static final int JOBS_PANEL_Y = 86;
+    private static final int JOBS_PANEL_H = 54;
+    private static final int JOBS_ROW_H = 13;
+    private static final int JOBS_VISIBLE = 3;
+    private static final int RECENT_PANEL_Y = 142;
+    private static final int RECENT_PANEL_H = 44;
+    private static final int RECENT_ROW_H = 13;
+    private static final int RECENT_VISIBLE = 2;
+    private static final int PINS_PANEL_Y = 188;
+    private static final int PINS_PANEL_H = 46;
     private static final int PINS_ROW_H = 13;
-    private static final int PINS_VISIBLE = 4;
+    private static final int PINS_VISIBLE = 2;
     private static final int JOBS_BTN_CANCEL_X = 334;
     private static final int PINS_BTN_START_X = 294;
     private static final int PINS_BTN_UNPIN_X = 334;
 
     // Tab 2 (TOPOLOGY) geometry (w = 372, y = 39..234)
     private static final int TOPO_CARD_Y = 39;
-    private static final int TOPO_CARD_H = 46;
+    private static final int TOPO_CARD_H = 48;
     private static final int TOPO_PORT_X = 6;
     private static final int TOPO_PORT_W = 128;
     private static final int TOPO_BW_X = 138;
@@ -137,15 +144,21 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private static final int TOPO_PWR_X = 256;
     private static final int TOPO_PWR_W = 122;
     private static final int RACKS_PANEL_X = 6;
-    private static final int RACKS_PANEL_W = 210;
-    private static final int TOPO_LIST_Y = 89;
-    private static final int TOPO_LIST_H = 145;
+    private static final int RACKS_PANEL_W = 216;
+    private static final int TOPO_LIST_Y = 90;
+    private static final int TOPO_LIST_H = 144;
+    private static final int TOPO_LIST_ROWS_Y = TOPO_LIST_Y + 17;
     private static final int RACK_ROW_H = 21;
     private static final int RACKS_VISIBLE = 6;
-    private static final int SUBNETS_PANEL_X = 220;
-    private static final int SUBNETS_PANEL_W = 158;
+    private static final int SERVER_ROW_H = 21;
+    private static final int SERVERS_VISIBLE = 6;
+    private static final int SUBNETS_PANEL_X = 226;
+    private static final int SUBNETS_PANEL_W = 152;
     private static final int SUBNET_ROW_H = 25;
     private static final int SUBNETS_VISIBLE = 5;
+
+    private static final int TOPO_MODE_RACKS = 0;
+    private static final int TOPO_MODE_SERVERS = 1;
 
     // Tab 3 (RECIPES & KERNELS) geometry (w = 372, y = 39..234)
     private static final int REC_BAR_Y = 39;
@@ -196,18 +209,22 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private TerminalSearchFilter.CompiledQuery storageCompiledQuery = TerminalSearchFilter.compile("");
     private final List<CachedStorageItem> allStorageItems = new ArrayList<>();
     private final List<CachedStorageItem> filteredStorageItems = new ArrayList<>();
-    private final List<CachedRecentJob> cachedRecentJobs = new ArrayList<>();
+    private final List<CachedMiniJob> cachedMiniJobs = new ArrayList<>();
     private int storageScrollRow;
-    private String itemBarLabel = "0 / 0";
+    private String itemBarLabel = "0/0";
     private String itemBarPct = "0%";
     private double itemBarRatio;
     private int itemBarColor = UiTokens.ACCENT_CYAN;
-    private String fluidBarLabel = "0 mB / 0 mB";
+    private String fluidBarLabel = "0m/0m";
     private String fluidBarPct = "0%";
     private double fluidBarRatio;
     private int fluidBarColor = UiTokens.STATUS_EMERALD;
-    private String stgBwLabel = "0 / 0 BW/t";
-    private double stgBwRatio;
+    private String stgSwitchBwVal = "0/0";
+    private double stgSwitchBwRatio;
+    private String stgInBwLine = "IN: 0/t (0/s)";
+    private String stgOutBwLine = "OUT: 0/t (0/s)";
+    private String stgDriveBwVal = "0/0";
+    private double stgDriveBwRatio;
 
     // Tab 1 cache
     private String cpuTotalLabel = "0 / 0";
@@ -226,25 +243,32 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private String gpuGcuLabel = "0 GCU/s";
     private String gpuNodesLabel = "Max: 0";
     private final List<CachedActiveJob> cachedActiveJobs = new ArrayList<>();
+    private final List<CachedCompletedJob> cachedCompletedJobs = new ArrayList<>();
     private final List<CachedPinnedPlan> cachedPinnedPlans = new ArrayList<>();
     private int jobsScroll;
+    private int recentJobsScroll;
     private int pinsScroll;
 
     // Tab 2 cache
+    private int topoDiagMode = TOPO_MODE_RACKS;
     private String topoPortsVal = "0 / 0";
     private int topoPortsColor = UiTokens.STATUS_EMERALD;
     private String topoPortsLine1 = "";
     private String topoPortsLine2 = "";
-    private String topoBwVal = "0 / 0 BW/t";
+    private String topoBwTotalLine = "0 / 0 BW/t";
     private double topoBwRatio;
+    private String topoBwInOutLine = "IN: 0 · OUT: 0";
+    private String topoDriveBwLine = "DRV: 0 / 0 BW/t";
     private String topoFeStatus = "UNPOWERED";
     private int topoFeColor = UiTokens.STATUS_CRIMSON;
     private String topoFeDemand = "0 FE/t";
     private String topoUpsLabel = "0 / 0 FE";
     private String topoAutonomyLabel = "0s";
     private final List<CachedRackHealth> cachedRacks = new ArrayList<>();
+    private final List<CachedServerUtil> cachedServers = new ArrayList<>();
     private final List<CachedSubnet> cachedSubnets = new ArrayList<>();
     private int racksScroll;
+    private int serversScroll;
     private int subnetsScroll;
 
     // Tab 3 cache
@@ -267,23 +291,28 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     // Static localized labels (cached in init)
     private String lblItems = "ITEMS";
     private String lblFluids = "FLUIDS";
-    private String lblBandwidth = "BW";
+    private String lblSwitchBw = "SWITCH BW";
+    private String lblDriveBw = "DRIVE BW";
+    private String lblInPrefix = "IN";
+    private String lblOutPrefix = "OUT";
     private String lblStorageBw = "STORAGE & BW";
-    private String lblRecentJobs = "JOBS";
+    private String lblMiniJobs = "JOBS";
     private String lblCrafting = "CRAFTING";
     private String lblRefillOn = "REFILL: ON";
     private String lblRefillOff = "REFILL: OFF";
     private String lblCraftHintBatch = "Shift: ×64";
     private String lblCraftHintClear = "[C] Clear";
     private String lblCraftHintRefill = "[R] Refill";
-    private String lblHintLmb = "";
-    private String lblHintRmb = "";
     private String lblCpuPool = "CPU POOL";
     private String lblRamPool = "RAM POOL";
     private String lblGpuPool = "GPU POOL";
     private String lblActiveJobs = "ACTIVE JOBS";
+    private String lblRecentJobsHeader = "RECENT JOBS";
     private String lblNoJobs = "No active jobs";
+    private String lblNoRecentJobs = "No recent jobs";
     private String lblNoJobsMini = "No active jobs";
+    private String lblJobDoneBadge = "DONE";
+    private String lblJobCancelBadge = "CANCEL";
     private String lblPinnedPlans = "PINNED RAM PLANS";
     private String lblNoPins = "No pinned plans";
     private String lblBtnCancel = "CANCEL";
@@ -292,7 +321,11 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private String lblPorts = "PORTS";
     private String lblSwitchPool = "SWITCH POOL";
     private String lblPowerUps = "POWER & UPS";
-    private String lblRackHealth = "RACK HEALTH";
+    private String lblRacksBtn = "RACKS";
+    private String lblServersBtn = "SERVERS";
+    private String lblClearBeaconBtn = "CLEAR BEACON";
+    private String lblLocBadge = "LOC";
+    private String lblNoServers = "No mounted servers";
     private String lblSubnets = "SUBNETS";
     private String lblNoSubnets = "No subnet links";
     private String lblColOutput = "OUTPUT";
@@ -349,6 +382,9 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private @Nullable FlatButton stgViewBtn;
     private @Nullable FlatButton craftClearBtn;
     private @Nullable FlatButton craftRefillBtn;
+    private @Nullable FlatButton topoRacksModeBtn;
+    private @Nullable FlatButton topoServersModeBtn;
+    private @Nullable FlatButton topoClearBeaconBtn;
     private @Nullable EditBox recipeSearchBox;
     private @Nullable FlatButton recipeFilterBtn;
     // Modal EditBox & FlatButton kept outside Screen widget list so they render strictly on top of modal stratum.
@@ -449,6 +485,35 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.craftRefillBtn.setAccentColor(UiTokens.ACCENT_CYAN);
         refreshStorageToolbarTooltips();
 
+        // Tab 2 (TOPOLOGY) diagnostic mode & locator beacon controls inside RACKS/SERVERS header
+        int rpx = x + RACKS_PANEL_X;
+        int rpy = y + TOPO_LIST_Y;
+        this.topoRacksModeBtn = addRenderableWidget(new FlatButton(
+                rpx + 4, rpy + 2, 54, 12,
+                Component.literal(clipToWidth(this.lblRacksBtn, 50)),
+                () -> {
+                    this.topoDiagMode = TOPO_MODE_RACKS;
+                    refreshWidgetVisibility();
+                }
+        ));
+        this.topoServersModeBtn = addRenderableWidget(new FlatButton(
+                rpx + 60, rpy + 2, 60, 12,
+                Component.literal(clipToWidth(this.lblServersBtn, 56)),
+                () -> {
+                    this.topoDiagMode = TOPO_MODE_SERVERS;
+                    refreshWidgetVisibility();
+                }
+        ));
+        this.topoClearBeaconBtn = addRenderableWidget(new FlatButton(
+                rpx + 124, rpy + 2, 88, 12,
+                Component.literal(clipToWidth(this.lblClearBeaconBtn, 82)),
+                () -> {
+                    ServerLocatorBeaconManager.getInstance().clear();
+                    refreshWidgetVisibility();
+                }
+        ));
+        this.topoClearBeaconBtn.setAccentColor(UiTokens.ACCENT_CYAN);
+
         // Tab 3 toolbar
         this.recipeSearchBox = addRenderableWidget(new EditBox(
                 this.font, x + 9, y + REC_BAR_Y + 2, 180, 12,
@@ -499,6 +564,9 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.modalAmountBox.setBordered(true);
         this.modalAmountBox.setTextColor(UiTokens.TEXT_PRIMARY);
         this.modalAmountBox.setValue(Long.toString(this.modalAmount));
+        this.modalAmountBox.setVisible(this.modalOpen);
+        this.modalAmountBox.active = this.modalOpen;
+        this.modalAmountBox.setEditable(this.modalOpen);
         this.modalAmountBox.setResponder(raw -> {
             if (this.modalSuppressAmountResponder) {
                 return;
@@ -515,6 +583,8 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 this::onPinPlanOnlyClicked
         );
         this.modalPinPlanBtn.setAccentColor(RAM_COLOR_PINNED);
+        this.modalPinPlanBtn.visible = this.modalOpen;
+        this.modalPinPlanBtn.active = false;
 
         // Restore any cached delta snapshots received immediately on open.
         TerminalStorageDeltaPayload stg = ClientPayloadHandlers.consumeCachedTerminalStorage();
@@ -550,15 +620,24 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         };
         this.lblItems = I18n.get("beyondstorage.ui.terminal.lbl_items");
         this.lblFluids = I18n.get("beyondstorage.ui.terminal.lbl_fluids");
-        this.lblBandwidth = I18n.exists("beyondstorage.ui.terminal.lbl_bandwidth_short")
-                ? I18n.get("beyondstorage.ui.terminal.lbl_bandwidth_short")
-                : "BW";
+        this.lblSwitchBw = I18n.exists("beyondstorage.ui.terminal.lbl_switch_bw")
+                ? I18n.get("beyondstorage.ui.terminal.lbl_switch_bw")
+                : "SWITCH BW";
+        this.lblDriveBw = I18n.exists("beyondstorage.ui.terminal.lbl_drive_bw")
+                ? I18n.get("beyondstorage.ui.terminal.lbl_drive_bw")
+                : "DRIVE BW";
+        this.lblInPrefix = I18n.exists("beyondstorage.ui.terminal.lbl_bw_in")
+                ? I18n.get("beyondstorage.ui.terminal.lbl_bw_in")
+                : "IN";
+        this.lblOutPrefix = I18n.exists("beyondstorage.ui.terminal.lbl_bw_out")
+                ? I18n.get("beyondstorage.ui.terminal.lbl_bw_out")
+                : "OUT";
         this.lblStorageBw = clipToWidth(
                 I18n.exists("beyondstorage.ui.terminal.storage_bw")
                         ? I18n.get("beyondstorage.ui.terminal.storage_bw")
                         : "STORAGE & BW",
                 STG_STATS_W - 10);
-        this.lblRecentJobs = I18n.exists("beyondstorage.ui.terminal.mini_jobs")
+        this.lblMiniJobs = I18n.exists("beyondstorage.ui.terminal.mini_jobs")
                 ? I18n.get("beyondstorage.ui.terminal.mini_jobs")
                 : "JOBS";
         this.lblCrafting = clipToWidth(
@@ -587,14 +666,24 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                         ? I18n.get("beyondstorage.ui.terminal.craft_hint_refill")
                         : "[R] Refill",
                 CRAFT_PANEL_W - 12);
-        this.lblHintLmb = I18n.get("beyondstorage.ui.terminal.hint_lmb");
-        this.lblHintRmb = I18n.get("beyondstorage.ui.terminal.hint_rmb");
         this.lblCpuPool = I18n.get("beyondstorage.ui.terminal.cpu_pool");
         this.lblRamPool = I18n.get("beyondstorage.ui.terminal.ram_pool");
         this.lblGpuPool = I18n.get("beyondstorage.ui.terminal.gpu_pool");
         this.lblActiveJobs = I18n.get("beyondstorage.ui.terminal.active_jobs");
+        this.lblRecentJobsHeader = I18n.exists("beyondstorage.ui.terminal.recent_jobs")
+                ? I18n.get("beyondstorage.ui.terminal.recent_jobs")
+                : "RECENT JOBS";
         this.lblNoJobs = I18n.get("beyondstorage.ui.terminal.no_jobs");
+        this.lblNoRecentJobs = I18n.exists("beyondstorage.ui.terminal.no_recent_jobs")
+                ? I18n.get("beyondstorage.ui.terminal.no_recent_jobs")
+                : "No recent jobs";
         this.lblNoJobsMini = clipToWidth(this.lblNoJobs, STG_STATS_W - 10);
+        this.lblJobDoneBadge = I18n.exists("beyondstorage.ui.terminal.job_done")
+                ? I18n.get("beyondstorage.ui.terminal.job_done")
+                : "DONE";
+        this.lblJobCancelBadge = I18n.exists("beyondstorage.ui.terminal.job_cancelled")
+                ? I18n.get("beyondstorage.ui.terminal.job_cancelled")
+                : "CANCEL";
         this.lblPinnedPlans = I18n.get("beyondstorage.ui.terminal.pinned_plans");
         this.lblNoPins = I18n.get("beyondstorage.ui.terminal.no_pins");
         this.lblBtnCancel = I18n.get("beyondstorage.ui.terminal.btn_cancel");
@@ -603,7 +692,21 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.lblPorts = I18n.get("beyondstorage.ui.terminal.lbl_ports");
         this.lblSwitchPool = I18n.get("beyondstorage.ui.terminal.lbl_switch_pool");
         this.lblPowerUps = I18n.get("beyondstorage.ui.terminal.lbl_power_ups");
-        this.lblRackHealth = I18n.get("beyondstorage.ui.terminal.rack_health");
+        this.lblRacksBtn = I18n.exists("beyondstorage.ui.terminal.btn_racks")
+                ? I18n.get("beyondstorage.ui.terminal.btn_racks")
+                : "RACKS";
+        this.lblServersBtn = I18n.exists("beyondstorage.ui.terminal.btn_servers")
+                ? I18n.get("beyondstorage.ui.terminal.btn_servers")
+                : "SERVERS";
+        this.lblClearBeaconBtn = I18n.exists("beyondstorage.ui.terminal.btn_clear_beacon")
+                ? I18n.get("beyondstorage.ui.terminal.btn_clear_beacon")
+                : "CLEAR BEACON";
+        this.lblLocBadge = I18n.exists("beyondstorage.ui.locator.badge_loc")
+                ? I18n.get("beyondstorage.ui.locator.badge_loc")
+                : "LOC";
+        this.lblNoServers = I18n.exists("beyondstorage.ui.terminal.no_servers")
+                ? I18n.get("beyondstorage.ui.terminal.no_servers")
+                : "No mounted servers";
         this.lblSubnets = I18n.get("beyondstorage.ui.terminal.subnets");
         this.lblNoSubnets = I18n.get("beyondstorage.ui.terminal.no_subnets");
         this.lblColOutput = I18n.get("beyondstorage.ui.terminal.col_output");
@@ -694,6 +797,11 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         if (this.craftRefillBtn != null) {
             this.craftRefillBtn.setToggled(this.menu.isAutoRefillEnabled());
         }
+        if (this.topoClearBeaconBtn != null && this.menu.getActiveTab() == TerminalMenu.TAB_TOPOLOGY) {
+            boolean beaconOn = ServerLocatorBeaconManager.getInstance().isActive();
+            this.topoClearBeaconBtn.active = !this.modalOpen && beaconOn;
+            this.topoClearBeaconBtn.setToggled(beaconOn);
+        }
         if (this.modalOpen && this.modalDebounceTicks > 0) {
             this.modalDebounceTicks--;
             if (this.modalDebounceTicks == 0) {
@@ -708,6 +816,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         }
         int clamped = Math.clamp(tabIdx, TerminalMenu.TAB_STORAGE, TerminalMenu.TAB_RECIPES_KERNELS);
         this.menu.setActiveTabClient(clamped);
+        this.setFocused(null);
         ClientPacketDistributor.sendToServer(TerminalActionPayload.switchTab(clamped));
         refreshWidgetVisibility();
     }
@@ -721,11 +830,16 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             }
         }
         boolean isStg = (tab == TerminalMenu.TAB_STORAGE);
+        boolean isTopo = (tab == TerminalMenu.TAB_TOPOLOGY);
         boolean isRec = (tab == TerminalMenu.TAB_RECIPES_KERNELS);
+
         if (this.storageSearchBox != null) {
+            boolean allowStgSearch = isStg && !this.modalOpen;
             this.storageSearchBox.visible = isStg;
-            this.storageSearchBox.active = isStg && !this.modalOpen;
-            if (!isStg || this.modalOpen) {
+            this.storageSearchBox.setVisible(isStg);
+            this.storageSearchBox.active = allowStgSearch;
+            this.storageSearchBox.setEditable(allowStgSearch);
+            if (!allowStgSearch) {
                 this.storageSearchBox.setFocused(false);
             }
         }
@@ -750,16 +864,49 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             this.craftRefillBtn.active = isStg && !this.modalOpen;
             this.craftRefillBtn.setToggled(this.menu.isAutoRefillEnabled());
         }
+        if (this.topoRacksModeBtn != null) {
+            this.topoRacksModeBtn.visible = isTopo;
+            this.topoRacksModeBtn.active = isTopo && !this.modalOpen;
+            this.topoRacksModeBtn.setToggled(this.topoDiagMode == TOPO_MODE_RACKS);
+        }
+        if (this.topoServersModeBtn != null) {
+            this.topoServersModeBtn.visible = isTopo;
+            this.topoServersModeBtn.active = isTopo && !this.modalOpen;
+            this.topoServersModeBtn.setToggled(this.topoDiagMode == TOPO_MODE_SERVERS);
+        }
+        if (this.topoClearBeaconBtn != null) {
+            boolean beaconOn = ServerLocatorBeaconManager.getInstance().isActive();
+            this.topoClearBeaconBtn.visible = isTopo;
+            this.topoClearBeaconBtn.active = isTopo && !this.modalOpen && beaconOn;
+            this.topoClearBeaconBtn.setToggled(beaconOn);
+        }
         if (this.recipeSearchBox != null) {
+            boolean allowRecSearch = isRec && !this.modalOpen;
             this.recipeSearchBox.visible = isRec;
-            this.recipeSearchBox.active = isRec && !this.modalOpen;
-            if (!isRec || this.modalOpen) {
+            this.recipeSearchBox.setVisible(isRec);
+            this.recipeSearchBox.active = allowRecSearch;
+            this.recipeSearchBox.setEditable(allowRecSearch);
+            if (!allowRecSearch) {
                 this.recipeSearchBox.setFocused(false);
             }
         }
         if (this.recipeFilterBtn != null) {
             this.recipeFilterBtn.visible = isRec;
             this.recipeFilterBtn.active = isRec && !this.modalOpen;
+        }
+        if (!this.modalOpen) {
+            if (this.modalAmountBox != null) {
+                this.modalAmountBox.setFocused(false);
+                this.modalAmountBox.setEditable(false);
+                this.modalAmountBox.setVisible(false);
+                this.modalAmountBox.visible = false;
+                this.modalAmountBox.active = false;
+            }
+            if (this.modalPinPlanBtn != null) {
+                this.modalPinPlanBtn.setFocused(false);
+                this.modalPinPlanBtn.visible = false;
+                this.modalPinPlanBtn.active = false;
+            }
         }
     }
 
@@ -836,9 +983,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         long iUsed = payload.itemUsed();
         long iCap = payload.itemCapacity();
         this.itemBarRatio = (iCap > 0L) ? Math.min(1.0, (double) iUsed / iCap) : 0.0;
-        this.itemBarLabel = clipToWidth(
-                UiNumberFormatter.formatCompact(iUsed) + "/" + UiNumberFormatter.formatCompact(iCap),
-                STG_STATS_W - 10);
+        this.itemBarLabel = UiNumberFormatter.formatCompact(iUsed) + "/" + UiNumberFormatter.formatCompact(iCap);
         this.itemBarPct = Math.round(this.itemBarRatio * 100.0) + "%";
         this.itemBarColor = this.itemBarRatio > 0.9 ? UiTokens.STATUS_CRIMSON
                 : (this.itemBarRatio > 0.8 ? UiTokens.STATUS_AMBER : UiTokens.ACCENT_CYAN);
@@ -846,28 +991,38 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         long fUsed = payload.fluidUsed();
         long fCap = payload.fluidCapacity();
         this.fluidBarRatio = (fCap > 0L) ? Math.min(1.0, (double) fUsed / fCap) : 0.0;
-        this.fluidBarLabel = clipToWidth(
-                UiNumberFormatter.formatBucketsFromMb(fUsed) + "/" + UiNumberFormatter.formatBucketsFromMb(fCap),
-                STG_STATS_W - 10);
+        this.fluidBarLabel = compactFluidShort(fUsed) + "/" + compactFluidShort(fCap);
         this.fluidBarPct = Math.round(this.fluidBarRatio * 100.0) + "%";
         this.fluidBarColor = this.fluidBarRatio > 0.9 ? UiTokens.STATUS_CRIMSON
                 : (this.fluidBarRatio > 0.8 ? UiTokens.STATUS_AMBER : UiTokens.STATUS_EMERALD);
 
-        long bwUsed = payload.currentBwSubUnits() / CoreConstants.SUB_UNITS_PER_BW;
-        long bwMax = payload.maxBwSubUnits() / CoreConstants.SUB_UNITS_PER_BW;
-        this.stgBwRatio = (bwMax > 0L) ? Math.min(1.0, (double) bwUsed / bwMax) : 0.0;
-        this.stgBwLabel = clipToWidth(
-                UiNumberFormatter.formatCompact(bwUsed) + "/" + UiNumberFormatter.formatCompact(bwMax) + " /t",
-                STG_STATS_W - 10);
+        long totalSub = payload.totalBwSubUnitsPerTick() > 0L ? payload.totalBwSubUnitsPerTick() : payload.currentBwSubUnits();
+        long maxSub = payload.maxBwSubUnitsPerTick() > 0L ? payload.maxBwSubUnitsPerTick() : payload.maxBwSubUnits();
+        long bwUsed = totalSub / CoreConstants.SUB_UNITS_PER_BW;
+        long bwMax = maxSub / CoreConstants.SUB_UNITS_PER_BW;
+        this.stgSwitchBwRatio = (bwMax > 0L) ? Math.min(1.0, (double) bwUsed / bwMax) : 0.0;
+        this.stgSwitchBwVal = UiNumberFormatter.formatCompact(bwUsed) + "/" + UiNumberFormatter.formatCompact(bwMax);
 
-        this.cachedRecentJobs.clear();
+        long inBwPerTick = payload.ingressBwSubUnitsPerTick() / CoreConstants.SUB_UNITS_PER_BW;
+        long outBwPerTick = payload.egressBwSubUnitsPerTick() / CoreConstants.SUB_UNITS_PER_BW;
+        this.stgInBwLine = this.lblInPrefix + ": " + UiNumberFormatter.formatCompact(inBwPerTick)
+                + "/t (" + UiNumberFormatter.formatCompact(inBwPerTick * 20L) + "/s)";
+        this.stgOutBwLine = this.lblOutPrefix + ": " + UiNumberFormatter.formatCompact(outBwPerTick)
+                + "/t (" + UiNumberFormatter.formatCompact(outBwPerTick * 20L) + "/s)";
+
+        long drvUsed = payload.driveBwUsedSubUnitsPerTick() / CoreConstants.SUB_UNITS_PER_BW;
+        long drvCap = payload.driveBwCapacitySubUnitsPerTick() / CoreConstants.SUB_UNITS_PER_BW;
+        this.stgDriveBwRatio = (drvCap > 0L) ? Math.min(1.0, (double) drvUsed / drvCap) : 0.0;
+        this.stgDriveBwVal = UiNumberFormatter.formatCompact(drvUsed) + "/" + UiNumberFormatter.formatCompact(drvCap);
+
+        this.cachedMiniJobs.clear();
         if (!payload.miniJobs().isEmpty()) {
             for (TerminalStorageDeltaPayload.MiniJobEntry m : payload.miniJobs()) {
                 String pct = Math.clamp(m.progressPercent(), 0, 100) + "%";
                 int pw = this.font.width(pct);
                 String name = clipToWidth(m.label(), Math.max(20, STG_STATS_W - 18 - pw));
                 int color = (m.progressPercent() >= 100) ? UiTokens.STATUS_EMERALD : UiTokens.ACCENT_CYAN;
-                this.cachedRecentJobs.add(new CachedRecentJob(m.jobId(), name, pct, color));
+                this.cachedMiniJobs.add(new CachedMiniJob(m.jobId(), name, pct, color));
             }
         } else {
             for (TerminalStorageDeltaPayload.RecentJobSummary r : payload.recentJobs()) {
@@ -882,7 +1037,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                     case JobStatus.CHUNK_PAUSED -> UiTokens.STATUS_AMBER;
                     default -> UiTokens.ACCENT_CYAN;
                 };
-                this.cachedRecentJobs.add(new CachedRecentJob(r.jobId(), name, pct, color));
+                this.cachedMiniJobs.add(new CachedMiniJob(r.jobId(), name, pct, color));
             }
         }
     }
@@ -923,14 +1078,16 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.computeDelta = payload;
         applyHeader(payload.header());
 
-        int allocCpu = payload.allocatedHighClock() + payload.allocatedManyCore();
-        int totalCpu = payload.totalHighClock() + payload.totalManyCore();
-        this.cpuTotalLabel = allocCpu + " / " + totalCpu;
-        this.cpuBarRatio = (totalCpu > 0) ? Math.min(1.0, (double) allocCpu / totalCpu) : 0.0;
-        this.cpuHcLine = "HC: " + payload.allocatedHighClock() + "/" + payload.totalHighClock()
-                + " (" + payload.bestHighClockStepTicks() + "t)";
-        this.cpuMcLine = "MC: " + payload.allocatedManyCore() + "/" + payload.totalManyCore()
-                + " (" + payload.bestManyCoreStepTicks() + "t)";
+        long allocCpu = (long) payload.allocatedHighClock() + payload.allocatedManyCore();
+        long totalCpu = (long) payload.totalHighClock() + payload.totalManyCore();
+        this.cpuTotalLabel = UiNumberFormatter.formatCompact(allocCpu) + " / " + UiNumberFormatter.formatCompact(totalCpu);
+        this.cpuBarRatio = (totalCpu > 0L) ? Math.min(1.0, (double) allocCpu / totalCpu) : 0.0;
+        this.cpuHcLine = clipToWidth("HC: " + UiNumberFormatter.formatCompact(payload.allocatedHighClock())
+                + "/" + UiNumberFormatter.formatCompact(payload.totalHighClock())
+                + " (" + payload.bestHighClockStepTicks() + "t)", CARD_W - 10);
+        this.cpuMcLine = clipToWidth("MC: " + UiNumberFormatter.formatCompact(payload.allocatedManyCore())
+                + "/" + UiNumberFormatter.formatCompact(payload.totalManyCore())
+                + " (" + payload.bestManyCoreStepTicks() + "t)", CARD_W - 10);
 
         long totRam = payload.totalRamMb();
         long actRam = payload.activePlanRamMb();
@@ -939,7 +1096,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         long usedRam = actRam + pinRam + krnRam;
         long freeRam = Math.max(0L, totRam - usedRam);
         this.ramOvercommitted = payload.overcommitted();
-        this.ramTotalLabel = UiNumberFormatter.formatRamMb(usedRam) + " / " + UiNumberFormatter.formatRamMb(totRam);
+        this.ramTotalLabel = UiNumberFormatter.formatRamPairCompact(usedRam, totRam);
         long denom = Math.max(1L, Math.max(totRam, usedRam));
         this.ramActiveRatio = (double) actRam / denom;
         this.ramPinnedRatio = (double) pinRam / denom;
@@ -959,8 +1116,8 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                         .withColor(this.ramOvercommitted ? UiTokens.STATUS_CRIMSON : UiTokens.TEXT_SECONDARY)
         );
 
-        this.gpuQueueLabel = "Q: " + payload.activeCompileQueueSize();
-        this.gpuBatchLabel = "×" + payload.effectiveBatchMultiplier();
+        this.gpuQueueLabel = "Q: " + UiNumberFormatter.formatCompact(payload.activeCompileQueueSize());
+        this.gpuBatchLabel = UiNumberFormatter.formatBatchMultiplier(payload.effectiveBatchMultiplier());
         this.gpuGcuLabel = UiNumberFormatter.formatCompact(payload.effectiveGcuPerSec()) + " GCU/s";
         this.gpuNodesLabel = "Max: " + UiNumberFormatter.formatCompact(payload.maxGraphNodes());
 
@@ -986,6 +1143,21 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             this.cachedActiveJobs.add(new CachedActiveJob(j.jobId(), icon, name, j.progress(), eta, nodes, badge, badgeColor));
         }
         this.jobsScroll = Math.clamp(this.jobsScroll, 0, Math.max(0, this.cachedActiveJobs.size() - JOBS_VISIBLE));
+
+        this.cachedCompletedJobs.clear();
+        for (TerminalComputeDeltaPayload.RecentJobView r : payload.recentJobs()) {
+            ItemStack icon = resolveIcon(r.resourceKind(), r.outputId(), null);
+            String qty = (r.resourceKind() == ResourceKind.FLUID)
+                    ? UiNumberFormatter.formatBucketsFromMb(r.targetAmount())
+                    : ("×" + UiNumberFormatter.formatCompact(r.targetAmount()));
+            String name = clipToWidth(resolveDisplayName(r.resourceKind(), r.outputId(), icon) + " " + qty, 176);
+            boolean completed = (r.finalStatus() == JobStatus.COMPLETED);
+            String badge = completed ? this.lblJobDoneBadge : this.lblJobCancelBadge;
+            int badgeColor = completed ? UiTokens.STATUS_EMERALD : UiTokens.STATUS_AMBER;
+            String duration = UiNumberFormatter.formatJobElapsedTicks(r.elapsedTicks());
+            this.cachedCompletedJobs.add(new CachedCompletedJob(r.jobId(), icon, name, badge, badgeColor, duration));
+        }
+        this.recentJobsScroll = Math.clamp(this.recentJobsScroll, 0, Math.max(0, this.cachedCompletedJobs.size() - RECENT_VISIBLE));
 
         this.cachedPinnedPlans.clear();
         for (TerminalComputeDeltaPayload.PinnedPlanView p : payload.pinnedPlans()) {
@@ -1015,18 +1187,34 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.topologyDelta = payload;
         applyHeader(payload.header());
 
-        this.topoPortsVal = payload.portsUsed() + " / " + payload.portsProvided();
+        this.topoPortsVal = UiNumberFormatter.formatCompact(payload.portsUsed())
+                + " / " + UiNumberFormatter.formatCompact(payload.portsProvided());
         this.topoPortsColor = (payload.portsUsed() > payload.portsProvided())
                 ? UiTokens.STATUS_CRIMSON : UiTokens.STATUS_EMERALD;
-        this.topoPortsLine1 = "R:" + payload.racks().size() + " L:" + payload.rackLinkPorts()
-                + " S:" + payload.serverPorts() + " G:" + payload.gateCount();
-        this.topoPortsLine2 = "T:" + payload.terminalCount() + " AP:" + payload.accessPointCount()
-                + " E:" + payload.extractorCount() + " Res:" + payload.researchBayCount();
+        this.topoPortsLine1 = clipToWidth("L:" + payload.rackLinkPorts()
+                + " S:" + payload.serverPorts()
+                + " G:" + payload.gateCount()
+                + " T:" + payload.terminalCount(), TOPO_PORT_W - 8);
+        String benchSeg = payload.serverBenchCount() > 0 ? (" B:" + payload.serverBenchCount()) : "";
+        this.topoPortsLine2 = clipToWidth("AP:" + payload.accessPointCount()
+                + " E:" + payload.extractorCount()
+                + " Res:" + payload.researchBayCount()
+                + benchSeg, TOPO_PORT_W - 8);
 
-        long bwUsed = payload.currentBwSubUnits() / CoreConstants.SUB_UNITS_PER_BW;
-        long bwMax = payload.maxBwSubUnits() / CoreConstants.SUB_UNITS_PER_BW;
+        long totalSub = payload.totalBwSubUnitsPerTick() > 0L ? payload.totalBwSubUnitsPerTick() : payload.currentBwSubUnits();
+        long maxSub = payload.maxBwSubUnitsPerTick() > 0L ? payload.maxBwSubUnitsPerTick() : payload.maxBwSubUnits();
+        long bwUsed = totalSub / CoreConstants.SUB_UNITS_PER_BW;
+        long bwMax = maxSub / CoreConstants.SUB_UNITS_PER_BW;
+        long bwIn = payload.ingressBwSubUnitsPerTick() / CoreConstants.SUB_UNITS_PER_BW;
+        long bwOut = payload.egressBwSubUnitsPerTick() / CoreConstants.SUB_UNITS_PER_BW;
+        long drvUsed = payload.driveBwUsedSubUnitsPerTick() / CoreConstants.SUB_UNITS_PER_BW;
+        long drvCap = payload.driveBwCapacitySubUnitsPerTick() / CoreConstants.SUB_UNITS_PER_BW;
         this.topoBwRatio = (bwMax > 0L) ? Math.min(1.0, (double) bwUsed / bwMax) : 0.0;
-        this.topoBwVal = UiNumberFormatter.formatCompact(bwUsed) + "/" + UiNumberFormatter.formatCompact(bwMax);
+        this.topoBwTotalLine = UiNumberFormatter.formatCompact(bwUsed) + "/" + UiNumberFormatter.formatCompact(bwMax) + " BW/t";
+        this.topoBwInOutLine = this.lblInPrefix + ":" + UiNumberFormatter.formatCompact(bwIn)
+                + " · " + this.lblOutPrefix + ":" + UiNumberFormatter.formatCompact(bwOut);
+        this.topoDriveBwLine = "DRV: " + UiNumberFormatter.formatCompact(drvUsed)
+                + "/" + UiNumberFormatter.formatCompact(drvCap);
 
         if (payload.creativePowered()) {
             this.topoFeStatus = I18n.get("beyondstorage.ui.rack.badge_creative");
@@ -1044,10 +1232,10 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.topoFeDemand = UiNumberFormatter.formatCompact(payload.feDemandPerTick()) + " FE/t";
         this.topoUpsLabel = payload.creativePowered() && payload.upsCapacityFe() <= 0L
                 ? I18n.get("beyondstorage.ui.power.infinite")
-                : UiNumberFormatter.formatFePair(payload.storedFe(), payload.upsCapacityFe());
-        this.topoAutonomyLabel = payload.creativePowered()
+                : UiNumberFormatter.formatFeShortPair(payload.storedFe(), payload.upsCapacityFe());
+        this.topoAutonomyLabel = "UPS: " + (payload.creativePowered()
                 ? "∞"
-                : UiNumberFormatter.formatDurationTicks(payload.autonomyTicks());
+                : UiNumberFormatter.formatDurationTicks(payload.autonomyTicks()));
 
         this.cachedRacks.clear();
         boolean powered = payload.header().powered();
@@ -1064,10 +1252,12 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 default -> "OFF";
             };
             String role = r.anchorHost() ? "[HOST]" : "[FLW]";
-            String line1 = "#" + r.rackId() + " " + role + "  " + r.usedU() + "/16U";
+            String beaconLabel = "Rack #" + r.rackId();
+            String line1 = clipToWidth("#" + r.rackId() + " " + role + "  " + r.usedU() + "/16U", RACKS_PANEL_W - 44);
             int effPct = (int) Math.clamp(Math.round(r.efficiency() * 100.0), 0L, 100L);
             String towerTag = r.hasCoolingTower() ? (r.activeCoolingTower() ? " ACT" : " PAS") : "";
-            String line2 = r.currentHeatHu() + "/" + r.coolingCapacityHu() + " HU · " + effPct + "% · " + mode + towerTag;
+            String line2 = clipToWidth(r.currentHeatHu() + "/" + r.coolingCapacityHu()
+                    + " HU · " + effPct + "% · " + mode + towerTag, RACKS_PANEL_W - 16);
             List<Component> tip = List.of(
                     Component.literal("Rack #" + r.rackId() + " " + role).withColor(color),
                     Component.literal("Pos: " + r.pos().getX() + ", " + r.pos().getY() + ", " + r.pos().getZ())
@@ -1078,9 +1268,55 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                                     + (r.hasCoolingTower() ? (r.activeCoolingTower() ? ", Active Tower" : ", Cooling Tower") : ", Internal") + ")")
                             .withColor(UiTokens.TEXT_SECONDARY)
             );
-            this.cachedRacks.add(new CachedRackHealth(line1, line2, color, tip));
+            this.cachedRacks.add(new CachedRackHealth(r.pos(), beaconLabel, line1, line2, color, tip));
         }
         this.racksScroll = Math.clamp(this.racksScroll, 0, Math.max(0, this.cachedRacks.size() - RACKS_VISIBLE));
+
+        this.cachedServers.clear();
+        for (TerminalTopologyDeltaPayload.ServerUtilizationView s : payload.servers()) {
+            int baseU = Byte.toUnsignedInt(s.baseU());
+            int heightU = Math.max(1, Byte.toUnsignedInt(s.heightU()));
+            int topU = baseU + heightU - 1;
+            String uSpan = (heightU == 1) ? ("U" + (baseU + 1)) : ("U" + (baseU + 1) + "..U" + (topU + 1));
+            String slotTag = "R#" + s.rackId() + " " + uSpan;
+            String titleLine = clipToWidth(s.label() + " · " + slotTag, RACKS_PANEL_W - 44);
+            String beaconLabel = s.label() + " (" + slotTag + ")";
+
+            long sBwUsed = s.driveBwUsedSubUnits() / CoreConstants.SUB_UNITS_PER_BW;
+            long sBwCap = s.driveBwCapSubUnits() / CoreConstants.SUB_UNITS_PER_BW;
+            double bwRatio = (s.driveBwCapSubUnits() > 0L)
+                    ? Math.clamp((double) s.driveBwUsedSubUnits() / (double) s.driveBwCapSubUnits(), 0.0, 1.0)
+                    : 0.0;
+            int bwPct = (int) Math.round(bwRatio * 100.0);
+            double fillRatio = (s.storageCap() > 0L)
+                    ? Math.clamp((double) s.storageUsed() / (double) s.storageCap(), 0.0, 1.0)
+                    : 0.0;
+            int fillPct = (int) Math.round(fillRatio * 100.0);
+
+            int barColor = bwRatio >= 0.9 ? UiTokens.STATUS_CRIMSON
+                    : (bwRatio >= 0.7 ? UiTokens.STATUS_AMBER : UiTokens.ACCENT_CYAN);
+            String metricsLine = clipToWidth(
+                    UiNumberFormatter.formatCompact(sBwUsed) + "/" + UiNumberFormatter.formatCompact(sBwCap)
+                            + " (" + bwPct + "%) · Fill " + fillPct + "% · " + s.currentHeatHu() + "HU",
+                    RACKS_PANEL_W - 60
+            );
+            List<Component> tip = List.of(
+                    Component.literal(beaconLabel).withColor(UiTokens.ACCENT_CYAN),
+                    Component.literal("Pos: " + s.rackPos().getX() + ", " + s.rackPos().getY() + ", " + s.rackPos().getZ())
+                            .withColor(UiTokens.TEXT_PRIMARY),
+                    Component.literal("Drive BW: " + UiNumberFormatter.formatCompact(sBwUsed) + " / "
+                            + UiNumberFormatter.formatCompact(sBwCap) + " BW/t (" + bwPct + "%)")
+                            .withColor(barColor),
+                    Component.literal("Storage: " + UiNumberFormatter.formatCompact(s.storageUsed()) + " / "
+                            + UiNumberFormatter.formatCompact(s.storageCap()) + " (" + fillPct + "%) · Heat: "
+                            + s.currentHeatHu() + "/" + s.maxHeatHu() + " HU")
+                            .withColor(UiTokens.TEXT_SECONDARY)
+            );
+            this.cachedServers.add(new CachedServerUtil(
+                    s, baseU, heightU, beaconLabel, titleLine, metricsLine, bwRatio, barColor, tip
+            ));
+        }
+        this.serversScroll = Math.clamp(this.serversScroll, 0, Math.max(0, this.cachedServers.size() - SERVERS_VISIBLE));
 
         this.cachedSubnets.clear();
         for (TerminalTopologyDeltaPayload.SubnetView s : payload.subnets()) {
@@ -1122,20 +1358,30 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 modeColor = UiTokens.STATUS_AMBER;
             }
             boolean scaled = r.coresRequired() > r.baseCores();
-            String cpuTxt = r.coresRequired() + (scaled ? "^" : "");
+            String cpuTxt = UiNumberFormatter.formatCompact(r.coresRequired()) + (scaled ? "^" : "");
             List<Component> cpuTip = scaled
                     ? List.of(Component.translatable("beyondstorage.ui.terminal.recipe_cpu_scaled",
                             r.baseCores(), r.coresRequired()).withColor(UiTokens.STATUS_AMBER))
                     : List.of();
             String feTxt = UiNumberFormatter.formatCompact(r.effectiveFeCost());
-            String srcClip = clipToWidth(r.sourceLabel(), 66);
-            String searchHaystack = (outName + " " + r.outputId() + " " + modeLabel + " " + r.sourceLabel())
+            String formattedSource = localizeSourceLabel(r.sourceLabel());
+            String srcClip = clipToWidth(formattedSource, 70);
+            String searchHaystack = (outName + " " + r.outputId() + " " + modeLabel + " " + formattedSource)
                     .toLowerCase(Locale.ROOT);
             this.allRecipes.add(new CachedRecipeRow(
                     r, icon, outName, outCol, modeLabel, modeColor, cpuTxt, scaled, cpuTip, feTxt, srcClip, searchHaystack
             ));
         }
         applyRecipeFilter();
+    }
+
+    private static String localizeSourceLabel(String rawSource) {
+        String suffix = " (No Gate)";
+        if (rawSource.endsWith(suffix) && I18n.exists("beyondstorage.ui.terminal.no_gate_named")) {
+            String machine = rawSource.substring(0, rawSource.length() - suffix.length());
+            return I18n.get("beyondstorage.ui.terminal.no_gate_named", machine);
+        }
+        return rawSource;
     }
 
     private void applyRecipeFilter() {
@@ -1219,7 +1465,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         }
 
         this.modalSummaryLine = "ETA:" + UiNumberFormatter.formatDurationTicks(payload.estimatedTotalTicks())
-                + " · CPU:" + payload.peakCoresRequired()
+                + " · CPU:" + UiNumberFormatter.formatCompact(payload.peakCoresRequired())
                 + " · RAM:" + UiNumberFormatter.formatRamMb(payload.totalRamMb())
                 + " · FE:" + UiNumberFormatter.formatCompact(payload.totalFeCost())
                 + " · V:" + payload.virtualNodes() + " E:" + payload.externalNodes();
@@ -1275,13 +1521,18 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.modalPinHint = "";
         this.modalDebounceTicks = -1;
 
+        this.setFocused(null);
+        refreshWidgetVisibility();
         if (this.modalAmountBox != null) {
+            this.modalAmountBox.visible = true;
+            this.modalAmountBox.setVisible(true);
+            this.modalAmountBox.active = true;
+            this.modalAmountBox.setEditable(true);
             this.modalSuppressAmountResponder = true;
             this.modalAmountBox.setValue(Long.toString(this.modalAmount));
             this.modalSuppressAmountResponder = false;
             this.modalAmountBox.setFocused(true);
         }
-        refreshWidgetVisibility();
         requestModalPlan();
     }
 
@@ -1313,7 +1564,17 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.planPreview = null;
         if (this.modalAmountBox != null) {
             this.modalAmountBox.setFocused(false);
+            this.modalAmountBox.setEditable(false);
+            this.modalAmountBox.setVisible(false);
+            this.modalAmountBox.visible = false;
+            this.modalAmountBox.active = false;
         }
+        if (this.modalPinPlanBtn != null) {
+            this.modalPinPlanBtn.setFocused(false);
+            this.modalPinPlanBtn.visible = false;
+            this.modalPinPlanBtn.active = false;
+        }
+        this.setFocused(null);
         refreshWidgetVisibility();
     }
 
@@ -1370,7 +1631,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         switch (this.menu.getActiveTab()) {
             case TerminalMenu.TAB_STORAGE -> drawStorageTab(g, x, y, mouseX, mouseY);
             case TerminalMenu.TAB_COMPUTE_JOBS -> drawComputeTab(g, x, y, mouseX, mouseY);
-            case TerminalMenu.TAB_TOPOLOGY -> drawTopologyTab(g, x, y);
+            case TerminalMenu.TAB_TOPOLOGY -> drawTopologyTab(g, x, y, mouseX, mouseY);
             case TerminalMenu.TAB_RECIPES_KERNELS -> drawRecipesTab(g, x, y, mouseX, mouseY);
             default -> {
             }
@@ -1456,45 +1717,69 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         }
     }
 
+    private void drawScaledLine(GuiGraphicsExtractor g, String text, float x, float y, float scale, int color) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
+        g.text(this.font, text, 0, 0, color, false);
+        g.pose().popMatrix();
+    }
+
     private void drawStorageTab(GuiGraphicsExtractor g, int x, int y, int mouseX, int mouseY) {
         // -----------------------------------------------------------------
-        // Left Column (x = 6..92, w = 86): STORAGE & BW + JOBS mini-panel
+        // Left Column (x = 6..92, w = 86): STORAGE & Live Bandwidth + JOBS
         // -----------------------------------------------------------------
         int lx = x + STG_STATS_X;
         int lsy = y + STG_STATS_Y;
         SharpPanel.drawPanel(g, lx, lsy, STG_STATS_W, STG_STATS_H);
-        g.text(this.font, this.lblStorageBw, lx + 5, lsy + 4, UiTokens.ACCENT_CYAN, false);
-        g.horizontalLine(lx + 1, lx + STG_STATS_W - 2, lsy + 14, UiTokens.BORDER_LINE);
+        g.text(this.font, this.lblStorageBw, lx + 5, lsy + 3, UiTokens.ACCENT_CYAN, false);
+        g.horizontalLine(lx + 1, lx + STG_STATS_W - 2, lsy + 12, UiTokens.BORDER_LINE);
 
         int barW = STG_STATS_W - 10;
-        g.text(this.font, this.lblItems, lx + 5, lsy + 18, UiTokens.TEXT_SECONDARY, false);
-        g.text(this.font, this.itemBarPct, lx + STG_STATS_W - 5 - this.font.width(this.itemBarPct), lsy + 18, this.itemBarColor, false);
-        TelemetryBar.drawSimple(g, lx + 5, lsy + 27, barW, 6, this.itemBarRatio, this.itemBarColor);
-        g.text(this.font, this.itemBarLabel, lx + STG_STATS_W - 5 - this.font.width(this.itemBarLabel), lsy + 35, UiTokens.TEXT_PRIMARY, false);
+        final float subScale = 0.72f;
 
-        g.text(this.font, this.lblFluids, lx + 5, lsy + 46, UiTokens.TEXT_SECONDARY, false);
-        g.text(this.font, this.fluidBarPct, lx + STG_STATS_W - 5 - this.font.width(this.fluidBarPct), lsy + 46, this.fluidBarColor, false);
-        TelemetryBar.drawSimple(g, lx + 5, lsy + 55, barW, 6, this.fluidBarRatio, this.fluidBarColor);
-        g.text(this.font, this.fluidBarLabel, lx + STG_STATS_W - 5 - this.font.width(this.fluidBarLabel), lsy + 63, UiTokens.TEXT_PRIMARY, false);
+        // Items
+        drawScaledLine(g, this.lblItems, lx + 5, lsy + 15, subScale, UiTokens.TEXT_SECONDARY);
+        drawScaledLine(g, this.itemBarLabel, lx + STG_STATS_W - 5 - this.font.width(this.itemBarLabel) * subScale, lsy + 15, subScale, this.itemBarColor);
+        TelemetryBar.drawSimple(g, lx + 5, lsy + 23, barW, 5, this.itemBarRatio, this.itemBarColor);
 
-        g.text(this.font, this.lblBandwidth, lx + 5, lsy + 74, UiTokens.TEXT_SECONDARY, false);
-        TelemetryBar.drawSimple(g, lx + 5, lsy + 83, barW, 6, this.stgBwRatio, UiTokens.ACCENT_CYAN);
-        g.text(this.font, this.stgBwLabel, lx + STG_STATS_W - 5 - this.font.width(this.stgBwLabel), lsy + 91, UiTokens.ACCENT_CYAN, false);
+        // Fluids
+        drawScaledLine(g, this.lblFluids, lx + 5, lsy + 32, subScale, UiTokens.TEXT_SECONDARY);
+        drawScaledLine(g, this.fluidBarLabel, lx + STG_STATS_W - 5 - this.font.width(this.fluidBarLabel) * subScale, lsy + 32, subScale, this.fluidBarColor);
+        TelemetryBar.drawSimple(g, lx + 5, lsy + 40, barW, 5, this.fluidBarRatio, this.fluidBarColor);
+
+        g.horizontalLine(lx + 4, lx + STG_STATS_W - 5, lsy + 48, UiTokens.GRID_LINE_SUBTLE);
+
+        // SWITCH BW + IN / OUT lines
+        drawScaledLine(g, this.lblSwitchBw, lx + 5, lsy + 52, subScale, UiTokens.TEXT_SECONDARY);
+        drawScaledLine(g, this.stgSwitchBwVal, lx + STG_STATS_W - 5 - this.font.width(this.stgSwitchBwVal) * subScale, lsy + 52, subScale, UiTokens.ACCENT_CYAN);
+        TelemetryBar.drawSimple(g, lx + 5, lsy + 60, barW, 5, this.stgSwitchBwRatio, UiTokens.ACCENT_CYAN);
+
+        drawScaledLine(g, this.stgInBwLine, lx + 5, lsy + 69, subScale, UiTokens.ACCENT_CYAN);
+        drawScaledLine(g, this.stgOutBwLine, lx + 5, lsy + 78, subScale, UiTokens.STATUS_AMBER);
+
+        // DRIVE BW
+        drawScaledLine(g, this.lblDriveBw, lx + 5, lsy + 89, subScale, UiTokens.TEXT_SECONDARY);
+        drawScaledLine(g, this.stgDriveBwVal, lx + STG_STATS_W - 5 - this.font.width(this.stgDriveBwVal) * subScale, lsy + 89, subScale, UiTokens.STATUS_EMERALD);
+        TelemetryBar.drawSimple(g, lx + 5, lsy + 97, barW, 5, this.stgDriveBwRatio, UiTokens.STATUS_EMERALD);
+
+        String pctSummary = "I:" + this.itemBarPct + " F:" + this.fluidBarPct;
+        drawScaledLine(g, pctSummary, lx + 5, lsy + 108, subScale, UiTokens.TEXT_SECONDARY);
 
         // Mini JOBS panel (clicking switches to Tab 1 COMPUTE & JOBS)
         int ljy = y + STG_JOBS_Y;
         boolean jobsHovered = !this.modalOpen && inRect(mouseX, mouseY, lx, ljy, STG_STATS_W, STG_JOBS_H);
         SharpPanel.draw(g, lx, ljy, STG_STATS_W, STG_JOBS_H,
                 UiTokens.PANEL_SURFACE, jobsHovered ? UiTokens.ACCENT_CYAN : UiTokens.BORDER_LINE, false);
-        g.text(this.font, this.lblRecentJobs, lx + 5, ljy + 4, UiTokens.ACCENT_CYAN, false);
-        g.horizontalLine(lx + 1, lx + STG_STATS_W - 2, ljy + 14, UiTokens.BORDER_LINE);
-        int jy = ljy + 18;
-        if (this.cachedRecentJobs.isEmpty()) {
+        g.text(this.font, this.lblMiniJobs, lx + 5, ljy + 3, UiTokens.ACCENT_CYAN, false);
+        g.horizontalLine(lx + 1, lx + STG_STATS_W - 2, ljy + 12, UiTokens.BORDER_LINE);
+        int jy = ljy + 15;
+        if (this.cachedMiniJobs.isEmpty()) {
             g.text(this.font, this.lblNoJobsMini, lx + 5, jy, UiTokens.TEXT_SECONDARY, false);
         } else {
-            int maxShow = Math.min(this.cachedRecentJobs.size(), TerminalStorageDeltaPayload.MAX_MINI_JOBS);
+            int maxShow = Math.min(this.cachedMiniJobs.size(), TerminalStorageDeltaPayload.MAX_MINI_JOBS);
             for (int i = 0; i < maxShow; i++) {
-                CachedRecentJob j = this.cachedRecentJobs.get(i);
+                CachedMiniJob j = this.cachedMiniJobs.get(i);
                 g.fill(lx + 5, jy + 2, lx + 8, jy + 5, j.statusColor);
                 g.text(this.font, j.label, lx + 11, jy, UiTokens.TEXT_PRIMARY, false);
                 int pw = this.font.width(j.pct);
@@ -1526,14 +1811,12 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                     } else {
                         g.fill(cx + 3, cy + 3, cx + 15, cy + 15, UiTokens.BORDER_LINE);
                     }
-                    // Craftable sharp Cyan corner triangle (top-right).
                     if (item.entry.craftable()) {
                         g.fill(cx + 13, cy + 1, cx + 17, cy + 2, UiTokens.ACCENT_CYAN);
                         g.fill(cx + 14, cy + 2, cx + 17, cy + 3, UiTokens.ACCENT_CYAN);
                         g.fill(cx + 15, cy + 3, cx + 17, cy + 4, UiTokens.ACCENT_CYAN);
                         g.fill(cx + 16, cy + 4, cx + 17, cy + 5, UiTokens.ACCENT_CYAN);
                     }
-                    // Subnet amber marker (bottom-left).
                     if (item.entry.fromSubnet()) {
                         g.fill(cx + 1, cy + 15, cx + 3, cy + 17, UiTokens.STATUS_AMBER);
                     }
@@ -1567,14 +1850,12 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         g.text(this.font, this.lblCrafting, rx + 5, ry + 6, UiTokens.ACCENT_CYAN, false);
         g.horizontalLine(rx + 1, rx + CRAFT_PANEL_W - 2, ry + 19, UiTokens.BORDER_LINE);
 
-        // Draw slot frames for all active slots (0..35 player inv, 36..44 crafting grid, 45 result).
         for (int i = 0; i < this.menu.slots.size(); i++) {
             Slot slot = this.menu.slots.get(i);
             if (!slot.isActive()) {
                 continue;
             }
             if (i == TerminalMenu.CRAFT_RESULT_SLOT) {
-                // Highlighted Cyan output slot frame.
                 int ox = x + slot.x - 2;
                 int oy = y + slot.y - 2;
                 g.fill(ox, oy, ox + 20, oy + 20, UiTokens.SLOT_SURFACE);
@@ -1584,7 +1865,6 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             }
         }
 
-        // Downward arrow between 3×3 crafting grid (bottom 119) and output slot (top 138).
         int ax = x + TerminalMenu.CRAFT_RESULT_X + 7;
         int ay = y + 123;
         g.fill(ax, ay, ax + 2, ay + 6, UiTokens.ACCENT_CYAN);
@@ -1593,7 +1873,6 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         g.fill(ax - 1, ay + 8, ax + 3, ay + 9, UiTokens.ACCENT_CYAN);
         g.fill(ax, ay + 9, ax + 2, ay + 10, UiTokens.ACCENT_CYAN);
 
-        // Crafting status & concise legend below output slot.
         g.horizontalLine(rx + 4, rx + CRAFT_PANEL_W - 5, ry + 127, UiTokens.GRID_LINE_SUBTLE);
         boolean refillOn = this.menu.isAutoRefillEnabled();
         String refillText = refillOn ? this.lblRefillOn : this.lblRefillOff;
@@ -1616,21 +1895,26 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         g.text(this.font, this.cpuHcLine, cx + 5, cy + 23, UiTokens.TEXT_SECONDARY, false);
         g.text(this.font, this.cpuMcLine, cx + 5, cy + 33, UiTokens.TEXT_SECONDARY, false);
 
-        // RAM card (3-way segmented bar)
+        // RAM card (3-way segmented bar — scaled compact pair so 116.4 TB never clips!)
         int rx = x + RAM_CARD_X;
         SharpPanel.drawPanel(g, rx, cy, CARD_W, COMP_CARD_H);
         if (this.ramOvercommitted) {
             g.outline(rx, cy, CARD_W, COMP_CARD_H, UiTokens.STATUS_CRIMSON);
         }
-        int ramRightX = rx + CARD_W - 6;
+        int ramRightX = rx + CARD_W - 5;
         g.text(this.font, this.lblRamPool, rx + 5, cy + 4,
                 this.ramOvercommitted ? UiTokens.STATUS_CRIMSON : UiTokens.ACCENT_CYAN, false);
-        int maxRamValW = Math.max(20, (ramRightX - (rx + 5 + this.font.width(this.lblRamPool) + 3)));
-        String clippedRamTotal = clipToWidth(this.ramTotalLabel, maxRamValW);
-        g.text(this.font, clippedRamTotal, ramRightX - this.font.width(clippedRamTotal), cy + 4,
-                this.ramOvercommitted ? UiTokens.STATUS_CRIMSON : UiTokens.TEXT_PRIMARY, false);
-        String clippedRamLegend = clipToWidth(this.ramLegendLine, CARD_W - 11);
-        g.text(this.font, clippedRamLegend, ramRightX - this.font.width(clippedRamLegend), cy + 14, UiTokens.TEXT_SECONDARY, false);
+        int availRamW = Math.max(36, ramRightX - (rx + 5 + this.font.width(this.lblRamPool) + 3));
+        int rawRamW = this.font.width(this.ramTotalLabel);
+        int ramColor = this.ramOvercommitted ? UiTokens.STATUS_CRIMSON : UiTokens.TEXT_PRIMARY;
+        if (rawRamW <= availRamW) {
+            g.text(this.font, this.ramTotalLabel, ramRightX - rawRamW, cy + 4, ramColor, false);
+        } else {
+            float scale = Math.max(0.68f, (float) availRamW / (float) rawRamW);
+            float drawW = rawRamW * scale;
+            drawScaledLine(g, this.ramTotalLabel, ramRightX - drawW, cy + 5, scale, ramColor);
+        }
+        drawScaledLine(g, this.ramLegendLine, ramRightX - this.font.width(this.ramLegendLine) * 0.72f, cy + 14.5f, 0.72f, UiTokens.TEXT_SECONDARY);
         drawSegmentedRamBar(g, x + RAM_BAR_X, y + RAM_BAR_Y, RAM_BAR_W, RAM_BAR_H);
         int wAct = this.font.width("ACT");
         int wPin = this.font.width("PIN");
@@ -1651,9 +1935,9 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         SharpPanel.drawPanel(g, gx, cy, GPU_CARD_W, COMP_CARD_H);
         g.text(this.font, this.lblGpuPool, gx + 5, cy + 4, UiTokens.ACCENT_CYAN, false);
         g.text(this.font, this.gpuQueueLabel, gx + GPU_CARD_W - 5 - this.font.width(this.gpuQueueLabel), cy + 4, UiTokens.TEXT_PRIMARY, false);
-        g.text(this.font, this.gpuBatchLabel, gx + 5, cy + 15, UiTokens.STATUS_EMERALD, false);
-        g.text(this.font, this.gpuGcuLabel, gx + GPU_CARD_W - 5 - this.font.width(this.gpuGcuLabel), cy + 15, UiTokens.ACCENT_CYAN, false);
-        g.text(this.font, this.gpuNodesLabel, gx + 5, cy + 28, UiTokens.TEXT_SECONDARY, false);
+        g.text(this.font, this.gpuBatchLabel, gx + 5, cy + 16, UiTokens.STATUS_EMERALD, false);
+        g.text(this.font, this.gpuGcuLabel, gx + GPU_CARD_W - 5 - this.font.width(this.gpuGcuLabel), cy + 16, UiTokens.ACCENT_CYAN, false);
+        g.text(this.font, this.gpuNodesLabel, gx + 5, cy + 29, UiTokens.TEXT_SECONDARY, false);
 
         // Active Jobs panel
         int jpx = x + INNER_X;
@@ -1662,23 +1946,48 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         g.text(this.font, this.lblActiveJobs, jpx + 5, jpy + 3, UiTokens.ACCENT_CYAN, false);
         g.horizontalLine(jpx + 1, jpx + INNER_W - 2, jpy + 12, UiTokens.BORDER_LINE);
         if (this.cachedActiveJobs.isEmpty()) {
-            g.text(this.font, this.lblNoJobs, jpx + 6, jpy + 18, UiTokens.TEXT_SECONDARY, false);
+            g.text(this.font, this.lblNoJobs, jpx + 6, jpy + 16, UiTokens.TEXT_SECONDARY, false);
         } else {
-            int rowY = jpy + 14;
+            int rowY = jpy + 13;
             for (int i = this.jobsScroll; i < Math.min(this.cachedActiveJobs.size(), this.jobsScroll + JOBS_VISIBLE); i++) {
                 CachedActiveJob j = this.cachedActiveJobs.get(i);
                 if (!j.icon.isEmpty()) {
-                    g.fakeItem(j.icon, jpx + 4, rowY - 1);
+                    g.fakeItem(j.icon, jpx + 4, rowY - 2);
                 }
-                g.text(this.font, j.label, jpx + 22, rowY + 3, UiTokens.TEXT_PRIMARY, false);
-                TelemetryBar.drawSimple(g, jpx + 146, rowY + 3, 60, 7, j.progress, j.badgeColor);
-                g.text(this.font, j.eta, jpx + 210, rowY + 3, UiTokens.TEXT_SECONDARY, false);
-                g.text(this.font, j.nodes, jpx + 248, rowY + 3, UiTokens.TEXT_SECONDARY, false);
-                StatusBadge.draw(g, this.font, jpx + 292, rowY + 1, j.badge, j.badgeColor);
+                g.text(this.font, j.label, jpx + 22, rowY + 2, UiTokens.TEXT_PRIMARY, false);
+                TelemetryBar.drawSimple(g, jpx + 146, rowY + 3, 58, 6, j.progress, j.badgeColor);
+                g.text(this.font, j.eta, jpx + 208, rowY + 2, UiTokens.TEXT_SECONDARY, false);
+                g.text(this.font, j.nodes, jpx + 246, rowY + 2, UiTokens.TEXT_SECONDARY, false);
+                StatusBadge.draw(g, this.font, jpx + 290, rowY + 1, j.badge, j.badgeColor);
                 drawInlineBtn(g, jpx + JOBS_BTN_CANCEL_X - INNER_X, rowY + 1, 34, 11, this.lblBtnCancel, UiTokens.STATUS_CRIMSON, mouseX, mouseY);
                 rowY += JOBS_ROW_H;
             }
             drawScrollbar(g, jpx + INNER_W - 4, jpy + 13, JOBS_VISIBLE * JOBS_ROW_H, this.jobsScroll, this.cachedActiveJobs.size(), JOBS_VISIBLE);
+        }
+
+        // Recent Jobs panel (shows DONE / CANCEL + sub-second 50 ms (1t) duration for instant GPU batches!)
+        int rpy = y + RECENT_PANEL_Y;
+        SharpPanel.drawPanel(g, jpx, rpy, INNER_W, RECENT_PANEL_H);
+        g.text(this.font, this.lblRecentJobsHeader, jpx + 5, rpy + 3, UiTokens.ACCENT_CYAN, false);
+        g.horizontalLine(jpx + 1, jpx + INNER_W - 2, rpy + 12, UiTokens.BORDER_LINE);
+        if (this.cachedCompletedJobs.isEmpty()) {
+            g.text(this.font, this.lblNoRecentJobs, jpx + 6, rpy + 16, UiTokens.TEXT_SECONDARY, false);
+        } else {
+            int rowY = rpy + 14;
+            for (int i = this.recentJobsScroll; i < Math.min(this.cachedCompletedJobs.size(), this.recentJobsScroll + RECENT_VISIBLE); i++) {
+                CachedCompletedJob r = this.cachedCompletedJobs.get(i);
+                if (!r.icon.isEmpty()) {
+                    g.fakeItem(r.icon, jpx + 4, rowY - 2);
+                }
+                g.text(this.font, r.label, jpx + 22, rowY + 2, UiTokens.TEXT_PRIMARY, false);
+                int durW = this.font.width(r.duration);
+                int durRightX = jpx + INNER_W - 8;
+                g.text(this.font, r.duration, durRightX - durW, rowY + 2, UiTokens.TEXT_SECONDARY, false);
+                StatusBadge.drawRight(g, this.font, durRightX - durW - 8, rowY, r.badge, r.badgeColor);
+                rowY += RECENT_ROW_H;
+            }
+            drawScrollbar(g, jpx + INNER_W - 4, rpy + 13, RECENT_VISIBLE * RECENT_ROW_H,
+                    this.recentJobsScroll, this.cachedCompletedJobs.size(), RECENT_VISIBLE);
         }
 
         // Pinned Plans panel
@@ -1687,13 +1996,13 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         g.text(this.font, this.lblPinnedPlans, jpx + 5, ppy + 3, UiTokens.ACCENT_CYAN, false);
         g.horizontalLine(jpx + 1, jpx + INNER_W - 2, ppy + 12, UiTokens.BORDER_LINE);
         if (this.cachedPinnedPlans.isEmpty()) {
-            g.text(this.font, this.lblNoPins, jpx + 6, ppy + 18, UiTokens.TEXT_SECONDARY, false);
+            g.text(this.font, this.lblNoPins, jpx + 6, ppy + 16, UiTokens.TEXT_SECONDARY, false);
         } else {
             int rowY = ppy + 14;
             for (int i = this.pinsScroll; i < Math.min(this.cachedPinnedPlans.size(), this.pinsScroll + PINS_VISIBLE); i++) {
                 CachedPinnedPlan p = this.cachedPinnedPlans.get(i);
                 if (!p.icon.isEmpty()) {
-                    g.fakeItem(p.icon, jpx + 4, rowY - 1);
+                    g.fakeItem(p.icon, jpx + 4, rowY - 2);
                 }
                 g.text(this.font, p.label, jpx + 22, rowY + 2, UiTokens.TEXT_PRIMARY, false);
                 StatusBadge.draw(g, this.font, jpx + 162, rowY, "0 ms", UiTokens.STATUS_EMERALD);
@@ -1740,55 +2049,93 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         return Math.max(1, (int) Math.round(Math.min(1.0, ratio) * innerW));
     }
 
-    private void drawTopologyTab(GuiGraphicsExtractor g, int x, int y) {
+    private void drawTopologyTab(GuiGraphicsExtractor g, int x, int y, int mouseX, int mouseY) {
         int cy = y + TOPO_CARD_Y;
-        // Ports
+        // Ports Card
         SharpPanel.drawPanel(g, x + TOPO_PORT_X, cy, TOPO_PORT_W, TOPO_CARD_H);
         g.text(this.font, this.lblPorts, x + TOPO_PORT_X + 5, cy + 4, UiTokens.ACCENT_CYAN, false);
         g.text(this.font, this.topoPortsVal, x + TOPO_PORT_X + TOPO_PORT_W - 5 - this.font.width(this.topoPortsVal),
                 cy + 4, this.topoPortsColor, false);
-        g.text(this.font, this.topoPortsLine1, x + TOPO_PORT_X + 5, cy + 19, UiTokens.TEXT_SECONDARY, false);
-        g.text(this.font, this.topoPortsLine2, x + TOPO_PORT_X + 5, cy + 31, UiTokens.TEXT_SECONDARY, false);
+        drawScaledLine(g, this.topoPortsLine1, x + TOPO_PORT_X + 5, cy + 19, 0.8f, UiTokens.TEXT_SECONDARY);
+        drawScaledLine(g, this.topoPortsLine2, x + TOPO_PORT_X + 5, cy + 31, 0.8f, UiTokens.TEXT_SECONDARY);
 
-        // Switch Pool
+        // Bandwidth Card (TOTAL + IN/OUT + DRIVE BW)
         SharpPanel.drawPanel(g, x + TOPO_BW_X, cy, TOPO_BW_W, TOPO_CARD_H);
         g.text(this.font, this.lblSwitchPool, x + TOPO_BW_X + 5, cy + 4, UiTokens.ACCENT_CYAN, false);
-        g.text(this.font, this.topoBwVal, x + TOPO_BW_X + 5, cy + 17, UiTokens.TEXT_PRIMARY, false);
-        TelemetryBar.drawSimple(g, x + TOPO_BW_X + 5, cy + 30, TOPO_BW_W - 10, 8, this.topoBwRatio, UiTokens.ACCENT_CYAN);
+        drawScaledLine(g, this.topoBwTotalLine, x + TOPO_BW_X + 5, cy + 15, 0.78f, UiTokens.TEXT_PRIMARY);
+        TelemetryBar.drawSimple(g, x + TOPO_BW_X + 5, cy + 23, TOPO_BW_W - 10, 5, this.topoBwRatio, UiTokens.ACCENT_CYAN);
+        drawScaledLine(g, this.topoBwInOutLine, x + TOPO_BW_X + 5, cy + 31, 0.72f, UiTokens.ACCENT_CYAN);
+        drawScaledLine(g, this.topoDriveBwLine, x + TOPO_BW_X + 5, cy + 39, 0.72f, UiTokens.STATUS_EMERALD);
 
-        // Energy & UPS
+        // POWER & UPS Card (strictly separated sub-rows so FE demand NEVER overlaps status badge!)
         SharpPanel.drawPanel(g, x + TOPO_PWR_X, cy, TOPO_PWR_W, TOPO_CARD_H);
-        g.text(this.font, this.lblPowerUps, x + TOPO_PWR_X + 5, cy + 4, UiTokens.ACCENT_CYAN, false);
-        int pwrBadgeRight = x + TOPO_PWR_X + TOPO_PWR_W - 5;
-        int pwrBadgeW = StatusBadge.measureWidth(this.font, this.topoFeStatus);
-        StatusBadge.drawRight(g, this.font, pwrBadgeRight, cy + 14, this.topoFeStatus, this.topoFeColor);
-        String demandClipped = clipToWidth(this.topoFeDemand, Math.max(20, (pwrBadgeRight - pwrBadgeW - 3) - (x + TOPO_PWR_X + 5)));
-        g.text(this.font, demandClipped, x + TOPO_PWR_X + 5, cy + 16, UiTokens.TEXT_PRIMARY, false);
-        g.text(this.font, clipToWidth(this.topoUpsLabel, TOPO_PWR_W - 10), x + TOPO_PWR_X + 5, cy + 27, UiTokens.TEXT_SECONDARY, false);
-        g.text(this.font, clipToWidth(this.topoAutonomyLabel, TOPO_PWR_W - 10), x + TOPO_PWR_X + 5, cy + 36, UiTokens.ACCENT_CYAN, false);
+        drawScaledLine(g, this.lblPowerUps, x + TOPO_PWR_X + 5, cy + 4.5f, 0.75f, UiTokens.ACCENT_CYAN);
+        StatusBadge.drawRight(g, this.font, x + TOPO_PWR_X + TOPO_PWR_W - 4, cy + 2, this.topoFeStatus, this.topoFeColor);
+        g.text(this.font, this.topoFeDemand, x + TOPO_PWR_X + 5, cy + 16, UiTokens.TEXT_PRIMARY, false);
+        drawScaledLine(g, this.topoUpsLabel, x + TOPO_PWR_X + 5, cy + 28, 0.78f, UiTokens.TEXT_SECONDARY);
+        drawScaledLine(g, this.topoAutonomyLabel, x + TOPO_PWR_X + 5, cy + 38, 0.78f, UiTokens.ACCENT_CYAN);
 
-        // Rack Health panel
+        // Dual [RACKS] | [SERVERS] + [CLEAR BEACON] diagnostic list panel
         int rpx = x + RACKS_PANEL_X;
         int rpy = y + TOPO_LIST_Y;
         SharpPanel.drawPanel(g, rpx, rpy, RACKS_PANEL_W, TOPO_LIST_H);
-        g.text(this.font, this.lblRackHealth, rpx + 5, rpy + 3, UiTokens.ACCENT_CYAN, false);
-        g.horizontalLine(rpx + 1, rpx + RACKS_PANEL_W - 2, rpy + 12, UiTokens.BORDER_LINE);
-        int ry = rpy + 15;
-        for (int i = this.racksScroll; i < Math.min(this.cachedRacks.size(), this.racksScroll + RACKS_VISIBLE); i++) {
-            CachedRackHealth r = this.cachedRacks.get(i);
-            g.fill(rpx + 3, ry + 1, rpx + 5, ry + 17, r.color);
-            g.text(this.font, r.line1, rpx + 8, ry, UiTokens.TEXT_PRIMARY, false);
-            g.text(this.font, r.line2, rpx + 8, ry + 9, r.color, false);
-            ry += RACK_ROW_H;
+        g.horizontalLine(rpx + 1, rpx + RACKS_PANEL_W - 2, rpy + 15, UiTokens.BORDER_LINE);
+
+        ServerLocatorBeaconManager beaconMgr = ServerLocatorBeaconManager.getInstance();
+        int ry = y + TOPO_LIST_ROWS_Y;
+        if (this.topoDiagMode == TOPO_MODE_RACKS) {
+            int hovRow = this.modalOpen ? -1 : hoveredRackRow(mouseX, mouseY);
+            for (int i = this.racksScroll; i < Math.min(this.cachedRacks.size(), this.racksScroll + RACKS_VISIBLE); i++) {
+                CachedRackHealth r = this.cachedRacks.get(i);
+                boolean activeBeacon = beaconMgr.isActiveForRack(r.pos);
+                boolean rowHov = (i == hovRow);
+                if (activeBeacon || rowHov) {
+                    g.fill(rpx + 2, ry, rpx + RACKS_PANEL_W - 5, ry + RACK_ROW_H - 1,
+                            activeBeacon ? UiTokens.MODULE_SELECTED_FILL : UiTokens.SLOT_SURFACE_HOVER);
+                }
+                g.fill(rpx + 3, ry + 1, rpx + 5, ry + RACK_ROW_H - 3, r.color);
+                g.text(this.font, r.line1, rpx + 8, ry + 1, UiTokens.TEXT_PRIMARY, false);
+                if (activeBeacon) {
+                    StatusBadge.drawRight(g, this.font, rpx + RACKS_PANEL_W - 7, ry, this.lblLocBadge, UiTokens.ACCENT_CYAN);
+                }
+                drawScaledLine(g, r.line2, rpx + 8, ry + 11, 0.8f, r.color);
+                ry += RACK_ROW_H;
+            }
+            drawScrollbar(g, rpx + RACKS_PANEL_W - 4, rpy + 16, RACKS_VISIBLE * RACK_ROW_H,
+                    this.racksScroll, this.cachedRacks.size(), RACKS_VISIBLE);
+        } else {
+            if (this.cachedServers.isEmpty()) {
+                g.text(this.font, this.lblNoServers, rpx + 6, ry + 4, UiTokens.TEXT_SECONDARY, false);
+            } else {
+                int hovRow = this.modalOpen ? -1 : hoveredServerRow(mouseX, mouseY);
+                for (int i = this.serversScroll; i < Math.min(this.cachedServers.size(), this.serversScroll + SERVERS_VISIBLE); i++) {
+                    CachedServerUtil s = this.cachedServers.get(i);
+                    boolean activeBeacon = beaconMgr.isActiveForServer(s.view.rackPos(), s.baseU);
+                    boolean rowHov = (i == hovRow);
+                    if (activeBeacon || rowHov) {
+                        g.fill(rpx + 2, ry, rpx + RACKS_PANEL_W - 5, ry + SERVER_ROW_H - 1,
+                                activeBeacon ? UiTokens.MODULE_SELECTED_FILL : UiTokens.SLOT_SURFACE_HOVER);
+                    }
+                    g.fill(rpx + 3, ry + 1, rpx + 5, ry + SERVER_ROW_H - 3, s.barColor);
+                    g.text(this.font, s.titleLine, rpx + 8, ry + 1, UiTokens.TEXT_PRIMARY, false);
+                    if (activeBeacon) {
+                        StatusBadge.drawRight(g, this.font, rpx + RACKS_PANEL_W - 7, ry, this.lblLocBadge, UiTokens.ACCENT_CYAN);
+                    }
+                    TelemetryBar.drawSimple(g, rpx + 8, ry + 12, 42, 5, s.bwRatio, s.barColor);
+                    drawScaledLine(g, s.metricsLine, rpx + 54, ry + 11.5f, 0.74f, UiTokens.TEXT_SECONDARY);
+                    ry += SERVER_ROW_H;
+                }
+                drawScrollbar(g, rpx + RACKS_PANEL_W - 4, rpy + 16, SERVERS_VISIBLE * SERVER_ROW_H,
+                        this.serversScroll, this.cachedServers.size(), SERVERS_VISIBLE);
+            }
         }
-        drawScrollbar(g, rpx + RACKS_PANEL_W - 4, rpy + 13, RACKS_VISIBLE * RACK_ROW_H, this.racksScroll, this.cachedRacks.size(), RACKS_VISIBLE);
 
         // Subnets panel
         int spx = x + SUBNETS_PANEL_X;
         SharpPanel.drawPanel(g, spx, rpy, SUBNETS_PANEL_W, TOPO_LIST_H);
-        g.text(this.font, this.lblSubnets, spx + 5, rpy + 3, UiTokens.ACCENT_CYAN, false);
-        g.horizontalLine(spx + 1, spx + SUBNETS_PANEL_W - 2, rpy + 12, UiTokens.BORDER_LINE);
-        int sy = rpy + 15;
+        g.text(this.font, this.lblSubnets, spx + 5, rpy + 4, UiTokens.ACCENT_CYAN, false);
+        g.horizontalLine(spx + 1, spx + SUBNETS_PANEL_W - 2, rpy + 15, UiTokens.BORDER_LINE);
+        int sy = y + TOPO_LIST_ROWS_Y;
         if (this.cachedSubnets.isEmpty()) {
             g.text(this.font, this.lblNoSubnets, spx + 6, sy, UiTokens.TEXT_SECONDARY, false);
         } else {
@@ -1796,11 +2143,11 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 CachedSubnet s = this.cachedSubnets.get(i);
                 g.text(this.font, s.title, spx + 5, sy, UiTokens.TEXT_PRIMARY, false);
                 StatusBadge.drawRight(g, this.font, spx + SUBNETS_PANEL_W - 5, sy - 1, s.hopText, s.hopColor);
-                g.text(this.font, s.detail, spx + 5, sy + 11, UiTokens.TEXT_SECONDARY, false);
+                drawScaledLine(g, s.detail, spx + 5, sy + 11, 0.78f, UiTokens.TEXT_SECONDARY);
                 g.horizontalLine(spx + 4, spx + SUBNETS_PANEL_W - 5, sy + 22, UiTokens.GRID_LINE_SUBTLE);
                 sy += SUBNET_ROW_H;
             }
-            drawScrollbar(g, spx + SUBNETS_PANEL_W - 4, rpy + 13, SUBNETS_VISIBLE * SUBNET_ROW_H,
+            drawScrollbar(g, spx + SUBNETS_PANEL_W - 4, rpy + 16, SUBNETS_VISIBLE * SUBNET_ROW_H,
                     this.subnetsScroll, this.cachedSubnets.size(), SUBNETS_VISIBLE);
         }
     }
@@ -1873,7 +2220,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         drawInlineBtn(g, mx + 180, my + 22, 22, 12, "×4", UiTokens.BORDER_LINE, mouseX, mouseY);
         drawInlineBtn(g, mx + MODAL_W - 50, my + 22, 44, 12, this.lblModalPlan, UiTokens.ACCENT_CYAN, mouseX, mouseY);
 
-        // Status badge row (separate from telemetry summary row by >= 14 px)
+        // Status badge row
         int sy = my + 38;
         boolean compiling = this.planPreview == null
                 || this.planPreview.state() == TerminalPlanPreviewPayload.STATE_QUEUED
@@ -1890,7 +2237,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             StatusBadge.draw(g, this.font, mx + 6, sy, this.modalStatusText, this.modalStatusColor);
         }
 
-        // Telemetry summary row (separate Y row: my + 52, >= 14 px below sy)
+        // Telemetry summary row
         int sumY = my + 52;
         if (!compiling && !this.modalSummaryLine.isEmpty()) {
             g.text(this.font, clipToWidth(this.modalSummaryLine, MODAL_W - 12), mx + 6, sumY, UiTokens.TEXT_SECONDARY, false);
@@ -2034,10 +2381,18 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 }
             }
         } else if (tab == TerminalMenu.TAB_TOPOLOGY) {
-            int rIdx = hoveredRackRow(mouseX, mouseY);
-            if (rIdx >= 0 && rIdx < this.cachedRacks.size()) {
-                g.setComponentTooltipForNextFrame(this.font, this.cachedRacks.get(rIdx).tooltip, mouseX, mouseY);
-                return;
+            if (this.topoDiagMode == TOPO_MODE_RACKS) {
+                int rIdx = hoveredRackRow(mouseX, mouseY);
+                if (rIdx >= 0 && rIdx < this.cachedRacks.size()) {
+                    g.setComponentTooltipForNextFrame(this.font, this.cachedRacks.get(rIdx).tooltip, mouseX, mouseY);
+                    return;
+                }
+            } else {
+                int sIdx = hoveredServerRow(mouseX, mouseY);
+                if (sIdx >= 0 && sIdx < this.cachedServers.size()) {
+                    g.setComponentTooltipForNextFrame(this.font, this.cachedServers.get(sIdx).tooltip, mouseX, mouseY);
+                    return;
+                }
             }
         } else if (tab == TerminalMenu.TAB_RECIPES_KERNELS) {
             int recIdx = hoveredRecipeRow(mouseX, mouseY);
@@ -2110,7 +2465,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             }
         } else if (tab == TerminalMenu.TAB_COMPUTE_JOBS) {
             int jpx = this.leftPos + INNER_X;
-            int rowY = this.topPos + JOBS_PANEL_Y + 14;
+            int rowY = this.topPos + JOBS_PANEL_Y + 13;
             for (int i = this.jobsScroll; i < Math.min(this.cachedActiveJobs.size(), this.jobsScroll + JOBS_VISIBLE); i++) {
                 if (inRect(event.x(), event.y(), jpx + JOBS_BTN_CANCEL_X - INNER_X, rowY + 1, 34, 11)) {
                     ClientPacketDistributor.sendToServer(
@@ -2132,6 +2487,34 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
                 }
                 pRowY += PINS_ROW_H;
             }
+        } else if (tab == TerminalMenu.TAB_TOPOLOGY && event.button() == 0) {
+            Identifier dimId = currentClientDimensionId();
+            if (dimId != null) {
+                if (this.topoDiagMode == TOPO_MODE_RACKS) {
+                    int rIdx = hoveredRackRow(event.x(), event.y());
+                    if (rIdx >= 0 && rIdx < this.cachedRacks.size()) {
+                        CachedRackHealth r = this.cachedRacks.get(rIdx);
+                        ServerLocatorBeaconManager.getInstance().toggleRack(r.pos, dimId, r.beaconLabel);
+                        refreshWidgetVisibility();
+                        return true;
+                    }
+                } else {
+                    int sIdx = hoveredServerRow(event.x(), event.y());
+                    if (sIdx >= 0 && sIdx < this.cachedServers.size()) {
+                        CachedServerUtil s = this.cachedServers.get(sIdx);
+                        ServerLocatorBeaconManager.getInstance().toggleServer(
+                                s.view.rackPos(),
+                                s.view.rackFacing(),
+                                s.baseU,
+                                s.heightU,
+                                dimId,
+                                s.beaconLabel
+                        );
+                        refreshWidgetVisibility();
+                        return true;
+                    }
+                }
+            }
         } else if (tab == TerminalMenu.TAB_RECIPES_KERNELS) {
             int recIdx = hoveredRecipeRow(event.x(), event.y());
             if (recIdx >= 0 && recIdx < this.filteredRecipes.size()) {
@@ -2150,9 +2533,20 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         return super.mouseClicked(event, doubleClick);
     }
 
+    private @Nullable Identifier currentClientDimensionId() {
+        if (this.minecraft != null && this.minecraft.level != null) {
+            return this.minecraft.level.dimension().identifier();
+        }
+        return null;
+    }
+
     private boolean handleModalClick(MouseButtonEvent event, boolean doubleClick) {
         int mx = modalX();
         int my = modalY();
+        if (!inRect(event.x(), event.y(), mx, my, MODAL_W, MODAL_H)) {
+            closeCraftingModal(true);
+            return true;
+        }
         if (this.modalAmountBox != null) {
             boolean inBox = inRect(event.x(), event.y(), mx + 6, my + 22, 62, 12);
             this.modalAmountBox.setFocused(inBox);
@@ -2207,7 +2601,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             closeCraftingModal(true);
             return true;
         }
-        // Absorb all clicks inside backdrop so underlying UI never fires.
+        // Absorb all clicks inside modal bounds so underlying UI never fires.
         return true;
     }
 
@@ -2226,8 +2620,10 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             return true;
         }
         if (tab == TerminalMenu.TAB_COMPUTE_JOBS) {
-            if (mouseY < this.topPos + PINS_PANEL_Y) {
+            if (mouseY < this.topPos + RECENT_PANEL_Y) {
                 this.jobsScroll = Math.clamp(this.jobsScroll + delta, 0, Math.max(0, this.cachedActiveJobs.size() - JOBS_VISIBLE));
+            } else if (mouseY < this.topPos + PINS_PANEL_Y) {
+                this.recentJobsScroll = Math.clamp(this.recentJobsScroll + delta, 0, Math.max(0, this.cachedCompletedJobs.size() - RECENT_VISIBLE));
             } else {
                 this.pinsScroll = Math.clamp(this.pinsScroll + delta, 0, Math.max(0, this.cachedPinnedPlans.size() - PINS_VISIBLE));
             }
@@ -2235,7 +2631,11 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         }
         if (tab == TerminalMenu.TAB_TOPOLOGY) {
             if (mouseX < this.leftPos + SUBNETS_PANEL_X) {
-                this.racksScroll = Math.clamp(this.racksScroll + delta, 0, Math.max(0, this.cachedRacks.size() - RACKS_VISIBLE));
+                if (this.topoDiagMode == TOPO_MODE_RACKS) {
+                    this.racksScroll = Math.clamp(this.racksScroll + delta, 0, Math.max(0, this.cachedRacks.size() - RACKS_VISIBLE));
+                } else {
+                    this.serversScroll = Math.clamp(this.serversScroll + delta, 0, Math.max(0, this.cachedServers.size() - SERVERS_VISIBLE));
+                }
             } else {
                 this.subnetsScroll = Math.clamp(this.subnetsScroll + delta, 0, Math.max(0, this.cachedSubnets.size() - SUBNETS_VISIBLE));
             }
@@ -2267,17 +2667,20 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             return true;
         }
 
-        boolean searchFocused = (this.storageSearchBox != null && this.storageSearchBox.isFocused())
-                || (this.recipeSearchBox != null && this.recipeSearchBox.isFocused());
-        if (searchFocused) {
-            EditBox active = (this.storageSearchBox != null && this.storageSearchBox.isFocused())
-                    ? this.storageSearchBox
-                    : this.recipeSearchBox;
+        int tab = this.menu.getActiveTab();
+        EditBox activeSearch = null;
+        if (tab == TerminalMenu.TAB_STORAGE && this.storageSearchBox != null && this.storageSearchBox.isFocused()) {
+            activeSearch = this.storageSearchBox;
+        } else if (tab == TerminalMenu.TAB_RECIPES_KERNELS && this.recipeSearchBox != null && this.recipeSearchBox.isFocused()) {
+            activeSearch = this.recipeSearchBox;
+        }
+        if (activeSearch != null) {
             if (event.isEscape()) {
-                active.setFocused(false);
+                activeSearch.setFocused(false);
+                this.setFocused(null);
                 return true;
             }
-            if (active.keyPressed(event) || active.canConsumeInput()) {
+            if (activeSearch.keyPressed(event) || activeSearch.canConsumeInput()) {
                 return true;
             }
         }
@@ -2297,8 +2700,11 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
 
     @Override
     public boolean charTyped(CharacterEvent event) {
-        if (this.modalOpen && this.modalAmountBox != null && this.modalAmountBox.isFocused()) {
-            return this.modalAmountBox.charTyped(event);
+        if (this.modalOpen) {
+            if (this.modalAmountBox != null && this.modalAmountBox.isFocused()) {
+                return this.modalAmountBox.charTyped(event);
+            }
+            return true;
         }
         return super.charTyped(event);
     }
@@ -2340,11 +2746,20 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
 
     private int hoveredRackRow(double mouseX, double mouseY) {
         int px = this.leftPos + RACKS_PANEL_X;
-        int py = this.topPos + TOPO_LIST_Y + 15;
+        int py = this.topPos + TOPO_LIST_ROWS_Y;
         if (mouseX < px || mouseX >= px + RACKS_PANEL_W - 4 || mouseY < py || mouseY >= py + RACKS_VISIBLE * RACK_ROW_H) {
             return -1;
         }
         return this.racksScroll + (int) ((mouseY - py) / RACK_ROW_H);
+    }
+
+    private int hoveredServerRow(double mouseX, double mouseY) {
+        int px = this.leftPos + RACKS_PANEL_X;
+        int py = this.topPos + TOPO_LIST_ROWS_Y;
+        if (mouseX < px || mouseX >= px + RACKS_PANEL_W - 4 || mouseY < py || mouseY >= py + SERVERS_VISIBLE * SERVER_ROW_H) {
+            return -1;
+        }
+        return this.serversScroll + (int) ((mouseY - py) / SERVER_ROW_H);
     }
 
     private int hoveredRecipeRow(double mouseX, double mouseY) {
@@ -2358,30 +2773,6 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
 
     private static boolean inRect(double mx, double my, int x, int y, int w, int h) {
         return mx >= x && mx < x + w && my >= y && my < y + h;
-    }
-
-    private String storageTypeLabel() {
-        return switch (this.storageFilterKind) {
-            case FILTER_ITEMS -> "ITM";
-            case FILTER_FLUIDS -> "FLD";
-            default -> "ALL";
-        };
-    }
-
-    private String storageSortLabel() {
-        return switch (this.storageSort) {
-            case SORT_NAME -> "NAM";
-            case SORT_TYPE -> "TYP";
-            default -> "AMT";
-        };
-    }
-
-    private String storageViewLabel() {
-        return switch (this.storageView) {
-            case VIEW_STOCK -> "STK";
-            case VIEW_CRAFTABLE -> "CRF";
-            default -> "ALL";
-        };
     }
 
     private String recipeFilterLabel() {
@@ -2521,7 +2912,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     ) {
     }
 
-    private record CachedRecentJob(long jobId, String label, String pct, int statusColor) {
+    private record CachedMiniJob(long jobId, String label, String pct, int statusColor) {
     }
 
     private record CachedActiveJob(
@@ -2533,6 +2924,16 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             String nodes,
             String badge,
             int badgeColor
+    ) {
+    }
+
+    private record CachedCompletedJob(
+            long jobId,
+            ItemStack icon,
+            String label,
+            String badge,
+            int badgeColor,
+            String duration
     ) {
     }
 
@@ -2548,7 +2949,27 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     ) {
     }
 
-    private record CachedRackHealth(String line1, String line2, int color, List<Component> tooltip) {
+    private record CachedRackHealth(
+            BlockPos pos,
+            String beaconLabel,
+            String line1,
+            String line2,
+            int color,
+            List<Component> tooltip
+    ) {
+    }
+
+    private record CachedServerUtil(
+            TerminalTopologyDeltaPayload.ServerUtilizationView view,
+            int baseU,
+            int heightU,
+            String beaconLabel,
+            String titleLine,
+            String metricsLine,
+            double bwRatio,
+            int barColor,
+            List<Component> tooltip
+    ) {
     }
 
     private record CachedSubnet(String title, String hopText, int hopColor, String detail) {

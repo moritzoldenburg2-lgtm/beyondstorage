@@ -82,7 +82,11 @@ class TerminalAccessAndPayloadCodecTest {
                                 55L, Identifier.fromNamespaceAndPath("beyondstorage", "silicon_wafer"),
                                 ResourceKind.ITEM, (byte) 1, 75
                         )
-                )
+                ),
+                List.of(
+                        new TerminalStorageDeltaPayload.MiniJobEntry(55L, "silicon wafer", 32L, 75)
+                ),
+                1200L, 3000L, 4200L, 128000L, 2500L, 64000L
         );
         RegistryFriendlyByteBuf buf = newRegBuf();
         TerminalStorageDeltaPayload.STREAM_CODEC.encode(buf, populated);
@@ -106,6 +110,10 @@ class TerminalAccessAndPayloadCodecTest {
                 List.of(new TerminalComputeDeltaPayload.PinnedPlanView(
                         12L, Identifier.withDefaultNamespace("iron_block"),
                         ResourceKind.ITEM, 16L, 2048L, PlanValidity.STALE_RECIPE_CHANGED
+                )),
+                List.of(new TerminalComputeDeltaPayload.RecentJobView(
+                        15L, Identifier.withDefaultNamespace("wooden_pickaxe"),
+                        ResourceKind.ITEM, 1L, (byte) 4, 1L
                 ))
         );
         RegistryFriendlyByteBuf cBuf = newRegBuf();
@@ -114,7 +122,7 @@ class TerminalAccessAndPayloadCodecTest {
         assertEquals(0, cBuf.readableBytes());
 
         TerminalTopologyDeltaPayload topology = new TerminalTopologyDeltaPayload(
-                header, 12, 24, 2, 4, 3, 1, 1, 1, 0,
+                header, 13, 24, 2, 4, 3, 1, 1, 1, 0, 1,
                 16000L, 256000L, 1240L, 5_000_000L, 16_000_000L, true, 4032L,
                 List.of(new TerminalTopologyDeltaPayload.RackHealthView(
                         1L, new BlockPos(0, 64, 0), true, 12, 800, 200, 1200, 1000,
@@ -122,8 +130,16 @@ class TerminalAccessAndPayloadCodecTest {
                 )),
                 List.of(new TerminalTopologyDeltaPayload.SubnetView(
                         7L, 3L, 8L, false, 1, true, 500L, 1200L, 2, 4
+                )),
+                false,
+                6000L, 10000L, 16000L, 256000L, 8000L, 64000L,
+                List.of(new TerminalTopologyDeltaPayload.ServerUtilizationView(
+                        101L, 1L, new BlockPos(0, 64, 0), net.minecraft.core.Direction.SOUTH,
+                        (byte) 0, (byte) 4, "4U Storage Cluster", (byte) 1,
+                        8000L, 64000L, 12000L, 100000L, 180, 360
                 ))
         );
+        assertEquals(topology.portsUsed(), topology.sumPortBreakdown());
         RegistryFriendlyByteBuf tBuf = newRegBuf();
         TerminalTopologyDeltaPayload.STREAM_CODEC.encode(tBuf, topology);
         assertEquals(topology, TerminalTopologyDeltaPayload.STREAM_CODEC.decode(tBuf));
@@ -146,7 +162,7 @@ class TerminalAccessAndPayloadCodecTest {
                 List.of(new TerminalRecipesDeltaPayload.RecipeView(
                         17, 501L, Identifier.fromNamespaceAndPath("beyondstorage", "silicon_wafer"),
                         ResourceKind.ITEM, 4L, NodeExecutionKind.VIRTUAL_EMULATED,
-                        2, 6, 2, 3200L, "wafer_press"
+                        2, 6, 2, 3200L, "Wafer Press"
                 ))
         );
         RegistryFriendlyByteBuf rBuf = newRegBuf();

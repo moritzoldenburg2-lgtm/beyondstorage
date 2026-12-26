@@ -194,14 +194,14 @@ public final class CreativeBenchmarkScreen extends AbstractContainerScreen<Creat
         if (cfg.filterItem().isPresent()) {
             this.cachedFilterStack = cfg.filterItem().get().create();
             String displayName = this.cachedFilterStack.getHoverName().getString();
-            this.cachedFilterName = (displayName.length() > 12) ? displayName.substring(0, 11) + "…" : displayName;
+            this.cachedFilterName = clipToWidth(displayName, 66);
             this.cachedFilterHint = "";
         } else {
             this.cachedFilterStack = ItemStack.EMPTY;
             this.cachedFilterName = "";
-            this.cachedFilterHint = I18n.get(mode == BenchmarkMode.DRAIN_SINK
-                    ? "beyondstorage.ui.benchmark.wildcard_all"
-                    : "beyondstorage.ui.benchmark.pool_empty_hint");
+            this.cachedFilterHint = clipToWidth(I18n.get(mode == BenchmarkMode.DRAIN_SINK
+                    ? "beyondstorage.ui.benchmark.any_item"
+                    : "beyondstorage.ui.benchmark.pool_empty_hint"), 66);
         }
 
         if (this.directCableButton != null) {
@@ -217,6 +217,19 @@ public final class CreativeBenchmarkScreen extends AbstractContainerScreen<Creat
                 btn.setToggled(CreativeBenchmarkComponent.RATE_CAP_PRESETS[i] == activeCap);
             }
         }
+    }
+
+    private String clipToWidth(String text, int maxWidth) {
+        if (this.font.width(text) <= maxWidth) {
+            return text;
+        }
+        String ellipsis = "…";
+        int ellW = this.font.width(ellipsis);
+        int end = text.length();
+        while (end > 0 && this.font.width(text.substring(0, end)) + ellW > maxWidth) {
+            end--;
+        }
+        return (end == 0) ? ellipsis : text.substring(0, end) + ellipsis;
     }
 
     private boolean isOverPhantomSlot(double mouseX, double mouseY) {
@@ -276,9 +289,9 @@ public final class CreativeBenchmarkScreen extends AbstractContainerScreen<Creat
         }
         if (!this.cachedFilterStack.isEmpty()) {
             g.item(this.cachedFilterStack, slotX + 1, slotY + 1);
-            g.text(this.font, this.cachedFilterName, x + 80, y + 89, UiTokens.TEXT_PRIMARY, false);
+            g.text(this.font, this.cachedFilterName, x + 80, y + 90, UiTokens.TEXT_PRIMARY, false);
         } else {
-            g.text(this.font, this.cachedFilterHint, x + 80, y + 89, UiTokens.TEXT_SECONDARY, false);
+            g.text(this.font, this.cachedFilterHint, x + 80, y + 90, UiTokens.TEXT_SECONDARY, false);
         }
 
         g.text(this.font, this.cachedCapLabel, x + 12, y + 109, UiTokens.TEXT_SECONDARY, false);

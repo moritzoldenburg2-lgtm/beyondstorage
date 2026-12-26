@@ -22,6 +22,7 @@ public final class CraftingJobSlot {
     long currentGateId;
     int activeHeatHu;
     long feCostPerTickRemaining;
+    long elapsedTicks;
 
     long[] escrowKeys = new long[INITIAL_ESCROW_CAPACITY];
     long[] escrowAmounts = new long[INITIAL_ESCROW_CAPACITY];
@@ -74,6 +75,7 @@ public final class CraftingJobSlot {
         this.currentGateId = 0L;
         this.activeHeatHu = 0;
         this.feCostPerTickRemaining = 0L;
+        this.elapsedTicks = 0L;
     }
 
     public long getJobId() {
@@ -122,6 +124,10 @@ public final class CraftingJobSlot {
 
     public long getFeCostPerTickRemaining() {
         return this.feCostPerTickRemaining;
+    }
+
+    public long getElapsedTicks() {
+        return this.elapsedTicks;
     }
 
     public int getEscrowCount() {

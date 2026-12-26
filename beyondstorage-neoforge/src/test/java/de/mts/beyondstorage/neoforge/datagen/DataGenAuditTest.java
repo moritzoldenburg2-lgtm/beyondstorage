@@ -578,7 +578,24 @@ class DataGenAuditTest {
             "beyondstorage.tooltip.benchmark.creative_header",
             "beyondstorage.tooltip.benchmark.pool_desc",
             "beyondstorage.tooltip.benchmark.drain_desc",
-            "beyondstorage.tooltip.benchmark.zero_overhead"
+            "beyondstorage.tooltip.benchmark.zero_overhead",
+            "beyondstorage.ui.locator.hud_prefix",
+            "beyondstorage.ui.locator.badge_loc",
+            "beyondstorage.ui.terminal.lbl_switch_bw",
+            "beyondstorage.ui.terminal.lbl_drive_bw",
+            "beyondstorage.ui.terminal.lbl_bw_in",
+            "beyondstorage.ui.terminal.lbl_bw_out",
+            "beyondstorage.ui.terminal.no_recent_jobs",
+            "beyondstorage.ui.terminal.job_done",
+            "beyondstorage.ui.terminal.job_cancelled",
+            "beyondstorage.ui.terminal.btn_racks",
+            "beyondstorage.ui.terminal.btn_servers",
+            "beyondstorage.ui.terminal.btn_clear_beacon",
+            "beyondstorage.ui.terminal.no_servers",
+            "beyondstorage.ui.terminal.no_gate_named",
+            "beyondstorage.ui.research.stage2_search_hint",
+            "beyondstorage.ui.research.filter_all",
+            "beyondstorage.ui.benchmark.any_item"
     );
 
     private static Identifier id(String path) {

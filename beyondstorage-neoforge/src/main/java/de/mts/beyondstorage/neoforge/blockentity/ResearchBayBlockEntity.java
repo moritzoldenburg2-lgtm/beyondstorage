@@ -404,6 +404,18 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
         ScalingSnapshot scaling = ScalingSnapshot.fromServerConfig();
         NodePos gPos = NodePos.of(serverLevel.dimension(), this.worldPosition);
 
+        // Ensure the network's RecipeTable is populated on first open without waiting for a Terminal open.
+        Long targetNetId = runtime.resolveNetworkIdAt(gPos);
+        if (targetNetId != null && targetNetId > 0L) {
+            Boolean emptyTable = runtime.withExclusiveBarrier(topo -> {
+                ManagedNetwork net = topo.getNetwork(targetNetId);
+                return net != null && net.getState().getRecipeTable().size() == 0;
+            });
+            if (Boolean.TRUE.equals(emptyTable)) {
+                runtime.triggerRecipeSync(targetNetId);
+            }
+        }
+
         ResearchBayTelemetryPayload payload = runtime.withExclusiveBarrier(topo -> {
             topo.upsertResearchBay(gPos);
             ManagedNetwork net = topo.getNetworkAt(gPos);
@@ -432,10 +444,18 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
             if (jobActive) {
                 Identifier jobStation = topo.getStationIdForKernel(job.getTargetKernelId());
                 if (job.isRecipeAnalysis()) {
-                    String key = topo.getRecipeKeyForId(job.getTargetRecipeId());
-                    jobTargetName = (key != null && !key.isEmpty())
-                            ? ResearchStationBridge.formatDisplayName(Identifier.tryParse(key) != null ? Identifier.tryParse(key) : Identifier.withDefaultNamespace("recipe"))
-                            : ("Recipe #" + job.getTargetRecipeId());
+                    RecipeEntry jobEntry = netState.getRecipeTable().getRecipeById(job.getTargetRecipeId());
+                    Identifier outId = (jobEntry != null)
+                            ? runtime.getVariantRegistry().getRegistryId(jobEntry.getOutputKey())
+                            : null;
+                    if (outId != null) {
+                        jobTargetName = ResearchStationBridge.formatDisplayName(outId);
+                    } else {
+                        String key = topo.getRecipeKeyForId(job.getTargetRecipeId());
+                        jobTargetName = (key != null && !key.isEmpty())
+                                ? ResearchStationBridge.formatDisplayName(Identifier.tryParse(key) != null ? Identifier.tryParse(key) : Identifier.withDefaultNamespace("recipe"))
+                                : ("Recipe #" + job.getTargetRecipeId());
+                    }
                 } else {
                     jobTargetName = (jobStation != null)
                             ? ResearchStationBridge.formatDisplayName(jobStation)
@@ -456,7 +476,8 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
             int previewFeMultBps = 0;
             int previewCpuExpBps = 0;
 
-            List<ResearchBayTelemetryPayload.RecipeUiEntry> recipeEntries = new ArrayList<>();
+            short unresearchedPreviewStage2Kernel = 0;
+            String unresearchedPreviewMachineName = "";
 
             if (hasPreview) {
                 ResearchStationBridge.PreviewEvaluation eval = ResearchStationBridge.evaluateStation(
@@ -473,7 +494,13 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
                         );
                         this.cachedStationId = previewStationId;
                     }
-                    ResearchStationBridge.registerKernelAndRecipes(netState, spec, this.cachedRecipes);
+                    // Register kernel spec; only add discovered recipes if missing from RecipeTable so tag alternatives from NetworkRecipeSyncService are never clobbered!
+                    netState.getResearchManager().applyConfigUpdate(spec, netState.getComputePool());
+                    for (ResearchStationBridge.DiscoveredStationRecipe dr : this.cachedRecipes) {
+                        if (netState.getRecipeTable().getRecipeById(dr.recipeId()) == null) {
+                            netState.getRecipeTable().register(dr.coreEntry());
+                        }
+                    }
                 } else {
                     this.cachedStationId = previewStationId;
                     this.cachedRecipes = List.of();
@@ -503,46 +530,35 @@ public class ResearchBayBlockEntity extends BlockEntity implements MenuProvider 
                     previewStartStatus = ResearchStartResult.OK;
                 }
 
-                if (isStage2) {
-                    for (ResearchStationBridge.DiscoveredStationRecipe dr : this.cachedRecipes) {
-                        if (recipeEntries.size() >= ResearchBayTelemetryPayload.MAX_RECIPE_ENTRIES) {
-                            break;
-                        }
-                        boolean unlocked = rm.isRecipeUnlocked(kId, dr.recipeId());
-                        recipeEntries.add(new ResearchBayTelemetryPayload.RecipeUiEntry(
-                                kId,
-                                dr.recipeId(),
-                                dr.displayLabel(),
-                                dr.primaryOutputId().toString(),
-                                dr.outputAmount(),
-                                dr.requiredAnalysisGcu(),
-                                unlocked
-                        ));
-                    }
+                if (isStage2 && !previewAlreadyResearched) {
+                    unresearchedPreviewStage2Kernel = kId;
+                    unresearchedPreviewMachineName = ResearchStationBridge.formatDisplayName(eval.stationId());
                 }
-            } else if (!this.cachedRecipes.isEmpty()) {
-                // Keep showing recipes for the last scanned / cached Tier-2 station so players can
-                // analyze recipes right after the hardware preview block is consumed!
-                short cachedKId = this.cachedRecipes.getFirst().kernelId();
-                EmulationKernelSpec cachedSpec = rm.getKernelSpec(cachedKId);
-                if (rm.isKernelResearched(cachedKId)
-                        && cachedSpec != null
-                        && ResearchStationBridge.isStage2RecipeAnalysisTier(cachedSpec.getResearchTier())) {
-                    for (ResearchStationBridge.DiscoveredStationRecipe dr : this.cachedRecipes) {
-                        if (recipeEntries.size() >= ResearchBayTelemetryPayload.MAX_RECIPE_ENTRIES) {
-                            break;
-                        }
-                        boolean unlocked = rm.isRecipeUnlocked(cachedKId, dr.recipeId());
-                        recipeEntries.add(new ResearchBayTelemetryPayload.RecipeUiEntry(
-                                cachedKId,
-                                dr.recipeId(),
-                                dr.displayLabel(),
-                                dr.primaryOutputId().toString(),
-                                dr.outputAmount(),
-                                dr.requiredAnalysisGcu(),
-                                unlocked
-                        ));
+            }
+
+            // Collect ALL Stage-2 recipes across every researched (LOADED or UNLOADED) Stage-2 machine kernel!
+            List<ResearchBayTelemetryPayload.RecipeUiEntry> recipeEntries = new ArrayList<>(
+                    ResearchStationBridge.collectResearchedStage2Recipes(
+                            netState, topo, runtime.getVariantRegistry(), profiles, scaling
+                    )
+            );
+            // If an unresearched Stage-2 station is currently in the preview slot and no Stage-2 kernels
+            // have been researched yet, also preview its Stage-2 recipes (disabled until kernel researched).
+            if (unresearchedPreviewStage2Kernel > 0 && recipeEntries.isEmpty()) {
+                for (ResearchStationBridge.DiscoveredStationRecipe dr : this.cachedRecipes) {
+                    if (recipeEntries.size() >= ResearchBayTelemetryPayload.MAX_RECIPE_ENTRIES) {
+                        break;
                     }
+                    recipeEntries.add(new ResearchBayTelemetryPayload.RecipeUiEntry(
+                            unresearchedPreviewStage2Kernel,
+                            unresearchedPreviewMachineName,
+                            dr.recipeId(),
+                            dr.displayLabel(),
+                            dr.primaryOutputId().toString(),
+                            dr.outputAmount(),
+                            dr.requiredAnalysisGcu(),
+                            false
+                    ));
                 }
             }
 

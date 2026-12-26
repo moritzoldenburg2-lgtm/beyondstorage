@@ -122,13 +122,20 @@ public final class UiNumberFormatter {
 
     private static final long MB_PER_GB = 1_024L;
     private static final long MB_PER_TB = 1_048_576L;
+    private static final long MB_PER_PB = 1_073_741_824L;
 
     /**
-     * Formats RAM in MB without a space before GB/TB (compact, e.g. {@code "64GB"}, {@code "2TB"}, {@code "512 MB"}).
+     * Formats RAM in MB without a space before GB/TB/PB (compact, e.g. {@code "64GB"}, {@code "2TB"}, {@code "512 MB"}).
      */
     public static String formatRamMb(long ramMb) {
         if (ramMb < MB_PER_GB) {
             return ramMb + " MB";
+        }
+        if (ramMb >= MB_PER_PB) {
+            if (ramMb % MB_PER_PB == 0L) {
+                return (ramMb / MB_PER_PB) + "PB";
+            }
+            return String.format(Locale.ROOT, "%.1fPB", ramMb / (double) MB_PER_PB);
         }
         if (ramMb >= MB_PER_TB) {
             if (ramMb % MB_PER_TB == 0L) {
@@ -143,11 +150,17 @@ public final class UiNumberFormatter {
     }
 
     /**
-     * Formats RAM in MB with a space before the unit (e.g. {@code "64 GB"}, {@code "2 TB"}, {@code "512 MB"}).
+     * Formats RAM in MB with a space before the unit (e.g. {@code "64 GB"}, {@code "116.4 TB"}, {@code "512 MB"}).
      */
     public static String formatRamMbSpaced(long ramMb) {
         if (ramMb < MB_PER_GB) {
             return ramMb + " MB";
+        }
+        if (ramMb >= MB_PER_PB) {
+            if (ramMb % MB_PER_PB == 0L) {
+                return (ramMb / MB_PER_PB) + " PB";
+            }
+            return String.format(Locale.ROOT, "%.1f PB", ramMb / (double) MB_PER_PB);
         }
         if (ramMb >= MB_PER_TB) {
             if (ramMb % MB_PER_TB == 0L) {
@@ -159,6 +172,65 @@ public final class UiNumberFormatter {
             return (ramMb / MB_PER_GB) + " GB";
         }
         return String.format(Locale.ROOT, "%.1f GB", ramMb / (double) MB_PER_GB);
+    }
+
+    /**
+     * Formats RAM in MB compactly with a space before the unit (e.g. {@code "32 GB"}, {@code "116.4 TB"}),
+     * dropping decimals above 1,000 units so large pools never overflow header cards.
+     */
+    public static String formatRamCompact(long ramMb) {
+        if (ramMb < MB_PER_GB) {
+            return ramMb + " MB";
+        }
+        if (ramMb >= MB_PER_PB) {
+            double pb = ramMb / (double) MB_PER_PB;
+            if (ramMb % MB_PER_PB == 0L || pb >= 1_000.0) {
+                return Math.round(pb) + " PB";
+            }
+            return String.format(Locale.ROOT, "%.1f PB", pb);
+        }
+        if (ramMb >= MB_PER_TB) {
+            double tb = ramMb / (double) MB_PER_TB;
+            if (ramMb % MB_PER_TB == 0L || tb >= 1_000.0) {
+                return Math.round(tb) + " TB";
+            }
+            return String.format(Locale.ROOT, "%.1f TB", tb);
+        }
+        double gb = ramMb / (double) MB_PER_GB;
+        if (ramMb % MB_PER_GB == 0L || gb >= 1_000.0) {
+            return Math.round(gb) + " GB";
+        }
+        return String.format(Locale.ROOT, "%.1f GB", gb);
+    }
+
+    /**
+     * Formats a {@code used / total} RAM pair compactly (e.g. {@code "32 GB / 116.4 TB"}) for header cards.
+     */
+    public static String formatRamPairCompact(long usedRamMb, long totalRamMb) {
+        return formatRamCompact(usedRamMb) + " / " + formatRamCompact(totalRamMb);
+    }
+
+    /**
+     * Formats a GPU batch multiplier consistently with {@code ×} and compact SI suffixes (e.g. {@code "×1"}, {@code "×10.0K"}).
+     */
+    public static String formatBatchMultiplier(long batchFactor) {
+        return "×" + formatCompact(Math.max(1L, batchFactor));
+    }
+
+    /**
+     * Formats a completed/cancelled crafting job's elapsed duration with sub-second tick precision
+     * (e.g. {@code "50 ms (1t)"} for {@code < 20} ticks, {@code "2.4 s"} for {@code 20..1199} ticks).
+     */
+    public static String formatJobElapsedTicks(long ticks) {
+        long clamped = Math.max(1L, ticks);
+        if (clamped < TICKS_PER_SECOND) {
+            long ms = clamped * 50L;
+            return ms + " ms (" + clamped + "t)";
+        }
+        if (clamped < 60L * TICKS_PER_SECOND) {
+            return String.format(Locale.ROOT, "%.1f s", clamped / (double) TICKS_PER_SECOND);
+        }
+        return formatDurationTicks(clamped);
     }
 
     /**

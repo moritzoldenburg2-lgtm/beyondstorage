@@ -446,6 +446,7 @@ public final class NetworkRecipeSyncService {
             ScalingSnapshot scaling
     ) {
         Map<Long, Long> mergedInputs = new LinkedHashMap<>();
+        Map<Long, List<Long>> mergedAlts = new LinkedHashMap<>();
         List<Long> catalystList = new ArrayList<>();
         OutputRef outRef = null;
         int baseStepTicks = isStage1BuiltIn ? STAGE1_STEP_TICKS : 20;
@@ -457,9 +458,9 @@ public final class NetworkRecipeSyncService {
                     .map(variants::internPlainItem)
                     .filter(ResourceKey::isValid)
                     .ifPresent(catalystList::add);
-            addCanonicalSizedIngredient(wp.input(), variants, mergedInputs);
+            addCanonicalSizedIngredient(wp.input(), variants, mergedInputs, mergedAlts);
             if (wp.secondary().isPresent()) {
-                addCanonicalSizedIngredient(wp.secondary().get(), variants, mergedInputs);
+                addCanonicalSizedIngredient(wp.secondary().get(), variants, mergedInputs, mergedAlts);
             }
             if (wp.fluid().isPresent()) {
                 FluidStackTemplate ft = wp.fluid().get();
@@ -478,13 +479,13 @@ public final class NetworkRecipeSyncService {
             baseStepTicks = Math.max(1, wp.ticks());
             baseFeCost = Math.max(0L, wp.fe());
         } else if (recipe instanceof StonecutterRecipe sc) {
-            addCanonicalIngredient(sc.input(), 1L, variants, mergedInputs);
+            addCanonicalIngredient(sc.input(), 1L, variants, mergedInputs, mergedAlts);
             outRef = extractOutputFromDisplay(sc.display());
             if (outRef == null) {
                 outRef = extractOutputFromSlotDisplay(sc.resultDisplay());
             }
         } else if (recipe instanceof AbstractCookingRecipe cooking) {
-            addCanonicalIngredient(cooking.input(), 1L, variants, mergedInputs);
+            addCanonicalIngredient(cooking.input(), 1L, variants, mergedInputs, mergedAlts);
             outRef = extractOutputFromDisplay(cooking.display());
             if (outRef == null) {
                 try {
@@ -500,7 +501,7 @@ public final class NetworkRecipeSyncService {
             baseFeCost = Math.max(0L, (long) baseStepTicks * 10L);
         } else {
             for (Ingredient ing : recipe.placementInfo().ingredients()) {
-                addCanonicalIngredient(ing, 1L, variants, mergedInputs);
+                addCanonicalIngredient(ing, 1L, variants, mergedInputs, mergedAlts);
             }
             outRef = extractOutputFromDisplay(recipe.display());
         }
@@ -518,7 +519,7 @@ public final class NetworkRecipeSyncService {
                 profiles, inferredStation, recipeTypeId, holder.id().identifier().getNamespace()
         ).orElse(null);
 
-        applyPreservedCatalysts(profile, variants, mergedInputs, catalystList);
+        applyPreservedCatalysts(profile, variants, mergedInputs, mergedAlts, catalystList);
         if (mergedInputs.isEmpty()) {
             return null;
         }
@@ -542,8 +543,8 @@ public final class NetworkRecipeSyncService {
             return null;
         }
 
-        IngredientCanonicalResolver.MergedInputs inputs =
-                IngredientCanonicalResolver.toMergedInputs(mergedInputs);
+        IngredientCanonicalResolver.MergedInputsWithAlternatives inputs =
+                IngredientCanonicalResolver.toMergedInputsWithAlternatives(mergedInputs, mergedAlts);
         if (inputs.isEmpty()) {
             return null;
         }
@@ -566,6 +567,8 @@ public final class NetworkRecipeSyncService {
                 boundGateId,
                 inputs.keys(),
                 inputs.amounts(),
+                inputs.altOffsets(),
+                inputs.altKeys(),
                 catalysts,
                 outKey,
                 outRef.count(),
@@ -619,7 +622,7 @@ public final class NetworkRecipeSyncService {
             }
             long outKey = variants.internPlainFluid(rec.outputFluidId());
             long outAmount = ExtractorRecipeCatalog.UNIT_OUTPUT_MB;
-            applyPreservedCatalysts(profile, variants, mergedInputs, catalystList);
+            applyPreservedCatalysts(profile, variants, mergedInputs, null, catalystList);
             long exoticExtraFe = applyExoticCostAdapter(profile, exoticAdapters, variants, mergedInputs);
 
             long boundGateId = findBoundGateId(bindingsByRecipeType.get(RT_CONDENSATE_EXTRACTING), rec.outputFluidId());
@@ -674,6 +677,7 @@ public final class NetworkRecipeSyncService {
             @Nullable ResearchProfileDefinition profile,
             ResourceVariantRegistry variants,
             Map<Long, Long> mergedInputs,
+            @Nullable Map<Long, List<Long>> mergedAlts,
             List<Long> catalystList
     ) {
         if (profile == null || profile.preserveCatalysts().isEmpty()) {
@@ -687,6 +691,9 @@ public final class NetworkRecipeSyncService {
             if (ResourceKey.isValid(catKey)) {
                 // Move matching entry out of consumed inputs so catalysts are never deducted.
                 mergedInputs.remove(catKey);
+                if (mergedAlts != null) {
+                    mergedAlts.remove(catKey);
+                }
                 catalystList.add(catKey);
             }
         }
@@ -758,23 +765,41 @@ public final class NetworkRecipeSyncService {
     private static void addCanonicalSizedIngredient(
             SizedIngredient sized,
             ResourceVariantRegistry variants,
-            Map<Long, Long> mergedInputs
+            Map<Long, Long> mergedInputs,
+            Map<Long, List<Long>> mergedAlts
     ) {
-        addCanonicalIngredient(sized.ingredient(), Math.max(1L, sized.count()), variants, mergedInputs);
+        addCanonicalIngredient(sized.ingredient(), Math.max(1L, sized.count()), variants, mergedInputs, mergedAlts);
     }
 
     private static void addCanonicalIngredient(
             Ingredient ingredient,
             long count,
             ResourceVariantRegistry variants,
-            Map<Long, Long> mergedInputs
+            Map<Long, Long> mergedInputs,
+            Map<Long, List<Long>> mergedAlts
     ) {
         if (count <= 0L) {
             return;
         }
-        IngredientCanonicalResolver.resolveCanonicalIdentifier(ingredient)
-                .map(variants::internPlainItem)
-                .ifPresent(key -> IngredientCanonicalResolver.addMergedInput(mergedInputs, key, count));
+        List<Identifier> altIds = IngredientCanonicalResolver.resolveAlternativeIdentifiers(ingredient);
+        if (altIds.isEmpty()) {
+            return;
+        }
+        long[] altKeys = new long[altIds.size()];
+        int validCount = 0;
+        for (Identifier altId : altIds) {
+            long k = variants.internPlainItem(altId);
+            if (ResourceKey.isValid(k)) {
+                altKeys[validCount++] = k;
+            }
+        }
+        if (validCount == 0) {
+            return;
+        }
+        if (validCount != altKeys.length) {
+            altKeys = java.util.Arrays.copyOf(altKeys, validCount);
+        }
+        IngredientCanonicalResolver.addMergedInputWithAlternatives(mergedInputs, mergedAlts, altKeys, count);
     }
 
     private static @Nullable OutputRef extractOutputFromDisplay(List<RecipeDisplay> displays) {

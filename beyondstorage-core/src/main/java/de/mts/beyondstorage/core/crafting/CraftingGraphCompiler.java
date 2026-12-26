@@ -286,15 +286,28 @@ public final class CraftingGraphCompiler {
         }
         topoState.put(recipeId, VISITING);
 
-        RecipeEntry entry = ctx.recipes.getRecipeById(recipeId);
-        if (entry != null) {
-            long[] inKeys = entry.rawInputKeys();
-            for (int i = 0; i < inKeys.length; i++) {
-                int subRecipeId = ctx.chosenRecipeIds.getOrDefault(inKeys[i], 0);
+        List<Long> resolvedInputs = ctx.resolvedInputKeysByRecipeId.get(recipeId);
+        if (resolvedInputs != null) {
+            for (int i = 0, n = resolvedInputs.size(); i < n; i++) {
+                int subRecipeId = ctx.chosenRecipeIds.getOrDefault(resolvedInputs.get(i), 0);
                 if (subRecipeId > 0 && ctx.batchesByRecipeId.containsKey(subRecipeId)) {
                     byte st = topoSort(subRecipeId, ctx, topoState, outOrder);
                     if (st != CompileStatus.OK) {
                         return st;
+                    }
+                }
+            }
+        } else {
+            RecipeEntry entry = ctx.recipes.getRecipeById(recipeId);
+            if (entry != null) {
+                long[] inKeys = entry.rawInputKeys();
+                for (int i = 0; i < inKeys.length; i++) {
+                    int subRecipeId = ctx.chosenRecipeIds.getOrDefault(inKeys[i], 0);
+                    if (subRecipeId > 0 && ctx.batchesByRecipeId.containsKey(subRecipeId)) {
+                        byte st = topoSort(subRecipeId, ctx, topoState, outOrder);
+                        if (st != CompileStatus.OK) {
+                            return st;
+                        }
                     }
                 }
             }
@@ -325,6 +338,8 @@ public final class CraftingGraphCompiler {
     }
 
     private static final class ResolveContext {
+        private static final int MAX_CRAFTABLE_LOOKAHEAD_DEPTH = 16;
+
         RecipeTable recipes;
         StoragePool storage;
         ResearchManager research;
@@ -336,9 +351,11 @@ public final class CraftingGraphCompiler {
         final Map<Long, Long> craftSurplus = new HashMap<>();
         final Map<Long, Long> rawRequired = new LinkedHashMap<>();
         final Map<Integer, Long> batchesByRecipeId = new LinkedHashMap<>();
+        final Map<Integer, List<Long>> resolvedInputKeysByRecipeId = new HashMap<>();
         final LongIntHashMap chosenRecipeIds = new LongIntHashMap(256);
         final LongByteHashMap scratchSeen = new LongByteHashMap(256);
         long[] bfsStack = new long[256];
+        long[] lookaheadVisiting = new long[MAX_CRAFTABLE_LOOKAHEAD_DEPTH + 4];
         boolean usesEmulationKernels;
         boolean lastBranchUsedStock;
 
@@ -369,6 +386,7 @@ public final class CraftingGraphCompiler {
             this.craftSurplus.clear();
             this.rawRequired.clear();
             this.batchesByRecipeId.clear();
+            this.resolvedInputKeysByRecipeId.clear();
             this.chosenRecipeIds.clear();
             this.scratchSeen.clear();
             this.usesEmulationKernels = false;
@@ -431,9 +449,7 @@ public final class CraftingGraphCompiler {
                     long batches = ceilDiv(remaining, prior.getOutputAmount());
                     if (hasDirectVisitingInput(prior, key) || isCandidateCyclic(prior, key, batches)) {
                         sawVisitingCycle = true;
-                    } else if (prior.getKernelId() > 0
-                            && !this.research.isRecipeVirtualizableNow(prior.getKernelId(), prior.getRecipeId())
-                            && prior.getExternalGateId() <= 0L) {
+                    } else if (!isRecipeUsable(prior)) {
                         sawNoExternalGate = true;
                     } else {
                         chosen = prior;
@@ -442,6 +458,7 @@ public final class CraftingGraphCompiler {
             }
 
             if (chosen == null) {
+                RecipeEntry firstUsableFallback = null;
                 for (int c = 0; c < candCount; c++) {
                     int candId = this.recipes.getRecipeIdForOutputAt(key, c);
                     if (candId == priorRecipeId) {
@@ -456,14 +473,26 @@ public final class CraftingGraphCompiler {
                         sawVisitingCycle = true;
                         continue;
                     }
-                    if (cand.getKernelId() > 0
-                            && !this.research.isRecipeVirtualizableNow(cand.getKernelId(), cand.getRecipeId())
-                            && cand.getExternalGateId() <= 0L) {
+                    if (!isRecipeUsable(cand)) {
                         sawNoExternalGate = true;
                         continue;
                     }
-                    chosen = cand;
-                    break;
+                    if (firstUsableFallback == null) {
+                        firstUsableFallback = cand;
+                    }
+                    if (this.ignoreStock || candCount == 1) {
+                        chosen = cand;
+                        break;
+                    }
+                    this.lookaheadVisiting[0] = key;
+                    int score = evaluateRecipeFulfillment(cand, batches, 1);
+                    if (score == 2) {
+                        chosen = cand;
+                        break;
+                    }
+                }
+                if (chosen == null) {
+                    chosen = firstUsableFallback;
                 }
             }
 
@@ -504,9 +533,16 @@ public final class CraftingGraphCompiler {
             this.visitState.put(key, VISITING);
             long[] inKeys = chosen.rawInputKeys();
             long[] inAmounts = chosen.rawInputAmounts();
+            List<Long> depList = this.resolvedInputKeysByRecipeId.computeIfAbsent(
+                    recipeId, k -> new ArrayList<>(inKeys.length)
+            );
             for (int i = 0; i < inKeys.length; i++) {
                 long childNeed = saturatingMultiply(batches, inAmounts[i]);
-                byte status = resolve(inKeys[i], childNeed, false);
+                long resolvedInKey = selectConcreteInputAlternative(chosen, i, childNeed, key);
+                if (!depList.contains(resolvedInKey)) {
+                    depList.add(resolvedInKey);
+                }
+                byte status = resolve(resolvedInKey, childNeed, false);
                 if (status != CompileStatus.OK) {
                     this.visitState.put(key, VISITED);
                     return status;
@@ -516,11 +552,246 @@ public final class CraftingGraphCompiler {
             return CompileStatus.OK;
         }
 
+        private boolean isRecipeUsable(RecipeEntry entry) {
+            if (entry.getKernelId() <= 0) {
+                return true;
+            }
+            return this.research.isRecipeVirtualizableNow(entry.getKernelId(), entry.getRecipeId())
+                    || entry.getExternalGateId() > 0L;
+        }
+
+        /**
+         * Deterministically picks the best concrete {@link ResourceKey} for input {@code inputIndex}
+         * of {@code recipe} requiring {@code needed} units:
+         * <ol>
+         *   <li><b>Full direct stock/surplus priority:</b> first non-visiting alternative with
+         *       {@code available >= needed}, preferring an already-chosen active DAG recipe key on
+         *       ties, or highest available stock. Wait: first covering alternative with highest
+         *       available stock (tie-broken by alternative order).</li>
+         *   <li><b>Craftability priority (lookahead):</b> first non-visiting alternative whose
+         *       remaining deficit is fully craftable from available stock in {@link RecipeTable},
+         *       followed by any non-visiting alternative with at least 1 batch / partial craftable
+         *       material available.</li>
+         *   <li><b>Partial stock priority:</b> alternative with highest {@code available > 0}.</li>
+         *   <li><b>Fallback:</b> primary {@code recipe.getInputKeyAt(inputIndex)} (or first
+         *       non-visiting alternative if primary is currently {@code VISITING}).</li>
+         * </ol>
+         */
+        private long selectConcreteInputAlternative(
+                RecipeEntry recipe,
+                int inputIndex,
+                long needed,
+                long parentOutputKey
+        ) {
+            int altCount = recipe.getInputAlternativeCount(inputIndex);
+            if (altCount <= 1) {
+                return recipe.getInputAlternativeKey(inputIndex, 0);
+            }
+            if (this.ignoreStock) {
+                long primary = recipe.getInputKeyAt(inputIndex);
+                if (!isKeyVisiting(primary, parentOutputKey)) {
+                    return primary;
+                }
+                for (int a = 0; a < altCount; a++) {
+                    long altKey = recipe.getInputAlternativeKey(inputIndex, a);
+                    if (!isKeyVisiting(altKey, parentOutputKey)) {
+                        return altKey;
+                    }
+                }
+                return primary;
+            }
+
+            // Pass 0: If an alternative is already produced by an active node in this DAG AND has surplus
+            // or full craftability, check all alternatives fairly.
+            // Pass 1: Direct stock/surplus covers needed completely (avail >= needed).
+            long bestFullStockKey = ResourceKey.EMPTY;
+            long bestFullStockAvail = -1L;
+            long bestPartialStockKey = ResourceKey.EMPTY;
+            long bestPartialStockAvail = 0L;
+            long firstNonVisitingKey = ResourceKey.EMPTY;
+
+            for (int a = 0; a < altCount; a++) {
+                long altKey = recipe.getInputAlternativeKey(inputIndex, a);
+                if (isKeyVisiting(altKey, parentOutputKey)) {
+                    continue;
+                }
+                if (firstNonVisitingKey == ResourceKey.EMPTY) {
+                    firstNonVisitingKey = altKey;
+                }
+                long avail = getAvailableStockOrSurplus(altKey);
+                if (avail >= needed) {
+                    if (avail > bestFullStockAvail) {
+                        bestFullStockAvail = avail;
+                        bestFullStockKey = altKey;
+                    }
+                } else if (avail > bestPartialStockAvail) {
+                    bestPartialStockAvail = avail;
+                    bestPartialStockKey = altKey;
+                }
+            }
+
+            if (bestFullStockKey != ResourceKey.EMPTY) {
+                return bestFullStockKey;
+            }
+
+            // Pass 2: Craftability priority (1-hop & multi-hop cycle-safe lookahead against available stock).
+            long bestFullCraftKey = ResourceKey.EMPTY;
+            long bestPartialCraftKey = ResourceKey.EMPTY;
+            this.lookaheadVisiting[0] = parentOutputKey;
+
+            for (int a = 0; a < altCount; a++) {
+                long altKey = recipe.getInputAlternativeKey(inputIndex, a);
+                if (isKeyVisiting(altKey, parentOutputKey)) {
+                    continue;
+                }
+                long avail = getAvailableStockOrSurplus(altKey);
+                long deficit = (needed > avail) ? (needed - avail) : 0L;
+                int score = evaluateKeyCraftability(altKey, Math.max(1L, deficit), 1);
+                if (score == 2) {
+                    // Prefer an alternative that is already chosen in the DAG if multiple are fully craftable.
+                    if (this.chosenRecipeIds.getOrDefault(altKey, 0) > 0) {
+                        return altKey;
+                    }
+                    if (bestFullCraftKey == ResourceKey.EMPTY) {
+                        bestFullCraftKey = altKey;
+                    }
+                } else if (score == 1 && bestPartialCraftKey == ResourceKey.EMPTY) {
+                    bestPartialCraftKey = altKey;
+                }
+            }
+
+            if (bestFullCraftKey != ResourceKey.EMPTY) {
+                return bestFullCraftKey;
+            }
+            if (bestPartialCraftKey != ResourceKey.EMPTY) {
+                return bestPartialCraftKey;
+            }
+            if (bestPartialStockKey != ResourceKey.EMPTY) {
+                return bestPartialStockKey;
+            }
+            long primary = recipe.getInputKeyAt(inputIndex);
+            if (!isKeyVisiting(primary, parentOutputKey)) {
+                return primary;
+            }
+            return (firstNonVisitingKey != ResourceKey.EMPTY) ? firstNonVisitingKey : primary;
+        }
+
+        /**
+         * Allocation-free recursive craftability lookahead returning:
+         * <ul>
+         *   <li>{@code 2} if {@code needed} units of {@code key} can be satisfied from current
+         *       virtual stock/surplus and/or usable non-cyclic recipes whose inputs have sufficient stock.</li>
+         *   <li>{@code 1} if {@code key} has a usable non-cyclic recipe whose inputs have at least
+         *       partial stock ({@code > 0}) or partial craftability.</li>
+         *   <li>{@code 0} otherwise.</li>
+         * </ul>
+         */
+        private int evaluateKeyCraftability(long key, long needed, int lookaheadDepth) {
+            if (lookaheadDepth >= MAX_CRAFTABLE_LOOKAHEAD_DEPTH) {
+                return 0;
+            }
+            if (isLookaheadVisiting(key, lookaheadDepth)) {
+                return 0;
+            }
+            int candCount = this.recipes.getRecipeCountForOutput(key);
+            if (candCount <= 0) {
+                return 0;
+            }
+
+            ensureLookaheadCapacity(lookaheadDepth + 1);
+            this.lookaheadVisiting[lookaheadDepth] = key;
+
+            int bestScore = 0;
+            for (int c = 0; c < candCount; c++) {
+                RecipeEntry cand = this.recipes.getRecipeById(this.recipes.getRecipeIdForOutputAt(key, c));
+                if (cand == null || !isRecipeUsable(cand)) {
+                    continue;
+                }
+                long batches = ceilDiv(needed, cand.getOutputAmount());
+                int score = evaluateRecipeFulfillment(cand, batches, lookaheadDepth + 1);
+                if (score == 2) {
+                    return 2;
+                }
+                if (score > bestScore) {
+                    bestScore = score;
+                }
+            }
+            return bestScore;
+        }
+
+        private int evaluateRecipeFulfillment(RecipeEntry cand, long batches, int lookaheadDepth) {
+            int inCount = cand.getInputCount();
+            long[] inAmounts = cand.rawInputAmounts();
+            boolean allFull = true;
+            for (int i = 0; i < inCount; i++) {
+                long inNeed = saturatingMultiply(batches, inAmounts[i]);
+                int altCount = cand.getInputAlternativeCount(i);
+                int bestInputScore = 0;
+                for (int a = 0; a < altCount; a++) {
+                    long altKey = cand.getInputAlternativeKey(i, a);
+                    if (isLookaheadVisiting(altKey, lookaheadDepth)) {
+                        continue;
+                    }
+                    long avail = getAvailableStockOrSurplus(altKey);
+                    if (avail >= inNeed) {
+                        bestInputScore = 2;
+                        break;
+                    }
+                    long deficit = inNeed - avail;
+                    int subScore = evaluateKeyCraftability(altKey, deficit, lookaheadDepth);
+                    if (subScore == 2) {
+                        bestInputScore = 2;
+                        break;
+                    }
+                    if (avail > 0L || subScore == 1) {
+                        bestInputScore = 1;
+                    }
+                }
+                if (bestInputScore == 0) {
+                    return 0;
+                }
+                if (bestInputScore < 2) {
+                    allFull = false;
+                }
+            }
+            return allFull ? 2 : 1;
+        }
+
+        private boolean isKeyVisiting(long key, long parentOutputKey) {
+            return key == parentOutputKey || this.visitState.getOrDefault(key, UNVISITED) == VISITING;
+        }
+
+        private boolean isLookaheadVisiting(long key, int lookaheadDepth) {
+            if (this.visitState.getOrDefault(key, UNVISITED) == VISITING) {
+                return true;
+            }
+            for (int i = 0; i < lookaheadDepth; i++) {
+                if (this.lookaheadVisiting[i] == key) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void ensureLookaheadCapacity(int required) {
+            if (required > this.lookaheadVisiting.length) {
+                this.lookaheadVisiting = Arrays.copyOf(this.lookaheadVisiting, required << 1);
+            }
+        }
+
         private boolean hasDirectVisitingInput(RecipeEntry candidate, long rootKey) {
-            long[] inKeys = candidate.rawInputKeys();
-            for (int i = 0; i < inKeys.length; i++) {
-                long inKey = inKeys[i];
-                if (inKey == rootKey || this.visitState.getOrDefault(inKey, UNVISITED) == VISITING) {
+            int inCount = candidate.getInputCount();
+            for (int i = 0; i < inCount; i++) {
+                int altCount = candidate.getInputAlternativeCount(i);
+                boolean hasNonVisitingAlt = false;
+                for (int a = 0; a < altCount; a++) {
+                    long altKey = candidate.getInputAlternativeKey(i, a);
+                    if (altKey != rootKey && this.visitState.getOrDefault(altKey, UNVISITED) != VISITING) {
+                        hasNonVisitingAlt = true;
+                        break;
+                    }
+                }
+                if (!hasNonVisitingAlt) {
                     return true;
                 }
             }
@@ -532,47 +803,79 @@ public final class CraftingGraphCompiler {
          * 1. O(V+E) BFS over pre-allocated {@code bfsStack} / {@code scratchSeen} to detect whether
          *    any path from {@code candidate} can even reach {@code rootKey} or a {@code VISITING}
          *    ancestor. Returns {@code false} immediately for all acyclic sub-graphs.
-         * 2. Only if reachable, runs an exact alternate-recipe-aware check so reversible rings do
-         *    not reject valid branches when another acyclic recipe exists for an intermediate key.
+         * 2. Only if reachable, runs an exact alternate-recipe-aware and tag-alternative-aware check
+         *    so reversible rings do not reject valid branches when another acyclic recipe or tag
+         *    alternative exists for an intermediate input.
          */
         private boolean isCandidateCyclic(RecipeEntry candidate, long rootKey, long batches) {
             if (!canReachVisitingBfs(candidate, rootKey, batches)) {
                 return false;
             }
             this.scratchSeen.clear();
-            long[] inKeys = candidate.rawInputKeys();
+            int inCount = candidate.getInputCount();
             long[] inAmounts = candidate.rawInputAmounts();
-            for (int i = 0; i < inKeys.length; i++) {
+            for (int i = 0; i < inCount; i++) {
                 long childNeed = saturatingMultiply(batches, inAmounts[i]);
-                if (keyForcedCyclic(inKeys[i], rootKey, childNeed, 0)) {
+                if (inputSlotForcedCyclic(candidate, i, rootKey, childNeed, 0)) {
                     return true;
                 }
             }
             return false;
         }
 
+        private boolean inputSlotForcedCyclic(
+                RecipeEntry entry,
+                int inputIndex,
+                long rootKey,
+                long childNeed,
+                int depth
+        ) {
+            int altCount = entry.getInputAlternativeCount(inputIndex);
+            if (altCount <= 1) {
+                return keyForcedCyclic(entry.getInputAlternativeKey(inputIndex, 0), rootKey, childNeed, depth);
+            }
+            boolean anyAcyclic = false;
+            boolean anyUsedStock = true;
+            for (int a = 0; a < altCount; a++) {
+                long altKey = entry.getInputAlternativeKey(inputIndex, a);
+                if (!keyForcedCyclic(altKey, rootKey, childNeed, depth)) {
+                    anyAcyclic = true;
+                    if (!this.lastBranchUsedStock) {
+                        anyUsedStock = false;
+                        break;
+                    }
+                }
+            }
+            if (!anyAcyclic) {
+                return true;
+            }
+            this.lastBranchUsedStock = anyUsedStock;
+            return false;
+        }
+
         private boolean canReachVisitingBfs(RecipeEntry candidate, long rootKey, long batches) {
             this.scratchSeen.clear();
             int sp = 0;
-            long[] inKeys = candidate.rawInputKeys();
+            int inCount = candidate.getInputCount();
             long[] inAmounts = candidate.rawInputAmounts();
-            for (int i = 0; i < inKeys.length; i++) {
-                long inKey = inKeys[i];
-                if (inKey == rootKey || this.visitState.getOrDefault(inKey, UNVISITED) == VISITING) {
-                    return true;
-                }
-                if (!this.ignoreStock) {
-                    long childNeed = saturatingMultiply(batches, inAmounts[i]);
-                    if (getAvailableStockOrSurplus(inKey) >= childNeed) {
+            for (int i = 0; i < inCount; i++) {
+                long childNeed = saturatingMultiply(batches, inAmounts[i]);
+                int altCount = candidate.getInputAlternativeCount(i);
+                for (int a = 0; a < altCount; a++) {
+                    long inKey = candidate.getInputAlternativeKey(i, a);
+                    if (inKey == rootKey || this.visitState.getOrDefault(inKey, UNVISITED) == VISITING) {
+                        return true;
+                    }
+                    if (!this.ignoreStock && getAvailableStockOrSurplus(inKey) >= childNeed) {
                         continue;
                     }
-                }
-                if (this.recipes.getRecipeCountForOutput(inKey) <= 0) {
-                    continue;
-                }
-                if (this.scratchSeen.getOrDefault(inKey, UNVISITED) == UNVISITED) {
-                    this.scratchSeen.put(inKey, SCRATCH_EXPLORING);
-                    sp = pushBfs(sp, inKey);
+                    if (this.recipes.getRecipeCountForOutput(inKey) <= 0) {
+                        continue;
+                    }
+                    if (this.scratchSeen.getOrDefault(inKey, UNVISITED) == UNVISITED) {
+                        this.scratchSeen.put(inKey, SCRATCH_EXPLORING);
+                        sp = pushBfs(sp, inKey);
+                    }
                 }
             }
 
@@ -584,18 +887,21 @@ public final class CraftingGraphCompiler {
                     if (r == null) {
                         continue;
                     }
-                    long[] subKeys = r.rawInputKeys();
-                    for (int i = 0; i < subKeys.length; i++) {
-                        long subKey = subKeys[i];
-                        if (subKey == rootKey || this.visitState.getOrDefault(subKey, UNVISITED) == VISITING) {
-                            return true;
-                        }
-                        if (this.recipes.getRecipeCountForOutput(subKey) <= 0) {
-                            continue;
-                        }
-                        if (this.scratchSeen.getOrDefault(subKey, UNVISITED) == UNVISITED) {
-                            this.scratchSeen.put(subKey, SCRATCH_EXPLORING);
-                            sp = pushBfs(sp, subKey);
+                    int subInCount = r.getInputCount();
+                    for (int i = 0; i < subInCount; i++) {
+                        int altCount = r.getInputAlternativeCount(i);
+                        for (int a = 0; a < altCount; a++) {
+                            long subKey = r.getInputAlternativeKey(i, a);
+                            if (subKey == rootKey || this.visitState.getOrDefault(subKey, UNVISITED) == VISITING) {
+                                return true;
+                            }
+                            if (this.recipes.getRecipeCountForOutput(subKey) <= 0) {
+                                continue;
+                            }
+                            if (this.scratchSeen.getOrDefault(subKey, UNVISITED) == UNVISITED) {
+                                this.scratchSeen.put(subKey, SCRATCH_EXPLORING);
+                                sp = pushBfs(sp, subKey);
+                            }
                         }
                     }
                 }
@@ -642,13 +948,13 @@ public final class CraftingGraphCompiler {
                     continue;
                 }
                 long batches = ceilDiv(needed, r.getOutputAmount());
-                long[] subKeys = r.rawInputKeys();
+                int subInCount = r.getInputCount();
                 long[] subAmounts = r.rawInputAmounts();
                 boolean candCyclic = false;
                 boolean candUsedStock = false;
-                for (int i = 0; i < subKeys.length; i++) {
+                for (int i = 0; i < subInCount; i++) {
                     long subNeed = saturatingMultiply(batches, subAmounts[i]);
-                    if (keyForcedCyclic(subKeys[i], rootKey, subNeed, depth + 1)) {
+                    if (inputSlotForcedCyclic(r, i, rootKey, subNeed, depth + 1)) {
                         candCyclic = true;
                         break;
                     }

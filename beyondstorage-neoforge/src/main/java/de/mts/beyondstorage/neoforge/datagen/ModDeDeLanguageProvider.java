@@ -386,7 +386,7 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         // Research Bay UI (Screen 3)
         add("beyondstorage.ui.research.title", "FORSCHUNGSSTATION");
         add("beyondstorage.ui.research.tab_analysis", "1 · ANALYSE");
-        add("beyondstorage.ui.research.tab_kernels", "2 · KERNEL-RAM");
+        add("beyondstorage.ui.research.tab_kernels", "2 KERNELS");
         add("beyondstorage.ui.research.status_online", "ONLINE");
         add("beyondstorage.ui.research.status_offline", "OFFLINE");
         add("beyondstorage.ui.research.status_unpowered", "STROMLOS");
@@ -659,6 +659,25 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.tooltip.benchmark.pool_desc", "Unendliche virtuelle Item-Quelle (Ingress)");
         add("beyondstorage.tooltip.benchmark.drain_desc", "Unendlicher Item-Void-Drain (Egress)");
         add("beyondstorage.tooltip.benchmark.zero_overhead", "0 Switch-Ports · 0 FE/t");
+
+        // Hotfix 3.0B2-C: HP iLO Locator Beacon, Live BW, Recent Jobs, Stage-2 Filter & ANY ITEM
+        add("beyondstorage.ui.locator.hud_prefix", "LOCATOR");
+        add("beyondstorage.ui.locator.badge_loc", "LOC");
+        add("beyondstorage.ui.terminal.lbl_switch_bw", "SWITCH-BW");
+        add("beyondstorage.ui.terminal.lbl_drive_bw", "DRIVE-BW");
+        add("beyondstorage.ui.terminal.lbl_bw_in", "IN");
+        add("beyondstorage.ui.terminal.lbl_bw_out", "OUT");
+        add("beyondstorage.ui.terminal.no_recent_jobs", "Keine letzten Jobs");
+        add("beyondstorage.ui.terminal.job_done", "FERTIG");
+        add("beyondstorage.ui.terminal.job_cancelled", "ABBRUCH");
+        add("beyondstorage.ui.terminal.btn_racks", "RACKS");
+        add("beyondstorage.ui.terminal.btn_servers", "SERVER");
+        add("beyondstorage.ui.terminal.btn_clear_beacon", "BEACON AUS");
+        add("beyondstorage.ui.terminal.no_servers", "Keine Server verbaut");
+        add("beyondstorage.ui.terminal.no_gate_named", "%s (Kein Gate)");
+        add("beyondstorage.ui.research.stage2_search_hint", "Suche");
+        add("beyondstorage.ui.research.filter_all", "ALLE");
+        add("beyondstorage.ui.benchmark.any_item", "JEDES ITEM");
     }
 
     private static String translateItem(String path) {

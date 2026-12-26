@@ -407,7 +407,7 @@ public final class ExternalCraftingDispatchManager {
         CompiledCraftingPlan plan = slot.getPlan();
         int nodeIndex = slot.getCurrentNodeIndex();
         boolean finalRootNode = (plan != null && nodeIndex == plan.getNodeCount() - 1);
-        return enqueueDispatch(networkId, jobId, gateId, recipeId, batches, nodeIndex, finalRootNode, entry);
+        return enqueueDispatch(networkId, jobId, gateId, recipeId, batches, nodeIndex, finalRootNode, entry, plan);
     }
 
     /**
@@ -423,6 +423,24 @@ public final class ExternalCraftingDispatchManager {
             boolean finalRootNode,
             RecipeEntry entry
     ) {
+        return enqueueDispatch(networkId, jobId, gateId, recipeId, batches, nodeIndex, finalRootNode, entry, null);
+    }
+
+    /**
+     * Queues an external node dispatch, resolving any tag-alternative input keys against the
+     * compiled plan's concrete raw/intermediate keys when available.
+     */
+    public boolean enqueueDispatch(
+            long networkId,
+            long jobId,
+            long gateId,
+            int recipeId,
+            int batches,
+            int nodeIndex,
+            boolean finalRootNode,
+            RecipeEntry entry,
+            @Nullable CompiledCraftingPlan plan
+    ) {
         if (jobId <= 0L || gateId <= 0L || batches <= 0 || entry == null) {
             return false;
         }
@@ -435,8 +453,8 @@ public final class ExternalCraftingDispatchManager {
         long[] scaledKeys = new long[inCount];
         long[] scaledAmounts = new long[inCount];
         for (int i = 0; i < inCount; i++) {
-            scaledKeys[i] = entry.getInputKeyAt(i);
             scaledAmounts[i] = saturatingMultiply(entry.getInputAmountAt(i), batches);
+            scaledKeys[i] = resolveConcreteDispatchInputKey(entry, i, scaledAmounts[i], nodeIndex, plan);
         }
         long expectedOut = saturatingMultiply(entry.getOutputAmount(), batches);
 
@@ -452,6 +470,43 @@ public final class ExternalCraftingDispatchManager {
                 expectedOut
         ));
         return true;
+    }
+
+    private static long resolveConcreteDispatchInputKey(
+            RecipeEntry entry,
+            int inputIndex,
+            long requiredAmount,
+            int nodeIndex,
+            @Nullable CompiledCraftingPlan plan
+    ) {
+        long primary = entry.getInputKeyAt(inputIndex);
+        if (plan == null || !entry.hasInputAlternatives() || entry.getInputAlternativeCount(inputIndex) <= 1) {
+            return primary;
+        }
+        int altCount = entry.getInputAlternativeCount(inputIndex);
+        // Prefer an alternative explicitly produced by an earlier prerequisite node or reserved in rawInputKeys.
+        for (int a = 0; a < altCount; a++) {
+            long cand = entry.getInputAlternativeKey(inputIndex, a);
+            for (int n = 0; n < Math.min(nodeIndex, plan.getNodeCount()); n++) {
+                if (plan.getNodeOutputKey(n) == cand) {
+                    return cand;
+                }
+            }
+            for (int r = 0; r < plan.getRawInputCount(); r++) {
+                if (plan.getRawInputKey(r) == cand && plan.getRawInputRequired(r) >= requiredAmount) {
+                    return cand;
+                }
+            }
+        }
+        for (int a = 0; a < altCount; a++) {
+            long cand = entry.getInputAlternativeKey(inputIndex, a);
+            for (int r = 0; r < plan.getRawInputCount(); r++) {
+                if (plan.getRawInputKey(r) == cand && plan.getRawInputRequired(r) > 0L) {
+                    return cand;
+                }
+            }
+        }
+        return primary;
     }
 
     /**

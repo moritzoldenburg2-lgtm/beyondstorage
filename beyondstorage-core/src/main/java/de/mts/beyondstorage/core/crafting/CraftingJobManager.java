@@ -16,12 +16,21 @@ import de.mts.beyondstorage.core.storage.StoragePool;
  */
 public final class CraftingJobManager {
     public static final int DEFAULT_MAX_SLOTS = 32;
+    public static final int MAX_RECENT_JOBS = 10;
     private static final int BPS_ONE = 10_000;
 
     private final long networkId;
     private final CraftingJobSlot[] slots;
     private long nextJobId = 1L;
     private long revision;
+
+    private final long[] recentJobIds = new long[MAX_RECENT_JOBS];
+    private final long[] recentTargetKeys = new long[MAX_RECENT_JOBS];
+    private final long[] recentTargetAmounts = new long[MAX_RECENT_JOBS];
+    private final long[] recentElapsedTicks = new long[MAX_RECENT_JOBS];
+    private final byte[] recentFinalStatuses = new byte[MAX_RECENT_JOBS];
+    private int recentHead;
+    private int recentCount;
 
     private StoragePool lastStorage;
     private ComputePoolState lastComputePool;
@@ -157,6 +166,7 @@ public final class CraftingJobManager {
         slot.plan = plan;
         slot.reservedRamMb = requiredRam;
         slot.allocatedCoresPacked = packedCores;
+        slot.elapsedTicks = 0L;
         slot.status = JobStatus.RUNNING;
         slot.enterNode(0);
         this.revision++;
@@ -185,10 +195,16 @@ public final class CraftingJobManager {
             boolean anyPaused = false;
             for (int i = 0; i < n; i++) {
                 CraftingJobSlot slot = arr[i];
-                if (slot.status == JobStatus.RUNNING || slot.status == JobStatus.CHUNK_PAUSED) {
-                    slot.status = JobStatus.POWER_PAUSED;
-                    slot.activeHeatHu = 0;
-                    anyPaused = true;
+                byte s = slot.status;
+                if (s == JobStatus.RUNNING || s == JobStatus.CHUNK_PAUSED || s == JobStatus.POWER_PAUSED) {
+                    if (slot.elapsedTicks < Long.MAX_VALUE) {
+                        slot.elapsedTicks++;
+                    }
+                    if (s == JobStatus.RUNNING || s == JobStatus.CHUNK_PAUSED) {
+                        slot.status = JobStatus.POWER_PAUSED;
+                        slot.activeHeatHu = 0;
+                        anyPaused = true;
+                    }
                 }
             }
             if (anyPaused) {
@@ -208,6 +224,9 @@ public final class CraftingJobManager {
             byte status = slot.status;
             if (status == JobStatus.IDLE || status == JobStatus.COMPLETED || status == JobStatus.CANCELLED) {
                 continue;
+            }
+            if (slot.elapsedTicks < Long.MAX_VALUE) {
+                slot.elapsedTicks++;
             }
             if (status == JobStatus.POWER_PAUSED) {
                 slot.status = JobStatus.RUNNING;
@@ -349,6 +368,7 @@ public final class CraftingJobManager {
                 || slot.status == JobStatus.CANCELLED) {
             return false;
         }
+        recordRecentJob(slot, JobStatus.CANCELLED);
         if (storage != null) {
             refundEscrow(slot, storage);
         }
@@ -368,6 +388,7 @@ public final class CraftingJobManager {
             CraftingJobSlot slot = arr[i];
             byte s = slot.status;
             if (s == JobStatus.RUNNING || s == JobStatus.CHUNK_PAUSED || s == JobStatus.POWER_PAUSED) {
+                recordRecentJob(slot, JobStatus.CANCELLED);
                 if (storage != null) {
                     refundEscrow(slot, storage);
                 }
@@ -525,6 +546,60 @@ public final class CraftingJobManager {
         return this.revision;
     }
 
+    public int getRecentJobCount() {
+        return this.recentCount;
+    }
+
+    public long getRecentJobIdAt(int index) {
+        return this.recentJobIds[recentPhysicalSlot(index)];
+    }
+
+    public long getRecentTargetKeyAt(int index) {
+        return this.recentTargetKeys[recentPhysicalSlot(index)];
+    }
+
+    public long getRecentTargetAmountAt(int index) {
+        return this.recentTargetAmounts[recentPhysicalSlot(index)];
+    }
+
+    public long getRecentElapsedTicksAt(int index) {
+        return this.recentElapsedTicks[recentPhysicalSlot(index)];
+    }
+
+    public byte getRecentFinalStatusAt(int index) {
+        return this.recentFinalStatuses[recentPhysicalSlot(index)];
+    }
+
+    private int recentPhysicalSlot(int index) {
+        if (index < 0 || index >= this.recentCount) {
+            throw new IndexOutOfBoundsException("Index " + index + " out of bounds for length " + this.recentCount);
+        }
+        int slot = this.recentHead - 1 - index;
+        if (slot < 0) {
+            slot += MAX_RECENT_JOBS;
+        }
+        return slot;
+    }
+
+    private void recordRecentJob(CraftingJobSlot slot, byte finalStatus) {
+        CompiledCraftingPlan plan = slot.plan;
+        if (plan == null) {
+            return;
+        }
+        int writeSlot = this.recentHead;
+        this.recentJobIds[writeSlot] = slot.jobId;
+        this.recentTargetKeys[writeSlot] = plan.getTargetKey();
+        this.recentTargetAmounts[writeSlot] = plan.getTargetAmount();
+        this.recentElapsedTicks[writeSlot] = Math.max(1L, slot.elapsedTicks);
+        this.recentFinalStatuses[writeSlot] = finalStatus;
+
+        int next = writeSlot + 1;
+        this.recentHead = (next >= MAX_RECENT_JOBS) ? 0 : next;
+        if (this.recentCount < MAX_RECENT_JOBS) {
+            this.recentCount++;
+        }
+    }
+
     private CraftingJobSlot acquireSlot() {
         final CraftingJobSlot[] arr = this.slots;
         CraftingJobSlot reclaimCandidate = null;
@@ -570,6 +645,7 @@ public final class CraftingJobManager {
         slot.feCostPerTickRemaining = 0L;
         slot.externalDispatched = false;
         slot.status = JobStatus.COMPLETED;
+        recordRecentJob(slot, JobStatus.COMPLETED);
     }
 
     private static void refundEscrow(CraftingJobSlot slot, StoragePool storage) {
