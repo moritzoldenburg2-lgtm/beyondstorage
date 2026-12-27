@@ -4,6 +4,7 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.resources.model.SimpleModelWrapper;
 import net.minecraft.client.resources.model.geometry.QuadCollection;
 import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.core.Direction;
 import net.neoforged.neoforge.client.model.quad.MutableQuad;
 
 import org.jspecify.annotations.Nullable;
@@ -13,18 +14,50 @@ import java.util.List;
 /**
  * Bakes an immutable flat-primitive {@link TrayRenderPlan} ONCE into a pre-baked
  * {@code List<BlockStateModelPart>} for zero-allocation frame submission in MC 26.1.2.
+ *
+ * <p>All 6 cuboid faces are emitted in strict outward OpenGL Counter-Clockwise (CCW) winding order
+ * with matching {@link Direction} and outward normals so backface culling never exposes hollow
+ * interiors.</p>
  */
 public final class TrayVoxelQuadBaker {
     private static final float PX = 1.0f / 16.0f;
     private static final float UV_MIN = 0.001f;
     private static final float UV_MAX = 0.999f;
 
-    // Cool industrial JAPPA directional shading multipliers (never collapses to #000000).
+    // Gentle industrial shading multipliers (Minecraft applies additional directional diffuse shading).
     private static final float SHADE_UP = 1.00f;
-    private static final float SHADE_DOWN = 0.66f;
-    private static final float SHADE_NORTH_SOUTH = 0.88f;
-    private static final float SHADE_WEST_EAST = 0.78f;
-    private static final float BRUSHED_UP_BOOST = 1.08f;
+    private static final float SHADE_DOWN = 0.90f;
+    private static final float SHADE_NORTH_SOUTH = 0.96f;
+    private static final float SHADE_WEST_EAST = 0.93f;
+    private static final float BRUSHED_UP_BOOST = 1.04f;
+
+    // Material tint buckets matching emitQuads -> bake sprite binding.
+    public static final int MAT_WHITE = 0;
+    public static final int MAT_TRAY = 1;
+    public static final int MAT_CABLE = 2;
+
+    /**
+     * Pure-Java quad sink used by both {@link #bake} and headless CCW winding verification tests.
+     */
+    @FunctionalInterface
+    public interface EmittedQuadConsumer {
+        void accept(
+                Direction face,
+                int matKind,
+                int paletteId,
+                int argb,
+                boolean shade,
+                int lightEmission,
+                float x0, float y0, float z0,
+                float x1, float y1, float z1,
+                float x2, float y2, float z2,
+                float x3, float y3, float z3,
+                float u0, float v0,
+                float u1, float v1,
+                float u2, float v2,
+                float u3, float v3
+        );
+    }
 
     private TrayVoxelQuadBaker() {
     }
@@ -52,6 +85,55 @@ public final class TrayVoxelQuadBaker {
         QuadCollection.Builder builder = new QuadCollection.Builder();
         MutableQuad mq = new MutableQuad();
 
+        emitQuads(plan, trayMat != null, cableMatsByPaletteId != null,
+                (face, matKind, pid, argb, shade, emission,
+                 x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3,
+                 u0, v0, u1, v1, u2, v2, u3, v3) -> {
+                    Material.Baked mat = whiteMat;
+                    if (matKind == MAT_CABLE && cableMatsByPaletteId != null
+                            && pid > 0 && pid < cableMatsByPaletteId.length
+                            && cableMatsByPaletteId[pid] != null) {
+                        mat = cableMatsByPaletteId[pid];
+                    } else if (matKind == MAT_TRAY && trayMat != null) {
+                        mat = trayMat;
+                    }
+                    float nx = face.getStepX();
+                    float ny = face.getStepY();
+                    float nz = face.getStepZ();
+                    mq.reset()
+                            .setSprite(mat)
+                            .setDirection(face)
+                            .setColor(argb)
+                            .setShade(shade)
+                            .setAmbientOcclusion(false)
+                            .setLightEmission(emission);
+                    mq.setPosition(0, x0, y0, z0);
+                    mq.setPosition(1, x1, y1, z1);
+                    mq.setPosition(2, x2, y2, z2);
+                    mq.setPosition(3, x3, y3, z3);
+                    mq.setNormal(0, nx, ny, nz);
+                    mq.setNormal(1, nx, ny, nz);
+                    mq.setNormal(2, nx, ny, nz);
+                    mq.setNormal(3, nx, ny, nz);
+                    mq.setUvFromSprite(0, u0, v0);
+                    mq.setUvFromSprite(1, u1, v1);
+                    mq.setUvFromSprite(2, u2, v2);
+                    mq.setUvFromSprite(3, u3, v3);
+                    builder.addUnculledFace(mq.toBakedQuad());
+                });
+
+        return List.of(new SimpleModelWrapper(builder.build(), true, trayMat != null ? trayMat : whiteMat));
+    }
+
+    /**
+     * Emits all 6 outward-facing CCW quads per box in {@code plan} without requiring a baked atlas.
+     */
+    public static void emitQuads(
+            TrayRenderPlan plan,
+            boolean useTrayTexture,
+            boolean useCableTextures,
+            EmittedQuadConsumer out
+    ) {
         int count = plan.boxCount();
         for (int i = 0; i < count; i++) {
             float px0 = plan.minX(i);
@@ -77,26 +159,19 @@ public final class TrayVoxelQuadBaker {
             boolean isChannelStruct = (flags & (TrayRenderPlan.FLAG_CHANNEL | TrayRenderPlan.FLAG_RISER_LADDER)) != 0;
             int emission = emissive ? 15 : 0;
 
-            Material.Baked cableSprite = (pid > 0 && cableMatsByPaletteId != null && pid < cableMatsByPaletteId.length)
-                    ? cableMatsByPaletteId[pid]
-                    : null;
-
-            Material.Baked mat;
+            int matKind;
             int baseTint;
             int uvMode; // 0 = full white UV, 1 = cable sheath directional UV, 2 = structural world UV
-            if (cableSprite != null) {
-                mat = cableSprite;
+            if (pid > 0 && useCableTextures) {
+                matKind = MAT_CABLE;
                 baseTint = 0xFFFFFFFF;
                 uvMode = 1;
-            } else if (isChannelStruct && trayMat != null) {
-                mat = trayMat;
-                // Blend theme tint mildly over the rich steel texture so galvanized/anthracite stay crisp
-                baseTint = (argb == 0xFF677891 || argb == 0xFF8CA0BA || argb == 0xFF4A586D)
-                        ? 0xFFDCE6F2
-                        : brightenForTexture(argb);
+            } else if (isChannelStruct && useTrayTexture) {
+                matKind = MAT_TRAY;
+                baseTint = tintForTrayTexture(argb);
                 uvMode = 2;
             } else {
-                mat = whiteMat;
+                matKind = MAT_WHITE;
                 baseTint = argb;
                 uvMode = 0;
             }
@@ -106,39 +181,39 @@ public final class TrayVoxelQuadBaker {
             int cNs = shaded ? scaleRgb(baseTint, SHADE_NORTH_SOUTH, 24, 28, 36) : baseTint;
             int cWe = shaded ? scaleRgb(baseTint, SHADE_WEST_EAST, 22, 26, 34) : baseTint;
 
-            // UP (+Y): corners (x0,z0), (x0,z1), (x1,z1), (x1,z0)
-            emitFace(builder, mq, mat, cUp, shaded, emission, uvMode, runAxis, 1,
-                    px0, py1, pz0, px0, py1, pz1, px1, py1, pz1, px1, py1, pz0,
-                    x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0);
-            // DOWN (-Y)
-            emitFace(builder, mq, mat, cDown, shaded, emission, uvMode, runAxis, 1,
+            // Strict outward CCW winding when looking from outside each face onto the cuboid:
+            // DOWN  (0, -1, 0): (x0,y0,z1) -> (x0,y0,z0) -> (x1,y0,z0) -> (x1,y0,z1)
+            emitFace(out, Direction.DOWN, matKind, pid, cDown, shaded, emission, uvMode, runAxis, 1,
                     px0, py0, pz1, px0, py0, pz0, px1, py0, pz0, px1, py0, pz1,
                     x0, y0, z1, x0, y0, z0, x1, y0, z0, x1, y0, z1);
-            // NORTH (-Z)
-            emitFace(builder, mq, mat, cNs, shaded, emission, uvMode, runAxis, 2,
-                    px0, py0, pz0, px1, py0, pz0, px1, py1, pz0, px0, py1, pz0,
-                    x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0);
-            // SOUTH (+Z)
-            emitFace(builder, mq, mat, cNs, shaded, emission, uvMode, runAxis, 2,
-                    px1, py0, pz1, px0, py0, pz1, px0, py1, pz1, px1, py1, pz1,
-                    x1, y0, z1, x0, y0, z1, x0, y1, z1, x1, y1, z1);
-            // WEST (-X)
-            emitFace(builder, mq, mat, cWe, shaded, emission, uvMode, runAxis, 0,
-                    px0, py0, pz1, px0, py0, pz0, px0, py1, pz0, px0, py1, pz1,
-                    x0, y0, z1, x0, y0, z0, x0, y1, z0, x0, y1, z1);
-            // EAST (+X)
-            emitFace(builder, mq, mat, cWe, shaded, emission, uvMode, runAxis, 0,
-                    px1, py0, pz0, px1, py0, pz1, px1, py1, pz1, px1, py1, pz0,
-                    x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0);
+            // UP    (0, +1, 0): (x0,y1,z0) -> (x0,y1,z1) -> (x1,y1,z1) -> (x1,y1,z0)
+            emitFace(out, Direction.UP, matKind, pid, cUp, shaded, emission, uvMode, runAxis, 1,
+                    px0, py1, pz0, px0, py1, pz1, px1, py1, pz1, px1, py1, pz0,
+                    x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0);
+            // NORTH (0, 0, -1): (x1,y1,z0) -> (x1,y0,z0) -> (x0,y0,z0) -> (x0,y1,z0)
+            emitFace(out, Direction.NORTH, matKind, pid, cNs, shaded, emission, uvMode, runAxis, 2,
+                    px1, py1, pz0, px1, py0, pz0, px0, py0, pz0, px0, py1, pz0,
+                    x1, y1, z0, x1, y0, z0, x0, y0, z0, x0, y1, z0);
+            // SOUTH (0, 0, +1): (x0,y1,z1) -> (x0,y0,z1) -> (x1,y0,z1) -> (x1,y1,z1)
+            emitFace(out, Direction.SOUTH, matKind, pid, cNs, shaded, emission, uvMode, runAxis, 2,
+                    px0, py1, pz1, px0, py0, pz1, px1, py0, pz1, px1, py1, pz1,
+                    x0, y1, z1, x0, y0, z1, x1, y0, z1, x1, y1, z1);
+            // WEST  (-1, 0, 0): (x0,y1,z0) -> (x0,y0,z0) -> (x0,y0,z1) -> (x0,y1,z1)
+            emitFace(out, Direction.WEST, matKind, pid, cWe, shaded, emission, uvMode, runAxis, 0,
+                    px0, py1, pz0, px0, py0, pz0, px0, py0, pz1, px0, py1, pz1,
+                    x0, y1, z0, x0, y0, z0, x0, y0, z1, x0, y1, z1);
+            // EAST  (+1, 0, 0): (x1,y1,z1) -> (x1,y0,z1) -> (x1,y0,z0) -> (x1,y1,z0)
+            emitFace(out, Direction.EAST, matKind, pid, cWe, shaded, emission, uvMode, runAxis, 0,
+                    px1, py1, pz1, px1, py0, pz1, px1, py0, pz0, px1, py1, pz0,
+                    x1, y1, z1, x1, y0, z1, x1, y0, z0, x1, y1, z0);
         }
-
-        return List.of(new SimpleModelWrapper(builder.build(), true, trayMat != null ? trayMat : whiteMat));
     }
 
     private static void emitFace(
-            QuadCollection.Builder builder,
-            MutableQuad mq,
-            Material.Baked mat,
+            EmittedQuadConsumer out,
+            Direction face,
+            int matKind,
+            int pid,
             int argb,
             boolean shade,
             int lightEmission,
@@ -154,51 +229,44 @@ public final class TrayVoxelQuadBaker {
             float x2, float y2, float z2,
             float x3, float y3, float z3
     ) {
-        mq.reset()
-                .setSprite(mat)
-                .setColor(argb)
-                .setShade(shade)
-                .setAmbientOcclusion(false)
-                .setLightEmission(lightEmission);
-        mq.setPosition(0, x0, y0, z0);
-        mq.setPosition(1, x1, y1, z1);
-        mq.setPosition(2, x2, y2, z2);
-        mq.setPosition(3, x3, y3, z3);
-
+        float u0, v0, u1, v1, u2, v2, u3, v3;
         if (uvMode == 1) {
-            // Map U along the cable runAxis (tiling proportionally) and V across [0..1] width.
             if (faceNormalAxis == runAxis) {
-                mq.setUvFromSprite(0, 0.25f, 0.25f);
-                mq.setUvFromSprite(1, 0.25f, 0.75f);
-                mq.setUvFromSprite(2, 0.75f, 0.75f);
-                mq.setUvFromSprite(3, 0.75f, 0.25f);
+                u0 = 0.25f; v0 = 0.25f;
+                u1 = 0.25f; v1 = 0.75f;
+                u2 = 0.75f; v2 = 0.75f;
+                u3 = 0.75f; v3 = 0.25f;
             } else {
-                float u0 = clampUv(runCoord(runAxis, px0, py0, pz0) * PX);
-                float u1 = clampUv(runCoord(runAxis, px1, py1, pz1) * PX);
-                float u2 = clampUv(runCoord(runAxis, px2, py2, pz2) * PX);
-                float u3 = clampUv(runCoord(runAxis, px3, py3, pz3) * PX);
+                u0 = clampUv(runCoord(runAxis, px0, py0, pz0) * PX);
+                u1 = clampUv(runCoord(runAxis, px1, py1, pz1) * PX);
+                u2 = clampUv(runCoord(runAxis, px2, py2, pz2) * PX);
+                u3 = clampUv(runCoord(runAxis, px3, py3, pz3) * PX);
                 float vMinCoord = minCross(runAxis, faceNormalAxis, px0, py0, pz0, px1, py1, pz1, px2, py2, pz2, px3, py3, pz3);
                 float vSpan = maxCross(runAxis, faceNormalAxis, px0, py0, pz0, px1, py1, pz1, px2, py2, pz2, px3, py3, pz3) - vMinCoord;
                 float invSpan = (vSpan > 1e-4f) ? (1.0f / vSpan) : 1.0f;
-                mq.setUvFromSprite(0, u0, clampUv((crossCoord(runAxis, faceNormalAxis, px0, py0, pz0) - vMinCoord) * invSpan));
-                mq.setUvFromSprite(1, u1, clampUv((crossCoord(runAxis, faceNormalAxis, px1, py1, pz1) - vMinCoord) * invSpan));
-                mq.setUvFromSprite(2, u2, clampUv((crossCoord(runAxis, faceNormalAxis, px2, py2, pz2) - vMinCoord) * invSpan));
-                mq.setUvFromSprite(3, u3, clampUv((crossCoord(runAxis, faceNormalAxis, px3, py3, pz3) - vMinCoord) * invSpan));
+                v0 = clampUv((crossCoord(runAxis, faceNormalAxis, px0, py0, pz0) - vMinCoord) * invSpan);
+                v1 = clampUv((crossCoord(runAxis, faceNormalAxis, px1, py1, pz1) - vMinCoord) * invSpan);
+                v2 = clampUv((crossCoord(runAxis, faceNormalAxis, px2, py2, pz2) - vMinCoord) * invSpan);
+                v3 = clampUv((crossCoord(runAxis, faceNormalAxis, px3, py3, pz3) - vMinCoord) * invSpan);
             }
         } else if (uvMode == 2) {
-            // World-space proportional UVs onto the 16x16 industrial steel tray texture.
-            mq.setUvFromSprite(0, faceU(faceNormalAxis, px0, py0, pz0), faceV(faceNormalAxis, px0, py0, pz0));
-            mq.setUvFromSprite(1, faceU(faceNormalAxis, px1, py1, pz1), faceV(faceNormalAxis, px1, py1, pz1));
-            mq.setUvFromSprite(2, faceU(faceNormalAxis, px2, py2, pz2), faceV(faceNormalAxis, px2, py2, pz2));
-            mq.setUvFromSprite(3, faceU(faceNormalAxis, px3, py3, pz3), faceV(faceNormalAxis, px3, py3, pz3));
+            u0 = faceU(faceNormalAxis, px0, py0, pz0);
+            v0 = faceV(faceNormalAxis, px0, py0, pz0);
+            u1 = faceU(faceNormalAxis, px1, py1, pz1);
+            v1 = faceV(faceNormalAxis, px1, py1, pz1);
+            u2 = faceU(faceNormalAxis, px2, py2, pz2);
+            v2 = faceV(faceNormalAxis, px2, py2, pz2);
+            u3 = faceU(faceNormalAxis, px3, py3, pz3);
+            v3 = faceV(faceNormalAxis, px3, py3, pz3);
         } else {
-            mq.setUvFromSprite(0, UV_MIN, UV_MIN);
-            mq.setUvFromSprite(1, UV_MIN, UV_MAX);
-            mq.setUvFromSprite(2, UV_MAX, UV_MAX);
-            mq.setUvFromSprite(3, UV_MAX, UV_MIN);
+            u0 = UV_MIN; v0 = UV_MIN;
+            u1 = UV_MIN; v1 = UV_MAX;
+            u2 = UV_MAX; v2 = UV_MAX;
+            u3 = UV_MAX; v3 = UV_MIN;
         }
-        mq.recomputeNormals(false);
-        builder.addUnculledFace(mq.toBakedQuad());
+        out.accept(face, matKind, pid, argb, shade, lightEmission,
+                x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3,
+                u0, v0, u1, v1, u2, v2, u3, v3);
     }
 
     private static float runCoord(byte runAxis, float px, float py, float pz) {
@@ -246,11 +314,21 @@ public final class TrayVoxelQuadBaker {
         return Math.clamp(value, UV_MIN, UV_MAX);
     }
 
+    private static int tintForTrayTexture(int argb) {
+        // Bright galvanized brushed-steel texture (~#AEB6BE..#C2CAD2, avg ~#B8C0C8).
+        return switch (argb) {
+            case 0xFF8CA0BA, 0xFFC6CED6 -> 0xFFFFFFFF; // bright galvanized top flange
+            case 0xFF677891, 0xFFB0B8C0 -> 0xFFF4F6F8; // primary galvanized steel walls/floor
+            case 0xFF4A586D, 0xFF8A929B -> 0xFFBEC3C9; // recessed interior / ladder rungs
+            default -> brightenForTexture(argb);
+        };
+    }
+
     private static int brightenForTexture(int argb) {
         int a = argb & 0xFF000000;
-        int r = Math.min(255, ((argb >> 16) & 0xFF) + 96);
-        int g = Math.min(255, ((argb >> 8) & 0xFF) + 96);
-        int b = Math.min(255, (argb & 0xFF) + 96);
+        int r = Math.min(255, ((argb >> 16) & 0xFF) + 72);
+        int g = Math.min(255, ((argb >> 8) & 0xFF) + 72);
+        int b = Math.min(255, (argb & 0xFF) + 72);
         return a | (r << 16) | (g << 8) | b;
     }
 

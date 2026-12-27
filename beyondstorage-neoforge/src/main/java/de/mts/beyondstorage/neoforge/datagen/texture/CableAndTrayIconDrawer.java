@@ -34,83 +34,31 @@ public final class CableAndTrayIconDrawer {
     }
 
     /**
-     * 16x16 opaque datacenter anthracite / brushed steel perforated cable tray block texture
-     * with dark AO interior recess, crisp outer rail flanges, slotted rungs, and corner rivets.
+     * 16x16 opaque bright galvanized brushed-steel cable tray texture ({@code #AEB6BE..#C2CAD2}).
+     * Seamless and low-contrast so world-space UVs never project dark blotches or checkerboard holes.
      */
     public static BufferedImage drawCableTrayBlock() {
         BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
-        int steelEdgeHi = 0xFF9FB0C4;
-        int steelRail = 0xFF6B7888;
-        int steelMid = 0xFF4F5B69;
-        int steelDark = 0xFF333B46;
-        int aoDeep = 0xFF14181E;
-        int channelBase = 0xFF212731;
-        int channelMid = 0xFF2A323E;
-        int slotHole = 0xFF0E1116;
-        int slotRim = 0xFF394352;
-        int rivetDark = 0xFF1A2029;
-        int rivetHi = 0xFF8392A6;
-
-        // Dark recessed interior channel with subtle brushed metallic grain
         for (int y = 0; y < 16; y++) {
+            // Subtle horizontal brushed-metal band variation (+/- 4..6 RGB around #B8C0C8).
+            int band = ((y == 0 || y == 8) ? 5 : ((y == 4 || y == 12) ? -4 : ((y % 3 == 0) ? 2 : 0)));
             for (int x = 0; x < 16; x++) {
-                int hash = (x * 11 + y * 17) & 7;
-                int c = (hash == 0) ? channelMid : ((hash == 3 || hash == 6) ? 0xFF1C222B : channelBase);
-                img.setRGB(x, y, c);
+                int grainHash = (x * 7 + y * 13) & 15;
+                int grain = (grainHash == 0) ? 4 : ((grainHash == 5 || grainHash == 11) ? -4 : ((grainHash == 9) ? 2 : 0));
+                int seam = ((x == 0 && (y == 3 || y == 11)) || (x == 8 && (y == 7 || y == 15))) ? -6 : 0;
+                int delta = Math.clamp(band + grain + seam, -10, 10);
+                int r = Math.clamp(0xB8 + delta, 0xAE, 0xC2);
+                int g = Math.clamp(0xC0 + delta, 0xB6, 0xCA);
+                int b = Math.clamp(0xC8 + delta, 0xBE, 0xD2);
+                img.setRGB(x, y, 0xFF000000 | (r << 16) | (g << 8) | b);
             }
         }
-        // Dark AO inner border around the recessed floor plate
-        for (int i = 2; i <= 13; i++) {
-            img.setRGB(i, 2, aoDeep);
-            img.setRGB(i, 13, aoDeep);
-            img.setRGB(2, i, aoDeep);
-            img.setRGB(13, i, aoDeep);
-        }
-        // Outer structural side rail flanges (high contrast industrial edge)
-        for (int i = 0; i < 16; i++) {
-            int grain = ((i * 5) % 4 == 0) ? steelMid : steelRail;
-            img.setRGB(i, 0, (i % 4 == 0) ? 0xFFB0C0D4 : steelEdgeHi);
-            img.setRGB(i, 1, grain);
-            img.setRGB(i, 14, steelDark);
-            img.setRGB(i, 15, 0xFF252C35);
-            img.setRGB(0, i, (i % 4 == 0) ? 0xFFB0C0D4 : steelEdgeHi);
-            img.setRGB(1, i, grain);
-            img.setRGB(14, i, steelDark);
-            img.setRGB(15, i, 0xFF252C35);
-        }
-        // Perforated ladder rungs and ventilation slot cutouts (3 horizontal bays)
-        int[] rungRows = {5, 6, 10, 11};
-        for (int y : rungRows) {
-            int rungTone = (y == 5 || y == 10) ? steelRail : steelMid;
-            for (int x = 2; x <= 13; x++) {
-                img.setRGB(x, y, ((x + y) % 5 == 0) ? 0xFF7D8C9F : rungTone);
-            }
-        }
-        int[] slotRows = {3, 4, 7, 8, 9, 12};
-        for (int y : slotRows) {
-            for (int x = 3; x <= 6; x++) {
-                img.setRGB(x, y, (y == 4 || y == 9 || y == 12) ? slotRim : slotHole);
-            }
-            for (int x = 9; x <= 12; x++) {
-                img.setRGB(x, y, (y == 4 || y == 9 || y == 12) ? slotRim : slotHole);
-            }
-        }
-        // Center spine weld beam with bevel highlight
-        for (int y = 2; y <= 13; y++) {
-            img.setRGB(7, y, steelDark);
-            img.setRGB(8, y, steelRail);
-        }
-        // Corner mounting rivets
-        img.setRGB(1, 1, rivetDark);
-        img.setRGB(14, 1, rivetHi);
-        img.setRGB(1, 14, rivetDark);
-        img.setRGB(14, 14, rivetDark);
         return img;
     }
 
     /**
-     * Generates a tileable 16x16 opaque cable sheath texture mapped along {@code U = 0..15}
-     * (run length) and {@code V = 0..15} (cylindrical cross-section width).
+     * Generates a seamless tileable 16x16 opaque cable sheath texture mapped along {@code U = 0..15}
+     * (run length) and {@code V = 0..15} (cylindrical cross-section width) with NO transverse dark rings.
      */
     public static BufferedImage drawCableSheathBlock(CableSpec spec) {
         BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
@@ -121,20 +69,20 @@ public final class CableAndTrayIconDrawer {
         boolean isDc = "power_cable_48v_dc".equals(spec.id());
 
         for (int v = 0; v < 16; v++) {
-            // Cylindrical cross-section profile across V = 0..15
+            // Smooth cylindrical cross-section profile across V = 0..15 (uniform along U).
             float profile;
             if (v == 0 || v == 15) {
-                profile = 0.42f;
+                profile = 0.72f;
             } else if (v == 1 || v == 14) {
-                profile = 0.65f;
-            } else if (v == 2 || v == 13) {
                 profile = 0.84f;
+            } else if (v == 2 || v == 13) {
+                profile = 0.94f;
             } else if (v == 4 || v == 5) {
-                profile = 1.24f; // specular ridge highlight
+                profile = 1.18f; // subtle specular ridge highlight running continuously along U
             } else if (v == 3 || v == 6) {
-                profile = 1.10f;
+                profile = 1.08f;
             } else if (v >= 10 && v <= 12) {
-                profile = 0.82f;
+                profile = 0.90f;
             } else {
                 profile = 1.00f;
             }
@@ -144,43 +92,36 @@ public final class CableAndTrayIconDrawer {
                 int rgb = baseRgb;
 
                 if (braided) {
-                    // Diagonal metallic braided mesh for DAC twinax and MPO/OSFP trunks
+                    // Fine low-contrast diagonal metallic braided weave (no transverse ring stripes).
                     int weave = ((u + v) & 3);
                     int counter = ((u - v) & 3);
                     if (weave == 0 || counter == 0) {
-                        factor *= 1.22f;
-                        rgb = blendRgb(rgb, 0x94A3B8, 0.28f);
+                        factor *= 1.08f;
+                        rgb = blendRgb(rgb, 0xA8B3C2, 0.18f);
                     } else if (weave == 2 && counter == 2) {
-                        factor *= 0.76f;
-                    }
-                    // Subtle metallic clamp/ring every 8 px along run
-                    if (u == 0 || u == 8) {
-                        factor *= 0.72f;
+                        factor *= 0.93f;
                     }
                 } else if (isPower) {
-                    // Heavy-duty ribbed industrial insulation with voltage stripe
-                    if (u % 4 == 0) {
-                        factor *= 0.80f;
+                    // Smooth extruded industrial insulation with continuous longitudinal tracer stripe.
+                    if (((u * 3 + v * 5) & 7) == 0) {
+                        factor *= 0.97f;
                     }
-                    if (is230v && v >= 7 && v <= 8 && (u % 8 < 5)) {
-                        rgb = 0x1F242C; // black safety tracer stripe on red 230V AC sheath
-                        factor = 1.05f;
-                    } else if (isDc && v == 7 && (u % 6 < 4)) {
-                        rgb = 0xF8FAFC; // crisp polarity dashed stripe on amber 48V DC sheath
+                    if (is230v && v >= 7 && v <= 8) {
+                        rgb = 0x2A2F36; // continuous black safety tracer on red 230V AC sheath
+                        factor = 1.02f;
+                    } else if (isDc && v == 7 && (u % 8 < 6)) {
+                        rgb = 0xF1F5F9; // clean longitudinal polarity dash on amber 48V DC sheath
                         factor = 1.0f;
                     }
                 } else {
-                    // Structured copper / fiber: longitudinal extruded sheath grain + meter bands
-                    if (u == 0 || u == 8) {
-                        factor *= 0.82f;
-                    } else if (u == 4 || u == 12) {
-                        factor *= 1.08f;
+                    // Structured copper / fiber: smooth longitudinal grain + subtle extruded tracer line.
+                    if (v == 8) {
+                        rgb = blendRgb(rgb, 0xE6ECF5, 0.22f);
                     }
-                    if (v == 8 && (u == 2 || u == 3 || u == 10 || u == 11)) {
-                        rgb = blendRgb(rgb, 0xE6ECF5, 0.35f);
-                    }
-                    if (((u * 3 + v * 5) & 7) == 0) {
-                        factor *= 0.93f;
+                    if (((u * 5 + v * 3) & 7) == 0) {
+                        factor *= 0.96f;
+                    } else if (((u * 3 + v * 7) & 15) == 0) {
+                        factor *= 1.04f;
                     }
                 }
 

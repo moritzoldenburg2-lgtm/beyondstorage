@@ -28,19 +28,28 @@ public final class TrayRenderPlanBuilder {
     public static final int THEME_DATACENTER_ANTHRACITE = 1;
     public static final int THEME_FIBER_RACEWAY_YELLOW = 2;
 
-    // U-channel bounds in block-local pixel units (0..16). Interior clear width is 10.0 px (3.0..13.0).
-    public static final float CHANNEL_MIN = 2.20f;
-    public static final float CHANNEL_MAX = 13.80f;
-    public static final float WALL_THICK = 0.80f;
-    public static final float FLOOR_THICK = 1.00f;
-    public static final float FLANGE_OVERHANG = 0.13f;
-    public static final float FLANGE_HEIGHT = 0.56f;
+    // Solid U-channel bounds in block-local pixel units (0..16).
+    // 1.0 px walls & floor -> clear interior is exact 10.0 px (3.0..13.0), outer width 12.0 px (2.0..14.0).
+    public static final float CHANNEL_MIN = 2.0f;
+    public static final float CHANNEL_MAX = 14.0f;
+    public static final float WALL_THICK = 1.0f;
+    public static final float FLOOR_THICK = 1.0f;
+    public static final float FLANGE_OVERHANG = 0.0f;
+    public static final float FLANGE_HEIGHT = 0.50f;
+    private static final float INNER_LINER_THICK = 0.12f;
 
     public static final float FLOOR_CHANNEL_Y0 = 2.0f;
     public static final float FLOOR_CHANNEL_Y1 = 7.4f;
     public static final float CEILING_OFFSET_Y = 6.6f;
     public static final float CEILING_CHANNEL_Y0 = FLOOR_CHANNEL_Y0 + CEILING_OFFSET_Y; // 8.6f
     public static final float CEILING_CHANNEL_Y1 = FLOOR_CHANNEL_Y1 + CEILING_OFFSET_Y; // 14.0f
+
+    // Vertical riser channel bounds (back plate Z=2.0..2.6, rungs 2.6..3.0, side walls Z=2.6..9.4).
+    public static final float RISER_BACK_Z0 = 2.0f;
+    public static final float RISER_BACK_Z1 = 3.0f;
+    public static final float RISER_PLATE_Z1 = 2.6f;
+    public static final float RISER_SIDE_Z1 = 9.4f;
+    public static final float RISER_FLANGE_Z0 = 8.9f;
 
     // Threaded ceiling hanger rods (0.5 x 2.0 x 0.5 px at x=2.5..3.0 and 13.0..13.5, y=14.0..16.0, z centered).
     public static final float HANGER_ROD_LEFT_X0 = 2.5f;
@@ -66,7 +75,7 @@ public final class TrayRenderPlanBuilder {
     private static final int RGB_ACCENT_DATA = 0x3B8DF8;
     private static final int RGB_ACCENT_POWER = 0xE0A82E;
     private static final int RGB_EMI_WARN = 0xF59E0B;
-    private static final int RGB_COLLAR_DARK = 0x333E4F;
+    private static final int RGB_COLLAR_DARK = 0x2A2F36;
 
     private static final float MIN_BOX_EXTENT = 0.002f;
     private static final float[] ZERO_DOCK_STUBS = new float[6];
@@ -117,8 +126,9 @@ public final class TrayRenderPlanBuilder {
     ) {
     }
 
+    // Bright galvanized brushed steel palette matching real datacenter cable trays (#A8B0B8..#C6CED6).
     private static final ThemePalette PALETTE_GALVANIZED = new ThemePalette(
-            0x677891, 0x8CA0BA, 0x4A586D, 0x9AA8BC, 0x1F2733, 0x414E61, 0x2A3444);
+            0xB0B8C0, 0xC6CED6, 0x8A929B, 0xB8C0C8, 0x2A2F36, 0x9AA2AC, 0x363D47);
     private static final ThemePalette PALETTE_ANTHRACITE = new ThemePalette(
             0x2A313C, 0x455061, 0x1F252E, 0x6B778A, 0x1B2029, 0x384252, 0x232934);
     private static final ThemePalette PALETTE_RACEWAY_YELLOW = new ThemePalette(
@@ -138,6 +148,15 @@ public final class TrayRenderPlanBuilder {
     public static float laneCoordPx(int slot) {
         int col = slot & 3;
         return 4.7f + col * 2.2f;
+    }
+
+    /**
+     * Depth lane center inside vertical riser channels ({@code 4.60 px} layer 0, {@code 7.00 px} layer 1).
+     * Keeps all 8 lanes (even {@code 1.75 px} trunks) cleanly inside {@code Z = [3.0 .. 9.4]} with zero overlap.
+     */
+    public static float riserLaneZPx(int slot) {
+        int layer = (slot >> 2) & 1;
+        return 4.60f + layer * 2.40f;
     }
 
     /**
@@ -175,11 +194,15 @@ public final class TrayRenderPlanBuilder {
         float floor1 = floor0 + FLOOR_THICK;
         float wallTop = channelMaxY(ceil);
 
-        // 1. Galvanized / Anthracite / Raceway-Yellow U-channel housing
+        // 1. Galvanized / Anthracite / Raceway-Yellow U-channel housing (strictly non-overlapping boxes)
         appendTrayChannel(buf, input, palette, floor0, floor1, wallTop);
 
         // 2. Automatic dual threaded hanger rods when ceiling-mounted and supported above
-        if (ceil && input.ceilingSupportedAbove()) {
+        //    (skip on pure vertical risers which attach directly to upper/lower riser sections).
+        boolean hasHoriz = input.isTrayConnected(DIR_NORTH) || input.isTrayConnected(DIR_SOUTH)
+                || input.isTrayConnected(DIR_WEST) || input.isTrayConnected(DIR_EAST);
+        boolean hasVert = input.isTrayConnected(DIR_UP) || input.isTrayConnected(DIR_DOWN);
+        if (ceil && input.ceilingSupportedAbove() && (hasHoriz || !hasVert)) {
             appendCeilingHangerRods(buf, palette);
         }
 
@@ -240,102 +263,185 @@ public final class TrayRenderPlanBuilder {
         boolean u = input.isTrayConnected(DIR_UP);
         boolean d = input.isTrayConnected(DIR_DOWN);
         boolean ceil = input.ceilingMount();
+        boolean hasHoriz = n || s || w || e;
+        boolean hasVert = u || d;
 
         byte chFlags = (byte) (TrayRenderPlan.FLAG_SHADED | TrayRenderPlan.FLAG_CHANNEL);
+        float innerFloorY = floor1 - INNER_LINER_THICK;
 
-        if (!n && !s && !w && !e && !u && !d) {
-            appendUChannelSegmentZ(buf, 1.5f, 14.5f, CHANNEL_MIN, CHANNEL_MAX,
-                    floor0, floor1, wallTop, WALL_THICK, palette, chFlags);
+        // Case 1: Pure vertical riser (no horizontal tray links) -> NO horizontal U-tub,
+        // only a continuous vertical galvanized riser channel spanning y = 0.0 .. 16.0 px.
+        if (hasVert && !hasHoriz) {
+            appendVerticalRiserChannel(buf, 0.0f, 16.0f, palette);
             return;
         }
 
-        // Central tray junction floor plate + flush cross rung
-        buf.addBox(CHANNEL_MIN, floor0, CHANNEL_MIN, CHANNEL_MAX, floor1, CHANNEL_MAX,
-                palette.steelRgb(), chFlags);
-        buf.addBox(CHANNEL_MIN + 0.64f, floor0 + 0.15f, CHANNEL_MIN + 0.64f,
-                CHANNEL_MAX - 0.64f, floor1, CHANNEL_MAX - 0.64f,
-                palette.rungRgb(), chFlags);
+        // Case 2: Isolated single horizontal tray -> watertight closed U-trough (z = 1.0 .. 15.0).
+        if (!hasHoriz) {
+            buf.addBox(CHANNEL_MIN, floor0, 1.0f, CHANNEL_MAX, innerFloorY, 15.0f, palette.steelRgb(), chFlags);
+            buf.addBox(CHANNEL_MIN + WALL_THICK, innerFloorY, 2.0f, CHANNEL_MAX - WALL_THICK, floor1, 14.0f,
+                    palette.rungRgb(), chFlags);
+            appendTrayWallZ(buf, CHANNEL_MIN, CHANNEL_MIN + WALL_THICK, 1.0f, 15.0f,
+                    innerFloorY, wallTop, palette, chFlags);
+            appendTrayWallZ(buf, CHANNEL_MAX - WALL_THICK, CHANNEL_MAX, 1.0f, 15.0f,
+                    innerFloorY, wallTop, palette, chFlags);
+            appendTrayWallX(buf, CHANNEL_MIN + WALL_THICK, CHANNEL_MAX - WALL_THICK, 1.0f, 2.0f,
+                    innerFloorY, wallTop, palette, chFlags);
+            appendTrayWallX(buf, CHANNEL_MIN + WALL_THICK, CHANNEL_MAX - WALL_THICK, 14.0f, 15.0f,
+                    innerFloorY, wallTop, palette, chFlags);
+            return;
+        }
 
-        if (!n) {
-            appendTrayWallX(buf, CHANNEL_MIN, CHANNEL_MAX, CHANNEL_MIN, CHANNEL_MIN + WALL_THICK,
-                    floor1, wallTop, palette, chFlags);
+        // Case 3: Connected horizontal tray (plus optional vertical riser segments strictly outside [floor0, wallTop]).
+        if (u) {
+            appendVerticalRiserChannel(buf, wallTop, 16.0f, palette);
+        }
+        if (d) {
+            appendVerticalRiserChannel(buf, 0.0f, floor0, palette);
+        }
+
+        boolean transN = n && input.isNeighborCeiling(DIR_NORTH) != ceil;
+        boolean transS = s && input.isNeighborCeiling(DIR_SOUTH) != ceil;
+        boolean transW = w && input.isNeighborCeiling(DIR_WEST) != ceil;
+        boolean transE = e && input.isNeighborCeiling(DIR_EAST) != ceil;
+
+        // Monolithic straight N-S fast path (no side branches, no downward shaft, no height transition).
+        if (n && s && !w && !e && !d && !transN && !transS) {
+            buf.addBox(CHANNEL_MIN, floor0, 0.0f, CHANNEL_MAX, innerFloorY, 16.0f, palette.steelRgb(), chFlags);
+            buf.addBox(CHANNEL_MIN + WALL_THICK, innerFloorY, 0.0f, CHANNEL_MAX - WALL_THICK, floor1, 16.0f,
+                    palette.rungRgb(), chFlags);
+            appendTrayWallZ(buf, CHANNEL_MIN, CHANNEL_MIN + WALL_THICK, 0.0f, 16.0f,
+                    innerFloorY, wallTop, palette, chFlags);
+            appendTrayWallZ(buf, CHANNEL_MAX - WALL_THICK, CHANNEL_MAX, 0.0f, 16.0f,
+                    innerFloorY, wallTop, palette, chFlags);
+            return;
+        }
+
+        // Monolithic straight W-E fast path (no side branches, no downward shaft, no height transition).
+        if (w && e && !n && !s && !d && !transW && !transE) {
+            buf.addBox(0.0f, floor0, CHANNEL_MIN, 16.0f, innerFloorY, CHANNEL_MAX, palette.steelRgb(), chFlags);
+            buf.addBox(0.0f, innerFloorY, CHANNEL_MIN + WALL_THICK, 16.0f, floor1, CHANNEL_MAX - WALL_THICK,
+                    palette.rungRgb(), chFlags);
+            appendTrayWallX(buf, 0.0f, 16.0f, CHANNEL_MIN, CHANNEL_MIN + WALL_THICK,
+                    innerFloorY, wallTop, palette, chFlags);
+            appendTrayWallX(buf, 0.0f, 16.0f, CHANNEL_MAX - WALL_THICK, CHANNEL_MAX,
+                    innerFloorY, wallTop, palette, chFlags);
+            return;
+        }
+
+        // General disjoint 3x3 XZ junction / corner / end-cap / downward-riser-throat.
+        float ix0 = CHANNEL_MIN + WALL_THICK; // 3.0f
+        float ix1 = CHANNEL_MAX - WALL_THICK; // 13.0f
+
+        // 4 corner posts (full height floor0..wallTop, disjoint from center and edge strips).
+        appendTrayCornerPost(buf, CHANNEL_MIN, ix0, CHANNEL_MIN, ix0, floor0, wallTop, palette, chFlags);
+        appendTrayCornerPost(buf, ix1, CHANNEL_MAX, CHANNEL_MIN, ix0, floor0, wallTop, palette, chFlags);
+        appendTrayCornerPost(buf, CHANNEL_MIN, ix0, ix1, CHANNEL_MAX, floor0, wallTop, palette, chFlags);
+        appendTrayCornerPost(buf, ix1, CHANNEL_MAX, ix1, CHANNEL_MAX, floor0, wallTop, palette, chFlags);
+
+        // Center slab [3..13, 3..13]: leave [3..13, 3..9.4] open when a downward riser connects below.
+        if (!d) {
+            buf.addBox(ix0, floor0, ix0, ix1, innerFloorY, ix1, palette.steelRgb(), chFlags);
+            buf.addBox(ix0, innerFloorY, ix0, ix1, floor1, ix1, palette.rungRgb(), chFlags);
         } else {
-            appendUChannelSegmentZ(buf, 0.0f, CHANNEL_MIN, CHANNEL_MIN, CHANNEL_MAX,
-                    floor0, floor1, wallTop, WALL_THICK, palette, chFlags);
-            if (input.isNeighborCeiling(DIR_NORTH) != ceil) {
+            buf.addBox(ix0, floor0, RISER_SIDE_Z1, ix1, innerFloorY, ix1, palette.steelRgb(), chFlags);
+            buf.addBox(ix0, innerFloorY, RISER_SIDE_Z1, ix1, floor1, ix1, palette.rungRgb(), chFlags);
+        }
+
+        // North edge strip [3..13, 2..3] + optional branch arm [2..14, 0..2].
+        if (!n) {
+            appendTrayWallX(buf, ix0, ix1, CHANNEL_MIN, ix0, floor0, wallTop, palette, chFlags);
+        } else {
+            buf.addBox(ix0, floor0, CHANNEL_MIN, ix1, innerFloorY, ix0, palette.steelRgb(), chFlags);
+            buf.addBox(ix0, innerFloorY, CHANNEL_MIN, ix1, floor1, ix0, palette.rungRgb(), chFlags);
+            float armZ0 = transN ? 1.12f : 0.0f;
+            appendUChannelSegmentZ(buf, armZ0, CHANNEL_MIN, CHANNEL_MIN, CHANNEL_MAX,
+                    floor0, innerFloorY, floor1, wallTop, WALL_THICK, palette, chFlags);
+            if (transN) {
                 appendHorizontalTransitionRiserLadder(buf, DIR_NORTH, ceil, palette);
             }
         }
 
+        // South edge strip [3..13, 13..14] + optional branch arm [2..14, 14..16].
         if (!s) {
-            appendTrayWallX(buf, CHANNEL_MIN, CHANNEL_MAX, CHANNEL_MAX - WALL_THICK, CHANNEL_MAX,
-                    floor1, wallTop, palette, chFlags);
+            appendTrayWallX(buf, ix0, ix1, ix1, CHANNEL_MAX, floor0, wallTop, palette, chFlags);
         } else {
-            appendUChannelSegmentZ(buf, CHANNEL_MAX, 16.0f, CHANNEL_MIN, CHANNEL_MAX,
-                    floor0, floor1, wallTop, WALL_THICK, palette, chFlags);
-            if (input.isNeighborCeiling(DIR_SOUTH) != ceil) {
+            buf.addBox(ix0, floor0, ix1, ix1, innerFloorY, CHANNEL_MAX, palette.steelRgb(), chFlags);
+            buf.addBox(ix0, innerFloorY, ix1, ix1, floor1, CHANNEL_MAX, palette.rungRgb(), chFlags);
+            float armZ1 = transS ? (16.0f - 1.12f) : 16.0f;
+            appendUChannelSegmentZ(buf, CHANNEL_MAX, armZ1, CHANNEL_MIN, CHANNEL_MAX,
+                    floor0, innerFloorY, floor1, wallTop, WALL_THICK, palette, chFlags);
+            if (transS) {
                 appendHorizontalTransitionRiserLadder(buf, DIR_SOUTH, ceil, palette);
             }
         }
 
+        // West edge strip [2..3, 3..13] + optional branch arm [0..2, 2..14].
         if (!w) {
-            appendTrayWallZ(buf, CHANNEL_MIN, CHANNEL_MIN + WALL_THICK, CHANNEL_MIN, CHANNEL_MAX,
-                    floor1, wallTop, palette, chFlags);
+            appendTrayWallZ(buf, CHANNEL_MIN, ix0, ix0, ix1, floor0, wallTop, palette, chFlags);
         } else {
-            appendUChannelSegmentX(buf, 0.0f, CHANNEL_MIN, CHANNEL_MIN, CHANNEL_MAX,
-                    floor0, floor1, wallTop, WALL_THICK, palette, chFlags);
-            if (input.isNeighborCeiling(DIR_WEST) != ceil) {
+            buf.addBox(CHANNEL_MIN, floor0, ix0, ix0, innerFloorY, ix1, palette.steelRgb(), chFlags);
+            buf.addBox(CHANNEL_MIN, innerFloorY, ix0, ix0, floor1, ix1, palette.rungRgb(), chFlags);
+            float armX0 = transW ? 1.12f : 0.0f;
+            appendUChannelSegmentX(buf, armX0, CHANNEL_MIN, CHANNEL_MIN, CHANNEL_MAX,
+                    floor0, innerFloorY, floor1, wallTop, WALL_THICK, palette, chFlags);
+            if (transW) {
                 appendHorizontalTransitionRiserLadder(buf, DIR_WEST, ceil, palette);
             }
         }
 
+        // East edge strip [13..14, 3..13] + optional branch arm [14..16, 2..14].
         if (!e) {
-            appendTrayWallZ(buf, CHANNEL_MAX - WALL_THICK, CHANNEL_MAX, CHANNEL_MIN, CHANNEL_MAX,
-                    floor1, wallTop, palette, chFlags);
+            appendTrayWallZ(buf, ix1, CHANNEL_MAX, ix0, ix1, floor0, wallTop, palette, chFlags);
         } else {
-            appendUChannelSegmentX(buf, CHANNEL_MAX, 16.0f, CHANNEL_MIN, CHANNEL_MAX,
-                    floor0, floor1, wallTop, WALL_THICK, palette, chFlags);
-            if (input.isNeighborCeiling(DIR_EAST) != ceil) {
+            buf.addBox(ix1, floor0, ix0, CHANNEL_MAX, innerFloorY, ix1, palette.steelRgb(), chFlags);
+            buf.addBox(ix1, innerFloorY, ix0, CHANNEL_MAX, floor1, ix1, palette.rungRgb(), chFlags);
+            float armX1 = transE ? (16.0f - 1.12f) : 16.0f;
+            appendUChannelSegmentX(buf, CHANNEL_MAX, armX1, CHANNEL_MIN, CHANNEL_MAX,
+                    floor0, innerFloorY, floor1, wallTop, WALL_THICK, palette, chFlags);
+            if (transE) {
                 appendHorizontalTransitionRiserLadder(buf, DIR_EAST, ceil, palette);
             }
         }
+    }
 
-        if (u) {
-            appendVerticalRiserLadder(buf, wallTop, 16.0f, CHANNEL_MIN, CHANNEL_MAX,
-                    CHANNEL_MIN, WALL_THICK, palette, false);
-        }
-        if (d) {
-            appendVerticalRiserLadder(buf, 0.0f, floor0, CHANNEL_MIN, CHANNEL_MAX,
-                    CHANNEL_MIN, WALL_THICK, palette, false);
-        }
+    private static void appendTrayCornerPost(
+            Buffer buf,
+            float x0, float x1, float z0, float z1, float y0, float y1,
+            ThemePalette palette, byte chFlags
+    ) {
+        buf.addBox(x0, y0, z0, x1, y1 - FLANGE_HEIGHT, z1, palette.steelRgb(), chFlags);
+        buf.addBox(x0, y1 - FLANGE_HEIGHT, z0, x1, y1, z1, palette.flangeRgb(), chFlags);
     }
 
     private static void appendUChannelSegmentZ(
             Buffer buf,
             float z0, float z1, float x0, float x1,
-            float floor0, float floor1, float wallTop, float wt,
+            float floor0, float innerFloorY, float floor1, float wallTop, float wt,
             ThemePalette palette, byte chFlags
     ) {
-        buf.addBox(x0, floor0, z0, x1, floor1, z1, palette.steelRgb(), chFlags);
-        float midZ = 0.5f * (z0 + z1);
-        buf.addBox(x0 + wt, floor0 + 0.15f, midZ - 0.40f, x1 - wt, floor1, midZ + 0.40f,
-                palette.rungRgb(), chFlags);
-        appendTrayWallZ(buf, x0, x0 + wt, z0, z1, floor1, wallTop, palette, chFlags);
-        appendTrayWallZ(buf, x1 - wt, x1, z0, z1, floor1, wallTop, palette, chFlags);
+        if (z1 - z0 <= MIN_BOX_EXTENT) {
+            return;
+        }
+        buf.addBox(x0, floor0, z0, x1, innerFloorY, z1, palette.steelRgb(), chFlags);
+        buf.addBox(x0 + wt, innerFloorY, z0, x1 - wt, floor1, z1, palette.rungRgb(), chFlags);
+        appendTrayWallZ(buf, x0, x0 + wt, z0, z1, innerFloorY, wallTop, palette, chFlags);
+        appendTrayWallZ(buf, x1 - wt, x1, z0, z1, innerFloorY, wallTop, palette, chFlags);
     }
 
     private static void appendUChannelSegmentX(
             Buffer buf,
             float x0, float x1, float z0, float z1,
-            float floor0, float floor1, float wallTop, float wt,
+            float floor0, float innerFloorY, float floor1, float wallTop, float wt,
             ThemePalette palette, byte chFlags
     ) {
-        buf.addBox(x0, floor0, z0, x1, floor1, z1, palette.steelRgb(), chFlags);
-        float midX = 0.5f * (x0 + x1);
-        buf.addBox(midX - 0.40f, floor0 + 0.15f, z0 + wt, midX + 0.40f, floor1, z1 - wt,
-                palette.rungRgb(), chFlags);
-        appendTrayWallX(buf, x0, x1, z0, z0 + wt, floor1, wallTop, palette, chFlags);
-        appendTrayWallX(buf, x0, x1, z1 - wt, z1, floor1, wallTop, palette, chFlags);
+        if (x1 - x0 <= MIN_BOX_EXTENT) {
+            return;
+        }
+        buf.addBox(x0, floor0, z0, x1, innerFloorY, z1, palette.steelRgb(), chFlags);
+        buf.addBox(x0, innerFloorY, z0 + wt, x1, floor1, z1 - wt, palette.rungRgb(), chFlags);
+        appendTrayWallX(buf, x0, x1, z0, z0 + wt, innerFloorY, wallTop, palette, chFlags);
+        appendTrayWallX(buf, x0, x1, z1 - wt, z1, innerFloorY, wallTop, palette, chFlags);
     }
 
     private static void appendTrayWallZ(
@@ -344,8 +450,7 @@ public final class TrayRenderPlanBuilder {
             ThemePalette palette, byte chFlags
     ) {
         buf.addBox(x0, y0, z0, x1, y1 - FLANGE_HEIGHT, z1, palette.steelRgb(), chFlags);
-        buf.addBox(x0 - FLANGE_OVERHANG, y1 - FLANGE_HEIGHT, z0, x1 + FLANGE_OVERHANG, y1, z1,
-                palette.flangeRgb(), chFlags);
+        buf.addBox(x0, y1 - FLANGE_HEIGHT, z0, x1, y1, z1, palette.flangeRgb(), chFlags);
     }
 
     private static void appendTrayWallX(
@@ -354,8 +459,45 @@ public final class TrayRenderPlanBuilder {
             ThemePalette palette, byte chFlags
     ) {
         buf.addBox(x0, y0, z0, x1, y1 - FLANGE_HEIGHT, z1, palette.steelRgb(), chFlags);
-        buf.addBox(x0, y1 - FLANGE_HEIGHT, z0 - FLANGE_OVERHANG, x1, y1, z1 + FLANGE_OVERHANG,
-                palette.flangeRgb(), chFlags);
+        buf.addBox(x0, y1 - FLANGE_HEIGHT, z0, x1, y1, z1, palette.flangeRgb(), chFlags);
+    }
+
+    /**
+     * Emits a continuous, strictly non-overlapping vertical galvanized U-channel / ladder
+     * spanning {@code [y0, y1]} with solid rear plate ({@code Z=2.0..2.6}), interior cross rungs
+     * ({@code Z=2.6..3.0}), and side walls with bright front flanges ({@code Z=2.6..9.4}).
+     */
+    private static void appendVerticalRiserChannel(
+            Buffer buf,
+            float y0,
+            float y1,
+            ThemePalette palette
+    ) {
+        float span = y1 - y0;
+        if (span <= 0.1f) {
+            return;
+        }
+        byte riserFlags = (byte) (TrayRenderPlan.FLAG_SHADED | TrayRenderPlan.FLAG_RISER_LADDER);
+        float ix0 = CHANNEL_MIN + WALL_THICK; // 3.0f
+        float ix1 = CHANNEL_MAX - WALL_THICK; // 13.0f
+
+        // Solid rear backing plate (no see-through holes from behind).
+        buf.addBox(CHANNEL_MIN, y0, RISER_BACK_Z0, CHANNEL_MAX, y1, RISER_PLATE_Z1, palette.steelRgb(), riserFlags);
+
+        // Interior cross rungs flush against the front face of the rear plate (Z = 2.6..3.0).
+        int rungs = Math.max(1, Math.min(4, Math.round(span / 4.0f)));
+        for (int i = 0; i < rungs; i++) {
+            float ry = y0 + (i + 0.5f) * (span / rungs);
+            float rHalf = Math.min(0.32f, 0.25f * (span / rungs));
+            buf.addBox(ix0, ry - rHalf, RISER_PLATE_Z1, ix1, ry + rHalf, RISER_BACK_Z1, palette.rungRgb(), riserFlags);
+        }
+
+        // Left & right side walls + bright front flange strips (Z = 2.6..8.9 and 8.9..9.4).
+        buf.addBox(CHANNEL_MIN, y0, RISER_PLATE_Z1, ix0, y1, RISER_FLANGE_Z0, palette.steelRgb(), riserFlags);
+        buf.addBox(CHANNEL_MIN, y0, RISER_FLANGE_Z0, ix0, y1, RISER_SIDE_Z1, palette.flangeRgb(), riserFlags);
+        buf.addBox(ix1, y0, RISER_PLATE_Z1, CHANNEL_MAX, y1, RISER_FLANGE_Z0, palette.steelRgb(), riserFlags);
+        buf.addBox(ix1, y0, RISER_FLANGE_Z0, CHANNEL_MAX, y1, RISER_SIDE_Z1, palette.flangeRgb(), riserFlags);
+        buf.riserLadderCount++;
     }
 
     /**
@@ -370,7 +512,6 @@ public final class TrayRenderPlanBuilder {
     ) {
         float yLow = thisCeiling ? CEILING_CHANNEL_Y0 : FLOOR_CHANNEL_Y1;
         float yHigh = thisCeiling ? FLOOR_CHANNEL_Y1 : CEILING_CHANNEL_Y0;
-        // Always bridge across the full vertical separation gap [FLOOR_CHANNEL_Y0 .. CEILING_CHANNEL_Y1]
         float y0 = Math.min(FLOOR_CHANNEL_Y0, Math.min(yLow, yHigh));
         float y1 = Math.max(CEILING_CHANNEL_Y1, Math.max(yLow, yHigh));
         float faceDepth = 1.12f;
@@ -380,7 +521,7 @@ public final class TrayRenderPlanBuilder {
     }
 
     /**
-     * Publicly reusable vertical riser ladder builder (rails + evenly spaced rungs).
+     * Publicly reusable vertical riser ladder builder (rails + strictly non-overlapping rungs).
      */
     public static void appendVerticalRiserLadder(
             Buffer buf,
@@ -397,7 +538,7 @@ public final class TrayRenderPlanBuilder {
             return;
         }
         byte riserFlags = (byte) (TrayRenderPlan.FLAG_SHADED | TrayRenderPlan.FLAG_RISER_LADDER);
-        float railDepth = wt * 1.4f;
+        float railDepth = wt * 1.12f;
         if (!railAlongX) {
             buf.addBox(c0, y0, backOffset, c0 + wt, y1, backOffset + railDepth, palette.flangeRgb(), riserFlags);
             buf.addBox(c1 - wt, y0, backOffset, c1, y1, backOffset + railDepth, palette.flangeRgb(), riserFlags);
@@ -636,11 +777,20 @@ public final class TrayRenderPlanBuilder {
         float rad = spec.radiusPx();
         byte pid = (byte) spec.paletteId();
         byte sFlags = strandFlags(spec);
-        float cx = laneCoordPx(slot);
-        float cy = laneYPx(slot, ceil);
-        float cz = laneCoordPx(slot);
 
         int connMask = strand.getConnectionMask() & 0x3F;
+        boolean vertTrayDown = (connMask & (1 << DIR_DOWN)) != 0
+                && !strand.isExternalExit(DIR_DOWN) && input.isTrayConnected(DIR_DOWN);
+        boolean vertTrayUp = (connMask & (1 << DIR_UP)) != 0
+                && !strand.isExternalExit(DIR_UP) && input.isTrayConnected(DIR_UP);
+        boolean hasWestEastLink = (connMask & ((1 << DIR_WEST) | (1 << DIR_EAST))) != 0;
+
+        float cx = laneCoordPx(slot);
+        float cy = laneYPx(slot, ceil);
+        float cz = ((vertTrayDown || vertTrayUp) && !hasWestEastLink)
+                ? riserLaneZPx(slot)
+                : laneCoordPx(slot);
+
         int[] conn = new int[6];
         int deg = 0;
         for (int dir = 0; dir < TrayStrand.DIRECTION_COUNT; dir++) {
@@ -696,7 +846,8 @@ public final class TrayRenderPlanBuilder {
                 && strand.getNeighborSlot(conn[0]) == slot
                 && strand.getNeighborSlot(conn[1]) == slot
                 && !needsHeightTransition(input, conn[0], ceil)
-                && !needsHeightTransition(input, conn[1], ceil)) {
+                && !needsHeightTransition(input, conn[1], ceil)
+                && !((vertTrayDown || vertTrayUp) && hasWestEastLink)) {
             appendOrthogonalBend(buf, cx, cy, cz, rad, conn[0], conn[1], rgb, sFlags, pid);
             return;
         }
@@ -755,6 +906,31 @@ public final class TrayRenderPlanBuilder {
         }
 
         int nbSlot = strand.getNeighborSlot(dir);
+        // Orthogonal Z-jog when a horizontal West/East strand turns into a vertical riser shaft.
+        if ((dir == DIR_UP || dir == DIR_DOWN) && input.isTrayConnected(dir)) {
+            int targetSlot = (nbSlot >= 0) ? nbSlot : slot;
+            float targetZ = riserLaneZPx(targetSlot);
+            float tFace = (dir == DIR_UP) ? 16.0f : 0.0f;
+            if (Math.abs(targetZ - cz) > 0.01f) {
+                float zSign = (targetZ > cz) ? 1.0f : -1.0f;
+                float jogStart = cz + zSign * rad;
+                float jogEnd = targetZ - zSign * rad;
+                if ((zSign > 0 && jogStart < jogEnd) || (zSign < 0 && jogStart > jogEnd)) {
+                    appendAxialStrandBox(buf, 2, jogStart, jogEnd,
+                            cx - rad, cx + rad, cy - rad, cy + rad, rgb, sFlags, pid);
+                }
+                buf.addStrandBox(cx - rad, cy - rad, targetZ - rad, cx + rad, cy + rad, targetZ + rad,
+                        rgb, sFlags, pid, (byte) 1);
+                buf.strandSegmentCount++;
+                appendAxialStrandBox(buf, 1, armStart, tFace,
+                        cx - rad, cx + rad, targetZ - rad, targetZ + rad, rgb, sFlags, pid);
+                return;
+            }
+            appendAxialStrandBox(buf, 1, armStart, tFace,
+                    cx - rad, cx + rad, cz - rad, cz + rad, rgb, sFlags, pid);
+            return;
+        }
+
         // Horizontal FLOOR <-> CEILING riser cable path using strictly orthogonal 90-degree prisms
         if (needsHeightTransition(input, dir, ceil)) {
             boolean nbCeil = input.isNeighborCeiling(dir);

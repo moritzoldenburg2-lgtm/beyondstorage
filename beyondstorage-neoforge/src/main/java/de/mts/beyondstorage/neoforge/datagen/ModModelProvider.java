@@ -413,16 +413,11 @@ public final class ModModelProvider extends ModelProvider {
         root.add("textures", textures);
 
         JsonArray elements = new JsonArray();
-        // Left and right galvanized U-channel side rails
-        elements.add(cuboid(2, 4, 0, 3, 9, 16, "#tray"));
-        elements.add(cuboid(13, 4, 0, 14, 9, 16, "#tray"));
-        // Bottom cross rungs forming a crisp perforated ladder silhouette
-        elements.add(cuboid(3, 4, 1, 13, 5, 3, "#tray"));
-        elements.add(cuboid(3, 4, 7, 13, 5, 9, "#tray"));
-        elements.add(cuboid(3, 4, 13, 13, 5, 15, "#tray"));
-        // Subtle inner deck lips
-        elements.add(cuboid(2.2, 8.2, 0, 3.3, 9.0, 16, "#tray"));
-        elements.add(cuboid(12.7, 8.2, 0, 13.8, 9.0, 16, "#tray"));
+        // Solid galvanized U-profile floor plate (1.0 px thick)
+        elements.add(cuboid(2, 4, 0, 14, 5, 16, "#tray"));
+        // Left and right solid galvanized side walls (1.0 px thick, zero overlap with floor)
+        elements.add(cuboid(2, 5, 0, 3, 9.4, 16, "#tray"));
+        elements.add(cuboid(13, 5, 0, 14, 9.4, 16, "#tray"));
         root.add("elements", elements);
         return root;
     }

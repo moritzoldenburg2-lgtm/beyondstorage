@@ -199,6 +199,38 @@ class TrayRenderPlanGeometryTest {
         }
     }
 
+    @Test
+    void verticalRiserEightLanesFitInsideChannelWithoutOverlap() {
+        CableBundleNode node = new CableBundleNode();
+        for (int slot = 0; slot < CableBundleNode.MAX_SLOTS; slot++) {
+            node.placeStrand(slot, CablePalette.OSFP_800G);
+            node.getStrand(slot).setLink(TrayStrand.DIR_DOWN, (byte) slot);
+            node.getStrand(slot).setLink(TrayStrand.DIR_UP, (byte) slot);
+        }
+        byte conn = (byte) ((1 << TrayStrand.DIR_DOWN) | (1 << TrayStrand.DIR_UP));
+        TrayRenderPlan plan = TrayRenderPlanBuilder.build(new TrayRenderPlanBuilder.TraySnapshotInput(
+                node, false, false, 0, conn, (byte) 0, null));
+
+        int strandBoxes = 0;
+        for (int i = 0; i < plan.boxCount(); i++) {
+            if (plan.paletteId(i) == 0) {
+                continue;
+            }
+            strandBoxes++;
+            assertTrue(plan.minX(i) >= 3.0f - EPS && plan.maxX(i) <= 13.0f + EPS,
+                    "Vertical lane X out of [3..13]: " + plan.minX(i) + ".." + plan.maxX(i));
+            assertTrue(plan.minZ(i) >= 3.0f - EPS && plan.maxZ(i) <= 9.4f + EPS,
+                    "Vertical lane Z out of [3..9.4]: " + plan.minZ(i) + ".." + plan.maxZ(i));
+            for (int j = i + 1; j < plan.boxCount(); j++) {
+                if (plan.paletteId(j) != 0) {
+                    assertFalse(boxesOverlapVolume(plan, i, j),
+                            "Vertical riser trunks " + i + " and " + j + " must never overlap in 3D");
+                }
+            }
+        }
+        assertEquals(CableBundleNode.MAX_SLOTS, strandBoxes, "Expected 8 monolithic vertical trunk strands");
+    }
+
     private static boolean boxesOverlapVolume(TrayRenderPlan plan, int a, int b) {
         float ox = Math.min(plan.maxX(a), plan.maxX(b)) - Math.max(plan.minX(a), plan.minX(b));
         float oy = Math.min(plan.maxY(a), plan.maxY(b)) - Math.max(plan.minY(a), plan.minY(b));
