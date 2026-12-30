@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "facing=down": {
+      "model": "beyondstorage:block/ap_enterprise_25g",
+      "x": 90
+    },
+    "facing=east": {
+      "model": "beyondstorage:block/ap_enterprise_25g",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "beyondstorage:block/ap_enterprise_25g"
+    },
+    "facing=south": {
+      "model": "beyondstorage:block/ap_enterprise_25g",
+      "y": 180
+    },
+    "facing=up": {
+      "model": "beyondstorage:block/ap_enterprise_25g",
+      "x": 270
+    },
+    "facing=west": {
+      "model": "beyondstorage:block/ap_enterprise_25g",
+      "y": 270
+    }
+  }
+}

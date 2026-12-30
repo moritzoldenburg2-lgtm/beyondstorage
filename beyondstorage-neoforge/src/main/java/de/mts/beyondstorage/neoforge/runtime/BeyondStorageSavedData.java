@@ -65,7 +65,10 @@ public final class BeyondStorageSavedData extends SavedData {
                     .forGetter(BeyondStorageSavedData::getResearchAndRouting),
             de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint.CODEC.listOf()
                     .optionalFieldOf("server_blueprints", List.of())
-                    .forGetter(BeyondStorageSavedData::getServerBlueprints)
+                    .forGetter(BeyondStorageSavedData::getServerBlueprints),
+            de.mts.beyondstorage.neoforge.controlplane.ControlPlaneSavedRecord.CODEC
+                    .optionalFieldOf("control_plane", de.mts.beyondstorage.neoforge.controlplane.ControlPlaneSavedRecord.EMPTY)
+                    .forGetter(BeyondStorageSavedData::getControlPlane)
     ).apply(instance, BeyondStorageSavedData::new));
 
     public static final SavedDataType<BeyondStorageSavedData> TYPE = new SavedDataType<>(
@@ -89,6 +92,8 @@ public final class BeyondStorageSavedData extends SavedData {
     private List<NodePos> terminals = List.of();
     private ResearchAndRouterSavedRecord researchAndRouting = ResearchAndRouterSavedRecord.EMPTY;
     private List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> serverBlueprints = List.of();
+    private de.mts.beyondstorage.neoforge.controlplane.ControlPlaneSavedRecord controlPlane =
+            de.mts.beyondstorage.neoforge.controlplane.ControlPlaneSavedRecord.EMPTY;
 
     public BeyondStorageSavedData() {
     }
@@ -182,6 +187,30 @@ public final class BeyondStorageSavedData extends SavedData {
             ResearchAndRouterSavedRecord researchAndRouting,
             List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> serverBlueprints
     ) {
+        this(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, nextGateId, nextExtractorId,
+                internedKeys, partitions, networks, gates, extractors, accessPoints, terminals,
+                researchAndRouting, serverBlueprints,
+                de.mts.beyondstorage.neoforge.controlplane.ControlPlaneSavedRecord.EMPTY);
+    }
+
+    public BeyondStorageSavedData(
+            long nextNetworkId,
+            long nextRackId,
+            long nextPartitionId,
+            long nextModuleId,
+            long nextGateId,
+            long nextExtractorId,
+            List<InternedKeyRecord> internedKeys,
+            List<PartitionRecord> partitions,
+            List<NetworkRecord> networks,
+            List<PersistedGateRecord> gates,
+            List<PersistedExtractorRecord> extractors,
+            List<PersistedAccessPointRecord> accessPoints,
+            List<NodePos> terminals,
+            ResearchAndRouterSavedRecord researchAndRouting,
+            List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> serverBlueprints,
+            de.mts.beyondstorage.neoforge.controlplane.ControlPlaneSavedRecord controlPlane
+    ) {
         this.nextNetworkId = Math.max(1L, nextNetworkId);
         this.nextRackId = Math.max(1L, nextRackId);
         this.nextPartitionId = Math.max(1L, nextPartitionId);
@@ -197,6 +226,9 @@ public final class BeyondStorageSavedData extends SavedData {
         this.terminals = List.copyOf(terminals);
         this.researchAndRouting = (researchAndRouting == null) ? ResearchAndRouterSavedRecord.EMPTY : researchAndRouting;
         this.serverBlueprints = clampBlueprints(serverBlueprints);
+        this.controlPlane = (controlPlane == null)
+                ? de.mts.beyondstorage.neoforge.controlplane.ControlPlaneSavedRecord.EMPTY
+                : controlPlane;
     }
 
     private static List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> clampBlueprints(
@@ -286,6 +318,30 @@ public final class BeyondStorageSavedData extends SavedData {
             ResearchAndRouterSavedRecord researchAndRouting,
             List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> serverBlueprints
     ) {
+        replaceSnapshot(nextNetworkId, nextRackId, nextPartitionId, nextModuleId, nextGateId, nextExtractorId,
+                internedKeys, partitions, networks, gates, extractors, accessPoints, terminals,
+                researchAndRouting, serverBlueprints,
+                de.mts.beyondstorage.neoforge.controlplane.ControlPlaneSavedRecord.EMPTY);
+    }
+
+    public void replaceSnapshot(
+            long nextNetworkId,
+            long nextRackId,
+            long nextPartitionId,
+            long nextModuleId,
+            long nextGateId,
+            long nextExtractorId,
+            List<InternedKeyRecord> internedKeys,
+            List<PartitionRecord> partitions,
+            List<NetworkRecord> networks,
+            List<PersistedGateRecord> gates,
+            List<PersistedExtractorRecord> extractors,
+            List<PersistedAccessPointRecord> accessPoints,
+            List<NodePos> terminals,
+            ResearchAndRouterSavedRecord researchAndRouting,
+            List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> serverBlueprints,
+            de.mts.beyondstorage.neoforge.controlplane.ControlPlaneSavedRecord controlPlane
+    ) {
         this.nextNetworkId = Math.max(1L, nextNetworkId);
         this.nextRackId = Math.max(1L, nextRackId);
         this.nextPartitionId = Math.max(1L, nextPartitionId);
@@ -301,6 +357,9 @@ public final class BeyondStorageSavedData extends SavedData {
         this.terminals = List.copyOf(terminals);
         this.researchAndRouting = (researchAndRouting == null) ? ResearchAndRouterSavedRecord.EMPTY : researchAndRouting;
         this.serverBlueprints = clampBlueprints(serverBlueprints);
+        this.controlPlane = (controlPlane == null)
+                ? de.mts.beyondstorage.neoforge.controlplane.ControlPlaneSavedRecord.EMPTY
+                : controlPlane;
         setDirty();
     }
 
@@ -477,6 +536,10 @@ public final class BeyondStorageSavedData extends SavedData {
 
     public List<de.mts.beyondstorage.neoforge.hardware.blueprint.ServerBlueprint> getServerBlueprints() {
         return this.serverBlueprints;
+    }
+
+    public de.mts.beyondstorage.neoforge.controlplane.ControlPlaneSavedRecord getControlPlane() {
+        return this.controlPlane;
     }
 
     public record InternedKeyRecord(long key, String canonicalId) {

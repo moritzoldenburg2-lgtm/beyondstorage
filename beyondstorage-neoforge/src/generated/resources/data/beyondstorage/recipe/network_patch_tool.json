@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "C": "beyondstorage:copper_trace",
+    "G": "minecraft:glass_pane",
+    "I": "minecraft:iron_ingot",
+    "K": "beyondstorage:cat_6a_10g"
+  },
+  "pattern": [
+    "I I",
+    "CGC",
+    "IKI"
+  ],
+  "result": {
+    "id": "beyondstorage:network_patch_tool"
+  }
+}

@@ -43,6 +43,14 @@ public final class HsmNetworkController {
     public static final byte ACTION_UPSERT_POLICY = 5;
     public static final byte ACTION_REMOVE_POLICY = 6;
 
+    public static final byte REACH_LOCAL = de.mts.beyondstorage.core.controlplane.CompiledControlPlaneSnapshot.REACH_LOCAL;
+    public static final byte REACH_ROUTED = de.mts.beyondstorage.core.controlplane.CompiledControlPlaneSnapshot.REACH_ROUTED;
+    public static final byte REACH_UNREACHABLE = de.mts.beyondstorage.core.controlplane.CompiledControlPlaneSnapshot.REACH_UNREACHABLE;
+
+    public static boolean isReachableCode(byte reachabilityCode) {
+        return reachabilityCode == REACH_LOCAL || reachabilityCode == REACH_ROUTED;
+    }
+
     public record VolumeSavedRecord(
             int volumeId,
             String name,

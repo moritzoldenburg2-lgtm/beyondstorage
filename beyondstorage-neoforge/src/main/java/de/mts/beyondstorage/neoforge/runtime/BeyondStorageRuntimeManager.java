@@ -149,6 +149,11 @@ public final class BeyondStorageRuntimeManager {
     private final Set<NodePos> knownCableConductors = new LinkedHashSet<>();
     private final de.mts.beyondstorage.neoforge.routing.RouterAclService routerAclService =
             new de.mts.beyondstorage.neoforge.routing.RouterAclService();
+    private final de.mts.beyondstorage.neoforge.controlplane.NetworkControlPlaneManager controlPlaneManager =
+            new de.mts.beyondstorage.neoforge.controlplane.NetworkControlPlaneManager();
+    private record RackSlotKey(NodePos rackPos, int baseU) {}
+    private final Map<RackSlotKey, Long> rackSlotControlPlaneIds = new LinkedHashMap<>();
+    private volatile boolean useExplicitControlPlane = false;
     private final BridgeCommandRingBuffer mainToWorker = new BridgeCommandRingBuffer(RING_BUFFER_CAPACITY);
     private final BridgeCommandRingBuffer workerToMain = new BridgeCommandRingBuffer(RING_BUFFER_CAPACITY);
     private final ReentrantLock simulationLock = new ReentrantLock();
@@ -187,7 +192,7 @@ public final class BeyondStorageRuntimeManager {
         this.server = server;
         this.savedData = savedData;
         this.conductorAccess = new ServerCableConductorAccess(server);
-        this.worldAccess = new ServerTopologyAccess(server, this.topology, this.conductorAccess);
+        this.worldAccess = new ServerTopologyAccess(server, this.topology, this.conductorAccess, () -> this.useExplicitControlPlane);
         this.topology.setInterner(this.interner);
         this.topology.setRackBindingCallback(this::syncRackBlockEntityBinding);
         this.topology.setGateRemovedCallback(this::handleGateRemovedLocked);
@@ -195,6 +200,20 @@ public final class BeyondStorageRuntimeManager {
         this.rackColumnManager.bindFabricTopologyManager(this.fabricTopologyManager);
         this.rackColumnManager.setConflictLedRefreshCallback(this::syncSingleRackRenderState);
         this.fabricTopologyManager.setNodeProvider(this.rackColumnManager::buildFabricNodes);
+        de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock.registerBlockEntityType(
+                de.mts.beyondstorage.core.controlplane.ApHardwareTier.WIFI6_1G,
+                de.mts.beyondstorage.neoforge.registry.ModBlockEntities.AP_WIFI6_1G);
+        de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock.registerBlockEntityType(
+                de.mts.beyondstorage.core.controlplane.ApHardwareTier.WIFI7_10G,
+                de.mts.beyondstorage.neoforge.registry.ModBlockEntities.AP_WIFI7_10G);
+        de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock.registerBlockEntityType(
+                de.mts.beyondstorage.core.controlplane.ApHardwareTier.ENTERPRISE_25G,
+                de.mts.beyondstorage.neoforge.registry.ModBlockEntities.AP_ENTERPRISE_25G);
+        de.mts.beyondstorage.neoforge.item.NetworkPatchToolItem.setSelectionComponentSupplier(
+                ModDataComponents.PATCH_TOOL_SELECTION);
+        de.mts.beyondstorage.neoforge.item.NetworkPatchToolItem.setBlockHandler(this::handlePatchToolBlockUse);
+        de.mts.beyondstorage.neoforge.item.WirelessNetworkTerminalItem.setSessionComponentSupplier(
+                ModDataComponents.WIRELESS_TERMINAL_SESSION);
     }
 
     private void syncNetworkResearchBays(long networkId) {
@@ -242,6 +261,7 @@ public final class BeyondStorageRuntimeManager {
                 .computeIfAbsent(BeyondStorageSavedData.TYPE);
 
         BeyondStorageRuntimeManager manager = new BeyondStorageRuntimeManager(server, savedData);
+        manager.setUseExplicitControlPlane(true);
         manager.loadFromSavedData();
         manager.startWorker();
         ACTIVE = manager;
@@ -363,6 +383,17 @@ public final class BeyondStorageRuntimeManager {
             }
         }
         this.topology.finalizeRestoredPeripherals();
+        this.controlPlaneManager.importSavedRecord(this.savedData.getControlPlane());
+        this.controlPlaneManager.rebuildNow();
+        synchronized (this.rackSlotControlPlaneIds) {
+            this.rackSlotControlPlaneIds.clear();
+            for (de.mts.beyondstorage.core.controlplane.ControlPlaneDevice dev : this.controlPlaneManager.getDevices()) {
+                NodePos devPos = this.controlPlaneManager.getDevicePosition(dev.deviceNodeId());
+                if (devPos != null && dev.baseU() >= 0 && dev.baseU() < CoreConstants.RACK_UNITS) {
+                    this.rackSlotControlPlaneIds.put(new RackSlotKey(devPos, dev.baseU()), dev.deviceNodeId());
+                }
+            }
+        }
         this.allRecipesDirty = true;
         rebuildTickSnapshot();
     }
@@ -470,6 +501,13 @@ public final class BeyondStorageRuntimeManager {
             }
         }
         this.cablePowerManager.tick();
+
+        // Event-driven control plane compile (O(1), 0 allocations and 0 locks when !dirty).
+        boolean controlPlaneWasDirty = this.controlPlaneManager.isDirty();
+        this.controlPlaneManager.tick();
+        if (controlPlaneWasDirty && !this.controlPlaneManager.isDirty()) {
+            syncLoadedEnterpriseAccessPointsPoeState();
+        }
 
         if (this.acceptingNewRequests.get() && (this.allRecipesDirty || !this.dirtyRecipeNetworks.isEmpty())) {
             syncDirtyRecipesOnMainThread();
@@ -1553,6 +1591,400 @@ public final class BeyondStorageRuntimeManager {
         return this.routerAclService;
     }
 
+    public de.mts.beyondstorage.neoforge.controlplane.NetworkControlPlaneManager getControlPlaneManager() {
+        return this.controlPlaneManager;
+    }
+
+    public boolean isUseExplicitControlPlane() {
+        return this.useExplicitControlPlane;
+    }
+
+    public void setUseExplicitControlPlane(boolean useExplicitControlPlane) {
+        this.useExplicitControlPlane = useExplicitControlPlane;
+    }
+
+    public boolean canEndpointReachStorage(
+            long srcDeviceNodeId,
+            long dstStorageDeviceNodeId,
+            int requiredPermissionBit,
+            int keyIndex
+    ) {
+        if (!this.useExplicitControlPlane) {
+            return true;
+        }
+        return this.controlPlaneManager.canReachStorage(
+                srcDeviceNodeId, dstStorageDeviceNodeId, requiredPermissionBit, keyIndex
+        );
+    }
+
+    public byte getReachabilityKind(long srcDeviceNodeId, long dstStorageDeviceNodeId) {
+        if (!this.useExplicitControlPlane) {
+            return de.mts.beyondstorage.core.controlplane.CompiledControlPlaneSnapshot.REACH_LOCAL;
+        }
+        return this.controlPlaneManager.getReachabilityKind(srcDeviceNodeId, dstStorageDeviceNodeId);
+    }
+
+    public long syncEnterpriseAccessPoint(
+            ServerLevel level,
+            BlockPos pos,
+            de.mts.beyondstorage.neoforge.blockentity.EnterpriseAccessPointBlockEntity apBe
+    ) {
+        de.mts.beyondstorage.core.controlplane.ApHardwareTier tier = apBe.getTier();
+        long nodeId = apBe.getDeviceNodeId();
+        if (nodeId <= 0L) {
+            nodeId = this.controlPlaneManager.allocateDeviceNodeId();
+            apBe.setDeviceNodeId(nodeId);
+        }
+        NodePos gPos = NodePos.of(level.dimension(), pos);
+        de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.DeviceIntrospection intro =
+                de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.introspectAccessPoint(nodeId, tier);
+        de.mts.beyondstorage.core.controlplane.ControlPlaneDevice device = intro.toDevice(
+                nodeId,
+                apBe.getDisplayLabel(),
+                tier.itemId(),
+                -1,
+                0L,
+                0,
+                true,
+                0,
+                0,
+                0
+        );
+        this.controlPlaneManager.setAccessPointTier(nodeId, tier);
+        this.controlPlaneManager.registerDevice(device, gPos);
+
+        int rangeChunks = Math.max(1, (tier.rangeBlocks() + 15) / 16);
+        int fePerTick = (int) Math.min(Integer.MAX_VALUE, Math.max(0L, tier.poeDrawFePerTick()));
+        runExclusiveBarrier(topo -> topo.upsertAccessPoint(gPos, rangeChunks, fePerTick));
+
+        de.mts.beyondstorage.core.controlplane.CompiledControlPlaneSnapshot snap =
+                this.controlPlaneManager.getActiveSnapshot();
+        apBe.setPoePowered(snap.isDeviceOnline(nodeId));
+        return nodeId;
+    }
+
+    public void removeEnterpriseAccessPoint(
+            ServerLevel level,
+            BlockPos pos,
+            de.mts.beyondstorage.neoforge.blockentity.@Nullable EnterpriseAccessPointBlockEntity apBe
+    ) {
+        NodePos gPos = NodePos.of(level.dimension(), pos);
+        long nodeId = (apBe != null) ? apBe.getDeviceNodeId() : 0L;
+        if (nodeId > 0L) {
+            this.controlPlaneManager.removeDevice(nodeId);
+        } else {
+            List<Long> toRemove = new ArrayList<>();
+            for (de.mts.beyondstorage.core.controlplane.ControlPlaneDevice dev : this.controlPlaneManager.getDevices()) {
+                if (dev.role() == de.mts.beyondstorage.core.controlplane.DeviceRole.ACCESS_POINT
+                        && gPos.equals(this.controlPlaneManager.getDevicePosition(dev.deviceNodeId()))) {
+                    toRemove.add(dev.deviceNodeId());
+                }
+            }
+            for (Long id : toRemove) {
+                this.controlPlaneManager.removeDevice(id);
+            }
+        }
+        runExclusiveBarrier(topo -> topo.onNodeRemoved(gPos, this.worldAccess));
+    }
+
+    public long autoRegisterDeviceForRackOrBlock(
+            NodePos worldPos,
+            String modelId,
+            @Nullable String hostname,
+            de.mts.beyondstorage.core.controlplane.DeviceRole role,
+            int rackColumnIndex,
+            long rackId,
+            int baseU,
+            boolean devicePowered,
+            @Nullable ServerHardwareComponent serverHardware,
+            @Nullable HardwareLookup hardwareLookup
+    ) {
+        long nodeId = this.controlPlaneManager.allocateDeviceNodeId();
+        de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.DeviceIntrospection intro = null;
+        de.mts.beyondstorage.core.controlplane.ApHardwareTier apTier =
+                (modelId != null) ? de.mts.beyondstorage.core.controlplane.ApHardwareTier.byItemId(modelId) : null;
+        if (apTier != null || role == de.mts.beyondstorage.core.controlplane.DeviceRole.ACCESS_POINT) {
+            de.mts.beyondstorage.core.controlplane.ApHardwareTier effectiveTier =
+                    (apTier != null) ? apTier : de.mts.beyondstorage.core.controlplane.ApHardwareTier.WIFI6_1G;
+            intro = de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.introspectAccessPoint(nodeId, effectiveTier);
+            this.controlPlaneManager.setAccessPointTier(nodeId, effectiveTier);
+        } else if (role == de.mts.beyondstorage.core.controlplane.DeviceRole.SWITCH
+                || role == de.mts.beyondstorage.core.controlplane.DeviceRole.L3_ROUTER) {
+            intro = de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.introspectSwitchOrRouter(nodeId, modelId);
+        } else if (role == de.mts.beyondstorage.core.controlplane.DeviceRole.SERVER) {
+            intro = de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.introspectServer(
+                    nodeId, serverHardware, hardwareLookup
+            );
+        } else if (role == de.mts.beyondstorage.core.controlplane.DeviceRole.TERMINAL) {
+            intro = de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.introspectTerminal(nodeId);
+        } else if (role == de.mts.beyondstorage.core.controlplane.DeviceRole.PERIPHERAL_GATE) {
+            intro = de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.introspectPeripheralGate(nodeId);
+        }
+        if (intro == null) {
+            intro = de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.introspectPeripheralGate(nodeId);
+        }
+        String safeModel = (modelId == null) ? "" : modelId;
+        String safeHost = (hostname == null || hostname.isBlank()) ? (safeModel.isEmpty() ? ("node-" + nodeId) : safeModel) : hostname;
+        de.mts.beyondstorage.core.controlplane.ControlPlaneDevice device = intro.toDevice(
+                nodeId, safeHost, safeModel, rackColumnIndex, rackId, baseU, devicePowered, 0, 0, 0
+        );
+        this.controlPlaneManager.registerDevice(device, worldPos);
+        if (device.role() == de.mts.beyondstorage.core.controlplane.DeviceRole.L3_ROUTER) {
+            this.controlPlaneManager.autoSeedDefaultSubnetIfFirstRouter(nodeId, 0);
+        }
+        return nodeId;
+    }
+
+    public void syncRackControlPlaneDevices(
+            ServerLevel level,
+            BlockPos pos,
+            ServerRackBlockEntity rackBe
+    ) {
+        if (ACTIVE != this || level == null || pos == null || rackBe == null) {
+            return;
+        }
+        NodePos gPos = NodePos.of(level.dimension(), pos);
+        long rackId = rackBe.getRackId();
+        int colIndex = this.rackColumnManager.resolvePrimaryNodeIdForRack(gPos.dimension(), pos.asLong());
+        HardwareLookup lookup = HardwareLookup.fromRegistry(level.registryAccess());
+        Set<Integer> activeBaseUs = new LinkedHashSet<>();
+
+        synchronized (this.rackSlotControlPlaneIds) {
+            for (int baseU = 0; baseU < CoreConstants.RACK_UNITS; baseU++) {
+                ItemStack stack = rackBe.getModuleStackAtBaseU(baseU);
+                int heightU = rackBe.getModuleHeightAtBaseU(baseU);
+                if (stack.isEmpty() || heightU <= 0) {
+                    continue;
+                }
+                Identifier itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+                if (itemId == null) {
+                    continue;
+                }
+                String modelId = itemId.getPath();
+                de.mts.beyondstorage.neoforge.fabric.SwitchLinkCatalog.SwitchLinkSpec swSpec =
+                        de.mts.beyondstorage.neoforge.fabric.SwitchLinkCatalog.lookup(itemId.toString());
+                boolean isKvmTerminal = stack.is(de.mts.beyondstorage.neoforge.registry.ModItems.RACK_TERMINAL.get());
+                ServerHardwareComponent hw = stack.get(ModDataComponents.SERVER_HARDWARE.get());
+                boolean isServer = de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine.isAssembledServerItemId(itemId)
+                        || hw != null;
+                if (!isKvmTerminal && swSpec == null && !isServer) {
+                    continue;
+                }
+
+                activeBaseUs.add(baseU);
+                RackSlotKey key = new RackSlotKey(gPos, baseU);
+                Long existingIdObj = this.rackSlotControlPlaneIds.get(key);
+                boolean isNew = (existingIdObj == null || existingIdObj <= 0L);
+                long nodeId = isNew ? this.controlPlaneManager.allocateDeviceNodeId() : existingIdObj;
+                if (isNew) {
+                    this.rackSlotControlPlaneIds.put(key, nodeId);
+                }
+
+                de.mts.beyondstorage.core.controlplane.ControlPlaneDevice existing =
+                        this.controlPlaneManager.getDevice(nodeId);
+                int staticIp = (existing != null) ? existing.staticIpv4() : 0;
+                int staticPrefix = (existing != null) ? existing.staticPrefixLen() : 0;
+                int staticGw = (existing != null) ? existing.staticGatewayIpv4() : 0;
+
+                de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.DeviceIntrospection intro;
+                String defaultHost;
+                if (isKvmTerminal) {
+                    intro = de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.introspectTerminal(nodeId);
+                    defaultHost = (existing != null && !existing.hostname().isBlank())
+                            ? existing.hostname()
+                            : ("KVM-" + pos.getX() + "-" + pos.getZ() + "-U" + baseU);
+                } else if (swSpec != null) {
+                    intro = swSpec.isL3Router()
+                            ? de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.introspectRouter(nodeId, swSpec)
+                            : de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.introspectSwitch(nodeId, swSpec);
+                    String prefix = swSpec.isL3Router() ? "Router-" : "Switch-";
+                    defaultHost = (existing != null && !existing.hostname().isBlank())
+                            ? existing.hostname()
+                            : (prefix + "R" + rackId + "-U" + baseU);
+                } else {
+                    intro = de.mts.beyondstorage.neoforge.controlplane.DevicePortIntrospector.introspectServer(
+                            nodeId, hw, lookup
+                    );
+                    if (hw != null && !hw.customName().isBlank()) {
+                        defaultHost = hw.customName();
+                    } else if (existing != null && !existing.hostname().isBlank()) {
+                        defaultHost = existing.hostname();
+                    } else {
+                        defaultHost = "Server-R" + rackId + "-U" + baseU;
+                    }
+                }
+
+                de.mts.beyondstorage.core.controlplane.ControlPlaneDevice device = intro.toDevice(
+                        nodeId,
+                        defaultHost,
+                        modelId,
+                        colIndex,
+                        rackId,
+                        baseU,
+                        true,
+                        staticIp,
+                        staticPrefix,
+                        staticGw
+                );
+                this.controlPlaneManager.registerDevice(device, gPos);
+                if (isNew && device.role() == de.mts.beyondstorage.core.controlplane.DeviceRole.L3_ROUTER) {
+                    this.controlPlaneManager.autoSeedDefaultSubnetIfFirstRouter(nodeId, 0);
+                }
+            }
+
+            List<RackSlotKey> staleKeys = new ArrayList<>();
+            for (RackSlotKey key : this.rackSlotControlPlaneIds.keySet()) {
+                if (key.rackPos().equals(gPos) && !activeBaseUs.contains(key.baseU())) {
+                    staleKeys.add(key);
+                }
+            }
+            for (RackSlotKey staleKey : staleKeys) {
+                Long staleId = this.rackSlotControlPlaneIds.remove(staleKey);
+                if (staleId != null && staleId > 0L) {
+                    this.controlPlaneManager.removeDevice(staleId);
+                }
+            }
+        }
+    }
+
+    public void removeRackControlPlaneDevices(NodePos rackPos) {
+        if (rackPos == null) {
+            return;
+        }
+        synchronized (this.rackSlotControlPlaneIds) {
+            List<RackSlotKey> toRemove = new ArrayList<>();
+            for (RackSlotKey key : this.rackSlotControlPlaneIds.keySet()) {
+                if (key.rackPos().equals(rackPos)) {
+                    toRemove.add(key);
+                }
+            }
+            for (RackSlotKey key : toRemove) {
+                Long staleId = this.rackSlotControlPlaneIds.remove(key);
+                if (staleId != null && staleId > 0L) {
+                    this.controlPlaneManager.removeDevice(staleId);
+                }
+            }
+        }
+    }
+
+    private net.minecraft.world.InteractionResult handlePatchToolBlockUse(
+            net.minecraft.world.item.context.UseOnContext context,
+            net.minecraft.server.level.ServerPlayer player,
+            BlockPos pos,
+            BlockState state,
+            ItemStack stack
+    ) {
+        if (ACTIVE != this || !(context.getLevel() instanceof ServerLevel serverLevel)) {
+            player.sendOverlayMessage(
+                    net.minecraft.network.chat.Component.literal("Patch tool offline: runtime unavailable")
+                            .withColor(UiTokens.STATUS_AMBER)
+            );
+            return net.minecraft.world.InteractionResult.CONSUME;
+        }
+        NodePos targetPos = NodePos.of(serverLevel.dimension(), pos);
+        long deviceNodeId = 0L;
+        Block block = state.getBlock();
+        if (block instanceof ServerRackBlock
+                && serverLevel.getBlockEntity(pos) instanceof ServerRackBlockEntity rackBe) {
+            syncRackControlPlaneDevices(serverLevel, pos, rackBe);
+            int hitU = (int) Math.clamp(Math.floor((context.getClickLocation().y - pos.getY()) * 16.0), 0, 15);
+            long fallbackId = 0L;
+            for (de.mts.beyondstorage.core.controlplane.ControlPlaneDevice dev : this.controlPlaneManager.getDevices()) {
+                NodePos devPos = this.controlPlaneManager.getDevicePosition(dev.deviceNodeId());
+                if (!targetPos.equals(devPos)) {
+                    continue;
+                }
+                if (fallbackId <= 0L) {
+                    fallbackId = dev.deviceNodeId();
+                }
+                int baseU = dev.baseU();
+                if (baseU >= 0 && baseU < CoreConstants.RACK_UNITS) {
+                    int span = Math.max(1, rackBe.getModuleHeightAtBaseU(baseU));
+                    if (hitU >= baseU && hitU < baseU + span) {
+                        deviceNodeId = dev.deviceNodeId();
+                        break;
+                    }
+                }
+            }
+            if (deviceNodeId <= 0L) {
+                deviceNodeId = fallbackId;
+            }
+        } else if (block instanceof de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock
+                && serverLevel.getBlockEntity(pos) instanceof de.mts.beyondstorage.neoforge.blockentity.EnterpriseAccessPointBlockEntity apBe) {
+            syncEnterpriseAccessPoint(serverLevel, pos, apBe);
+            deviceNodeId = apBe.getDeviceNodeId();
+        } else if (block instanceof de.mts.beyondstorage.neoforge.block.TerminalBlock) {
+            for (de.mts.beyondstorage.core.controlplane.ControlPlaneDevice dev : this.controlPlaneManager.getDevices()) {
+                if (dev.role() == de.mts.beyondstorage.core.controlplane.DeviceRole.TERMINAL
+                        && targetPos.equals(this.controlPlaneManager.getDevicePosition(dev.deviceNodeId()))) {
+                    deviceNodeId = dev.deviceNodeId();
+                    break;
+                }
+            }
+            if (deviceNodeId <= 0L) {
+                deviceNodeId = autoRegisterDeviceForRackOrBlock(
+                        targetPos,
+                        "terminal",
+                        "Terminal-" + pos.getX() + "-" + pos.getZ(),
+                        de.mts.beyondstorage.core.controlplane.DeviceRole.TERMINAL,
+                        -1,
+                        0L,
+                        0,
+                        true,
+                        null,
+                        null
+                );
+            }
+        } else {
+            for (de.mts.beyondstorage.core.controlplane.ControlPlaneDevice dev : this.controlPlaneManager.getDevices()) {
+                if (targetPos.equals(this.controlPlaneManager.getDevicePosition(dev.deviceNodeId()))) {
+                    deviceNodeId = dev.deviceNodeId();
+                    break;
+                }
+            }
+        }
+
+        if (deviceNodeId <= 0L) {
+            player.sendOverlayMessage(
+                    net.minecraft.network.chat.Component.literal("No control-plane ports registered at target")
+                            .withColor(UiTokens.STATUS_AMBER)
+            );
+            return net.minecraft.world.InteractionResult.CONSUME;
+        }
+        de.mts.beyondstorage.neoforge.network.controlplane.PatchToolPopupOpenPayload popup =
+                de.mts.beyondstorage.neoforge.network.controlplane.PatchToolPopupOpenPayload.fromDevice(
+                        this.controlPlaneManager,
+                        deviceNodeId,
+                        de.mts.beyondstorage.neoforge.item.NetworkPatchToolItem.getSelection(stack)
+                );
+        if (popup != null) {
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, popup);
+        }
+        return net.minecraft.world.InteractionResult.CONSUME;
+    }
+
+    private void syncLoadedEnterpriseAccessPointsPoeState() {
+        de.mts.beyondstorage.core.controlplane.CompiledControlPlaneSnapshot snap =
+                this.controlPlaneManager.getActiveSnapshot();
+        for (de.mts.beyondstorage.core.controlplane.ControlPlaneDevice dev : this.controlPlaneManager.getDevices()) {
+            if (dev.role() != de.mts.beyondstorage.core.controlplane.DeviceRole.ACCESS_POINT) {
+                continue;
+            }
+            NodePos pos = this.controlPlaneManager.getDevicePosition(dev.deviceNodeId());
+            if (pos == null) {
+                continue;
+            }
+            ServerLevel level = this.server.getLevel(pos.toDimensionKey());
+            if (level == null || !level.isLoaded(pos.toBlockPos())) {
+                continue;
+            }
+            if (level.getBlockEntity(pos.toBlockPos())
+                    instanceof de.mts.beyondstorage.neoforge.blockentity.EnterpriseAccessPointBlockEntity apBe) {
+                apBe.setPoePowered(snap.isDeviceOnline(dev.deviceNodeId()));
+            }
+        }
+    }
+
     public void markFabricDirty() {
         this.fabricTopologyManager.markDirty();
         this.cablePowerManager.markDirty();
@@ -1924,7 +2356,8 @@ public final class BeyondStorageRuntimeManager {
                 apRecords,
                 terminalList,
                 researchAndRouting,
-                blueprintList
+                blueprintList,
+                this.controlPlaneManager.exportSavedRecord()
         );
     }
 
@@ -4566,6 +4999,9 @@ public final class BeyondStorageRuntimeManager {
     }
 
     private void syncRackBlockEntityBinding(NodePos pos, long rackId, long networkId, boolean anchorHost) {
+        if (rackId == 0L && networkId == 0L) {
+            removeRackControlPlaneDevices(pos);
+        }
         ServerLevel level = this.server.getLevel(pos.toDimensionKey());
         if (level == null || !level.isLoaded(pos.toBlockPos())) {
             return;
@@ -4668,9 +5104,10 @@ public final class BeyondStorageRuntimeManager {
         private final MinecraftServer server;
         private final NetworkTopologyService topology;
         private final de.mts.beyondstorage.neoforge.cabling.@Nullable CableConductorGraphAccess conductors;
+        private final java.util.function.@Nullable BooleanSupplier explicitControlPlaneMode;
 
         ServerTopologyAccess(MinecraftServer server, NetworkTopologyService topology) {
-            this(server, topology, null);
+            this(server, topology, null, null);
         }
 
         ServerTopologyAccess(
@@ -4678,9 +5115,19 @@ public final class BeyondStorageRuntimeManager {
                 NetworkTopologyService topology,
                 de.mts.beyondstorage.neoforge.cabling.@Nullable CableConductorGraphAccess conductors
         ) {
+            this(server, topology, conductors, null);
+        }
+
+        ServerTopologyAccess(
+                MinecraftServer server,
+                NetworkTopologyService topology,
+                de.mts.beyondstorage.neoforge.cabling.@Nullable CableConductorGraphAccess conductors,
+                java.util.function.@Nullable BooleanSupplier explicitControlPlaneMode
+        ) {
             this.server = server;
             this.topology = topology;
             this.conductors = conductors;
+            this.explicitControlPlaneMode = explicitControlPlaneMode;
         }
 
         @Override
@@ -4767,6 +5214,9 @@ public final class BeyondStorageRuntimeManager {
 
         @Override
         public void forEachBridgedNetworkNeighbor(NodePos pos, Consumer<NodePos> consumer) {
+            if (this.explicitControlPlaneMode != null && this.explicitControlPlaneMode.getAsBoolean()) {
+                return;
+            }
             if (this.conductors != null) {
                 de.mts.beyondstorage.neoforge.cabling.CableNetworkBridgeTracer
                         .traceBridgedNetworkNeighbors(pos, this, this.conductors, consumer);

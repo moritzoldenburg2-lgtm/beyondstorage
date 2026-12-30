@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "facing=down": {
+      "model": "beyondstorage:block/ap_wifi6_1g",
+      "x": 90
+    },
+    "facing=east": {
+      "model": "beyondstorage:block/ap_wifi6_1g",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "beyondstorage:block/ap_wifi6_1g"
+    },
+    "facing=south": {
+      "model": "beyondstorage:block/ap_wifi6_1g",
+      "y": 180
+    },
+    "facing=up": {
+      "model": "beyondstorage:block/ap_wifi6_1g",
+      "x": 270
+    },
+    "facing=west": {
+      "model": "beyondstorage:block/ap_wifi6_1g",
+      "y": 270
+    }
+  }
+}

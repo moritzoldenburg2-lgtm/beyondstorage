@@ -180,9 +180,22 @@ public final class TerminalMenu extends AbstractContainerMenu {
         this.activeTab = Math.clamp(tab, TAB_STORAGE, TAB_STORAGE_TREE);
     }
 
+    public boolean isStorageSlotActive() {
+        return this.activeTab == TAB_STORAGE;
+    }
+
     @Override
     public boolean stillValid(Player player) {
+        if (this.accessSource.isWirelessTerminal()) {
+            return this.accessSource.playerStillHasWirelessTerminal(player);
+        }
         if (!this.accessSource.isWireless()) {
+            if (this.accessSource.isBlockTerminal()
+                    && player.level().getBlockState(this.accessSource.blockPos()).getBlock()
+                    instanceof de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock) {
+                return player.distanceToSqr(this.accessSource.blockPos().getCenter())
+                        <= TerminalAccessSource.MAX_BLOCK_DISTANCE_SQR;
+            }
             return this.accessSource.isPhysicalBlockValid(player);
         }
         return this.tabletStillConnected;
@@ -191,6 +204,16 @@ public final class TerminalMenu extends AbstractContainerMenu {
     private long resolveNetworkId(ServerLevel serverLevel) {
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
+            return 0L;
+        }
+        if (this.accessSource.isWirelessTerminal()) {
+            long apNodeId = this.accessSource.boundNetworkId();
+            if (apNodeId > 0L) {
+                NodePos apPos = runtime.getControlPlaneManager().getDevicePosition(apNodeId);
+                if (apPos != null) {
+                    return runtime.resolveNetworkIdAt(apPos);
+                }
+            }
             return 0L;
         }
         if (this.accessSource.isWireless()) {
@@ -243,6 +266,13 @@ public final class TerminalMenu extends AbstractContainerMenu {
     }
 
     private void checkTabletSignalAndDisconnectIfLost(ServerPlayer serverPlayer) {
+        if (this.accessSource.isWirelessTerminal()) {
+            this.tabletStillConnected = this.accessSource.playerStillHasWirelessTerminal(serverPlayer);
+            if (!this.tabletStillConnected) {
+                serverPlayer.closeContainer();
+            }
+            return;
+        }
         BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
         if (runtime == null) {
             this.tabletStillConnected = false;
@@ -847,7 +877,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
 
         @Override
         public boolean isActive() {
-            return TerminalMenu.this.activeTab == TAB_STORAGE;
+            return TerminalMenu.this.isStorageSlotActive();
         }
     }
 
@@ -865,7 +895,7 @@ public final class TerminalMenu extends AbstractContainerMenu {
 
         @Override
         public boolean isActive() {
-            return TerminalMenu.this.activeTab == TAB_STORAGE;
+            return TerminalMenu.this.isStorageSlotActive();
         }
 
         @Override

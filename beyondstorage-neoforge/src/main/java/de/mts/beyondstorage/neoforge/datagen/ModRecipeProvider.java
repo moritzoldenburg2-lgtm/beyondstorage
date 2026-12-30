@@ -5,6 +5,7 @@ import de.mts.beyondstorage.neoforge.catalog.CatalogRecipeSpec;
 import de.mts.beyondstorage.neoforge.catalog.CatalogSkuSpec;
 import de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog;
 import de.mts.beyondstorage.neoforge.recipe.WaferPressingRecipe;
+import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModFluids;
 import de.mts.beyondstorage.neoforge.registry.ModItems;
 import de.mts.beyondstorage.neoforge.registry.ModTags;
@@ -972,6 +973,68 @@ public final class ModRecipeProvider extends RecipeProvider {
                 .define('O', ModItems.OPTIC_BUS.get())
                 .unlockedBy("has_cooling_tower", has(ModItems.COOLING_TOWER.get()))
                 .save(this.output, key("active_cooling_tower"));
+
+        // Enterprise Wireless APs & Network Tools (Wave 2B)
+        shaped(RecipeCategory.REDSTONE, ModBlocks.AP_WIFI6_1G.get())
+                .pattern("SSS")
+                .pattern("ITI")
+                .pattern("CKC")
+                .define('S', ModItems.CERAMIC_SUBSTRATE.get())
+                .define('I', Items.IRON_INGOT)
+                .define('T', ModItems.AP_TRANSCEIVER_T2.get())
+                .define('C', ModItems.COPPER_TRACE.get())
+                .define('K', ModItems.CAT_6A_10G.get())
+                .unlockedBy(M_PROC2, has(ModItems.PROCESSOR_T2.get()))
+                .save(this.output, key("ap_wifi6_1g"));
+
+        shaped(RecipeCategory.REDSTONE, ModBlocks.AP_WIFI7_10G.get())
+                .pattern("SSS")
+                .pattern("ITI")
+                .pattern("GKG")
+                .define('S', ModItems.CERAMIC_SUBSTRATE.get())
+                .define('I', Items.IRON_INGOT)
+                .define('T', ModItems.AP_TRANSCEIVER_T3.get())
+                .define('G', ModItems.GOLD_TRACE.get())
+                .define('K', ModItems.CAT_6A_10G.get())
+                .unlockedBy(M_COMPUTE, has(ModItems.COMPUTE_DIE.get()))
+                .save(this.output, key("ap_wifi7_10g"));
+
+        shaped(RecipeCategory.REDSTONE, ModBlocks.AP_ENTERPRISE_25G.get())
+                .pattern("SGS")
+                .pattern("ITI")
+                .pattern("OKO")
+                .define('S', ModItems.CERAMIC_SUBSTRATE.get())
+                .define('G', ModItems.GRAPHITE_HEATSPREADER.get())
+                .define('I', Items.IRON_INGOT)
+                .define('T', ModItems.AP_TRANSCEIVER_T4.get())
+                .define('O', ModItems.OPTIC_BUS.get())
+                .define('K', ModItems.CAT_6A_10G.get())
+                .unlockedBy(M_OPTIC, has(ModItems.OPTIC_DIE.get()))
+                .save(this.output, key("ap_enterprise_25g"));
+
+        shaped(RecipeCategory.TOOLS, ModItems.NETWORK_PATCH_TOOL.get())
+                .pattern("I I")
+                .pattern("CGC")
+                .pattern("IKI")
+                .define('I', Items.IRON_INGOT)
+                .define('C', ModItems.COPPER_TRACE.get())
+                .define('G', Items.GLASS_PANE)
+                .define('K', ModItems.CAT_6A_10G.get())
+                .unlockedBy("has_cat_6a_10g", has(ModItems.CAT_6A_10G.get()))
+                .save(this.output, key("network_patch_tool"));
+
+        shaped(RecipeCategory.TOOLS, ModItems.WIRELESS_NETWORK_TERMINAL.get())
+                .pattern("GCG")
+                .pattern("KTK")
+                .pattern("IPI")
+                .define('G', Items.GLASS_PANE)
+                .define('C', ModItems.COPPER_TRACE.get())
+                .define('K', ModItems.CAT_6A_10G.get())
+                .define('T', ModItems.NETWORK_TABLET.get())
+                .define('I', Items.IRON_INGOT)
+                .define('P', ModItems.AP_TRANSCEIVER_T2.get())
+                .unlockedBy("has_network_tablet", has(ModItems.NETWORK_TABLET.get()))
+                .save(this.output, key("wireless_network_terminal"));
     }
 
     private void bezelRecipe(String name, ItemLike dye, ItemLike bars) {

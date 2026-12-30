@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * Headless FML-free QA audit ensuring 100% Creative Tab coverage across all 738 generated
+ * Headless FML-free QA audit ensuring 100% Creative Tab coverage across all 743 generated
  * client item definitions, exact category exclusivity against all 641 hardware definitions,
  * monotonic CPU tier sorting, and emoji-free EN/DE tab translations.
  */
@@ -118,7 +118,7 @@ class CreativeTabCoverageAuditTest {
     @Test
     void creativeTabCatalogCovers100PercentOfGeneratedItemsWithZeroDuplicates() throws IOException {
         Set<String> generatedItems = listGeneratedItemIds();
-        assertEquals(738, generatedItems.size(), "Expected exactly 738 generated client item definitions");
+        assertEquals(743, generatedItems.size(), "Expected exactly 743 generated client item definitions");
 
         Map<String, CreativeTabId> assigned = new HashMap<>();
         List<String> duplicates = new ArrayList<>();
@@ -149,7 +149,7 @@ class CreativeTabCoverageAuditTest {
         assertTrue(duplicates.isEmpty(), () -> "Creative tab duplicates found:\n" + String.join("\n", duplicates));
         assertTrue(unknown.isEmpty(), () -> "Creative tab references unknown items:\n" + String.join("\n", unknown));
         assertTrue(missing.isEmpty(), () -> "Generated items missing from Creative tabs:\n" + String.join("\n", missing));
-        assertEquals(738, assigned.size(), "Expected exactly 738 uniquely assigned items across all 6 tabs");
+        assertEquals(743, assigned.size(), "Expected exactly 743 uniquely assigned items across all 6 tabs");
     }
 
     @Test
@@ -236,10 +236,20 @@ class CreativeTabCoverageAuditTest {
                 "MEMORY_STORAGE tab must contain ONLY the 109 RAM/drive/carrier items");
 
         assertEquals(36, switchRouterCount, "Expected exactly 36 switch/router items");
-        assertEquals(75, CreativeTabCatalog.itemsForTab(CreativeTabId.NETWORKING).size(),
-                "Expected exactly 75 items in NETWORKING tab");
+        assertEquals(80, CreativeTabCatalog.itemsForTab(CreativeTabId.NETWORKING).size(),
+                "Expected exactly 80 items in NETWORKING tab");
 
         assertEquals(CreativeTabId.NETWORKING, CreativeTabCatalog.tabForItem("cable_tray"));
+        for (String netItem : List.of(
+                "ap_wifi6_1g",
+                "ap_wifi7_10g",
+                "ap_enterprise_25g",
+                "network_patch_tool",
+                "wireless_network_terminal"
+        )) {
+            assertEquals(CreativeTabId.NETWORKING, CreativeTabCatalog.tabForItem(netItem),
+                    "Phase 6 networking item must be in NETWORKING tab: " + netItem);
+        }
         for (String cable : ALL_CABLES) {
             assertEquals(CreativeTabId.NETWORKING, CreativeTabCatalog.tabForItem(cable),
                     "Cable must be in NETWORKING tab: " + cable);

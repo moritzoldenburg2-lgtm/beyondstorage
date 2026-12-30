@@ -260,6 +260,12 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         this.anchorHost = anchorHost;
         setChanged();
         syncToClients(Block.UPDATE_ALL);
+        if (rackId > 0L && this.level instanceof ServerLevel serverLevel) {
+            BeyondStorageRuntimeManager runtime = BeyondStorageRuntimeManager.getActive();
+            if (runtime != null) {
+                runtime.syncRackControlPlaneDevices(serverLevel, this.worldPosition, this);
+            }
+        }
     }
 
     private byte[] computeBezelKindsByBaseU() {
@@ -477,6 +483,20 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
 
     public boolean hasModuleAt(int targetU) {
         return findBaseUAt(targetU) >= 0;
+    }
+
+    public ItemStack getModuleStackAtBaseU(int baseU) {
+        if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS) {
+            return ItemStack.EMPTY;
+        }
+        return this.modulesByBaseU[baseU];
+    }
+
+    public int getModuleHeightAtBaseU(int baseU) {
+        if (baseU < 0 || baseU >= CoreConstants.RACK_UNITS) {
+            return 0;
+        }
+        return this.heightByBaseU[baseU];
     }
 
     public int getKvmDeployedMask() {
@@ -772,6 +792,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
         });
         reconcileOpenTopLoaderWithWorld(serverLevel, lookup);
         runtime.onRackColumnChanged(serverLevel, this.worldPosition);
+        runtime.syncRackControlPlaneDevices(serverLevel, this.worldPosition, this);
         this.renderState = decorateWithBezels(updatedRenderState[0]);
         this.animMode = ANIM_NONE;
         this.animSlot = null;
@@ -962,6 +983,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             sourceStack.shrink(1);
         }
         runtime.onRackColumnChanged(serverLevel, this.worldPosition);
+        runtime.syncRackControlPlaneDevices(serverLevel, this.worldPosition, this);
         commitRenderStateWithAnimation(nextRenderHolder[0], ANIM_INSERT, outcome.visual());
         if (sendOverlayFeedback) {
             String span = outcome.heightU() > 1
@@ -1045,6 +1067,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             );
         }
         runtime.onRackColumnChanged(serverLevel, this.worldPosition);
+        runtime.syncRackControlPlaneDevices(serverLevel, this.worldPosition, this);
         commitRenderStateWithAnimation(nextRenderHolder[0], ANIM_EXTRACT, animVisual);
         return stackHolder[0];
     }
@@ -1237,6 +1260,7 @@ public class ServerRackBlockEntity extends BlockEntity implements MenuProvider {
             }
             topo.onRackRemoved(gPos, runtime.getWorldAccess());
         });
+        runtime.removeRackControlPlaneDevices(gPos);
     }
 
     public RackContentsComponent buildRackContentsComponent() {

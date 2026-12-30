@@ -37,6 +37,36 @@ public final class ModBlockEntities {
             BLOCK_ENTITIES.register("access_point",
                     () -> new BlockEntityType<>(AccessPointBlockEntity::new, ModBlocks.ACCESS_POINT.get()));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.EnterpriseAccessPointBlockEntity>> AP_WIFI6_1G =
+            BLOCK_ENTITIES.register("ap_wifi6_1g",
+                    () -> new BlockEntityType<>(
+                            (pos, state) -> de.mts.beyondstorage.neoforge.blockentity.EnterpriseAccessPointBlockEntity.create(
+                                    ModBlockEntities.AP_WIFI6_1G.get(),
+                                    pos,
+                                    state,
+                                    de.mts.beyondstorage.core.controlplane.ApHardwareTier.WIFI6_1G),
+                            ModBlocks.AP_WIFI6_1G.get()));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.EnterpriseAccessPointBlockEntity>> AP_WIFI7_10G =
+            BLOCK_ENTITIES.register("ap_wifi7_10g",
+                    () -> new BlockEntityType<>(
+                            (pos, state) -> de.mts.beyondstorage.neoforge.blockentity.EnterpriseAccessPointBlockEntity.create(
+                                    ModBlockEntities.AP_WIFI7_10G.get(),
+                                    pos,
+                                    state,
+                                    de.mts.beyondstorage.core.controlplane.ApHardwareTier.WIFI7_10G),
+                            ModBlocks.AP_WIFI7_10G.get()));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.EnterpriseAccessPointBlockEntity>> AP_ENTERPRISE_25G =
+            BLOCK_ENTITIES.register("ap_enterprise_25g",
+                    () -> new BlockEntityType<>(
+                            (pos, state) -> de.mts.beyondstorage.neoforge.blockentity.EnterpriseAccessPointBlockEntity.create(
+                                    ModBlockEntities.AP_ENTERPRISE_25G.get(),
+                                    pos,
+                                    state,
+                                    de.mts.beyondstorage.core.controlplane.ApHardwareTier.ENTERPRISE_25G),
+                            ModBlocks.AP_ENTERPRISE_25G.get()));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<de.mts.beyondstorage.neoforge.blockentity.TerminalBlockEntity>> TERMINAL =
             BLOCK_ENTITIES.register("terminal",
                     () -> new BlockEntityType<>(de.mts.beyondstorage.neoforge.blockentity.TerminalBlockEntity::new, ModBlocks.TERMINAL.get()));
@@ -90,6 +120,12 @@ public final class ModBlockEntities {
 
     public static void register(IEventBus modEventBus) {
         BLOCK_ENTITIES.register(modEventBus);
+        de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock.registerBlockEntityType(
+                de.mts.beyondstorage.core.controlplane.ApHardwareTier.WIFI6_1G, AP_WIFI6_1G);
+        de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock.registerBlockEntityType(
+                de.mts.beyondstorage.core.controlplane.ApHardwareTier.WIFI7_10G, AP_WIFI7_10G);
+        de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock.registerBlockEntityType(
+                de.mts.beyondstorage.core.controlplane.ApHardwareTier.ENTERPRISE_25G, AP_ENTERPRISE_25G);
         modEventBus.addListener(ModBlockEntities::registerCapabilities);
     }
 

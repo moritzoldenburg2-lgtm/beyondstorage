@@ -33,6 +33,7 @@ public record TerminalAccessSource(
     public static final byte KIND_BLOCK_TERMINAL = 0;
     public static final byte KIND_RACK_KVM = 1;
     public static final byte KIND_WIRELESS_TABLET = 2;
+    public static final byte KIND_WIRELESS_TERMINAL = 3;
 
     public static final double MAX_BLOCK_DISTANCE_SQR = 64.0;
     private static final Identifier DEFAULT_DIM = Identifier.withDefaultNamespace("overworld");
@@ -93,8 +94,29 @@ public record TerminalAccessSource(
         );
     }
 
+    public static TerminalAccessSource wirelessTerminal(
+            long apDeviceNodeId,
+            Identifier dimensionId,
+            int inventorySlot,
+            InteractionHand hand
+    ) {
+        return new TerminalAccessSource(
+                KIND_WIRELESS_TERMINAL,
+                BlockPos.ZERO,
+                -1,
+                apDeviceNodeId,
+                dimensionId != null ? dimensionId : Identifier.fromNamespaceAndPath(BeyondStorageMod.MOD_ID, "unknown"),
+                inventorySlot,
+                hand != null ? hand : InteractionHand.MAIN_HAND
+        );
+    }
+
     public boolean isWireless() {
-        return this.kind == KIND_WIRELESS_TABLET;
+        return this.kind == KIND_WIRELESS_TABLET || this.kind == KIND_WIRELESS_TERMINAL;
+    }
+
+    public boolean isWirelessTerminal() {
+        return this.kind == KIND_WIRELESS_TERMINAL;
     }
 
     public boolean isRackKvm() {
@@ -109,8 +131,12 @@ public record TerminalAccessSource(
      * Checks whether the player still holds a {@code network_tablet} bound to this access source's
      * {@code (boundNetworkId, boundDimensionId)}, checking the original slot/hand first before
      * scanning the inventory so hotbar swaps do not spuriously disconnect.
+     * For {@link #KIND_WIRELESS_TERMINAL}, verifies the player still carries a {@code wireless_network_terminal}.
      */
     public boolean playerStillHasBoundTablet(Player player) {
+        if (this.kind == KIND_WIRELESS_TERMINAL) {
+            return playerStillHasWirelessTerminal(player);
+        }
         if (!isWireless() || this.boundNetworkId <= 0L) {
             return false;
         }
@@ -125,6 +151,27 @@ public record TerminalAccessSource(
         }
         for (int i = 0; i < inv.getContainerSize(); i++) {
             if (matchesBoundTablet(inv.getItem(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean playerStillHasWirelessTerminal(Player player) {
+        if (this.kind != KIND_WIRELESS_TERMINAL) {
+            return false;
+        }
+        Inventory inv = player.getInventory();
+        if (this.inventorySlot >= 0 && this.inventorySlot < inv.getContainerSize()) {
+            if (inv.getItem(this.inventorySlot).is(ModItems.WIRELESS_NETWORK_TERMINAL.get())) {
+                return true;
+            }
+        }
+        if (player.getItemInHand(this.hand).is(ModItems.WIRELESS_NETWORK_TERMINAL.get())) {
+            return true;
+        }
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (inv.getItem(i).is(ModItems.WIRELESS_NETWORK_TERMINAL.get())) {
                 return true;
             }
         }

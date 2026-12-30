@@ -46,6 +46,9 @@ public final class ModItems {
             ITEMS.registerItem("machine_gate", props -> new de.mts.beyondstorage.neoforge.item.MachineGateItem(ModBlocks.MACHINE_GATE.get(), props));
     public static final DeferredItem<BlockItem> TERMINAL = ITEMS.registerSimpleBlockItem(ModBlocks.TERMINAL);
     public static final DeferredItem<BlockItem> ACCESS_POINT = ITEMS.registerSimpleBlockItem(ModBlocks.ACCESS_POINT);
+    public static final DeferredItem<BlockItem> AP_WIFI6_1G = ITEMS.registerSimpleBlockItem(ModBlocks.AP_WIFI6_1G);
+    public static final DeferredItem<BlockItem> AP_WIFI7_10G = ITEMS.registerSimpleBlockItem(ModBlocks.AP_WIFI7_10G);
+    public static final DeferredItem<BlockItem> AP_ENTERPRISE_25G = ITEMS.registerSimpleBlockItem(ModBlocks.AP_ENTERPRISE_25G);
     public static final DeferredItem<BlockItem> SERVER_BENCH = ITEMS.registerSimpleBlockItem(ModBlocks.SERVER_BENCH);
     public static final DeferredItem<BlockItem> RESEARCH_BAY = ITEMS.registerSimpleBlockItem(ModBlocks.RESEARCH_BAY);
     public static final DeferredItem<BlockItem> WAFER_PRESS = ITEMS.registerSimpleBlockItem(ModBlocks.WAFER_PRESS);
@@ -258,6 +261,10 @@ public final class ModItems {
     public static final DeferredItem<Item> EXTRACTOR_CORE_T6 = simple("extractor_core_t6");
     public static final DeferredItem<de.mts.beyondstorage.neoforge.item.NetworkTabletItem> NETWORK_TABLET =
             ITEMS.registerItem("network_tablet", de.mts.beyondstorage.neoforge.item.NetworkTabletItem::new, p -> p.stacksTo(1));
+    public static final DeferredItem<de.mts.beyondstorage.neoforge.item.NetworkPatchToolItem> NETWORK_PATCH_TOOL =
+            ITEMS.registerItem("network_patch_tool", de.mts.beyondstorage.neoforge.item.NetworkPatchToolItem::new, p -> p.stacksTo(1));
+    public static final DeferredItem<de.mts.beyondstorage.neoforge.item.WirelessNetworkTerminalItem> WIRELESS_NETWORK_TERMINAL =
+            ITEMS.registerItem("wireless_network_terminal", de.mts.beyondstorage.neoforge.item.WirelessNetworkTerminalItem::new, p -> p.stacksTo(1));
 
     // -------------------------------------------------------------------------
     // Industrial Intermediates (37 explicitly listed IDs)
@@ -487,5 +494,9 @@ public final class ModItems {
 
     public static void register(IEventBus modEventBus) {
         ITEMS.register(modEventBus);
+        de.mts.beyondstorage.neoforge.item.NetworkPatchToolItem.setSelectionComponentSupplier(
+                ModDataComponents.PATCH_TOOL_SELECTION);
+        de.mts.beyondstorage.neoforge.item.WirelessNetworkTerminalItem.setSessionComponentSupplier(
+                ModDataComponents.WIRELESS_TERMINAL_SESSION);
     }
 }

@@ -2,8 +2,10 @@ package de.mts.beyondstorage.neoforge.datagen;
 
 import com.google.common.hash.HashCode;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
+import de.mts.beyondstorage.core.controlplane.ApHardwareTier;
 import de.mts.beyondstorage.neoforge.datagen.texture.CableAndTrayIconDrawer;
 import de.mts.beyondstorage.neoforge.datagen.texture.ComputeHardwareIconDrawer;
+import de.mts.beyondstorage.neoforge.datagen.texture.EnterpriseNetworkIconDrawer;
 import de.mts.beyondstorage.neoforge.datagen.texture.ExpansionAndPeriphIconDrawer;
 import de.mts.beyondstorage.neoforge.datagen.texture.MaterialIconDrawer;
 import de.mts.beyondstorage.neoforge.datagen.texture.OreAndWorldIconDrawer;
@@ -169,6 +171,23 @@ public final class ModTextureProvider implements DataProvider {
             } else if ("access_point".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/access_point.png"), drawAccessPoint()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/access_point_side.png"), drawAccessPointSide()));
+            } else if ("ap_wifi6_1g".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/ap_wifi6_1g_top.png"),
+                        EnterpriseNetworkIconDrawer.drawApTop(ApHardwareTier.WIFI6_1G)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/ap_wifi6_1g_side.png"),
+                        EnterpriseNetworkIconDrawer.drawApSide(ApHardwareTier.WIFI6_1G)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/ap_enterprise_bottom.png"),
+                        EnterpriseNetworkIconDrawer.drawApBottom()));
+            } else if ("ap_wifi7_10g".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/ap_wifi7_10g_top.png"),
+                        EnterpriseNetworkIconDrawer.drawApTop(ApHardwareTier.WIFI7_10G)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/ap_wifi7_10g_side.png"),
+                        EnterpriseNetworkIconDrawer.drawApSide(ApHardwareTier.WIFI7_10G)));
+            } else if ("ap_enterprise_25g".equals(path)) {
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/ap_enterprise_25g_top.png"),
+                        EnterpriseNetworkIconDrawer.drawApTop(ApHardwareTier.ENTERPRISE_25G)));
+                tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/ap_enterprise_25g_side.png"),
+                        EnterpriseNetworkIconDrawer.drawApSide(ApHardwareTier.ENTERPRISE_25G)));
             } else if ("condensate_extractor".equals(path)) {
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_extractor.png"), drawCondensateExtractorFront()));
                 tasks.add(savePng(cachedOutput, texturesRoot.resolve("block/condensate_extractor_side.png"), drawCondensateExtractorSide()));
@@ -1582,6 +1601,14 @@ public final class ModTextureProvider implements DataProvider {
         // 4b. Structured cabling strand icons (9 TIA-598 cables)
         if ((img = CableAndTrayIconDrawer.drawCableItem(name)) != null) {
             return img;
+        }
+
+        // 4c. Enterprise network tools (2 items)
+        if ("network_patch_tool".equals(name)) {
+            return EnterpriseNetworkIconDrawer.drawNetworkPatchTool();
+        }
+        if ("wireless_network_terminal".equals(name)) {
+            return EnterpriseNetworkIconDrawer.drawWirelessNetworkTerminal();
         }
 
         // 5. Legacy unreferenced flat PNGs for 3D-modeled items (30 items, kept emitted untouched)

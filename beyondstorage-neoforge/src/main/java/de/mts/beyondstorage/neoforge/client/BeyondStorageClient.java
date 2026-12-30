@@ -77,6 +77,42 @@ public final class BeyondStorageClient {
         NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.ServerLocatorBeaconRenderer::onExtractLevelRenderState);
         NeoForge.EVENT_BUS.addListener(de.mts.beyondstorage.neoforge.client.renderer.ServerLocatorBeaconRenderer::onSubmitCustomGeometry);
         NeoForge.EVENT_BUS.addListener(HardwareTooltipHandler::onItemTooltip);
+
+        // BeyondOS Wave 4B client bindings (patch tool popup + wireless pre-open hooks).
+        de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock.setClientPreOpenHook(() ->
+                de.mts.beyondstorage.neoforge.client.screen.TerminalScreen.requestInitialApp(
+                        de.mts.beyondstorage.neoforge.client.ui.desktop.DesktopAppId.WIRELESS));
+        de.mts.beyondstorage.neoforge.item.WirelessNetworkTerminalItem.setClientPreOpenHook(() ->
+                de.mts.beyondstorage.neoforge.client.screen.TerminalScreen.requestInitialApp(
+                        de.mts.beyondstorage.neoforge.client.ui.desktop.DesktopAppId.WIRELESS));
+        ClientPayloadHandlers.setPatchToolPopupOpener(payload -> {
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            de.mts.beyondstorage.neoforge.client.screen.PatchToolPopupScreen.PopupData data =
+                    de.mts.beyondstorage.neoforge.client.screen.desktop.BeyondOsControlPlaneBinder
+                            .toPatchToolPopupData(payload);
+            if (mc.screen instanceof de.mts.beyondstorage.neoforge.client.screen.PatchToolPopupScreen existing) {
+                existing.updateData(data);
+            } else {
+                mc.setScreen(new de.mts.beyondstorage.neoforge.client.screen.PatchToolPopupScreen(data));
+            }
+        });
+        de.mts.beyondstorage.neoforge.client.screen.PatchToolPopupScreen.setActionHandler(action -> {
+            switch (action.type()) {
+                case SELECT_SOURCE -> net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
+                        de.mts.beyondstorage.neoforge.network.controlplane.PatchToolActionPayload
+                                .selectSourcePort(action.deviceNodeId(), action.portIndex()));
+                case PATCH_TO_PORT -> net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
+                        de.mts.beyondstorage.neoforge.network.controlplane.PatchToolActionPayload
+                                .commitPatchLink(action.deviceNodeId(), action.portIndex()));
+                case UNPATCH_PORT -> net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
+                        de.mts.beyondstorage.neoforge.network.controlplane.PatchToolActionPayload
+                                .unpatchPort(action.deviceNodeId(), action.portIndex()));
+                case CLEAR_SOURCE -> net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
+                        de.mts.beyondstorage.neoforge.network.controlplane.PatchToolActionPayload.clearSelection());
+                case CLOSE -> {
+                }
+            }
+        });
     }
 
     private static void onRegisterSelectItemModelProperties(
@@ -182,6 +218,18 @@ public final class BeyondStorageClient {
         event.register(
                 de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.TYPE,
                 ClientPayloadHandlers::handleTerminalStorageTreeDelta
+        );
+        event.register(
+                de.mts.beyondstorage.neoforge.network.controlplane.ControlPlaneDeltaPayload.TYPE,
+                ClientPayloadHandlers::handleControlPlaneDelta
+        );
+        event.register(
+                de.mts.beyondstorage.neoforge.network.controlplane.RouteTraceResultPayload.TYPE,
+                ClientPayloadHandlers::handleRouteTraceResult
+        );
+        event.register(
+                de.mts.beyondstorage.neoforge.network.controlplane.PatchToolPopupOpenPayload.TYPE,
+                ClientPayloadHandlers::handlePatchToolPopupOpen
         );
     }
 

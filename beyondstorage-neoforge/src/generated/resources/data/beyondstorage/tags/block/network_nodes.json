@@ -9,6 +9,9 @@
     "beyondstorage:research_bay",
     "beyondstorage:server_bench",
     "beyondstorage:creative_item_pool",
-    "beyondstorage:creative_item_drain"
+    "beyondstorage:creative_item_drain",
+    "beyondstorage:ap_wifi6_1g",
+    "beyondstorage:ap_wifi7_10g",
+    "beyondstorage:ap_enterprise_25g"
   ]
 }

@@ -40,7 +40,10 @@ public final class ModBlockTagsProvider extends BlockTagsProvider {
                 ModBlocks.SILICATE_ORE.get(),
                 ModBlocks.DEEPSLATE_SILICATE_ORE.get(),
                 ModBlocks.CREATIVE_ITEM_POOL.get(),
-                ModBlocks.CREATIVE_ITEM_DRAIN.get()
+                ModBlocks.CREATIVE_ITEM_DRAIN.get(),
+                ModBlocks.AP_WIFI6_1G.get(),
+                ModBlocks.AP_WIFI7_10G.get(),
+                ModBlocks.AP_ENTERPRISE_25G.get()
         );
 
         tag(BlockTags.NEEDS_STONE_TOOL).add(
@@ -81,7 +84,10 @@ public final class ModBlockTagsProvider extends BlockTagsProvider {
                 ModBlocks.RESEARCH_BAY.get(),
                 ModBlocks.SERVER_BENCH.get(),
                 ModBlocks.CREATIVE_ITEM_POOL.get(),
-                ModBlocks.CREATIVE_ITEM_DRAIN.get()
+                ModBlocks.CREATIVE_ITEM_DRAIN.get(),
+                ModBlocks.AP_WIFI6_1G.get(),
+                ModBlocks.AP_WIFI7_10G.get(),
+                ModBlocks.AP_ENTERPRISE_25G.get()
         );
     }
 }

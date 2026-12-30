@@ -56,6 +56,9 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add(ModBlocks.DEEPSLATE_SILICATE_ORE.get(), "Tiefenschiefer-Silikaterz");
         add(ModBlocks.CREATIVE_ITEM_POOL.get(), "Kreativ-Item-Pool");
         add(ModBlocks.CREATIVE_ITEM_DRAIN.get(), "Kreativ-Item-Drain");
+        add(ModBlocks.AP_WIFI6_1G.get(), "WiFi-6-Access-Point (1G)");
+        add(ModBlocks.AP_WIFI7_10G.get(), "WiFi-7-Access-Point (10G)");
+        add(ModBlocks.AP_ENTERPRISE_25G.get(), "Enterprise-Access-Point (25G)");
 
         // Fluid blocks
         add(ModFluids.LIQUID_MONOSILICON_BLOCK.get(), "Flüssiges Monosilizium");
@@ -742,6 +745,23 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.bench.smart_on", "SMART");
         add("beyondstorage.ui.bench.smart_off", "ALLE");
         add("beyondstorage.ui.bench.no_network_link", "KEIN NETZWERKLINK");
+
+        // BeyondOS Desktop Shell & Enterprise Control Plane (zero emojis)
+        add("beyondstorage.ui.beyondos.title", "BeyondOS");
+        add("beyondstorage.ui.beyondos.app.storage", "SPEICHER");
+        add("beyondstorage.ui.beyondos.app.volumes", "VOLUMES");
+        add("beyondstorage.ui.beyondos.app.network", "NETZWERK");
+        add("beyondstorage.ui.beyondos.app.routing", "ROUTING");
+        add("beyondstorage.ui.beyondos.app.wireless", "WLAN");
+        add("beyondstorage.ui.beyondos.app.compute", "RECHENKRAFT");
+        add("beyondstorage.ui.beyondos.app.telemetry", "TELEMETRIE");
+        add("beyondstorage.ui.beyondos.status.offline", "OFFLINE");
+        add("beyondstorage.ui.beyondos.status.online", "ONLINE");
+        add("beyondstorage.ui.beyondos.status.unpowered", "KEIN STROM");
+        add("beyondstorage.ui.beyondos.status.vlan_fmt", "VLAN %s");
+        add("beyondstorage.ui.beyondos.patch_tool.title", "PATCH-WERKZEUG");
+        add("beyondstorage.ui.beyondos.patch_tool.cleared", "Patch-Auswahl geloescht");
+        add("beyondstorage.ui.beyondos.wireless.disconnected", "Getrennt");
     }
 
     private static String translateItem(String path) {
@@ -810,6 +830,8 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
             case "osfp_800g" -> "OSFP-Optik-Link (800G)";
             case "power_cable_230v" -> "230V-AC-Stromkabel";
             case "power_cable_48v_dc" -> "48V-DC-Rack-Stromkabel";
+            case "network_patch_tool" -> "Netzwerk-Patchwerkzeug";
+            case "wireless_network_terminal" -> "Drahtloses Netzwerk-Terminal";
             case "hdd_item_t1", "hdd_item_t2", "hdd_item_t3", "hdd_item_t4", "hdd_item_t5", "hdd_item_t6" ->
                     "HDD-Item-Laufwerk T" + path.charAt(path.length() - 1);
             case "hdd_fluid_t1", "hdd_fluid_t2", "hdd_fluid_t3", "hdd_fluid_t4", "hdd_fluid_t5", "hdd_fluid_t6" ->

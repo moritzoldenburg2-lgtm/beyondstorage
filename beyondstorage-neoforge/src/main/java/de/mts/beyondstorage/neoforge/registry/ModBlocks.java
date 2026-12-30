@@ -49,6 +49,21 @@ public final class ModBlocks {
     public static final DeferredBlock<AccessPointBlock> ACCESS_POINT =
             BLOCKS.registerBlock("access_point", AccessPointBlock::new,
                     p -> p.strength(2.0f).noOcclusion());
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock> AP_WIFI6_1G =
+            BLOCKS.registerBlock("ap_wifi6_1g",
+                    p -> new de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock(
+                            p, de.mts.beyondstorage.core.controlplane.ApHardwareTier.WIFI6_1G),
+                    p -> p.strength(2.0f).sound(net.minecraft.world.level.block.SoundType.METAL).noOcclusion());
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock> AP_WIFI7_10G =
+            BLOCKS.registerBlock("ap_wifi7_10g",
+                    p -> new de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock(
+                            p, de.mts.beyondstorage.core.controlplane.ApHardwareTier.WIFI7_10G),
+                    p -> p.strength(2.0f).sound(net.minecraft.world.level.block.SoundType.METAL).noOcclusion());
+    public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock> AP_ENTERPRISE_25G =
+            BLOCKS.registerBlock("ap_enterprise_25g",
+                    p -> new de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock(
+                            p, de.mts.beyondstorage.core.controlplane.ApHardwareTier.ENTERPRISE_25G),
+                    p -> p.strength(2.0f).sound(net.minecraft.world.level.block.SoundType.METAL).noOcclusion());
     // Technical proxy block for extended 4U top-loader drawers (intentionally NO BlockItem, recipe, or creative entry).
     public static final DeferredBlock<de.mts.beyondstorage.neoforge.block.TopLoaderDrawerBlock> TOPLOADER_DRAWER =
             BLOCKS.registerBlock("toploader_drawer", de.mts.beyondstorage.neoforge.block.TopLoaderDrawerBlock::new,

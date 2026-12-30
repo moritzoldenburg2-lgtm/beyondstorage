@@ -90,6 +90,16 @@ public final class ModDataComponents {
                     .persistent(de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.CODEC)
                     .networkSynchronized(de.mts.beyondstorage.neoforge.routing.RouterSlotConfig.STREAM_CODEC));
 
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<de.mts.beyondstorage.neoforge.component.PatchToolSelectionComponent>> PATCH_TOOL_SELECTION =
+            DATA_COMPONENTS.registerComponentType("patch_tool_selection", builder -> builder
+                    .persistent(de.mts.beyondstorage.neoforge.component.PatchToolSelectionComponent.CODEC)
+                    .networkSynchronized(de.mts.beyondstorage.neoforge.component.PatchToolSelectionComponent.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<de.mts.beyondstorage.neoforge.component.WirelessTerminalSessionComponent>> WIRELESS_TERMINAL_SESSION =
+            DATA_COMPONENTS.registerComponentType("wireless_terminal_session", builder -> builder
+                    .persistent(de.mts.beyondstorage.neoforge.component.WirelessTerminalSessionComponent.CODEC)
+                    .networkSynchronized(de.mts.beyondstorage.neoforge.component.WirelessTerminalSessionComponent.STREAM_CODEC));
+
     private ModDataComponents() {
     }
 

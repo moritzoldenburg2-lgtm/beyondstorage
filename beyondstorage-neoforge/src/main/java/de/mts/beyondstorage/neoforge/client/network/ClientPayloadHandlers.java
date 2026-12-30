@@ -392,4 +392,79 @@ public final class ClientPayloadHandlers {
             cachedBenchmarkTelemetry = null;
         }
     }
+
+    private static de.mts.beyondstorage.neoforge.network.controlplane.@Nullable ControlPlaneDeltaPayload cachedControlPlaneDelta;
+    private static de.mts.beyondstorage.neoforge.network.controlplane.@Nullable RouteTraceResultPayload cachedRouteTraceResult;
+    private static volatile java.util.function.@Nullable Consumer<de.mts.beyondstorage.neoforge.network.controlplane.ControlPlaneDeltaPayload> controlPlaneDeltaListener;
+    private static volatile java.util.function.@Nullable Consumer<de.mts.beyondstorage.neoforge.network.controlplane.RouteTraceResultPayload> routeTraceResultListener;
+    private static volatile java.util.function.@Nullable Consumer<de.mts.beyondstorage.neoforge.network.controlplane.PatchToolPopupOpenPayload> patchToolPopupOpener;
+
+    public static void handleControlPlaneDelta(
+            de.mts.beyondstorage.neoforge.network.controlplane.ControlPlaneDeltaPayload payload,
+            IPayloadContext context
+    ) {
+        cachedControlPlaneDelta = payload;
+        java.util.function.Consumer<de.mts.beyondstorage.neoforge.network.controlplane.ControlPlaneDeltaPayload> listener =
+                controlPlaneDeltaListener;
+        if (listener != null) {
+            listener.accept(payload);
+        }
+    }
+
+    public static de.mts.beyondstorage.neoforge.network.controlplane.@Nullable ControlPlaneDeltaPayload consumeCachedControlPlaneDelta() {
+        return cachedControlPlaneDelta;
+    }
+
+    public static void clearControlPlaneDelta() {
+        cachedControlPlaneDelta = null;
+    }
+
+    public static void setControlPlaneDeltaListener(
+            java.util.function.@Nullable Consumer<de.mts.beyondstorage.neoforge.network.controlplane.ControlPlaneDeltaPayload> listener
+    ) {
+        controlPlaneDeltaListener = listener;
+    }
+
+    public static void handleRouteTraceResult(
+            de.mts.beyondstorage.neoforge.network.controlplane.RouteTraceResultPayload payload,
+            IPayloadContext context
+    ) {
+        cachedRouteTraceResult = payload;
+        java.util.function.Consumer<de.mts.beyondstorage.neoforge.network.controlplane.RouteTraceResultPayload> listener =
+                routeTraceResultListener;
+        if (listener != null) {
+            listener.accept(payload);
+        }
+    }
+
+    public static de.mts.beyondstorage.neoforge.network.controlplane.@Nullable RouteTraceResultPayload consumeCachedRouteTraceResult() {
+        return cachedRouteTraceResult;
+    }
+
+    public static void clearRouteTraceResult() {
+        cachedRouteTraceResult = null;
+    }
+
+    public static void setRouteTraceResultListener(
+            java.util.function.@Nullable Consumer<de.mts.beyondstorage.neoforge.network.controlplane.RouteTraceResultPayload> listener
+    ) {
+        routeTraceResultListener = listener;
+    }
+
+    public static void handlePatchToolPopupOpen(
+            de.mts.beyondstorage.neoforge.network.controlplane.PatchToolPopupOpenPayload payload,
+            IPayloadContext context
+    ) {
+        java.util.function.Consumer<de.mts.beyondstorage.neoforge.network.controlplane.PatchToolPopupOpenPayload> opener =
+                patchToolPopupOpener;
+        if (opener != null) {
+            opener.accept(payload);
+        }
+    }
+
+    public static void setPatchToolPopupOpener(
+            java.util.function.@Nullable Consumer<de.mts.beyondstorage.neoforge.network.controlplane.PatchToolPopupOpenPayload> opener
+    ) {
+        patchToolPopupOpener = opener;
+    }
 }

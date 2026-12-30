@@ -41,6 +41,10 @@ neoForge {
         client {
             client()
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            def liveClientTestProp = providers.systemProperty('beyondstorage.liveClientTest')
+            if (liveClientTestProp.present) {
+                systemProperty 'beyondstorage.liveClientTest', liveClientTestProp.get()
+            }
         }
 
         server {

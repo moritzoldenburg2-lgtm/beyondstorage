@@ -12,8 +12,8 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * FML-free single source of truth mapping 100% of registered Beyond Storage items (all 220 legacy
- * items plus all 518 expanded catalog SKUs = 738 total) to exactly one of the six creative tabs.
+ * FML-free single source of truth mapping 100% of registered Beyond Storage items (all 225 legacy
+ * items plus all 518 expanded catalog SKUs = 743 total) to exactly one of the six creative tabs.
  */
 public final class CreativeTabCatalog {
     public record LegacyCpuMeta(String id, int tier, boolean amdyne, int cores, int clockMhz) {
@@ -195,7 +195,9 @@ public final class CreativeTabCatalog {
                 "router_module"
         );
         addLegacySeq(netList, 1000,
-                "cable_tray", "network_cable", "machine_gate", "terminal", "access_point", "network_tablet",
+                "cable_tray", "network_cable", "network_patch_tool", "machine_gate", "terminal",
+                "access_point", "ap_wifi6_1g", "ap_wifi7_10g", "ap_enterprise_25g",
+                "network_tablet", "wireless_network_terminal",
                 "cat_6a_10g", "cat_7_25g", "dac_100g", "fiber_om4_100g", "fiber_os2_100g",
                 "mpo_400g", "osfp_800g", "power_cable_230v", "power_cable_48v_dc",
                 "ap_transceiver_t2", "ap_transceiver_t3", "ap_transceiver_t4",

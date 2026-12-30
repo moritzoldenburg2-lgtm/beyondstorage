@@ -468,7 +468,12 @@ class TextureOverhaulAuditTest {
                     "Excluded legacy PNG must NOT be referenced via layer0: " + excluded);
         }
         List<Path> active2d = listDirectItemPngs();
-        assertEquals(679, active2d.size(), "Expected 679 active 2D item PNGs (161 legacy + 518 catalog SKUs)");
+        assertEquals(681, active2d.size(),
+                "Expected 681 active 2D item PNGs (161 legacy + 518 catalog SKUs + 2 Phase 6 tools)");
+        assertTrue(Files.isRegularFile(ITEM_DIR.resolve("network_patch_tool.png")),
+                "Missing 2D item PNG: network_patch_tool.png");
+        assertTrue(Files.isRegularFile(ITEM_DIR.resolve("wireless_network_terminal.png")),
+                "Missing 2D item PNG: wireless_network_terminal.png");
         for (String ref : layer0Refs) {
             assertTrue(Files.isRegularFile(ITEM_DIR.resolve(ref)),
                     "Missing layer0-referenced 2D item PNG: " + ref);

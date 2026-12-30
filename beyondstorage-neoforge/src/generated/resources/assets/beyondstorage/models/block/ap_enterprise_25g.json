@@ -1,0 +1,79 @@
+{
+  "parent": "minecraft:block/block",
+  "elements": [
+    {
+      "faces": {
+        "down": {
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
+        },
+        "east": {
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
+        },
+        "north": {
+          "texture": "#top",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
+        },
+        "south": {
+          "texture": "#bottom",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
+        },
+        "up": {
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
+        },
+        "west": {
+          "texture": "#side",
+          "uv": [
+            0.0,
+            0.0,
+            16.0,
+            16.0
+          ]
+        }
+      },
+      "from": [
+        2.5,
+        2.5,
+        13.8
+      ],
+      "to": [
+        13.5,
+        13.5,
+        16.0
+      ]
+    }
+  ],
+  "textures": {
+    "bottom": "beyondstorage:block/ap_enterprise_bottom",
+    "particle": "beyondstorage:block/ap_enterprise_25g_top",
+    "side": "beyondstorage:block/ap_enterprise_25g_side",
+    "top": "beyondstorage:block/ap_enterprise_25g_top"
+  }
+}

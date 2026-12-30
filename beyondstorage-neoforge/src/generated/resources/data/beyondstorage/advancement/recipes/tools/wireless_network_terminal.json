@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_network_tablet": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:network_tablet"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:wireless_network_terminal"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_network_tablet"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:wireless_network_terminal"
+    ]
+  }
+}

@@ -38,7 +38,14 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
 
         // Gameplay blocks
         for (DeferredHolder<Block, ? extends Block> entry : ModBlocks.BLOCKS.getEntries()) {
-            add(entry.get(), humanize(entry.getId().getPath()));
+            String blockPath = entry.getId().getPath();
+            String blockLabel = switch (blockPath) {
+                case "ap_wifi6_1g" -> "WiFi 6 Access Point (1G)";
+                case "ap_wifi7_10g" -> "WiFi 7 Access Point (10G)";
+                case "ap_enterprise_25g" -> "Enterprise Access Point (25G)";
+                default -> humanize(blockPath);
+            };
+            add(entry.get(), blockLabel);
         }
         // Fluid blocks
         for (DeferredHolder<Block, ? extends Block> entry : ModFluids.FLUID_BLOCKS.getEntries()) {
@@ -95,6 +102,8 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
                 case "osfp_800g" -> "OSFP Optical Link (800G)";
                 case "power_cable_230v" -> "230V AC Power Cable";
                 case "power_cable_48v_dc" -> "48V DC Rack Power Cable";
+                case "network_patch_tool" -> "Network Patch Tool";
+                case "wireless_network_terminal" -> "Wireless Network Terminal";
                 default -> humanize(path);
             };
             add(item, label);
@@ -764,6 +773,23 @@ public final class ModEnUsLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.bench.smart_on", "SMART");
         add("beyondstorage.ui.bench.smart_off", "ALL");
         add("beyondstorage.ui.bench.no_network_link", "NO NETWORK LINK");
+
+        // BeyondOS Desktop Shell & Enterprise Control Plane (zero emojis)
+        add("beyondstorage.ui.beyondos.title", "BeyondOS");
+        add("beyondstorage.ui.beyondos.app.storage", "STORAGE");
+        add("beyondstorage.ui.beyondos.app.volumes", "VOLUMES");
+        add("beyondstorage.ui.beyondos.app.network", "NETWORK");
+        add("beyondstorage.ui.beyondos.app.routing", "ROUTING");
+        add("beyondstorage.ui.beyondos.app.wireless", "WIRELESS");
+        add("beyondstorage.ui.beyondos.app.compute", "COMPUTE");
+        add("beyondstorage.ui.beyondos.app.telemetry", "TELEMETRY");
+        add("beyondstorage.ui.beyondos.status.offline", "OFFLINE");
+        add("beyondstorage.ui.beyondos.status.online", "ONLINE");
+        add("beyondstorage.ui.beyondos.status.unpowered", "NO POWER");
+        add("beyondstorage.ui.beyondos.status.vlan_fmt", "VLAN %s");
+        add("beyondstorage.ui.beyondos.patch_tool.title", "PATCH TOOL");
+        add("beyondstorage.ui.beyondos.patch_tool.cleared", "Patch selection cleared");
+        add("beyondstorage.ui.beyondos.wireless.disconnected", "Disconnected");
     }
 
     static String humanize(String path) {

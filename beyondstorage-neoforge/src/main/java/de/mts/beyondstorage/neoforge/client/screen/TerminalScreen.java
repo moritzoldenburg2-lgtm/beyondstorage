@@ -12,14 +12,28 @@ import de.mts.beyondstorage.core.storage.hsm.StorageLayerRole;
 import de.mts.beyondstorage.core.storage.hsm.TieringPolicy;
 import de.mts.beyondstorage.neoforge.client.locator.ServerLocatorBeaconManager;
 import de.mts.beyondstorage.neoforge.client.network.ClientPayloadHandlers;
+import de.mts.beyondstorage.neoforge.client.screen.desktop.BeyondOsControlPlaneBinder;
+import de.mts.beyondstorage.neoforge.client.screen.desktop.NetworkDesktopAppView;
+import de.mts.beyondstorage.neoforge.client.screen.desktop.RoutingDesktopAppView;
+import de.mts.beyondstorage.neoforge.client.screen.desktop.TelemetryDesktopAppView;
+import de.mts.beyondstorage.neoforge.client.screen.desktop.VolumesDesktopAppView;
+import de.mts.beyondstorage.neoforge.client.screen.desktop.WirelessDesktopAppView;
 import de.mts.beyondstorage.neoforge.client.ui.FlatButton;
 import de.mts.beyondstorage.neoforge.client.ui.SharpPanel;
 import de.mts.beyondstorage.neoforge.client.ui.StatusBadge;
 import de.mts.beyondstorage.neoforge.client.ui.TelemetryBar;
 import de.mts.beyondstorage.neoforge.client.ui.UiNumberFormatter;
 import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
+import de.mts.beyondstorage.neoforge.client.ui.desktop.AppWindowFrame;
+import de.mts.beyondstorage.neoforge.client.ui.desktop.BeyondDesktopTokens;
+import de.mts.beyondstorage.neoforge.client.ui.desktop.DesktopAppId;
+import de.mts.beyondstorage.neoforge.client.ui.desktop.DesktopViewportLayout;
 import de.mts.beyondstorage.neoforge.menu.TerminalAccessSource;
 import de.mts.beyondstorage.neoforge.menu.TerminalMenu;
+import de.mts.beyondstorage.neoforge.network.controlplane.ControlPlaneActionPayload;
+import de.mts.beyondstorage.neoforge.network.controlplane.ControlPlaneDeltaPayload;
+import de.mts.beyondstorage.neoforge.network.controlplane.RouteTraceResultPayload;
+import de.mts.beyondstorage.neoforge.network.terminal.BulkAssignStorageTierPayload;
 import de.mts.beyondstorage.neoforge.network.terminal.TerminalActionPayload;
 import de.mts.beyondstorage.neoforge.network.terminal.TerminalComputeDeltaPayload;
 import de.mts.beyondstorage.neoforge.network.terminal.TerminalHeaderSnapshot;
@@ -480,6 +494,36 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     private @Nullable FlatButton hsmPolicyModeBtn;
     private @Nullable FlatButton hsmPolicyAddBtn;
 
+    // BeyondOS Desktop Shell state (Wave 4B)
+    private static volatile @Nullable DesktopAppId requestedInitialApp;
+
+    private final AppWindowFrame desktopFrame = new AppWindowFrame();
+    private DesktopViewportLayout viewportLayout = DesktopViewportLayout.compute(480, 270, false);
+    private DesktopAppId activeApp = DesktopAppId.STORAGE;
+    private boolean initialAppConsumed;
+
+    private final VolumesDesktopAppView volumesView = new VolumesDesktopAppView();
+    private final NetworkDesktopAppView networkView = new NetworkDesktopAppView();
+    private final RoutingDesktopAppView routingView = new RoutingDesktopAppView();
+    private final WirelessDesktopAppView wirelessView = new WirelessDesktopAppView();
+    private final TelemetryDesktopAppView telemetryView = new TelemetryDesktopAppView();
+
+    private @Nullable ControlPlaneDeltaPayload controlPlaneDelta;
+    private @Nullable RouteTraceResultPayload lastRouteTrace;
+    private String pendingWirelessPasscode = "";
+
+    /**
+     * Requests the next opened {@link TerminalScreen} to focus the specified BeyondOS desktop app
+     * (consumed once on the next {@link #init()} call; defaults to {@link DesktopAppId#STORAGE}).
+     */
+    public static void requestInitialApp(@Nullable DesktopAppId app) {
+        requestedInitialApp = app;
+    }
+
+    public DesktopAppId getActiveApp() {
+        return this.activeApp;
+    }
+
     public TerminalScreen(TerminalMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, TerminalMenu.IMAGE_WIDTH, TerminalMenu.IMAGE_HEIGHT);
     }
@@ -488,6 +532,59 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     protected void init() {
         super.init();
         cacheStaticLabels();
+
+        if (!this.initialAppConsumed) {
+            this.initialAppConsumed = true;
+            DesktopAppId requested = requestedInitialApp;
+            requestedInitialApp = null;
+            if (requested != null) {
+                this.activeApp = requested;
+            } else if (this.menu.getAccessSource().isWirelessTerminal()) {
+                this.activeApp = DesktopAppId.WIRELESS;
+            }
+        }
+
+        // Compute responsive BeyondOS desktop viewport (zero Vanilla stone chrome).
+        this.viewportLayout = DesktopViewportLayout.compute(this.width, this.height, false);
+        this.desktopFrame.setAppTitle(I18n.exists("beyondstorage.ui.beyondos.title")
+                ? I18n.get("beyondstorage.ui.beyondos.title") : "BeyondOS");
+        this.desktopFrame.setLayout(this.viewportLayout);
+        this.desktopFrame.setActiveApp(this.activeApp);
+
+        // CRITICAL SLOT INVARIANT: Keep TerminalMenu slot coordinates (INV_LEFT_X/Y, CRAFT_GRID_X/Y)
+        // aligned 1:1 with the rendered STORAGE panels inside viewportLayout.content().
+        DesktopViewportLayout.Rect content = this.viewportLayout.content();
+        int storagePanelOriginX = content.x() + (content.w() - INNER_W) / 2 - INNER_X;
+        int storagePanelOriginY = content.y() + (content.h() - 195) / 2 - 39;
+        this.leftPos = storagePanelOriginX;
+        this.topPos = storagePanelOriginY;
+
+        // Initialize BeyondOS desktop app views inside content rect.
+        DesktopViewportLayout.Rect appBounds = content.inset(3);
+        this.volumesView.init(this.font);
+        this.volumesView.setBounds(appBounds);
+        this.volumesView.setListener(createVolumesListener());
+
+        this.networkView.init(this.font);
+        this.networkView.setBounds(appBounds);
+        this.networkView.setListener(createNetworkListener());
+
+        this.routingView.init(this.font);
+        this.routingView.setBounds(appBounds);
+        this.routingView.setListener(createRoutingListener());
+
+        this.wirelessView.initWidgets(this.font);
+        this.wirelessView.setBounds(appBounds);
+        this.wirelessView.setListener(createWirelessListener());
+
+        this.telemetryView.setBounds(appBounds);
+        this.telemetryView.setListener(new TelemetryDesktopAppView.Listener() {
+            @Override
+            public void onRefreshRequested() {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.requestDelta());
+                ClientPacketDistributor.sendToServer(TerminalActionPayload.switchTab(TerminalMenu.TAB_TOPOLOGY));
+            }
+        });
 
         int x = this.leftPos;
         int y = this.topPos;
@@ -818,6 +915,20 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         if (prev != null && this.modalOpen) {
             applyPlanPreview(prev);
         }
+        ControlPlaneDeltaPayload cp = ClientPayloadHandlers.consumeCachedControlPlaneDelta();
+        if (cp != null) {
+            applyControlPlaneDelta(cp);
+        }
+        RouteTraceResultPayload trace = ClientPayloadHandlers.consumeCachedRouteTraceResult();
+        if (trace != null) {
+            applyRouteTraceResult(trace);
+        }
+        ClientPayloadHandlers.setControlPlaneDeltaListener(this::applyControlPlaneDelta);
+        ClientPayloadHandlers.setRouteTraceResultListener(this::applyRouteTraceResult);
+
+        this.menu.setActiveTabClient(menuTabForApp(this.activeApp));
+        ClientPacketDistributor.sendToServer(TerminalActionPayload.switchTab(menuTabForApp(this.activeApp)));
+        ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.requestDelta());
         refreshHeaderCache();
         refreshWidgetVisibility();
     }
@@ -827,6 +938,8 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         this.headerTitle = switch (src.kind()) {
             case TerminalAccessSource.KIND_RACK_KVM -> I18n.get("beyondstorage.ui.terminal.title_kvm");
             case TerminalAccessSource.KIND_WIRELESS_TABLET -> I18n.get("beyondstorage.ui.terminal.title_tablet");
+            case TerminalAccessSource.KIND_WIRELESS_TERMINAL -> I18n.exists("beyondstorage.ui.beyondos.wireless_title")
+                    ? I18n.get("beyondstorage.ui.beyondos.wireless_title") : "BEYONDOS WIRELESS";
             default -> I18n.get("beyondstorage.ui.terminal.title");
         };
         this.lblItems = I18n.get("beyondstorage.ui.terminal.lbl_items");
@@ -1026,7 +1139,11 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
 
     @Override
     public void removed() {
+        ClientPayloadHandlers.setControlPlaneDeltaListener(null);
+        ClientPayloadHandlers.setRouteTraceResultListener(null);
         ClientPayloadHandlers.clearTerminalCache();
+        ClientPayloadHandlers.clearControlPlaneDelta();
+        ClientPayloadHandlers.clearRouteTraceResult();
         super.removed();
     }
 
@@ -1036,10 +1153,8 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         if (this.craftRefillBtn != null) {
             this.craftRefillBtn.setToggled(this.menu.isAutoRefillEnabled());
         }
-        if (this.topoClearBeaconBtn != null && this.menu.getActiveTab() == TerminalMenu.TAB_TOPOLOGY) {
-            boolean beaconOn = ServerLocatorBeaconManager.getInstance().isActive();
-            this.topoClearBeaconBtn.active = !this.modalOpen && beaconOn;
-            this.topoClearBeaconBtn.setToggled(beaconOn);
+        if (this.activeApp == DesktopAppId.ROUTING) {
+            this.routingView.tick();
         }
         if (this.modalOpen && this.modalDebounceTicks > 0) {
             this.modalDebounceTicks--;
@@ -1049,30 +1164,86 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         }
     }
 
+    private static int menuTabForApp(DesktopAppId app) {
+        return switch (app) {
+            case STORAGE -> TerminalMenu.TAB_STORAGE;
+            case COMPUTE -> TerminalMenu.TAB_COMPUTE_JOBS;
+            case VOLUMES -> TerminalMenu.TAB_STORAGE_TREE;
+            case NETWORK, ROUTING, WIRELESS, TELEMETRY -> TerminalMenu.TAB_TOPOLOGY;
+        };
+    }
+
+    private void selectApp(DesktopAppId app) {
+        if (this.modalOpen || app == null) {
+            return;
+        }
+        this.activeApp = app;
+        this.desktopFrame.setActiveApp(app);
+        this.setFocused(null);
+        this.volumesView.clearTextFocus();
+        this.routingView.clearEditBoxFocus();
+        this.wirelessView.clearFocus();
+
+        int menuTab = menuTabForApp(app);
+        this.menu.setActiveTabClient(menuTab);
+        ClientPacketDistributor.sendToServer(TerminalActionPayload.switchTab(menuTab));
+
+        if (app == DesktopAppId.NETWORK
+                || app == DesktopAppId.ROUTING
+                || app == DesktopAppId.WIRELESS
+                || app == DesktopAppId.VOLUMES
+                || app == DesktopAppId.TELEMETRY) {
+            ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.requestDelta());
+        }
+        if (app == DesktopAppId.WIRELESS) {
+            this.wirelessView.setViewModel(BeyondOsControlPlaneBinder.toWirelessViewModel(
+                    this.controlPlaneDelta != null ? this.controlPlaneDelta : ControlPlaneDeltaPayload.EMPTY));
+        } else if (app == DesktopAppId.NETWORK) {
+            this.networkView.setData(BeyondOsControlPlaneBinder.toNetworkSnapshot(
+                    this.controlPlaneDelta != null ? this.controlPlaneDelta : ControlPlaneDeltaPayload.EMPTY));
+        } else if (app == DesktopAppId.ROUTING) {
+            this.routingView.setSnapshot(BeyondOsControlPlaneBinder.toRoutingSnapshot(
+                    this.controlPlaneDelta != null ? this.controlPlaneDelta : ControlPlaneDeltaPayload.EMPTY,
+                    this.lastRouteTrace));
+        } else if (app == DesktopAppId.VOLUMES) {
+            this.volumesView.setSnapshot(BeyondOsControlPlaneBinder.toVolumesSnapshot(
+                    this.hsmDelta, this.controlPlaneDelta));
+        } else if (app == DesktopAppId.TELEMETRY) {
+            this.telemetryView.setSnapshot(BeyondOsControlPlaneBinder.toTelemetrySnapshot(
+                    this.controlPlaneDelta, this.topologyDelta));
+        }
+        refreshWidgetVisibility();
+    }
+
     private void selectTab(int tabIdx) {
         if (this.modalOpen) {
             return;
         }
-        int clamped = Math.clamp(tabIdx, TerminalMenu.TAB_STORAGE, TerminalMenu.TAB_STORAGE_TREE);
-        this.menu.setActiveTabClient(clamped);
-        this.setFocused(null);
-        ClientPacketDistributor.sendToServer(TerminalActionPayload.switchTab(clamped));
-        refreshWidgetVisibility();
+        DesktopAppId mapped = switch (tabIdx) {
+            case TerminalMenu.TAB_COMPUTE_JOBS -> DesktopAppId.COMPUTE;
+            case TerminalMenu.TAB_TOPOLOGY -> DesktopAppId.TELEMETRY;
+            case TerminalMenu.TAB_STORAGE_TREE -> DesktopAppId.VOLUMES;
+            default -> DesktopAppId.STORAGE;
+        };
+        selectApp(mapped);
     }
 
     private void refreshWidgetVisibility() {
-        int tab = this.menu.getActiveTab();
         for (int i = 0; i < TerminalMenu.TAB_COUNT; i++) {
             if (this.tabButtons[i] != null) {
-                this.tabButtons[i].setToggled(tab == i);
-                this.tabButtons[i].active = !this.modalOpen;
+                this.tabButtons[i].visible = false;
+                this.tabButtons[i].active = false;
             }
         }
-        boolean isStg = (tab == TerminalMenu.TAB_STORAGE);
-        boolean isTopo = (tab == TerminalMenu.TAB_TOPOLOGY);
-        boolean isRec = (tab == TerminalMenu.TAB_RECIPES_KERNELS);
-        boolean isHsm = (tab == TerminalMenu.TAB_STORAGE_TREE);
-        boolean isHsmPol = isHsm && (this.hsmInspectorMode == HSM_INSP_POLICIES);
+        boolean isStg = (this.activeApp == DesktopAppId.STORAGE);
+        boolean isTopo = false;
+        boolean isRec = false;
+        boolean isHsm = false;
+        boolean isHsmPol = false;
+
+        this.volumesView.setVisible(this.activeApp == DesktopAppId.VOLUMES);
+        this.networkView.setEditBoxesVisible(this.activeApp == DesktopAppId.NETWORK);
+        this.telemetryView.setVisible(this.activeApp == DesktopAppId.TELEMETRY);
 
         if (this.storageSearchBox != null) {
             boolean allowStgSearch = isStg && !this.modalOpen;
@@ -1221,25 +1392,118 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
 
     private void refreshHeaderCache() {
         TerminalHeaderSnapshot h = this.header;
+        ControlPlaneDeltaPayload cp = this.controlPlaneDelta;
+        boolean hasControlPlane = cp != null && !cp.devices().isEmpty();
+        List<AppWindowFrame.StatusPill> pills = new ArrayList<>();
+        this.headerBadges.clear();
+
+        if (hasControlPlane) {
+            int onlineCount = 0;
+            int totalCount = cp.devices().size();
+            boolean hasAccessPoint = false;
+            for (ControlPlaneDeltaPayload.DeviceEntry d : cp.devices()) {
+                if (d.online()) {
+                    onlineCount++;
+                }
+                if (d.role() == de.mts.beyondstorage.core.controlplane.DeviceRole.ACCESS_POINT) {
+                    hasAccessPoint = true;
+                }
+            }
+            if (cp.links().isEmpty()) {
+                this.headerNetText = " UNPATCHED";
+                this.headerNetColor = UiTokens.STATUS_AMBER;
+                pills.add(new AppWindowFrame.StatusPill("UNPATCHED", BeyondDesktopTokens.STATUS_WARN));
+            } else {
+                String onlineLabel = onlineCount + "/" + totalCount + " ONLINE";
+                this.headerNetText = " " + onlineLabel;
+                this.headerNetColor = onlineCount > 0 ? UiTokens.STATUS_EMERALD : UiTokens.STATUS_CRIMSON;
+                pills.add(new AppWindowFrame.StatusPill(
+                        onlineLabel,
+                        onlineCount > 0 ? BeyondDesktopTokens.STATUS_ONLINE : BeyondDesktopTokens.STATUS_ERROR));
+            }
+            if (cp.activeVlanId() > 0) {
+                pills.add(new AppWindowFrame.StatusPill("VLAN " + cp.activeVlanId(), BeyondDesktopTokens.STATUS_ONLINE));
+            }
+            if (cp.activeIpv4() != 0) {
+                pills.add(new AppWindowFrame.StatusPill(
+                        de.mts.beyondstorage.core.controlplane.Ipv4Cidr.format(cp.activeIpv4()),
+                        BeyondDesktopTokens.STATUS_HIGH_SPEED));
+            }
+            if (!cp.routerInterfaces().isEmpty()) {
+                pills.add(new AppWindowFrame.StatusPill("GW UP", BeyondDesktopTokens.STATUS_L3));
+            }
+            if (h.hasThrottledRack()) {
+                String lbl = I18n.get("beyondstorage.ui.rack.badge_throttled");
+                this.headerBadges.add(new CachedBadge(lbl, UiTokens.STATUS_CRIMSON));
+                pills.add(new AppWindowFrame.StatusPill(lbl, BeyondDesktopTokens.STATUS_WARN));
+            }
+            if (h.ramOvercommitted()) {
+                String lbl = I18n.get("beyondstorage.ui.terminal.badge_ram_overcommit");
+                this.headerBadges.add(new CachedBadge(lbl, UiTokens.STATUS_CRIMSON));
+                pills.add(new AppWindowFrame.StatusPill(lbl, BeyondDesktopTokens.STATUS_ERROR));
+            }
+            if (h.wireless() && h.apRangeChunks() > 0) {
+                this.apSignalText = I18n.get("beyondstorage.ui.terminal.ap_signal",
+                        h.apDistanceChunks(), h.apRangeChunks());
+                this.apSignalColor = ((long) h.apDistanceChunks() * 4L > (long) h.apRangeChunks() * 3L)
+                        ? UiTokens.STATUS_AMBER
+                        : UiTokens.STATUS_EMERALD;
+                pills.add(new AppWindowFrame.StatusPill(this.apSignalText, this.apSignalColor));
+            } else {
+                this.apSignalText = "";
+            }
+            this.desktopFrame.setTitlePills(pills);
+            this.desktopFrame.setSidebarStatusDot(DesktopAppId.STORAGE,
+                    onlineCount > 0 ? BeyondDesktopTokens.STATUS_ONLINE : BeyondDesktopTokens.STATUS_ERROR);
+            this.desktopFrame.setSidebarStatusDot(DesktopAppId.NETWORK,
+                    cp.links().isEmpty() ? BeyondDesktopTokens.STATUS_WARN : BeyondDesktopTokens.STATUS_ONLINE);
+            this.desktopFrame.setSidebarStatusDot(DesktopAppId.ROUTING,
+                    !cp.routerInterfaces().isEmpty() ? BeyondDesktopTokens.STATUS_L3 : 0);
+            this.desktopFrame.setSidebarStatusDot(DesktopAppId.WIRELESS,
+                    hasAccessPoint ? BeyondDesktopTokens.STATUS_ONLINE : 0);
+            this.desktopFrame.setSidebarStatusDot(DesktopAppId.COMPUTE,
+                    h.ramOvercommitted() ? BeyondDesktopTokens.STATUS_ERROR : 0);
+            this.desktopFrame.setSidebarStatusDot(DesktopAppId.TELEMETRY,
+                    h.hasThrottledRack() ? BeyondDesktopTokens.STATUS_WARN : 0);
+            return;
+        }
+
         if (h.networkId() > 0L) {
             this.headerNetText = " #NET-" + h.networkId();
             this.headerNetColor = UiTokens.ACCENT_CYAN;
+            pills.add(new AppWindowFrame.StatusPill("NET-" + h.networkId(), BeyondDesktopTokens.STATUS_L3));
         } else {
             this.headerNetText = " OFFLINE";
             this.headerNetColor = UiTokens.STATUS_CRIMSON;
+            pills.add(new AppWindowFrame.StatusPill("OFFLINE", BeyondDesktopTokens.STATUS_ERROR));
         }
-        this.headerBadges.clear();
+        if (cp != null && cp.activeVlanId() > 0) {
+            pills.add(new AppWindowFrame.StatusPill("VLAN " + cp.activeVlanId(), BeyondDesktopTokens.STATUS_ONLINE));
+        }
+        if (cp != null && cp.activeIpv4() != 0) {
+            pills.add(new AppWindowFrame.StatusPill(
+                    de.mts.beyondstorage.core.controlplane.Ipv4Cidr.format(cp.activeIpv4()),
+                    BeyondDesktopTokens.TEXT_SECONDARY));
+        }
         if (h.networkId() > 0L && !h.powered()) {
-            this.headerBadges.add(new CachedBadge(I18n.get("beyondstorage.ui.rack.badge_unpowered"), UiTokens.STATUS_CRIMSON));
+            String lbl = I18n.get("beyondstorage.ui.rack.badge_unpowered");
+            this.headerBadges.add(new CachedBadge(lbl, UiTokens.STATUS_CRIMSON));
+            pills.add(new AppWindowFrame.StatusPill(lbl, BeyondDesktopTokens.STATUS_ERROR));
         }
         if (h.portDeficit()) {
-            this.headerBadges.add(new CachedBadge(I18n.get("beyondstorage.ui.rack.badge_port_deficit"), UiTokens.STATUS_CRIMSON));
+            String lbl = I18n.get("beyondstorage.ui.rack.badge_port_deficit");
+            this.headerBadges.add(new CachedBadge(lbl, UiTokens.STATUS_CRIMSON));
+            pills.add(new AppWindowFrame.StatusPill(lbl, BeyondDesktopTokens.STATUS_ERROR));
         }
         if (h.hasThrottledRack()) {
-            this.headerBadges.add(new CachedBadge(I18n.get("beyondstorage.ui.rack.badge_throttled"), UiTokens.STATUS_CRIMSON));
+            String lbl = I18n.get("beyondstorage.ui.rack.badge_throttled");
+            this.headerBadges.add(new CachedBadge(lbl, UiTokens.STATUS_CRIMSON));
+            pills.add(new AppWindowFrame.StatusPill(lbl, BeyondDesktopTokens.STATUS_WARN));
         }
         if (h.ramOvercommitted()) {
-            this.headerBadges.add(new CachedBadge(I18n.get("beyondstorage.ui.terminal.badge_ram_overcommit"), UiTokens.STATUS_CRIMSON));
+            String lbl = I18n.get("beyondstorage.ui.terminal.badge_ram_overcommit");
+            this.headerBadges.add(new CachedBadge(lbl, UiTokens.STATUS_CRIMSON));
+            pills.add(new AppWindowFrame.StatusPill(lbl, BeyondDesktopTokens.STATUS_ERROR));
         }
         if (h.wireless() && h.apRangeChunks() > 0) {
             this.apSignalText = I18n.get("beyondstorage.ui.terminal.ap_signal",
@@ -1247,9 +1511,384 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             this.apSignalColor = ((long) h.apDistanceChunks() * 4L > (long) h.apRangeChunks() * 3L)
                     ? UiTokens.STATUS_AMBER
                     : UiTokens.STATUS_EMERALD;
+            pills.add(new AppWindowFrame.StatusPill(this.apSignalText, this.apSignalColor));
         } else {
             this.apSignalText = "";
         }
+        this.desktopFrame.setTitlePills(pills);
+        this.desktopFrame.setSidebarStatusDot(DesktopAppId.STORAGE,
+                h.networkId() > 0L && h.powered() ? BeyondDesktopTokens.STATUS_ONLINE : BeyondDesktopTokens.STATUS_ERROR);
+        this.desktopFrame.setSidebarStatusDot(DesktopAppId.NETWORK,
+                h.portDeficit() ? BeyondDesktopTokens.STATUS_ERROR : 0);
+        this.desktopFrame.setSidebarStatusDot(DesktopAppId.ROUTING, 0);
+        this.desktopFrame.setSidebarStatusDot(DesktopAppId.WIRELESS, 0);
+        this.desktopFrame.setSidebarStatusDot(DesktopAppId.COMPUTE,
+                h.ramOvercommitted() ? BeyondDesktopTokens.STATUS_ERROR : 0);
+        this.desktopFrame.setSidebarStatusDot(DesktopAppId.TELEMETRY,
+                h.hasThrottledRack() ? BeyondDesktopTokens.STATUS_WARN : 0);
+    }
+
+    public void applyControlPlaneDelta(ControlPlaneDeltaPayload payload) {
+        this.controlPlaneDelta = payload;
+        this.networkView.setData(BeyondOsControlPlaneBinder.toNetworkSnapshot(payload));
+        this.routingView.setSnapshot(BeyondOsControlPlaneBinder.toRoutingSnapshot(payload, this.lastRouteTrace));
+        this.wirelessView.setViewModel(BeyondOsControlPlaneBinder.toWirelessViewModel(payload));
+        this.volumesView.setSnapshot(BeyondOsControlPlaneBinder.toVolumesSnapshot(this.hsmDelta, payload));
+        this.telemetryView.setSnapshot(BeyondOsControlPlaneBinder.toTelemetrySnapshot(payload, this.topologyDelta));
+        refreshHeaderCache();
+    }
+
+    public void applyRouteTraceResult(RouteTraceResultPayload payload) {
+        this.lastRouteTrace = payload;
+        this.routingView.setTraceResult(BeyondOsControlPlaneBinder.toTraceResultView(payload));
+    }
+
+    private VolumesDesktopAppView.Listener createVolumesListener() {
+        return new VolumesDesktopAppView.Listener() {
+            @Override
+            public void onCreateVolume(String suggestedName) {
+                String name = (suggestedName == null || suggestedName.isBlank())
+                        ? ("Volume-" + (TerminalScreen.this.hsmDelta != null ? TerminalScreen.this.hsmDelta.volumes().size() : 1))
+                        : suggestedName.trim();
+                ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.createVolume(name));
+            }
+
+            @Override
+            public void onDeleteVolume(int volumeId) {
+                if (volumeId > 0) {
+                    ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.deleteVolume(volumeId));
+                }
+            }
+
+            @Override
+            public void onBulkAssignRole(long[] serverIds, VolumesDesktopAppView.RoleAssignment role) {
+                if (serverIds != null && serverIds.length > 0 && role != null) {
+                    ClientPacketDistributor.sendToServer(BulkAssignStorageTierPayload.setRole(serverIds, role.code()));
+                }
+            }
+
+            @Override
+            public void onBulkMoveToVolume(long[] serverIds, int targetVolumeId) {
+                if (serverIds != null && serverIds.length > 0) {
+                    ClientPacketDistributor.sendToServer(BulkAssignStorageTierPayload.setVolume(serverIds, targetVolumeId));
+                }
+            }
+
+            @Override
+            public void onToggleLocatorBeacon(long serverId) {
+                Identifier dim = currentClientDimensionId();
+                if (dim == null || TerminalScreen.this.hsmDelta == null) {
+                    return;
+                }
+                for (TerminalStorageTreeDeltaPayload.VolumeView v : TerminalScreen.this.hsmDelta.volumes()) {
+                    for (TerminalStorageTreeDeltaPayload.ServerNodeView s : v.servers()) {
+                        if (s.serverModuleId() == serverId) {
+                            Direction facing = Direction.from3DDataValue(s.rackFacing3D() & 7);
+                            String disp = de.mts.beyondstorage.neoforge.hsm.HsmTreeFilterAndSort.displayNameOf(s);
+                            ServerLocatorBeaconManager.getInstance().toggleServer(
+                                    s.rackPos(), facing, s.baseU(), s.heightU(), dim, disp);
+                            TerminalScreen.this.volumesView.setSnapshot(BeyondOsControlPlaneBinder.toVolumesSnapshot(
+                                    TerminalScreen.this.hsmDelta, TerminalScreen.this.controlPlaneDelta));
+                            return;
+                        }
+                    }
+                }
+            }
+
+            @Override
+            public void onUpdateWatermarks(
+                    int volumeId,
+                    float t0High,
+                    float t0Low,
+                    float t1High,
+                    float t1Low,
+                    int promotionHeatThreshold,
+                    int decayIntervalTicks
+            ) {
+                ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.updateVolumeConfig(
+                        volumeId, (byte) 0, Math.clamp(Math.round(t0High * 100.0f), 1, 100)));
+                ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.updateVolumeConfig(
+                        volumeId, (byte) 1, Math.clamp(Math.round(t0Low * 100.0f), 1, 100)));
+                ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.updateVolumeConfig(
+                        volumeId, (byte) 2, Math.clamp(Math.round(t1High * 100.0f), 1, 100)));
+                ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.updateVolumeConfig(
+                        volumeId, (byte) 3, Math.clamp(Math.round(t1Low * 100.0f), 1, 100)));
+                ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.updateVolumeConfig(
+                        volumeId, (byte) 4, Math.clamp(promotionHeatThreshold, 1, 65_535)));
+            }
+
+            @Override
+            public void onAddPolicy(int volumeId, String target, boolean isTag, VolumesDesktopAppView.PolicyMode mode) {
+                if (target != null && !target.isBlank() && mode != null) {
+                    ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.upsertPolicy(
+                            volumeId, isTag, target.trim(), mode.code()));
+                }
+            }
+
+            @Override
+            public void onDeletePolicy(int volumeId, long policyId, String target, boolean isTag) {
+                if (target != null && !target.isBlank()) {
+                    ClientPacketDistributor.sendToServer(TerminalHsmActionPayload.removePolicy(
+                            volumeId, isTag, target.trim()));
+                }
+            }
+        };
+    }
+
+    private NetworkDesktopAppView.Listener createNetworkListener() {
+        return new NetworkDesktopAppView.Listener() {
+            @Override
+            public void onPatchPorts(long srcNodeId, int srcPort, long dstNodeId, int dstPort) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.patchPorts(
+                        srcNodeId, srcPort, dstNodeId, dstPort, "cat_6a_10g", 10_000L));
+            }
+
+            @Override
+            public void onUnpatchLink(long linkId) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.unpatchLink(linkId));
+            }
+
+            @Override
+            public void onUnpatchPort(long nodeId, int portIndex) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.unpatchPort(nodeId, portIndex));
+            }
+
+            @Override
+            public void onAutoPatchColumn(long selectedNodeId) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.autoPatchRackColumn(0));
+            }
+
+            @Override
+            public void onUpdateSwitchPort(NetworkDesktopAppView.PortUpdateRequest update) {
+                List<Integer> allowed = new ArrayList<>();
+                if (!update.allowAllVlans()) {
+                    for (int v : update.allowedVlans()) {
+                        allowed.add(v);
+                    }
+                }
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.setSwitchPortConfig(
+                        update.deviceNodeId(),
+                        update.portIndex(),
+                        update.adminUp(),
+                        update.mode() == NetworkDesktopAppView.PortMode.TRUNK,
+                        update.accessOrNativeVlan(),
+                        update.lagGroup(),
+                        update.poeEnabled(),
+                        allowed));
+            }
+
+            @Override
+            public void onSetStaticIp(NetworkDesktopAppView.StaticIpRequest request) {
+                int ip = BeyondOsControlPlaneBinder.parseIpv4OrZero(request.ipAddress());
+                int gw = BeyondOsControlPlaneBinder.parseIpv4OrZero(request.gateway());
+                if (ip != 0) {
+                    ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.setDeviceStaticIp(
+                            request.deviceNodeId(), ip, request.prefixLength(), gw));
+                }
+            }
+
+            @Override
+            public void onClearStaticIp(long deviceNodeId) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.clearDeviceStaticIp(deviceNodeId));
+            }
+        };
+    }
+
+    private RoutingDesktopAppView.Listener createRoutingListener() {
+        return new RoutingDesktopAppView.Listener() {
+            @Override
+            public void onUpsertSubnet(
+                    long routerNodeId,
+                    int subnetId,
+                    String name,
+                    int vlanId,
+                    String cidr,
+                    String gateway,
+                    boolean dhcpEnabled,
+                    String dhcpRange
+            ) {
+                int[] parsedCidr = BeyondOsControlPlaneBinder.parseCidr(cidr);
+                if (parsedCidr == null) {
+                    return;
+                }
+                int gw = BeyondOsControlPlaneBinder.parseIpv4OrZero(gateway);
+                int[] range = BeyondOsControlPlaneBinder.parseDhcpRange(dhcpRange);
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.upsertSubnet(
+                        subnetId, name, vlanId, parsedCidr[0], parsedCidr[1], gw, dhcpEnabled, range[0], range[1]));
+            }
+
+            @Override
+            public void onDeleteSubnet(long routerNodeId, int subnetId) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.deleteSubnet(subnetId));
+            }
+
+            @Override
+            public void onBindRouterInterface(long routerNodeId, int portIndex, int subnetId, int vlanId) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.bindRouterInterface(
+                        routerNodeId, portIndex, vlanId, subnetId, false));
+            }
+
+            @Override
+            public void onUpsertStaticRoute(
+                    long routerNodeId,
+                    int routeId,
+                    String dstCidr,
+                    String nextHop,
+                    int metric,
+                    boolean enabled
+            ) {
+                int[] parsedCidr = BeyondOsControlPlaneBinder.parseCidr(dstCidr);
+                int nh = BeyondOsControlPlaneBinder.parseIpv4OrZero(nextHop);
+                if (parsedCidr == null || nh == 0) {
+                    return;
+                }
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.upsertStaticRoute(
+                        routeId, routerNodeId, parsedCidr[0], parsedCidr[1], nh, metric, enabled));
+            }
+
+            @Override
+            public void onDeleteStaticRoute(long routerNodeId, int routeId) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.deleteStaticRoute(routeId));
+            }
+
+            @Override
+            public void onToggleStaticRoute(long routerNodeId, int routeId, boolean enabled) {
+                if (TerminalScreen.this.controlPlaneDelta == null) {
+                    return;
+                }
+                for (ControlPlaneDeltaPayload.StaticRouteDto r : TerminalScreen.this.controlPlaneDelta.staticRoutes()) {
+                    if (r.routeId() == routeId) {
+                        ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.upsertStaticRoute(
+                                r.routeId(), r.routerNodeId(), r.destinationNetworkIpv4(),
+                                r.prefixLength(), r.nextHopIpv4(), r.metric(), enabled));
+                        return;
+                    }
+                }
+            }
+
+            @Override
+            public void onUpsertAclRule(
+                    long routerNodeId,
+                    int ruleId,
+                    int priority,
+                    boolean enabled,
+                    int srcVlanId,
+                    int dstVlanId,
+                    int permissionMask,
+                    String filterMode,
+                    List<String> filters,
+                    long bwCapMbps
+            ) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.upsertAclRule(
+                        routerNodeId, ruleId, priority, enabled, srcVlanId, dstVlanId,
+                        permissionMask, BeyondOsControlPlaneBinder.filterModeCodeFromName(filterMode),
+                        filters, bwCapMbps));
+            }
+
+            @Override
+            public void onDeleteAclRule(long routerNodeId, int ruleId) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.deleteAclRule(routerNodeId, ruleId));
+            }
+
+            @Override
+            public void onReorderAclRule(long routerNodeId, int ruleId, boolean moveUp) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.reorderAclRule(routerNodeId, ruleId, moveUp));
+            }
+
+            @Override
+            public void onToggleAclRuleEnabled(long routerNodeId, int ruleId, boolean enabled) {
+                if (TerminalScreen.this.controlPlaneDelta == null) {
+                    return;
+                }
+                for (ControlPlaneDeltaPayload.AclRuleEntry a : TerminalScreen.this.controlPlaneDelta.aclRules()) {
+                    if (a.routerNodeId() == routerNodeId && a.ruleId() == ruleId) {
+                        ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.upsertAclRule(
+                                a.routerNodeId(), a.ruleId(), a.priority(), enabled,
+                                a.sourceVlanId(), a.targetVlanId(), a.permissionMask(),
+                                a.filterModeCode(), a.itemFilterIds(), a.bandwidthCapMbps()));
+                        return;
+                    }
+                }
+            }
+
+            @Override
+            public void onSetPowerBridge(long routerNodeId, boolean enabled, int srcVlanId, int dstVlanId, long maxFePerTick) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.setPowerBridge(
+                        routerNodeId, enabled, srcVlanId, dstVlanId, maxFePerTick));
+            }
+
+            @Override
+            public void onRunRouteTrace(long srcDeviceNodeId, long dstDeviceNodeId, String operation, String itemId) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.requestRouteTrace(
+                        srcDeviceNodeId,
+                        dstDeviceNodeId,
+                        BeyondOsControlPlaneBinder.permissionBitForOperation(operation),
+                        0,
+                        itemId == null ? "" : itemId.trim()));
+            }
+        };
+    }
+
+    private WirelessDesktopAppView.Listener createWirelessListener() {
+        return new WirelessDesktopAppView.Listener() {
+            @Override
+            public void onToggleDimRelay(long apDeviceNodeId, boolean enabled) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.toggleApDimRelay(apDeviceNodeId, enabled));
+            }
+
+            @Override
+            public void onSaveSsid(long apDeviceNodeId, WirelessDesktopAppView.SsidEntry ssid) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.upsertSsid(
+                        ssid.ssidId(), apDeviceNodeId, ssid.ssidName(), ssid.vlanId(),
+                        ssid.maxBandwidthMbps(), ssid.passcodeOptional(), ssid.enabled()));
+            }
+
+            @Override
+            public void onDeleteSsid(long apDeviceNodeId, int ssidId) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.deleteSsid(ssidId));
+            }
+
+            @Override
+            public void onToggleSsidEnabled(long apDeviceNodeId, int ssidId, boolean enabled) {
+                if (TerminalScreen.this.controlPlaneDelta == null) {
+                    return;
+                }
+                for (ControlPlaneDeltaPayload.SsidEntry s : TerminalScreen.this.controlPlaneDelta.ssids()) {
+                    if (s.ssidId() == ssidId) {
+                        ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.upsertSsid(
+                                s.ssidId(), s.apDeviceNodeId(), s.ssidName(), s.vlanId(),
+                                s.maxBandwidthMbps(), "", enabled));
+                        return;
+                    }
+                }
+            }
+
+            @Override
+            public void onScanNearbyWifi() {
+                ClientPacketDistributor.sendToServer(
+                        ControlPlaneActionPayload.scanNearbySsids(TerminalScreen.this.pendingWirelessPasscode));
+            }
+
+            @Override
+            public void onConnectWifi(long apDeviceNodeId, int ssidId, String ssidName, String passcode) {
+                TerminalScreen.this.pendingWirelessPasscode = (passcode == null) ? "" : passcode;
+                String clientName = (TerminalScreen.this.minecraft != null && TerminalScreen.this.minecraft.player != null)
+                        ? TerminalScreen.this.minecraft.player.getName().getString()
+                        : "wireless_terminal";
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.connectWirelessClient(
+                        ssidId, TerminalScreen.this.pendingWirelessPasscode, clientName));
+            }
+
+            @Override
+            public void onDisconnectTerminal() {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.disconnectWirelessClient(0L));
+            }
+
+            @Override
+            public void onDisconnectClient(long clientSessionId, long apDeviceNodeId) {
+                ClientPacketDistributor.sendToServer(ControlPlaneActionPayload.disconnectWirelessClient(clientSessionId));
+            }
+        };
     }
 
     public void applyStorageDelta(TerminalStorageDeltaPayload payload) {
@@ -1492,6 +2131,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     public void applyTopologyDelta(TerminalTopologyDeltaPayload payload) {
         this.topologyDelta = payload;
         applyHeader(payload.header());
+        this.telemetryView.setSnapshot(BeyondOsControlPlaneBinder.toTelemetrySnapshot(this.controlPlaneDelta, payload));
 
         this.topoPortsVal = UiNumberFormatter.formatCompact(payload.portsUsed())
                 + " / " + UiNumberFormatter.formatCompact(payload.portsProvided());
@@ -1904,7 +2544,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
 
     @Override
     protected void extractSlots(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-        if (this.menu.getActiveTab() != TerminalMenu.TAB_STORAGE) {
+        if (this.activeApp != DesktopAppId.STORAGE) {
             return;
         }
         int effectiveMx = this.modalOpen ? -1000 : mouseX;
@@ -1913,43 +2553,39 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     }
 
     @Override
+    protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top) {
+        if (this.desktopFrame.hitTestWindow(mouseX, mouseY)) {
+            return false;
+        }
+        return true;
+    }
+
+    @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-        super.extractBackground(g, mouseX, mouseY, partialTick);
+        // Pure BeyondOS dark desktop backdrop + chamfered AppWindowFrame (zero Vanilla stone chrome).
+        AppWindowFrame.drawBackdrop(g, this.width, this.height);
+        this.desktopFrame.render(g, this.font, this.viewportLayout, mouseX, mouseY);
+
         int x = this.leftPos;
         int y = this.topPos;
-
-        SharpPanel.drawDeepWindow(g, x, y, this.imageWidth, this.imageHeight);
-
-        // Header bar (20 px)
-        g.fill(x + 1, y + 1, x + this.imageWidth - 1, y + UiTokens.HEADER_HEIGHT, UiTokens.PANEL_SURFACE);
-        g.horizontalLine(x + 1, x + this.imageWidth - 2, y + UiTokens.HEADER_HEIGHT - 1, UiTokens.BORDER_LINE);
-        g.text(this.font, this.headerTitle, x + 6, y + 6, UiTokens.TEXT_PRIMARY, false);
-        g.text(this.font, this.headerNetText, x + 6 + this.font.width(this.headerTitle), y + 6, this.headerNetColor, false);
-
-        int rightEdge = x + this.imageWidth - 6;
-        if (!this.apSignalText.isEmpty()) {
-            rightEdge = StatusBadge.drawRight(g, this.font, rightEdge, y + 4, this.apSignalText, this.apSignalColor);
-        }
-        for (CachedBadge b : this.headerBadges) {
-            rightEdge = StatusBadge.drawRight(g, this.font, rightEdge, y + 4, b.text, b.color);
-        }
-
-        switch (this.menu.getActiveTab()) {
-            case TerminalMenu.TAB_STORAGE -> drawStorageTab(g, x, y, mouseX, mouseY);
-            case TerminalMenu.TAB_COMPUTE_JOBS -> drawComputeTab(g, x, y, mouseX, mouseY);
-            case TerminalMenu.TAB_TOPOLOGY -> drawTopologyTab(g, x, y, mouseX, mouseY);
-            case TerminalMenu.TAB_RECIPES_KERNELS -> drawRecipesTab(g, x, y, mouseX, mouseY);
-            case TerminalMenu.TAB_STORAGE_TREE -> drawStorageTreeTab(g, x, y, mouseX, mouseY);
-            default -> {
-            }
+        switch (this.activeApp) {
+            case STORAGE -> drawStorageTab(g, x, y, mouseX, mouseY);
+            case COMPUTE -> drawComputeTab(g, x, y, mouseX, mouseY);
+            case VOLUMES -> this.volumesView.render(g, this.font, mouseX, mouseY, partialTick);
+            case NETWORK -> this.networkView.render(g, this.font, mouseX, mouseY, partialTick);
+            case ROUTING -> this.routingView.render(g, this.font, mouseX, mouseY, partialTick);
+            case WIRELESS -> this.wirelessView.render(g, this.font, mouseX, mouseY, partialTick);
+            case TELEMETRY -> this.telemetryView.render(g, this.font, mouseX, mouseY);
         }
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(g, mouseX, mouseY, partialTick);
-        if (this.menu.getActiveTab() == TerminalMenu.TAB_STORAGE) {
+        if (this.activeApp == DesktopAppId.STORAGE) {
             drawStorageToolbarIcons(g);
+        } else if (this.activeApp == DesktopAppId.NETWORK && !this.modalOpen) {
+            this.networkView.renderTooltips(g, this.font, mouseX, mouseY);
         }
         if (this.modalOpen) {
             g.nextStratum();
@@ -2643,7 +3279,57 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
         if (this.modalOpen) {
             return;
         }
-        int tab = this.menu.getActiveTab();
+        if (this.activeApp == DesktopAppId.STORAGE) {
+            if (this.stgTypeBtn != null && this.stgTypeBtn.visible && this.stgTypeBtn.isHovered()) {
+                g.setComponentTooltipForNextFrame(this.font, this.stgTypeTooltip, mouseX, mouseY);
+                return;
+            }
+            if (this.stgSortBtn != null && this.stgSortBtn.visible && this.stgSortBtn.isHovered()) {
+                g.setComponentTooltipForNextFrame(this.font, this.stgSortTooltip, mouseX, mouseY);
+                return;
+            }
+            if (this.stgViewBtn != null && this.stgViewBtn.visible && this.stgViewBtn.isHovered()) {
+                g.setComponentTooltipForNextFrame(this.font, this.stgViewTooltip, mouseX, mouseY);
+                return;
+            }
+            if (this.craftClearBtn != null && this.craftClearBtn.visible && this.craftClearBtn.isHovered()) {
+                g.setComponentTooltipForNextFrame(this.font, this.craftClearTooltip, mouseX, mouseY);
+                return;
+            }
+            if (this.craftRefillBtn != null && this.craftRefillBtn.visible && this.craftRefillBtn.isHovered()) {
+                g.setComponentTooltipForNextFrame(this.font,
+                        this.menu.isAutoRefillEnabled() ? this.craftRefillOnTooltip : this.craftRefillOffTooltip,
+                        mouseX, mouseY);
+                return;
+            }
+            int idx = hoveredStorageCell(mouseX, mouseY);
+            if (idx >= 0 && idx < this.filteredStorageItems.size()) {
+                g.setComponentTooltipForNextFrame(this.font, this.filteredStorageItems.get(idx).tooltip, mouseX, mouseY);
+                return;
+            }
+            super.extractTooltip(g, mouseX, mouseY);
+            return;
+        }
+        if (this.activeApp == DesktopAppId.COMPUTE) {
+            if (!this.ramTooltip.isEmpty()
+                    && mouseX >= this.leftPos + RAM_CARD_X && mouseX < this.leftPos + RAM_CARD_X + CARD_W
+                    && mouseY >= this.topPos + COMP_CARD_Y && mouseY < this.topPos + COMP_CARD_Y + COMP_CARD_H) {
+                g.setComponentTooltipForNextFrame(this.font, this.ramTooltip, mouseX, mouseY);
+                return;
+            }
+            int pIdx = hoveredPinnedRow(mouseX, mouseY);
+            if (pIdx >= 0 && pIdx < this.cachedPinnedPlans.size()) {
+                List<Component> staleTip = this.cachedPinnedPlans.get(pIdx).staleTooltip;
+                if (!staleTip.isEmpty()) {
+                    g.setComponentTooltipForNextFrame(this.font, staleTip, mouseX, mouseY);
+                    return;
+                }
+            }
+        }
+    }
+
+    private void unusedLegacyTooltipTail(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        int tab = -1;
         if (tab == TerminalMenu.TAB_STORAGE) {
             if (this.stgTypeBtn != null && this.stgTypeBtn.visible && this.stgTypeBtn.isHovered()) {
                 g.setComponentTooltipForNextFrame(this.font, this.stgTypeTooltip, mouseX, mouseY);
@@ -2733,7 +3419,50 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             return handleModalClick(event, doubleClick);
         }
 
-        int tab = this.menu.getActiveTab();
+        if (event.button() == 0) {
+            DesktopAppId clickedApp = this.desktopFrame.hitTestSidebar(event.x(), event.y());
+            if (clickedApp != null) {
+                selectApp(clickedApp);
+                return true;
+            }
+        }
+
+        switch (this.activeApp) {
+            case VOLUMES -> {
+                if (this.volumesView.mouseClicked(event, doubleClick)) {
+                    return true;
+                }
+                return super.mouseClicked(event, doubleClick);
+            }
+            case NETWORK -> {
+                if (this.networkView.mouseClicked(event, doubleClick)) {
+                    return true;
+                }
+                return super.mouseClicked(event, doubleClick);
+            }
+            case ROUTING -> {
+                if (this.routingView.mouseClicked(event, doubleClick)) {
+                    return true;
+                }
+                return super.mouseClicked(event, doubleClick);
+            }
+            case WIRELESS -> {
+                if (this.wirelessView.mouseClicked(event, doubleClick)) {
+                    return true;
+                }
+                return super.mouseClicked(event, doubleClick);
+            }
+            case TELEMETRY -> {
+                if (this.telemetryView.mouseClicked(event, doubleClick)) {
+                    return true;
+                }
+                return super.mouseClicked(event, doubleClick);
+            }
+            default -> {
+            }
+        }
+
+        int tab = (this.activeApp == DesktopAppId.COMPUTE) ? TerminalMenu.TAB_COMPUTE_JOBS : TerminalMenu.TAB_STORAGE;
         if (tab == TerminalMenu.TAB_STORAGE) {
             // Left mini JOBS panel click -> jump to Tab 1 (COMPUTE & JOBS)
             int lx = this.leftPos + STG_STATS_X;
@@ -2938,6 +3667,42 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     }
 
     @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (!this.modalOpen) {
+            boolean handled = switch (this.activeApp) {
+                case VOLUMES -> this.volumesView.mouseDragged(event, dragX, dragY);
+                case NETWORK -> this.networkView.mouseDragged(event, dragX, dragY);
+                case ROUTING -> this.routingView.mouseDragged(event, dragX, dragY);
+                case WIRELESS -> this.wirelessView.mouseDragged(event, dragX, dragY);
+                case TELEMETRY -> this.telemetryView.mouseDragged(event, dragX, dragY);
+                default -> false;
+            };
+            if (handled) {
+                return true;
+            }
+        }
+        return super.mouseDragged(event, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (!this.modalOpen) {
+            boolean handled = switch (this.activeApp) {
+                case VOLUMES -> this.volumesView.mouseReleased(event);
+                case NETWORK -> this.networkView.mouseReleased(event);
+                case ROUTING -> this.routingView.mouseReleased(event);
+                case WIRELESS -> this.wirelessView.mouseReleased(event);
+                case TELEMETRY -> this.telemetryView.mouseReleased(event);
+                default -> false;
+            };
+            if (handled) {
+                return true;
+            }
+        }
+        return super.mouseReleased(event);
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         int delta = (scrollY > 0) ? -1 : 1;
         if (this.modalOpen) {
@@ -2945,47 +3710,47 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             this.modalMatScroll = Math.clamp(this.modalMatScroll + delta, 0, max);
             return true;
         }
-        int tab = this.menu.getActiveTab();
-        if (tab == TerminalMenu.TAB_STORAGE) {
-            int max = Math.max(0, (this.filteredStorageItems.size() + GRID_COLS - 1) / GRID_COLS - GRID_ROWS);
-            this.storageScrollRow = Math.clamp(this.storageScrollRow + delta, 0, max);
-            return true;
-        }
-        if (tab == TerminalMenu.TAB_COMPUTE_JOBS) {
-            if (mouseY < this.topPos + RECENT_PANEL_Y) {
-                this.jobsScroll = Math.clamp(this.jobsScroll + delta, 0, Math.max(0, this.cachedActiveJobs.size() - JOBS_VISIBLE));
-            } else if (mouseY < this.topPos + PINS_PANEL_Y) {
-                this.recentJobsScroll = Math.clamp(this.recentJobsScroll + delta, 0, Math.max(0, this.cachedCompletedJobs.size() - RECENT_VISIBLE));
-            } else {
-                this.pinsScroll = Math.clamp(this.pinsScroll + delta, 0, Math.max(0, this.cachedPinnedPlans.size() - PINS_VISIBLE));
-            }
-            return true;
-        }
-        if (tab == TerminalMenu.TAB_TOPOLOGY) {
-            if (mouseX < this.leftPos + SUBNETS_PANEL_X) {
-                if (this.topoDiagMode == TOPO_MODE_RACKS) {
-                    this.racksScroll = Math.clamp(this.racksScroll + delta, 0, Math.max(0, this.cachedRacks.size() - RACKS_VISIBLE));
-                } else {
-                    this.serversScroll = Math.clamp(this.serversScroll + delta, 0, Math.max(0, this.cachedServers.size() - SERVERS_VISIBLE));
+        switch (this.activeApp) {
+            case VOLUMES -> {
+                if (this.volumesView.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+                    return true;
                 }
-            } else {
-                this.subnetsScroll = Math.clamp(this.subnetsScroll + delta, 0, Math.max(0, this.cachedSubnets.size() - SUBNETS_VISIBLE));
             }
-            return true;
-        }
-        if (tab == TerminalMenu.TAB_RECIPES_KERNELS) {
-            this.recipesScroll = Math.clamp(this.recipesScroll + delta, 0, Math.max(0, this.filteredRecipes.size() - REC_VISIBLE));
-            return true;
-        }
-        if (tab == TerminalMenu.TAB_STORAGE_TREE) {
-            if (mouseX < this.leftPos + HSM_INSP_X) {
-                int max = Math.max(0, this.hsmTreeRows.size() - HSM_TREE_VISIBLE);
-                this.hsmTreeScroll = Math.clamp(this.hsmTreeScroll + delta, 0, max);
-            } else if (this.hsmInspectorMode == HSM_INSP_POLICIES) {
-                int max = Math.max(0, this.hsmPolicyRows.size() - HSM_POL_VISIBLE);
-                this.hsmPolicyScroll = Math.clamp(this.hsmPolicyScroll + delta, 0, max);
+            case NETWORK -> {
+                if (this.networkView.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+                    return true;
+                }
             }
-            return true;
+            case ROUTING -> {
+                if (this.routingView.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+                    return true;
+                }
+            }
+            case WIRELESS -> {
+                if (this.wirelessView.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+                    return true;
+                }
+            }
+            case TELEMETRY -> {
+                if (this.telemetryView.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+                    return true;
+                }
+            }
+            case STORAGE -> {
+                int max = Math.max(0, (this.filteredStorageItems.size() + GRID_COLS - 1) / GRID_COLS - GRID_ROWS);
+                this.storageScrollRow = Math.clamp(this.storageScrollRow + delta, 0, max);
+                return true;
+            }
+            case COMPUTE -> {
+                if (mouseY < this.topPos + RECENT_PANEL_Y) {
+                    this.jobsScroll = Math.clamp(this.jobsScroll + delta, 0, Math.max(0, this.cachedActiveJobs.size() - JOBS_VISIBLE));
+                } else if (mouseY < this.topPos + PINS_PANEL_Y) {
+                    this.recentJobsScroll = Math.clamp(this.recentJobsScroll + delta, 0, Math.max(0, this.cachedCompletedJobs.size() - RECENT_VISIBLE));
+                } else {
+                    this.pinsScroll = Math.clamp(this.pinsScroll + delta, 0, Math.max(0, this.cachedPinnedPlans.size() - PINS_VISIBLE));
+                }
+                return true;
+            }
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
@@ -3009,40 +3774,69 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             return true;
         }
 
-        int tab = this.menu.getActiveTab();
-        EditBox activeSearch = null;
-        if (tab == TerminalMenu.TAB_STORAGE && this.storageSearchBox != null && this.storageSearchBox.isFocused()) {
-            activeSearch = this.storageSearchBox;
-        } else if (tab == TerminalMenu.TAB_RECIPES_KERNELS && this.recipeSearchBox != null && this.recipeSearchBox.isFocused()) {
-            activeSearch = this.recipeSearchBox;
-        } else if (tab == TerminalMenu.TAB_STORAGE_TREE && this.hsmSearchBox != null && this.hsmSearchBox.isFocused()) {
-            activeSearch = this.hsmSearchBox;
-        } else if (tab == TerminalMenu.TAB_STORAGE_TREE && this.hsmPolicyInputBox != null && this.hsmPolicyInputBox.isFocused()) {
-            if (event.isConfirmation()) {
-                onHsmPolicyAddClicked();
-                return true;
+        // Delegate keyboard input directly to focused desktop app EditBoxes (blocks E from closing screen).
+        switch (this.activeApp) {
+            case VOLUMES -> {
+                if (this.volumesView.hasFocusedTextInput()) {
+                    if (event.isEscape()) {
+                        this.volumesView.clearTextFocus();
+                        return true;
+                    }
+                    this.volumesView.keyPressed(event);
+                    return true;
+                }
             }
-            activeSearch = this.hsmPolicyInputBox;
-        }
-        if (activeSearch != null) {
-            if (event.isEscape()) {
-                activeSearch.setFocused(false);
-                this.setFocused(null);
-                return true;
+            case NETWORK -> {
+                if (this.networkView.isTextInputFocused()) {
+                    this.networkView.keyPressed(event);
+                    return true;
+                }
             }
-            if (activeSearch.keyPressed(event) || activeSearch.canConsumeInput()) {
-                return true;
+            case ROUTING -> {
+                if (this.routingView.hasFocusedEditBox()) {
+                    if (event.isEscape()) {
+                        this.routingView.clearEditBoxFocus();
+                        return true;
+                    }
+                    this.routingView.keyPressed(event);
+                    return true;
+                }
+            }
+            case WIRELESS -> {
+                if (this.wirelessView.hasFocusedInput()) {
+                    if (event.isEscape()) {
+                        this.wirelessView.clearFocus();
+                        return true;
+                    }
+                    this.wirelessView.keyPressed(event);
+                    return true;
+                }
+            }
+            case STORAGE -> {
+                if (this.storageSearchBox != null && this.storageSearchBox.isFocused()) {
+                    if (event.isEscape()) {
+                        this.storageSearchBox.setFocused(false);
+                        this.setFocused(null);
+                        return true;
+                    }
+                    if (this.storageSearchBox.keyPressed(event) || this.storageSearchBox.canConsumeInput()) {
+                        return true;
+                    }
+                }
+            }
+            default -> {
             }
         }
 
         if (event.isCycleFocus()) {
-            int step = event.hasShiftDown() ? (TerminalMenu.TAB_COUNT - 1) : 1;
-            selectTab((this.menu.getActiveTab() + step) % TerminalMenu.TAB_COUNT);
+            int count = DesktopAppId.count();
+            int step = event.hasShiftDown() ? (count - 1) : 1;
+            selectApp(DesktopAppId.fromOrdinal((this.activeApp.ordinal() + step) % count));
             return true;
         }
         int digit = event.getDigit();
-        if (digit >= 1 && digit <= TerminalMenu.TAB_COUNT) {
-            selectTab(digit - 1);
+        if (digit >= 1 && digit <= DesktopAppId.count()) {
+            selectApp(DesktopAppId.fromOrdinal(digit - 1));
             return true;
         }
         return super.keyPressed(event);
@@ -3056,12 +3850,28 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
             }
             return true;
         }
-        if (this.menu.getActiveTab() == TerminalMenu.TAB_STORAGE_TREE) {
-            if (this.hsmSearchBox != null && this.hsmSearchBox.isFocused()) {
-                return this.hsmSearchBox.charTyped(event);
+        switch (this.activeApp) {
+            case VOLUMES -> {
+                if (this.volumesView.charTyped(event)) {
+                    return true;
+                }
             }
-            if (this.hsmPolicyInputBox != null && this.hsmPolicyInputBox.isFocused()) {
-                return this.hsmPolicyInputBox.charTyped(event);
+            case NETWORK -> {
+                if (this.networkView.charTyped(event)) {
+                    return true;
+                }
+            }
+            case ROUTING -> {
+                if (this.routingView.charTyped(event)) {
+                    return true;
+                }
+            }
+            case WIRELESS -> {
+                if (this.wirelessView.charTyped(event)) {
+                    return true;
+                }
+            }
+            default -> {
             }
         }
         return super.charTyped(event);
@@ -3395,6 +4205,7 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     public void applyStorageTreeDelta(TerminalStorageTreeDeltaPayload payload) {
         this.hsmDelta = payload;
         applyHeader(payload.header());
+        this.volumesView.setSnapshot(BeyondOsControlPlaneBinder.toVolumesSnapshot(payload, this.controlPlaneDelta));
         rebuildHsmCache();
         refreshWidgetVisibility();
     }

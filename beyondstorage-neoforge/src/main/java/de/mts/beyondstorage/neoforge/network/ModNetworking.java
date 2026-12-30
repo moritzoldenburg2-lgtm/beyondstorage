@@ -78,5 +78,27 @@ public final class ModNetworking {
                 de.mts.beyondstorage.neoforge.network.terminal.BulkAssignStorageTierPayload.STREAM_CODEC,
                 de.mts.beyondstorage.neoforge.network.terminal.BulkAssignStorageTierPayload::handleOnServer
         );
+        registrar.playToClient(
+                de.mts.beyondstorage.neoforge.network.controlplane.ControlPlaneDeltaPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.controlplane.ControlPlaneDeltaPayload.STREAM_CODEC
+        );
+        registrar.playToServer(
+                de.mts.beyondstorage.neoforge.network.controlplane.ControlPlaneActionPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.controlplane.ControlPlaneActionPayload.STREAM_CODEC,
+                de.mts.beyondstorage.neoforge.network.controlplane.ControlPlaneActionPayload::handleOnServer
+        );
+        registrar.playToClient(
+                de.mts.beyondstorage.neoforge.network.controlplane.RouteTraceResultPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.controlplane.RouteTraceResultPayload.STREAM_CODEC
+        );
+        registrar.playToClient(
+                de.mts.beyondstorage.neoforge.network.controlplane.PatchToolPopupOpenPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.controlplane.PatchToolPopupOpenPayload.STREAM_CODEC
+        );
+        registrar.playToServer(
+                de.mts.beyondstorage.neoforge.network.controlplane.PatchToolActionPayload.TYPE,
+                de.mts.beyondstorage.neoforge.network.controlplane.PatchToolActionPayload.STREAM_CODEC,
+                de.mts.beyondstorage.neoforge.network.controlplane.PatchToolActionPayload::handleOnServer
+        );
     }
 }

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "C": "beyondstorage:copper_trace",
+    "G": "minecraft:glass_pane",
+    "I": "minecraft:iron_ingot",
+    "K": "beyondstorage:cat_6a_10g",
+    "P": "beyondstorage:ap_transceiver_t2",
+    "T": "beyondstorage:network_tablet"
+  },
+  "pattern": [
+    "GCG",
+    "KTK",
+    "IPI"
+  ],
+  "result": {
+    "id": "beyondstorage:wireless_network_terminal"
+  }
+}

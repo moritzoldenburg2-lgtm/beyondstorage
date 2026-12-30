@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "G": "beyondstorage:graphite_heatspreader",
+    "I": "minecraft:iron_ingot",
+    "K": "beyondstorage:cat_6a_10g",
+    "O": "beyondstorage:optic_bus",
+    "S": "beyondstorage:ceramic_substrate",
+    "T": "beyondstorage:ap_transceiver_t4"
+  },
+  "pattern": [
+    "SGS",
+    "ITI",
+    "OKO"
+  ],
+  "result": {
+    "id": "beyondstorage:ap_enterprise_25g"
+  }
+}

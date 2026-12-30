@@ -50,7 +50,8 @@ class DataGenAuditTest {
     private static final Path GENERATED_ROOT = Path.of("src/generated/resources");
 
     private static final List<String> GAMEPLAY_BLOCKS = List.of(
-            "server_rack", "toploader_drawer", "cooling_tower", "active_cooling_tower", "network_cable", "cable_tray", "standalone_cable", "machine_gate", "terminal", "access_point",
+            "server_rack", "toploader_drawer", "cooling_tower", "active_cooling_tower", "network_cable", "cable_tray", "standalone_cable", "machine_gate", "terminal",
+            "access_point", "ap_wifi6_1g", "ap_wifi7_10g", "ap_enterprise_25g",
             "server_bench", "research_bay", "wafer_press", "condensate_extractor",
             "silica_matrix", "silicon_stalactite", "condensate_basin", "silicate_ore", "deepslate_silicate_ore",
             "creative_item_pool", "creative_item_drain"
@@ -978,10 +979,10 @@ class DataGenAuditTest {
         }
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/neoforge/biome_modifier/add_silicate_ores.json")));
 
-        // 3. Blockstates (21 gameplay + 3 fluid blocks = 24) and client item defs (738)
+        // 3. Blockstates (24 gameplay + 3 fluid blocks = 27) and client item defs (743)
         Path blockstatesDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
         List<Path> blockstates = listJsonFiles(blockstatesDir);
-        assertEquals(24, blockstates.size(), "Expected 24 blockstates (21 gameplay + 3 fluid blocks)");
+        assertEquals(27, blockstates.size(), "Expected 27 blockstates (24 gameplay + 3 fluid blocks)");
         for (String block : GAMEPLAY_BLOCKS) {
             assertTrue(Files.isRegularFile(blockstatesDir.resolve(block + ".json")), "Missing blockstate: " + block);
         }
@@ -996,7 +997,7 @@ class DataGenAuditTest {
 
         Path itemsDir = GENERATED_ROOT.resolve("assets/beyondstorage/items");
         List<Path> itemDefs = listJsonFiles(itemsDir);
-        assertEquals(738, itemDefs.size(), "Expected 738 client item definitions (220 legacy + 518 catalog SKUs)");
+        assertEquals(743, itemDefs.size(), "Expected 743 client item definitions (220 legacy + 518 catalog SKUs + 5 Phase 6 items)");
         assertFalse(Files.exists(itemsDir.resolve("toploader_drawer.json")),
                 "Technical proxy block toploader_drawer must NOT have a client item definition");
         assertFalse(Files.exists(itemsDir.resolve("standalone_cable.json")),
@@ -1099,7 +1100,13 @@ class DataGenAuditTest {
                 "block/cable_power_cable_230v.png",
                 "block/cable_power_cable_48v_dc.png",
                 "block/machine_gate_plate.png",
-                "block/access_point_side.png"
+                "block/access_point_side.png",
+                "block/ap_wifi6_1g_top.png",
+                "block/ap_wifi7_10g_top.png",
+                "block/ap_enterprise_25g_top.png",
+                "block/ap_enterprise_bottom.png",
+                "item/network_patch_tool.png",
+                "item/wireless_network_terminal.png"
         )) {
             Path png = texturesRoot.resolve(requiredTex);
             assertTrue(Files.isRegularFile(png), "Missing required 16x16 texture: " + requiredTex);
@@ -1208,6 +1215,10 @@ class DataGenAuditTest {
                 "creative_item_pool must be listed in beyondstorage:network_nodes block tag");
         assertTrue(networkNodesTag.contains("beyondstorage:creative_item_drain"),
                 "creative_item_drain must be listed in beyondstorage:network_nodes block tag");
+        for (String apBlock : List.of("ap_wifi6_1g", "ap_wifi7_10g", "ap_enterprise_25g")) {
+            assertTrue(networkNodesTag.contains("beyondstorage:" + apBlock),
+                    apBlock + " must be listed in beyondstorage:network_nodes block tag");
+        }
         assertFalse(networkNodesTag.contains("beyondstorage:cable_tray"),
                 "cable_tray must NOT be listed in beyondstorage:network_nodes block tag");
         assertFalse(networkNodesTag.contains("beyondstorage:standalone_cable"),

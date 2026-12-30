@@ -71,6 +71,9 @@ public final class ModBlockLootSubProvider extends BlockLootSubProvider {
         dropSelf(ModBlocks.SERVER_BENCH.get());
         dropSelf(ModBlocks.RESEARCH_BAY.get());
         dropSelf(ModBlocks.SILICA_MATRIX.get());
+        dropSelf(ModBlocks.AP_WIFI6_1G.get());
+        dropSelf(ModBlocks.AP_WIFI7_10G.get());
+        dropSelf(ModBlocks.AP_ENTERPRISE_25G.get());
     }
 
     private LootTable.Builder copyComponentsDrop(Block block, DataComponentType<?>... components) {

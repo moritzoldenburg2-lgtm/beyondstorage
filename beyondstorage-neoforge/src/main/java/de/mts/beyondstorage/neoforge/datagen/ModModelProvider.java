@@ -8,6 +8,7 @@ import de.mts.beyondstorage.neoforge.block.AccessPointBlock;
 import de.mts.beyondstorage.neoforge.block.CondensateExtractorBlock;
 import de.mts.beyondstorage.neoforge.block.CoolingTowerBlock;
 import de.mts.beyondstorage.neoforge.block.CoolingTowerMode;
+import de.mts.beyondstorage.neoforge.block.EnterpriseAccessPointBlock;
 import de.mts.beyondstorage.neoforge.block.MachineGateBlock;
 import de.mts.beyondstorage.neoforge.block.MachineGateStatus;
 import de.mts.beyondstorage.neoforge.block.RackStackPart;
@@ -90,6 +91,11 @@ public final class ModModelProvider extends ModelProvider {
         // 5. Access Point (6-way chamfered 12x3x12 housing)
         registerAccessPoint(blockModels);
 
+        // 5b. Enterprise Wireless Access Points (6-way slim flat 11x2.2x11 housing)
+        registerEnterpriseAccessPoint(blockModels, ModBlocks.AP_WIFI6_1G.get(), "ap_wifi6_1g");
+        registerEnterpriseAccessPoint(blockModels, ModBlocks.AP_WIFI7_10G.get(), "ap_wifi7_10g");
+        registerEnterpriseAccessPoint(blockModels, ModBlocks.AP_ENTERPRISE_25G.get(), "ap_enterprise_25g");
+
         // 6. Condensate Extractor (orientable horizontal facing)
         registerCondensateExtractor(blockModels);
 
@@ -128,6 +134,9 @@ public final class ModModelProvider extends ModelProvider {
                     || block == ModBlocks.STANDALONE_CABLE.get()
                     || block == ModBlocks.MACHINE_GATE.get()
                     || block == ModBlocks.ACCESS_POINT.get()
+                    || block == ModBlocks.AP_WIFI6_1G.get()
+                    || block == ModBlocks.AP_WIFI7_10G.get()
+                    || block == ModBlocks.AP_ENTERPRISE_25G.get()
                     || block == ModBlocks.CONDENSATE_EXTRACTOR.get()
                     || block == ModBlocks.TERMINAL.get()
                     || block == ModBlocks.SILICON_STALACTITE.get()
@@ -778,6 +787,78 @@ public final class ModModelProvider extends ModelProvider {
                 "#side", capSide,
                 "#ap", full,
                 "#side", full));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private void registerEnterpriseAccessPoint(BlockModelGenerators blockModels, Block ap, String modelKey) {
+        Identifier modelId = id("block/" + modelKey);
+        Identifier invId = id("block/" + modelKey + "_inventory");
+        String topTex = id("block/" + modelKey + "_top").toString();
+        String sideTex = id("block/" + modelKey + "_side").toString();
+        String bottomTex = id("block/ap_enterprise_bottom").toString();
+
+        // Base model faces NORTH (mounted on SOUTH wall z: 13.8..16.0), slim flat 11x11x2.2 px matching VoxelShape.
+        blockModels.modelOutput.accept(modelId, () -> buildEnterpriseAccessPointWallModel(topTex, sideTex, bottomTex));
+        blockModels.modelOutput.accept(invId, () -> buildEnterpriseAccessPointInventoryModel(topTex, sideTex, bottomTex));
+
+        MultiVariant baseVar = BlockModelGenerators.plainVariant(modelId);
+        PropertyDispatch.C1<MultiVariant, Direction> dispatch = PropertyDispatch.initial(EnterpriseAccessPointBlock.FACING)
+                .select(Direction.NORTH, baseVar)
+                .select(Direction.EAST, baseVar.with(BlockModelGenerators.Y_ROT_90))
+                .select(Direction.SOUTH, baseVar.with(BlockModelGenerators.Y_ROT_180))
+                .select(Direction.WEST, baseVar.with(BlockModelGenerators.Y_ROT_270))
+                .select(Direction.UP, baseVar.with(BlockModelGenerators.X_ROT_270))
+                .select(Direction.DOWN, baseVar.with(BlockModelGenerators.X_ROT_90));
+
+        blockModels.blockStateOutput.accept(MultiVariantGenerator.dispatch(ap).with(dispatch));
+        blockModels.registerSimpleItemModel(ap, invId);
+    }
+
+    private static JsonObject buildEnterpriseAccessPointWallModel(String topTex, String sideTex, String bottomTex) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", topTex);
+        textures.addProperty("top", topTex);
+        textures.addProperty("side", sideTex);
+        textures.addProperty("bottom", bottomTex);
+        root.add("textures", textures);
+
+        double[] full = {0, 0, 16, 16};
+        JsonArray elements = new JsonArray();
+        // Slim flat square [2.5, 2.5, 13.8] -> [13.5, 13.5, 16.0] (11x11x2.2 px)
+        elements.add(rackElementUv(2.5, 2.5, 13.8, 13.5, 13.5, 16.0,
+                "#top", full,
+                "#side", full,
+                "#bottom", full,
+                "#side", full,
+                "#side", full,
+                "#side", full));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private static JsonObject buildEnterpriseAccessPointInventoryModel(String topTex, String sideTex, String bottomTex) {
+        JsonObject root = new JsonObject();
+        root.addProperty("parent", "minecraft:block/block");
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", topTex);
+        textures.addProperty("top", topTex);
+        textures.addProperty("side", sideTex);
+        textures.addProperty("bottom", bottomTex);
+        root.add("textures", textures);
+
+        double[] full = {0, 0, 16, 16};
+        JsonArray elements = new JsonArray();
+        // Centered flat square [2.5, 6.9, 2.5] -> [13.5, 9.1, 13.5] (11x2.2x11 px)
+        elements.add(rackElementUv(2.5, 6.9, 2.5, 13.5, 9.1, 13.5,
+                "#side", full,
+                "#side", full,
+                "#side", full,
+                "#side", full,
+                "#top", full,
+                "#bottom", full));
         root.add("elements", elements);
         return root;
     }

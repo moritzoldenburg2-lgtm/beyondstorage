@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "C": "beyondstorage:copper_trace",
+    "I": "minecraft:iron_ingot",
+    "K": "beyondstorage:cat_6a_10g",
+    "S": "beyondstorage:ceramic_substrate",
+    "T": "beyondstorage:ap_transceiver_t2"
+  },
+  "pattern": [
+    "SSS",
+    "ITI",
+    "CKC"
+  ],
+  "result": {
+    "id": "beyondstorage:ap_wifi6_1g"
+  }
+}
