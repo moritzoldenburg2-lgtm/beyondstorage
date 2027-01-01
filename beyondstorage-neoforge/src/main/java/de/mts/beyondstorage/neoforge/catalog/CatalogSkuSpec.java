@@ -902,6 +902,79 @@ public record CatalogSkuSpec(
         );
     }
 
+    public static CatalogSkuSpec rackSwitch(
+            String id,
+            int sortOrder,
+            String enName,
+            String deName,
+            int tier,
+            boolean classB,
+            int rackUnits,
+            int linkClassMbps,
+            int downlinkPorts,
+            PortMediaKind downlinkMedia,
+            int downlinkMbps,
+            int uplinkPorts,
+            PortMediaKind uplinkMedia,
+            int uplinkMbps,
+            long poeBudgetFePerTick,
+            int bandwidthPerTick,
+            long backplaneMbps,
+            int fePerTick,
+            int idleHeatHu,
+            int loadHeatHu,
+            CatalogIconStyle iconStyle,
+            CatalogRecipeSpec recipe
+    ) {
+        Objects.requireNonNull(downlinkMedia, "downlinkMedia");
+        Objects.requireNonNull(uplinkMedia, "uplinkMedia");
+        HardwareDefinition def = new HardwareDefinition(
+                itemId(id),
+                "switch",
+                HardwareDefinition.Compatibility.EMPTY,
+                HardwareDefinition.Slots.EMPTY,
+                HardwareDefinition.Synergy.DEFAULT,
+                HardwareDefinition.Modifiers.DEFAULT,
+                new HardwareDefinition.Stats(
+                        rackUnits, 0, 0, false, 0L, 0, 0L, 0L, Optional.empty(), 0L,
+                        downlinkPorts + uplinkPorts, bandwidthPerTick, 0, 0L, 0L, 0, 0,
+                        fePerTick, idleHeatHu, loadHeatHu, 0, 0, false
+                )
+        );
+        return new CatalogSkuSpec(
+                id,
+                1,
+                CreativeTabId.NETWORKING,
+                sortOrder,
+                enName,
+                deName,
+                def,
+                clampTier(tier),
+                List.of(MOD_ID + ":rack_modules"),
+                new SwitchLinkMetadata(
+                        tier,
+                        classB,
+                        false,
+                        linkClassMbps,
+                        downlinkPorts,
+                        uplinkPorts,
+                        backplaneMbps,
+                        0L,
+                        rackUnits,
+                        SwitchLinkCatalog.SwitchBrand.GENERIC,
+                        downlinkMedia,
+                        downlinkMbps,
+                        uplinkMedia,
+                        uplinkMbps,
+                        poeBudgetFePerTick
+                ),
+                null,
+                null,
+                iconStyle,
+                recipe
+        );
+    }
+
     public static CatalogSkuSpec coreRouter(
             String id,
             int sortOrder,

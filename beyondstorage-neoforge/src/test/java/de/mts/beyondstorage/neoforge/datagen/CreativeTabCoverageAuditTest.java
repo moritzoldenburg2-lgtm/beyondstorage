@@ -268,10 +268,10 @@ class CreativeTabCoverageAuditTest {
                 SwitchLinkCatalog.SwitchLinkSpec spec = SwitchLinkCatalog.lookup(netId);
                 assertNotNull(spec, "Missing SwitchLinkSpec for switch in NETWORKING tab: " + netId);
                 assertFalse(spec.isL3Router(), "Expected switch, got router: " + netId);
-                assertTrue(spec.maxPortMbps() >= prevSwitchMbps,
-                        "Switches in Group 1 must be monotonically ordered by maxPortMbps: "
-                                + netId + " (" + spec.maxPortMbps() + ") after " + prevSwitchMbps);
-                prevSwitchMbps = spec.maxPortMbps();
+                assertTrue(spec.primaryPortMbps() >= prevSwitchMbps,
+                        "Switches in Group 1 must be monotonically ordered by primaryPortMbps: "
+                                + netId + " (" + spec.primaryPortMbps() + ") after " + prevSwitchMbps);
+                prevSwitchMbps = spec.primaryPortMbps();
                 switchGroupCount++;
             } else if (group == 2) {
                 SwitchLinkCatalog.SwitchLinkSpec spec = SwitchLinkCatalog.lookup(netId);

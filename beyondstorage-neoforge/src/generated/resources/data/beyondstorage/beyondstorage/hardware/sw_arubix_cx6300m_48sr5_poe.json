@@ -2,7 +2,7 @@
   "category": "switch",
   "item": "beyondstorage:sw_arubix_cx6300m_48sr5_poe",
   "stats": {
-    "bandwidth_per_tick": 880,
+    "bandwidth_per_tick": 2320,
     "fe_per_tick": 294,
     "height_u": 1,
     "idle_heat_hu": 58,

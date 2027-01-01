@@ -906,21 +906,19 @@ public final class HardwareTooltipFormatter {
         )));
         SwitchLinkCatalog.SwitchLinkSpec spec = SwitchLinkCatalog.lookup(def.item().toString());
         if (spec != null) {
-            String speed = formatNicSpeed(spec.linkClassMbps());
-            if (spec.uplinkPorts() > 0 && spec.downlinkPorts() > 0) {
+            lines.add(TooltipLine.labeled(
+                    "Ports",
+                    spec.formatPortSplitSummary(),
+                    UiTokens.ACCENT_CYAN
+            ));
+            if (spec.backplaneMbps() > 0L) {
                 lines.add(TooltipLine.labeled(
-                        "Ports",
-                        spec.downlinkPorts() + "x " + speed + " + " + spec.uplinkPorts() + "x " + speed + " Uplink",
-                        UiTokens.ACCENT_CYAN
-                ));
-            } else if (spec.totalPorts() > 0) {
-                lines.add(TooltipLine.labeled(
-                        "Ports",
-                        spec.totalPorts() + "x " + speed,
-                        UiTokens.ACCENT_CYAN
+                        "Backplane",
+                        ServerBenchEngine.formatAggregateGbps(spec.backplaneMbps()),
+                        UiTokens.TEXT_PRIMARY
                 ));
             }
-            long poeBudget = computeSwitchPoeBudget(spec);
+            long poeBudget = Math.max(0L, spec.poeBudgetFePerTick());
             if (poeBudget > 0L) {
                 lines.add(TooltipLine.labeled(
                         "AP PoE Budget",
@@ -938,40 +936,17 @@ public final class HardwareTooltipFormatter {
         SwitchLinkCatalog.SwitchLinkSpec spec = SwitchLinkCatalog.lookup(def.item().toString());
         if (spec != null) {
             int routedPorts = Math.max(2, spec.totalPorts());
-            String speed = formatNicSpeed(spec.linkClassMbps());
             long l3Mbps = spec.l3ThroughputMbps() > 0L
                     ? spec.l3ThroughputMbps()
-                    : (long) routedPorts * (long) Math.max(1, spec.linkClassMbps());
+                    : (long) routedPorts * (long) Math.max(1, spec.primaryPortMbps());
             lines.add(new TooltipLine(List.of(
                     new StyledSpan("Ports: ", UiTokens.TEXT_SECONDARY),
-                    new StyledSpan(routedPorts + "x " + speed + " Routed", UiTokens.ACCENT_CYAN),
+                    new StyledSpan(spec.formatPortSplitSummary(), UiTokens.ACCENT_CYAN),
                     new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
                     new StyledSpan(ServerBenchEngine.formatAggregateGbps(l3Mbps) + " L3", UiTokens.STATUS_EMERALD)
             )));
         }
         addPowerHeatLine(s.fePerTick(), s.idleHeatHu(), s.loadHeatHu(), tr, lines);
-    }
-
-    private static long computeSwitchPoeBudget(SwitchLinkCatalog.SwitchLinkSpec spec) {
-        if (spec.isL3Router() || spec.classB()) {
-            return 0L;
-        }
-        String lower = spec.itemPath().toLowerCase(Locale.ROOT);
-        boolean copperPoe = lower.contains("rj45") || lower.startsWith("switch_acc_") || spec.tier() <= 2;
-        if (!copperPoe) {
-            return 0L;
-        }
-        int tier = Math.max(1, spec.tier());
-        if (tier <= 1) {
-            return 120L;
-        }
-        if (tier == 2) {
-            return 240L;
-        }
-        if (tier == 3) {
-            return 360L;
-        }
-        return 480L;
     }
 
     private static void formatRackTerminal(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {

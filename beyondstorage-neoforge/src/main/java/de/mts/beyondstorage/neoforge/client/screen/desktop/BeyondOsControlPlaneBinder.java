@@ -71,7 +71,7 @@ public final class BeyondOsControlPlaneBinder {
                     entry.portIndex(),
                     entry.label(),
                     entry.uplink() ? "UP" : "",
-                    entry.mediaLabel(),
+                    formatMediaBadgeFromName(entry.mediaLabel(), entry.maxMbps()),
                     speedLabel,
                     entry.poeCapable(),
                     entry.poeCapable() && patched && !poeExceeded,
@@ -192,9 +192,19 @@ public final class BeyondOsControlPlaneBinder {
                 boolean poeExceeded = (status == PortOperationalStatus.POE_BUDGET_EXCEEDED);
                 int poeWatts = (int) Math.min(999L, carriesPoe ? 15L : 0L);
 
-                String tip = p.label() + " | " + formatSpeedShort(negotiatedMbps)
-                        + " | " + status.name()
-                        + (peerSummary.isEmpty() ? "" : (" -> " + peerSummary));
+                String tipLine1 = (p.uplink() ? "UPLINK " : "PORT ") + p.label()
+                        + " [" + formatSpeedShort(p.maxMbps()) + " " + formatPortMediaTag(p.mediaKind(), p.maxMbps())
+                        + (p.poeCapable() ? " | PoE" : "") + "]";
+                String tipLine2 = status.name()
+                        + (link != null ? (" @ " + formatSpeedShort(negotiatedMbps)) : "")
+                        + " | " + mode.name() + " VLAN " + vlan
+                        + (carriesPoe && !poeExceeded ? " | PoE ACTIVE" : "");
+                String tipLine3 = !peerSummary.isEmpty()
+                        ? ("Peer: " + peerSummary)
+                        : (p.uplink()
+                                ? "Unpatched Uplink Cage (Switch / Router Trunk)"
+                                : "Unpatched Access Port (Server / AP / Endpoint)");
+                String tip = tipLine1 + "\n" + tipLine2 + "\n" + tipLine3;
 
                 portViews.add(new NetworkDesktopAppView.PortConfigView(
                         p.portIndex(),
@@ -1174,10 +1184,37 @@ public final class BeyondOsControlPlaneBinder {
                 if (maxMbps >= 800_000L) {
                     yield "OSFP";
                 }
-                yield maxMbps >= 400_000L ? "QSFP-DD" : "QSFP28";
+                if (maxMbps >= 400_000L) {
+                    yield "QSFP-DD";
+                }
+                if (maxMbps >= 200_000L) {
+                    yield "QSFP56";
+                }
+                yield maxMbps <= 40_000L ? "QSFP+" : "QSFP28";
             }
             case VIRTUAL_BACKPLANE -> "BP";
         };
+    }
+
+    private static String formatMediaBadgeFromName(@Nullable String rawMediaName, long maxMbps) {
+        if (rawMediaName == null || rawMediaName.isBlank()) {
+            return formatPortMediaTag(PortMediaKind.RJ45_COPPER, maxMbps);
+        }
+        try {
+            return formatPortMediaTag(PortMediaKind.valueOf(rawMediaName.trim().toUpperCase(Locale.ROOT)), maxMbps);
+        } catch (IllegalArgumentException ignored) {
+            String upper = rawMediaName.trim().toUpperCase(Locale.ROOT);
+            if (upper.contains("RJ45") || upper.contains("COPPER")) {
+                return "RJ45";
+            }
+            if (upper.contains("QSFP") || upper.contains("OSFP") || maxMbps >= 40_000L) {
+                return formatPortMediaTag(PortMediaKind.QSFP_HIGH_SPEED, maxMbps);
+            }
+            if (upper.contains("SFP") || upper.contains("OPTIC") || upper.contains("DAC") || upper.contains("FIBER")) {
+                return formatPortMediaTag(PortMediaKind.SFP_OPTICAL_OR_DAC, maxMbps);
+            }
+            return rawMediaName;
+        }
     }
 
     private static PortMatrixWidget.PortState toPortState(PortOperationalStatus status) {

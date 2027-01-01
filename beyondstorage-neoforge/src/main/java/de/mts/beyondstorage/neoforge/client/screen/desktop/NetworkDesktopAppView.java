@@ -6,6 +6,7 @@ import de.mts.beyondstorage.neoforge.client.ui.desktop.EnterpriseDataTable;
 import de.mts.beyondstorage.neoforge.client.ui.desktop.InteractiveTopologyCanvas;
 import de.mts.beyondstorage.neoforge.client.ui.desktop.PortMatrixWidget;
 import de.mts.beyondstorage.neoforge.client.ui.desktop.PropertyInspectorDrawer;
+import de.mts.beyondstorage.neoforge.fabric.SwitchLinkCatalog;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -1959,7 +1960,10 @@ public final class NetworkDesktopAppView {
                 ));
             }
         }
-        String specLine = dev.modelLabel() + " | " + dev.usedPortCount() + "/" + ports.size() + " PORTS";
+        SwitchLinkCatalog.SwitchLinkSpec swSpec = SwitchLinkCatalog.lookup(dev.modelLabel());
+        String specLine = (swSpec != null)
+                ? (swSpec.formatPortSplitSummary() + " | " + dev.usedPortCount() + "/" + ports.size() + " UP")
+                : (dev.modelLabel() + " | " + dev.usedPortCount() + "/" + ports.size() + " PORTS");
         this.portMatrix.setPorts(dev.deviceNodeId(), dev.name(), specLine, entries);
 
         if (this.selectedPortIndex < 0 && !ports.isEmpty()) {
@@ -2012,7 +2016,7 @@ public final class NetworkDesktopAppView {
             return;
         }
         String label = port.shortLabel().isEmpty() ? ("P" + (port.portIndex() + 1)) : port.shortLabel();
-        this.cachedPortTitle = label + " (" + port.jackType().displayName() + ")";
+        this.cachedPortTitle = (port.isUplink() ? "UPLINK " : "PORT ") + label + " (" + port.jackType().displayName() + ")";
         PortMatrixWidget.PortState eff = !port.adminUp() ? PortMatrixWidget.PortState.ADMIN_DOWN : port.state();
         this.cachedPortStateBadge = eff.displayName();
         this.cachedPortStateColor = PortMatrixWidget.resolveLedColor(eff, port.negotiatedMbps(), port.poeExceeded());

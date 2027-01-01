@@ -442,6 +442,7 @@ public final class PortMatrixWidget {
     private int uplinkHeaderRelY;
     @Nullable
     private String uplinkHeaderText;
+    private int uplinkHeaderColor = TEXT_MUTED;
 
     private boolean twoRowMode;
     private int totalContentWidth;
@@ -752,7 +753,7 @@ public final class PortMatrixWidget {
                 g.text(font, this.uplinkHeaderText,
                         drawOriginX + this.uplinkHeaderRelX,
                         drawOriginY + this.uplinkHeaderRelY,
-                        TEXT_MUTED,
+                        this.uplinkHeaderColor,
                         false);
             }
 
@@ -1579,7 +1580,18 @@ public final class PortMatrixWidget {
 
                 if (showRuler) {
                     int upW = cursorX - uplinkStartX;
-                    this.uplinkHeaderText = upW >= 34 ? UPLINK_FULL : UPLINK_SHORT;
+                    PortEntry firstUp = up.get(0);
+                    String jackLabel = firstUp.jackType().displayName();
+                    if (upW >= 32 && firstUp.negotiatedMbps() > 0L) {
+                        this.uplinkHeaderText = formatSpeedBadge(firstUp.negotiatedMbps()) + " " + jackLabel;
+                    } else if (upW >= 18) {
+                        this.uplinkHeaderText = jackLabel;
+                    } else {
+                        this.uplinkHeaderText = upW >= 34 ? UPLINK_FULL : UPLINK_SHORT;
+                    }
+                    this.uplinkHeaderColor = firstUp.negotiatedMbps() >= 100_000L
+                            ? LED_SPEED_100G_PLUS
+                            : (firstUp.negotiatedMbps() >= 10_000L ? LED_SPEED_10G_25G : TEXT_SECONDARY);
                     this.uplinkHeaderRelX = uplinkStartX;
                     this.uplinkHeaderRelY = 0;
                 }
@@ -1736,8 +1748,8 @@ public final class PortMatrixWidget {
             };
         }
         return switch (type) {
-            case QSFP, OSFP -> 15;
-            case SFP, SFP_PLUS -> 11;
+            case QSFP, OSFP -> 16;
+            case SFP, SFP_PLUS -> 12;
             case RJ45 -> 9;
         };
     }

@@ -1,5 +1,6 @@
 package de.mts.beyondstorage.neoforge.catalog;
 
+import de.mts.beyondstorage.core.controlplane.PortMediaKind;
 import de.mts.beyondstorage.neoforge.catalog.CatalogIconStyle.IconArchetype;
 import de.mts.beyondstorage.neoforge.catalog.CatalogRecipeSpec.IngredientEntry;
 
@@ -25,8 +26,13 @@ public final class NetworkingAndOpticsShard {
     private static final int MBPS_10G = 10_000;
     private static final int MBPS_25G = 25_000;
     private static final int MBPS_100G = 100_000;
+    private static final int MBPS_200G = 200_000;
     private static final int MBPS_400G = 400_000;
     private static final int MBPS_800G = 800_000;
+
+    private static final PortMediaKind RJ45 = PortMediaKind.RJ45_COPPER;
+    private static final PortMediaKind SFP = PortMediaKind.SFP_OPTICAL_OR_DAC;
+    private static final PortMediaKind QSFP = PortMediaKind.QSFP_HIGH_SPEED;
 
     // Tier accent palette (RGB) matching copper -> RJ45 -> SFP28 -> OM4 -> MPO-400G -> OSFP-800G.
     private static final int[] TIER_PRIMARY = {
@@ -245,28 +251,32 @@ public final class NetworkingAndOpticsShard {
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_acc_8p_1g", 210,
                 "Access Switch 8P (1G)", "Access-Switch 8P (1G)",
-                1, false, 1, MBPS_1G, 6, 2, 16, 8_000L, 14, 10, 14,
+                1, false, 1, MBPS_1G, 6, RJ45, MBPS_1G, 2, SFP, MBPS_10G, 120L,
+                16, 26_000L, 14, 10, 14,
                 icon(IconArchetype.RACK_SWITCH_1U, 1, 1, 8, seed++),
                 controlPlaneRecipe("switch_acc_8p_1g", 1, 1, 1, 1, 1, 1, null)
         ));
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_acc_16p_1g", 211,
                 "Access Switch 16P (1G)", "Access-Switch 16P (1G)",
-                1, false, 1, MBPS_1G, 14, 2, 40, 16_000L, 24, 16, 22,
+                1, false, 1, MBPS_1G, 14, RJ45, MBPS_1G, 2, SFP, MBPS_10G, 120L,
+                40, 34_000L, 24, 16, 22,
                 icon(IconArchetype.RACK_SWITCH_1U, 1, 1, 16, seed++),
                 controlPlaneRecipe("switch_acc_16p_1g", 1, 1, 1, 1, 1, 2, null)
         ));
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_acc_24p_1g", 212,
                 "Access Switch 24P (1G)", "Access-Switch 24P (1G)",
-                1, false, 1, MBPS_1G, 20, 4, 64, 24_000L, 32, 20, 28,
+                1, false, 1, MBPS_1G, 20, RJ45, MBPS_1G, 4, SFP, MBPS_10G, 120L,
+                64, 60_000L, 32, 20, 28,
                 icon(IconArchetype.RACK_SWITCH_1U, 1, 1, 24, seed++),
                 controlPlaneRecipe("switch_acc_24p_1g", 1, 1, 1, 1, 1, 3, null)
         ));
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_acc_48p_1g", 213,
                 "Access Switch 48P (1G)", "Access-Switch 48P (1G)",
-                1, false, 1, MBPS_1G, 44, 4, 128, 48_000L, 48, 28, 40,
+                1, false, 1, MBPS_1G, 44, RJ45, MBPS_1G, 4, SFP, MBPS_10G, 240L,
+                128, 84_000L, 48, 28, 40,
                 icon(IconArchetype.RACK_SWITCH_1U, 1, 1, 48, seed++),
                 controlPlaneRecipe("switch_acc_48p_1g", 1, 1, 1, 1, 1, 4, null)
         ));
@@ -275,28 +285,32 @@ public final class NetworkingAndOpticsShard {
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_leaf_12p_10g", 220,
                 "Leaf Switch 12P (10G)", "Leaf-Switch 12P (10G)",
-                2, false, 1, MBPS_10G, 10, 2, 96, 120_000L, 45, 24, 36,
+                2, false, 1, MBPS_10G, 10, RJ45, MBPS_10G, 2, SFP, MBPS_25G, 240L,
+                96, 150_000L, 45, 24, 36,
                 icon(IconArchetype.RACK_SWITCH_1U, 2, 1, 12, seed++),
                 controlPlaneRecipe("switch_leaf_12p_10g", 2, 1, 1, 1, 2, 1, null)
         ));
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_leaf_24p_10g", 221,
                 "Leaf Switch 24P (10G)", "Leaf-Switch 24P (10G)",
-                2, false, 1, MBPS_10G, 20, 4, 160, 240_000L, 65, 32, 48,
+                2, false, 1, MBPS_10G, 20, RJ45, MBPS_10G, 4, SFP, MBPS_25G, 240L,
+                160, 300_000L, 65, 32, 48,
                 icon(IconArchetype.RACK_SWITCH_1U, 2, 1, 24, seed++),
                 controlPlaneRecipe("switch_leaf_24p_10g", 2, 1, 1, 1, 2, 2, null)
         ));
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_leaf_48p_10g", 222,
                 "Leaf Switch 48P (10G)", "Leaf-Switch 48P (10G)",
-                2, false, 1, MBPS_10G, 42, 6, 256, 480_000L, 95, 42, 64,
+                2, false, 1, MBPS_10G, 44, RJ45, MBPS_10G, 4, QSFP, MBPS_200G, 0L,
+                256, 1_240_000L, 95, 42, 64,
                 icon(IconArchetype.RACK_SWITCH_1U, 2, 1, 48, seed++),
                 controlPlaneRecipe("switch_leaf_48p_10g", 2, 1, 1, 1, 2, 4, null)
         ));
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_spine_16p_10g", 223,
                 "Spine Switch 16P (10G)", "Spine-Switch 16P (10G)",
-                2, true, 2, MBPS_10G, 8, 8, 640, 800_000L, 120, 50, 80,
+                2, true, 2, MBPS_10G, 16, SFP, MBPS_10G, 0, SFP, MBPS_10G, 0L,
+                640, 800_000L, 120, 50, 80,
                 icon(IconArchetype.RACK_SPINE_2U, 2, 2, 16, seed++),
                 controlPlaneRecipe("switch_spine_16p_10g", 2, 2, 1, 2, 2, 2, null)
         ));
@@ -312,21 +326,24 @@ public final class NetworkingAndOpticsShard {
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_leaf_24p_25g", 230,
                 "Leaf Switch 24P (25G)", "Leaf-Switch 24P (25G)",
-                3, false, 1, MBPS_25G, 20, 4, 384, 600_000L, 140, 46, 70,
+                3, false, 1, MBPS_25G, 20, SFP, MBPS_25G, 4, QSFP, MBPS_100G, 0L,
+                384, 900_000L, 140, 46, 70,
                 icon(IconArchetype.RACK_SWITCH_1U, 3, 1, 24, seed++),
                 controlPlaneRecipe("switch_leaf_24p_25g", 3, 1, 1, 1, 3, 2, null)
         ));
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_leaf_48p_25g", 231,
                 "Leaf Switch 48P (25G)", "Leaf-Switch 48P (25G)",
-                3, false, 1, MBPS_25G, 40, 8, 640, 1_200_000L, 210, 62, 96,
+                3, false, 1, MBPS_25G, 40, SFP, MBPS_25G, 8, QSFP, MBPS_100G, 0L,
+                640, 1_800_000L, 210, 62, 96,
                 icon(IconArchetype.RACK_SWITCH_1U, 3, 1, 48, seed++),
                 controlPlaneRecipe("switch_leaf_48p_25g", 3, 1, 1, 1, 3, 4, null)
         ));
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_spine_16p_25g", 232,
                 "Spine Switch 16P (25G)", "Spine-Switch 16P (25G)",
-                3, true, 2, MBPS_25G, 8, 8, 2_560, 2_000_000L, 310, 82, 130,
+                3, true, 2, MBPS_25G, 16, SFP, MBPS_25G, 0, SFP, MBPS_25G, 0L,
+                2_560, 2_000_000L, 310, 82, 130,
                 icon(IconArchetype.RACK_SPINE_2U, 3, 2, 16, seed++),
                 controlPlaneRecipe("switch_spine_16p_25g", 3, 2, 1, 2, 3, 2, null)
         ));
@@ -342,21 +359,24 @@ public final class NetworkingAndOpticsShard {
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_leaf_16p_100g", 240,
                 "Leaf Switch 16P (100G)", "Leaf-Switch 16P (100G)",
-                4, false, 1, MBPS_100G, 12, 4, 1_024, 1_600_000L, 380, 72, 110,
+                4, false, 1, MBPS_100G, 12, QSFP, MBPS_100G, 4, QSFP, MBPS_400G, 0L,
+                1_024, 2_800_000L, 380, 72, 110,
                 icon(IconArchetype.RACK_SWITCH_1U, 4, 1, 16, seed++),
                 controlPlaneRecipe("switch_leaf_16p_100g", 4, 1, 1, 1, 4, 2, null)
         ));
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_leaf_32p_100g", 241,
                 "Leaf Switch 32P (100G)", "Leaf-Switch 32P (100G)",
-                4, false, 1, MBPS_100G, 28, 4, 1_792, 3_200_000L, 480, 88, 135,
+                4, false, 1, MBPS_100G, 28, QSFP, MBPS_100G, 4, QSFP, MBPS_400G, 0L,
+                1_792, 4_400_000L, 480, 88, 135,
                 icon(IconArchetype.RACK_SWITCH_1U, 4, 1, 32, seed++),
                 controlPlaneRecipe("switch_leaf_32p_100g", 4, 1, 1, 1, 4, 4, null)
         ));
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_spine_32p_100g", 242,
                 "Spine Switch 32P (100G)", "Spine-Switch 32P (100G)",
-                4, true, 2, MBPS_100G, 16, 16, 10_240, 16_000_000L, 920, 145, 220,
+                4, true, 2, MBPS_100G, 32, QSFP, MBPS_100G, 0, QSFP, MBPS_100G, 0L,
+                10_240, 16_000_000L, 920, 145, 220,
                 icon(IconArchetype.RACK_SPINE_2U, 4, 2, 32, seed++),
                 controlPlaneRecipe("switch_spine_32p_100g", 4, 2, 1, 2, 4, 3, null)
         ));
@@ -379,14 +399,16 @@ public final class NetworkingAndOpticsShard {
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_leaf_48p_100g", 250,
                 "Leaf Switch 48P (100G)", "Leaf-Switch 48P (100G)",
-                5, false, 2, MBPS_100G, 40, 8, 3_072, 4_800_000L, 760, 125, 190,
+                5, false, 2, MBPS_100G, 40, QSFP, MBPS_100G, 8, QSFP, MBPS_400G, 0L,
+                3_072, 7_200_000L, 760, 125, 190,
                 icon(IconArchetype.RACK_SPINE_2U, 5, 2, 48, seed++),
                 controlPlaneRecipe("switch_leaf_48p_100g", 5, 2, 1, 2, 4, 4, null)
         ));
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_spine_32p_400g", 251,
                 "Spine Switch 32P (400G)", "Spine-Switch 32P (400G)",
-                5, true, 2, MBPS_400G, 16, 16, 40_960, 64_000_000L, 2_800, 240, 365,
+                5, true, 2, MBPS_400G, 32, QSFP, MBPS_400G, 0, QSFP, MBPS_400G, 0L,
+                40_960, 64_000_000L, 2_800, 240, 365,
                 icon(IconArchetype.RACK_SPINE_2U, 5, 2, 32, seed++),
                 controlPlaneRecipe("switch_spine_32p_400g", 5, 2, 1, 2, 5, 3, null)
         ));
@@ -402,7 +424,8 @@ public final class NetworkingAndOpticsShard {
         skus.add(CatalogSkuSpec.rackSwitch(
                 "switch_spine_32p_800g", 260,
                 "Spine Switch 32P (800G)", "Spine-Switch 32P (800G)",
-                6, true, 2, MBPS_800G, 16, 16, 163_840, 128_000_000L, 8_400, 380, 580,
+                6, true, 2, MBPS_800G, 32, QSFP, MBPS_800G, 0, QSFP, MBPS_800G, 0L,
+                163_840, 128_000_000L, 8_400, 380, 580,
                 icon(IconArchetype.RACK_SPINE_2U, 6, 2, 32, seed++),
                 controlPlaneRecipe("switch_spine_32p_800g", 6, 2, 2, 2, 6, 3, null)
         ));

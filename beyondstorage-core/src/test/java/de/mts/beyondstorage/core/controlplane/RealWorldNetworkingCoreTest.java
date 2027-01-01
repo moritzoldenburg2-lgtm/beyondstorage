@@ -756,6 +756,37 @@ class RealWorldNetworkingCoreTest {
         assertTrue(planned.stream().noneMatch(l -> l.endpointB().portIndex() == 3));
     }
 
+    @Test
+    void autoPatchPlannerRejectsMediaMismatchAndUsesOpticalPatchAbove100G() {
+        DevicePortDescriptor qsfp400 = new DevicePortDescriptor(
+                0, "qsfp0", false, PortMediaKind.QSFP_HIGH_SPEED, 400_000L, false,
+                DevicePortDescriptor.generateMac(1, 0));
+        DevicePortDescriptor osfp800 = new DevicePortDescriptor(
+                1, "osfp1", false, PortMediaKind.QSFP_HIGH_SPEED, 800_000L, false,
+                DevicePortDescriptor.generateMac(1, 1));
+        ControlPlaneDevice opticalSwitch = makeSwitch(1, "spine-opt", 0, 62, 0L, List.of(qsfp400, osfp800));
+        ControlPlaneDevice copperOnlyServer = makeServer(10, "srv-rj45", 0, 1, true, 0, List.of(
+                rj45(0, false, 10_000L, false, 10)));
+        DevicePortDescriptor srv400 = new DevicePortDescriptor(
+                0, "qsfp0", false, PortMediaKind.QSFP_HIGH_SPEED, 400_000L, false,
+                DevicePortDescriptor.generateMac(11, 0));
+        DevicePortDescriptor srv800 = new DevicePortDescriptor(
+                1, "osfp1", false, PortMediaKind.QSFP_HIGH_SPEED, 800_000L, false,
+                DevicePortDescriptor.generateMac(11, 1));
+        ControlPlaneDevice opticalServer = makeServer(11, "srv-opt", 0, 2, true, 0, List.of(srv400, srv800));
+
+        List<PhysicalPortLink> planned = AutoPatchPlanner.planColumn(
+                List.of(opticalSwitch, copperOnlyServer, opticalServer), List.of(), 500L);
+
+        assertEquals(2, planned.size());
+        assertTrue(planned.stream().noneMatch(l -> l.endpointA().deviceNodeId() == 10L),
+                "RJ45 server must never be auto-patched onto QSFP/OSFP optical cages");
+        assertEquals(PortNegotiator.CABLE_RACK_PATCH_OPTICAL, planned.get(0).cableSpecId());
+        assertEquals(400_000L, planned.get(0).negotiatedMbps());
+        assertEquals(PortNegotiator.CABLE_RACK_PATCH_OPTICAL, planned.get(1).cableSpecId());
+        assertEquals(800_000L, planned.get(1).negotiatedMbps());
+    }
+
     // -------------------------------------------------------------------------
     // 13. Additional traceRoute diagnostics for OK & error codes
     // -------------------------------------------------------------------------

@@ -467,12 +467,12 @@ public final class NetworkingCreativeTabFilterOverlay {
             if (spec == null) {
                 return false;
             }
-            int maxMbps = spec.maxPortMbps();
-            boolean speedOk = (filter1g2g5 && maxMbps <= 2_500)
-                    || (filter10g && maxMbps == 10_000)
-                    || (filter25g40g && (maxMbps == 25_000 || maxMbps == 40_000))
-                    || (filter100g && maxMbps == 100_000)
-                    || (filter400g800g && maxMbps >= 400_000);
+            int primaryMbps = spec.primaryPortMbps();
+            boolean speedOk = (filter1g2g5 && primaryMbps <= 2_500)
+                    || (filter10g && primaryMbps == 10_000)
+                    || (filter25g40g && (primaryMbps == 25_000 || primaryMbps == 40_000))
+                    || (filter100g && primaryMbps >= 100_000 && primaryMbps <= 200_000)
+                    || (filter400g800g && primaryMbps >= 400_000);
             if (!speedOk) {
                 return false;
             }

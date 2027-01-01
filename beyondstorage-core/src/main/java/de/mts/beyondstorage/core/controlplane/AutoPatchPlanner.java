@@ -142,12 +142,19 @@ public final class AutoPatchPlanner {
 
                     boolean useCopperPatch = serverPort.mediaKind() == PortMediaKind.RJ45_COPPER
                             && switchPort.mediaKind() == PortMediaKind.RJ45_COPPER;
-                    String cableSpecId = useCopperPatch
-                            ? PortNegotiator.CABLE_RACK_PATCH_COPPER
-                            : CablePalette.DAC_100G.id();
-                    long cableMaxMbps = useCopperPatch
-                            ? PortNegotiator.RACK_PATCH_COPPER_MAX_MBPS
-                            : CablePalette.DAC_100G.capacityMbps();
+                    long minPortMbps = Math.min(serverPort.maxMbps(), switchPort.maxMbps());
+                    String cableSpecId;
+                    long cableMaxMbps;
+                    if (useCopperPatch) {
+                        cableSpecId = PortNegotiator.CABLE_RACK_PATCH_COPPER;
+                        cableMaxMbps = PortNegotiator.RACK_PATCH_COPPER_MAX_MBPS;
+                    } else if (minPortMbps > CablePalette.DAC_100G.capacityMbps()) {
+                        cableSpecId = PortNegotiator.CABLE_RACK_PATCH_OPTICAL;
+                        cableMaxMbps = PortNegotiator.RACK_PATCH_OPTICAL_MAX_MBPS;
+                    } else {
+                        cableSpecId = CablePalette.DAC_100G.id();
+                        cableMaxMbps = CablePalette.DAC_100G.capacityMbps();
+                    }
 
                     long negotiatedMbps = PortNegotiator.negotiateMbps(serverPort, switchPort, cableMaxMbps);
                     boolean carriesPoe = PortNegotiator.canCarryPoe(
@@ -180,29 +187,15 @@ public final class AutoPatchPlanner {
             DevicePortDescriptor serverPort
     ) {
         int switchCount = activeSwitches.size();
-        boolean serverIsCopper = serverPort.mediaKind() == PortMediaKind.RJ45_COPPER;
-
-        // First pass: prefer media-class match (copper<->copper or non-copper<->non-copper) starting at MLAG peer.
         for (int offset = 0; offset < switchCount; offset++) {
             int swIdx = (preferredSwitchIdx + offset) % switchCount;
             List<DevicePortDescriptor> ports = freeSwitchPorts.get(swIdx);
             for (int i = 0; i < ports.size(); i++) {
-                boolean switchIsCopper = ports.get(i).mediaKind() == PortMediaKind.RJ45_COPPER;
-                if (serverIsCopper == switchIsCopper) {
+                if (PortNegotiator.arePortMediaCompatible(serverPort.mediaKind(), ports.get(i).mediaKind())) {
                     return new SwitchPick(swIdx, i);
                 }
             }
         }
-
-        // Second pass: fall back to any available free downlink port starting at MLAG peer.
-        for (int offset = 0; offset < switchCount; offset++) {
-            int swIdx = (preferredSwitchIdx + offset) % switchCount;
-            List<DevicePortDescriptor> ports = freeSwitchPorts.get(swIdx);
-            if (!ports.isEmpty()) {
-                return new SwitchPick(swIdx, 0);
-            }
-        }
-
         return null;
     }
 

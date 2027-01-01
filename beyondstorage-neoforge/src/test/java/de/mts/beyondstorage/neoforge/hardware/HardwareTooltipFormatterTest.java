@@ -258,4 +258,47 @@ class HardwareTooltipFormatterTest {
         assertEquals("exon_g1", localized[1]);
         assertEquals("mbc_g3", localized[2]);
     }
+
+    @Test
+    void formatsAsymmetricSwitchAndUniformSpineTooltips() {
+        String arubix6100 = joined(HardwareTooltipFormatter.formatTooltip(
+                id("sw_arubix_cx6100_48g_4sfpp"), defsByItem.get(id("sw_arubix_cx6100_48g_4sfpp")),
+                StackTooltipData.EMPTY, socketIndex, lookup, ScalingSnapshot.DEFAULT,
+                HardwareTooltipFormatterTest::translate, HardwareTooltipFormatterTest::itemName));
+        assertTrue(arubix6100.contains("48x 1G RJ45 + 4x 10G SFP+ Uplink"), arubix6100);
+        assertFalse(arubix6100.contains("PoE"), arubix6100);
+
+        String arubix6300 = joined(HardwareTooltipFormatter.formatTooltip(
+                id("sw_arubix_cx6300m_48sr5_poe"), defsByItem.get(id("sw_arubix_cx6300m_48sr5_poe")),
+                StackTooltipData.EMPTY, socketIndex, lookup, ScalingSnapshot.DEFAULT,
+                HardwareTooltipFormatterTest::translate, HardwareTooltipFormatterTest::itemName));
+        assertTrue(arubix6300.contains("48x 10G RJ45 + 4x 25G SFP28 Uplink"), arubix6300);
+        assertTrue(arubix6300.contains("960 FE/t"), arubix6300);
+
+        String hpeon5710 = joined(HardwareTooltipFormatter.formatTooltip(
+                id("sw_hpeon_ff5710_48xgt_10g"), defsByItem.get(id("sw_hpeon_ff5710_48xgt_10g")),
+                StackTooltipData.EMPTY, socketIndex, lookup, ScalingSnapshot.DEFAULT,
+                HardwareTooltipFormatterTest::translate, HardwareTooltipFormatterTest::itemName));
+        assertTrue(hpeon5710.contains("48x 10G RJ45 + 6x 100G QSFP28 Uplink"), hpeon5710);
+
+        String leaf48 = joined(HardwareTooltipFormatter.formatTooltip(
+                id("switch_leaf_48p_10g"), defsByItem.get(id("switch_leaf_48p_10g")),
+                StackTooltipData.EMPTY, socketIndex, lookup, ScalingSnapshot.DEFAULT,
+                HardwareTooltipFormatterTest::translate, HardwareTooltipFormatterTest::itemName));
+        assertTrue(leaf48.contains("44x 10G RJ45 + 4x 200G QSFP56 Uplink"), leaf48);
+
+        String arubix8325 = joined(HardwareTooltipFormatter.formatTooltip(
+                id("sw_arubix_cx8325_48y8c_25g"), defsByItem.get(id("sw_arubix_cx8325_48y8c_25g")),
+                StackTooltipData.EMPTY, socketIndex, lookup, ScalingSnapshot.DEFAULT,
+                HardwareTooltipFormatterTest::translate, HardwareTooltipFormatterTest::itemName));
+        assertTrue(arubix8325.contains("48x 25G SFP28 + 8x 100G QSFP28 Uplink"), arubix8325);
+        assertFalse(arubix8325.contains("48x 100G"), arubix8325);
+
+        String arubix32c = joined(HardwareTooltipFormatter.formatTooltip(
+                id("sw_arubix_cx8325_32c_100g"), defsByItem.get(id("sw_arubix_cx8325_32c_100g")),
+                StackTooltipData.EMPTY, socketIndex, lookup, ScalingSnapshot.DEFAULT,
+                HardwareTooltipFormatterTest::translate, HardwareTooltipFormatterTest::itemName));
+        assertTrue(arubix32c.contains("32x 100G QSFP28"), arubix32c);
+        assertFalse(arubix32c.contains("Uplink"), arubix32c);
+    }
 }

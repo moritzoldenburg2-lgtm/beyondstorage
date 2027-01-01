@@ -2,7 +2,7 @@
   "category": "switch",
   "item": "beyondstorage:sw_hpeon_pc3810m_16sfpp_10g",
   "stats": {
-    "bandwidth_per_tick": 800,
+    "bandwidth_per_tick": 1280,
     "fe_per_tick": 56,
     "height_u": 1,
     "idle_heat_hu": 38,

@@ -189,9 +189,15 @@ class SwitchAndCableRecipeAuditTest {
         for (SwitchLinkCatalog.SwitchLinkSpec spec : MasterHardwareCatalog.allSwitchLinkSpecs()) {
             specsByPath.put(spec.itemPath(), spec);
             seenBrands.add(spec.brand());
-            if (!spec.isL3Router() && spec.uplinkPorts() > 0
-                    && (spec.downlinkMedia() != spec.uplinkMedia() || spec.downlinkMbps() != spec.uplinkMbps())) {
-                mixedMediaOrSpeedSwitches++;
+            if (!spec.isL3Router() && spec.uplinkPorts() > 0) {
+                if (spec.brand() != SwitchLinkCatalog.SwitchBrand.LEGACY) {
+                    assertTrue(spec.uplinkMbps() > spec.downlinkMbps() || spec.uplinkMedia() != spec.downlinkMedia(),
+                            "Catalog switch " + spec.itemPath() + " has identical downlink/uplink speed and media ("
+                                    + spec.downlinkMbps() + " Mbps " + spec.downlinkMedia() + ")");
+                }
+                if (spec.downlinkMedia() != spec.uplinkMedia() || spec.downlinkMbps() != spec.uplinkMbps()) {
+                    mixedMediaOrSpeedSwitches++;
+                }
             }
             if (spec.rackUnits() == 8) {
                 eightUCount++;

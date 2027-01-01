@@ -282,8 +282,10 @@ public final class DevicePortIntrospector {
     ) {
         Objects.requireNonNull(spec, "spec");
         int portCount = Math.max(2, spec.totalPorts());
-        long portMbps = Math.max(1L, spec.downlinkMbps() > 0 ? spec.downlinkMbps() : spec.linkClassMbps());
-        PortMediaKind media = spec.downlinkMedia();
+        long portMbps = Math.max(1L, spec.uplinkMbps() > 0
+                ? spec.uplinkMbps()
+                : (spec.downlinkMbps() > 0 ? spec.downlinkMbps() : spec.linkClassMbps()));
+        PortMediaKind media = spec.uplinkPorts() > 0 ? spec.uplinkMedia() : spec.downlinkMedia();
 
         List<DevicePortDescriptor> ports = new ArrayList<>(portCount);
         for (int i = 0; i < portCount; i++) {

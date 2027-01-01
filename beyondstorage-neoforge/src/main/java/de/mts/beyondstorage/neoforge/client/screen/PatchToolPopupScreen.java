@@ -218,7 +218,7 @@ public final class PatchToolPopupScreen extends Screen {
             if (m.contains("OSFP") || s.contains("800G")) {
                 return ICON_OSFP;
             }
-            if (m.contains("QSFP") || m.contains("MPO") || s.contains("400G") || s.contains("100G") || s.contains("40G")) {
+            if (m.contains("QSFP") || m.contains("MPO") || s.contains("400G") || s.contains("200G") || s.contains("100G") || s.contains("40G")) {
                 return ICON_QSFP;
             }
             if (m.contains("SFP") || m.contains("OM4") || m.contains("OS2")

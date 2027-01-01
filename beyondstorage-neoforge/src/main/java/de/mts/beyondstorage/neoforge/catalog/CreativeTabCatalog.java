@@ -287,9 +287,9 @@ public final class CreativeTabCatalog {
             return new OrderedEntry(id, 1, 0, 0, 0);
         }
         if (spec.isL3Router()) {
-            return new OrderedEntry(id, 2, spec.rackUnits(), spec.maxPortMbps(), spec.brand().ordinal());
+            return new OrderedEntry(id, 2, spec.rackUnits(), spec.primaryPortMbps(), spec.brand().ordinal());
         }
-        return new OrderedEntry(id, 1, spec.maxPortMbps(), spec.brand().ordinal(), spec.totalPorts());
+        return new OrderedEntry(id, 1, spec.primaryPortMbps(), spec.brand().ordinal(), spec.totalPorts());
     }
 
     public static List<String> itemsForTab(CreativeTabId tab) {

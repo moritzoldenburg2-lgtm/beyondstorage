@@ -144,6 +144,47 @@ public final class SwitchLinkCatalog {
             return Math.max(this.downlinkMbps, Math.max(this.uplinkMbps, this.linkClassMbps));
         }
 
+        public int primaryPortMbps() {
+            if (!this.isL3Router && this.downlinkPorts > 0 && this.downlinkMbps > 0) {
+                return this.downlinkMbps;
+            }
+            if (this.uplinkPorts > 0 && this.uplinkMbps > 0) {
+                return this.uplinkMbps;
+            }
+            return this.linkClassMbps;
+        }
+
+        public String formatPortSplitSummary() {
+            if (this.isL3Router) {
+                int routedPorts = Math.max(2, totalPorts());
+                int pMbps = this.uplinkMbps > 0
+                        ? this.uplinkMbps
+                        : (this.downlinkMbps > 0 ? this.downlinkMbps : this.linkClassMbps);
+                PortMediaKind media = this.uplinkPorts > 0 ? this.uplinkMedia : this.downlinkMedia;
+                return routedPorts + "x " + formatPortSpeed(pMbps) + " " + formatPortConnector(media, pMbps) + " Routed";
+            }
+            if (this.downlinkPorts > 0 && this.uplinkPorts > 0) {
+                if (this.downlinkMbps != this.uplinkMbps || this.downlinkMedia != this.uplinkMedia) {
+                    return this.downlinkPorts + "x " + formatPortSpeed(this.downlinkMbps) + " "
+                            + formatPortConnector(this.downlinkMedia, this.downlinkMbps)
+                            + " + " + this.uplinkPorts + "x " + formatPortSpeed(this.uplinkMbps) + " "
+                            + formatPortConnector(this.uplinkMedia, this.uplinkMbps) + " Uplink";
+                }
+                return totalPorts() + "x " + formatPortSpeed(this.downlinkMbps) + " "
+                        + formatPortConnector(this.downlinkMedia, this.downlinkMbps)
+                        + " (" + this.downlinkPorts + " Access / " + this.uplinkPorts + " Uplink)";
+            }
+            if (this.downlinkPorts > 0) {
+                return this.downlinkPorts + "x " + formatPortSpeed(this.downlinkMbps) + " "
+                        + formatPortConnector(this.downlinkMedia, this.downlinkMbps);
+            }
+            if (this.uplinkPorts > 0) {
+                return this.uplinkPorts + "x " + formatPortSpeed(this.uplinkMbps) + " "
+                        + formatPortConnector(this.uplinkMedia, this.uplinkMbps) + " Uplink";
+            }
+            return totalPorts() + "x " + formatPortSpeed(this.linkClassMbps);
+        }
+
         public boolean isPoeSwitch() {
             return this.poeBudgetFePerTick > 0L;
         }
@@ -157,6 +198,50 @@ public final class SwitchLinkCatalog {
                     this.isL3Router
             );
         }
+    }
+
+    public static String formatPortSpeed(long mbps) {
+        if (mbps >= 1_000L && mbps % 1_000L == 0L) {
+            return (mbps / 1_000L) + "G";
+        }
+        if (mbps >= 1_000L && mbps % 100L == 0L) {
+            return (mbps / 1_000L) + "." + ((mbps % 1_000L) / 100L) + "G";
+        }
+        return mbps + "M";
+    }
+
+    public static String formatPortConnector(PortMediaKind media, long mbps) {
+        if (media == null) {
+            return "RJ45";
+        }
+        return switch (media) {
+            case RJ45_COPPER -> "RJ45";
+            case SFP_OPTICAL_OR_DAC -> {
+                if (mbps <= 1_000L) {
+                    yield "SFP";
+                }
+                if (mbps <= 10_000L) {
+                    yield "SFP+";
+                }
+                yield "SFP28";
+            }
+            case QSFP_HIGH_SPEED -> {
+                if (mbps <= 40_000L) {
+                    yield "QSFP+";
+                }
+                if (mbps <= 100_000L) {
+                    yield "QSFP28";
+                }
+                if (mbps <= 200_000L) {
+                    yield "QSFP56";
+                }
+                if (mbps <= 400_000L) {
+                    yield "QSFP-DD";
+                }
+                yield "OSFP";
+            }
+            case VIRTUAL_BACKPLANE -> "Backplane";
+        };
     }
 
     private static SwitchBrand inferDefaultBrand(String itemPath) {
@@ -241,16 +326,30 @@ public final class SwitchLinkCatalog {
     private static final Map<String, SwitchLinkSpec> BUILTIN_SPECS;
     private static volatile Map<String, SwitchLinkSpec> SPECS_BY_PATH;
     private static volatile Collection<SwitchLinkSpec> ALL_SPECS;
+    private static volatile boolean catalogBootstrapped;
 
     static {
         Map<String, SwitchLinkSpec> map = new LinkedHashMap<>();
         for (int i = 0; i < 6; i++) {
             int tier = i + 1;
             int mbps = TIER_LINK_CLASS_MBPS[i];
+            int upMbps = TIER_LINK_CLASS_MBPS[Math.min(i + 1, 5)];
+
+            PortMediaKind aDownMedia = (tier <= 2)
+                    ? PortMediaKind.RJ45_COPPER
+                    : (tier == 3 ? PortMediaKind.SFP_OPTICAL_OR_DAC : PortMediaKind.QSFP_HIGH_SPEED);
+            PortMediaKind bDownMedia = (tier == 1)
+                    ? PortMediaKind.RJ45_COPPER
+                    : (tier <= 3 ? PortMediaKind.SFP_OPTICAL_OR_DAC : PortMediaKind.QSFP_HIGH_SPEED);
+            PortMediaKind upMedia = (upMbps >= 100_000)
+                    ? PortMediaKind.QSFP_HIGH_SPEED
+                    : PortMediaKind.SFP_OPTICAL_OR_DAC;
 
             int aTotal = SWITCH_A_TOTAL_PORTS[i];
             int aUp = SWITCH_A_UPLINK_PORTS[i];
             int aDown = aTotal - aUp;
+            long aBackplane = (long) aDown * (long) mbps + (long) aUp * (long) upMbps;
+            long aPoe = (tier <= 2) ? defaultPoeBudgetForTier(tier) : 0L;
             String aPath = "switch_a_t" + tier;
             map.put(aPath, new SwitchLinkSpec(
                     aPath,
@@ -260,13 +359,22 @@ public final class SwitchLinkCatalog {
                     mbps,
                     aDown,
                     aUp,
-                    (long) aTotal * (long) mbps,
-                    0L
+                    aBackplane,
+                    0L,
+                    SwitchBrand.LEGACY,
+                    1,
+                    aDownMedia,
+                    mbps,
+                    upMedia,
+                    upMbps,
+                    aPoe
             ));
 
             int bTotal = SWITCH_B_TOTAL_PORTS[i];
             int bUp = SWITCH_B_UPLINK_PORTS[i];
             int bDown = bTotal - bUp;
+            long bBackplane = (long) bDown * (long) mbps + (long) bUp * (long) upMbps;
+            bBackplane *= (tier < 6) ? 3L : SWITCH_B_BACKPLANE_FACTOR;
             String bPath = "switch_b_t" + tier;
             map.put(bPath, new SwitchLinkSpec(
                     bPath,
@@ -276,7 +384,14 @@ public final class SwitchLinkCatalog {
                     mbps,
                     bDown,
                     bUp,
-                    (long) bTotal * (long) mbps * SWITCH_B_BACKPLANE_FACTOR,
+                    bBackplane,
+                    0L,
+                    SwitchBrand.LEGACY,
+                    1,
+                    bDownMedia,
+                    mbps,
+                    upMedia,
+                    upMbps,
                     0L
             ));
         }
@@ -414,6 +529,14 @@ public final class SwitchLinkCatalog {
         SwitchLinkSpec registered = SPECS_BY_PATH.get(path);
         if (registered != null) {
             return registered;
+        }
+        if (!catalogBootstrapped) {
+            catalogBootstrapped = true;
+            de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog.allSwitchLinkSpecs();
+            registered = SPECS_BY_PATH.get(path);
+            if (registered != null) {
+                return registered;
+            }
         }
         return inferSpecFromPath(path);
     }
