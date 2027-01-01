@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_ciscore_cat9300_48uxm_poe",
+  "stats": {
+    "bandwidth_per_tick": 1280,
+    "fe_per_tick": 270,
+    "height_u": 1,
+    "idle_heat_hu": 58,
+    "load_heat_hu": 90,
+    "ports_provided": 56
+  }
+}

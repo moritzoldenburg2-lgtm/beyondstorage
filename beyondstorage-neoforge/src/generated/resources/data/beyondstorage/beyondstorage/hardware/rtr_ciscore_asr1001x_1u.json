@@ -1,0 +1,11 @@
+{
+  "category": "router",
+  "item": "beyondstorage:rtr_ciscore_asr1001x_1u",
+  "stats": {
+    "fe_per_tick": 270,
+    "height_u": 1,
+    "idle_heat_hu": 80,
+    "load_heat_hu": 124,
+    "ports_provided": 8
+  }
+}

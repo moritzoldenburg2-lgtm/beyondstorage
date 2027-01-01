@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_switch_1u",
+  "textures": {
+    "body": "beyondstorage:item/switch/rtr_junipex_mx204_400g_1u",
+    "particle": "beyondstorage:item/switch/rtr_junipex_mx204_400g_1u"
+  }
+}

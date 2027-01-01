@@ -762,6 +762,26 @@ public final class ModDeDeLanguageProvider extends LanguageProvider {
         add("beyondstorage.ui.beyondos.patch_tool.title", "PATCH-WERKZEUG");
         add("beyondstorage.ui.beyondos.patch_tool.cleared", "Patch-Auswahl geloescht");
         add("beyondstorage.ui.beyondos.wireless.disconnected", "Getrennt");
+        add("beyondstorage.ui.beyondos.network.disconnect", "TRENNEN");
+        add("beyondstorage.ui.beyondos.network.disconnect_link", "X LINK TRENNEN");
+        add("beyondstorage.ui.beyondos.network.disconnect_port", "PORT TRENNEN");
+        add("beyondstorage.ui.beyondos.telemetry.tab_links", "FABRIC-LINKS");
+        add("beyondstorage.ui.beyondos.telemetry.tab_nic_inventory", "NIC- & PORT-INVENTAR");
+        add("beyondstorage.ui.beyondos.telemetry.col_device", "GERAET");
+        add("beyondstorage.ui.beyondos.telemetry.col_media", "MEDIUM");
+        add("beyondstorage.ui.beyondos.telemetry.col_max_spd", "MAX TEMPO");
+        add("beyondstorage.ui.beyondos.telemetry.col_agg_bw", "GESAMT BW");
+        add("beyondstorage.ui.creative_filter.all", "ALLE");
+        add("beyondstorage.ui.creative_filter.speed_1g", "1G/2.5G");
+        add("beyondstorage.ui.creative_filter.speed_10g", "10G");
+        add("beyondstorage.ui.creative_filter.speed_25g", "25G/40G");
+        add("beyondstorage.ui.creative_filter.speed_100g", "100G");
+        add("beyondstorage.ui.creative_filter.speed_400g", "400G/800G");
+        add("beyondstorage.ui.creative_filter.role_rtr", "RTR");
+        add("beyondstorage.ui.creative_filter.role_poe", "PoE");
+        add("beyondstorage.ui.creative_filter.role_infra", "INFRA");
+        add("beyondstorage.ui.creative_filter.brand_prefix", "MARKE: %s");
+        add("beyondstorage.ui.creative_filter.brand_all", "ALLE");
     }
 
     private static String translateItem(String path) {

@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:chassis_1u",
+    "#beyondstorage:cpus/tier_2",
+    "#beyondstorage:ram/ddr4",
+    "beyondstorage:switch_asic_t2",
+    "beyondstorage:transceiver_sfp_plus_10g",
+    "beyondstorage:sw_netvear_m4300_12x12f_10g"
+  ],
+  "result": {
+    "id": "beyondstorage:sw_netvear_m4300_24x_10g"
+  }
+}

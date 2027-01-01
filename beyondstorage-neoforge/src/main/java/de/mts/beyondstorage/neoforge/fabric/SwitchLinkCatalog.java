@@ -1,5 +1,6 @@
 package de.mts.beyondstorage.neoforge.fabric;
 
+import de.mts.beyondstorage.core.controlplane.PortMediaKind;
 import de.mts.beyondstorage.core.fabric.LinkStandard;
 import de.mts.beyondstorage.core.rack.column.RackColumnTopology;
 import org.jspecify.annotations.Nullable;
@@ -7,13 +8,14 @@ import org.jspecify.annotations.Nullable;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
-
 import java.util.Objects;
 
 /**
  * Pure-Java (FML-free) catalog mapping Beyond Storage switch and router module IDs to
- * link-class Mbps, downlink/uplink port splits, backplane throughput, and L3 routing specs.
+ * link-class Mbps, downlink/uplink port splits, media types, PoE budgets, backplane throughput,
+ * and L3 routing specs.
  *
  * <p>Total port counts match {@code ModDatapackEntries}:
  * Class A ({@code switch_a_t1..t6}): {@code 12, 24, 36, 48, 64, 96};
@@ -41,6 +43,31 @@ public final class SwitchLinkCatalog {
     private static final long SWITCH_B_BACKPLANE_FACTOR = 5L;
 
     /**
+     * Fantasy enterprise networking vendor brands used across the hardware catalog.
+     */
+    public enum SwitchBrand {
+        LEGACY("Legacy"),
+        GENERIC("Generic"),
+        NETVEAR("NetVear"),
+        UNIFLUX("UniFlux"),
+        ARUBIX("Arubix"),
+        HPEON("HPEon"),
+        CISCORE("Ciscore"),
+        ARISTIX("Aristix"),
+        JUNIPEX("Junipex");
+
+        private final String displayName;
+
+        SwitchBrand(String displayName) {
+            this.displayName = displayName;
+        }
+
+        public String displayName() {
+            return this.displayName;
+        }
+    }
+
+    /**
      * Static link-layer capability specification for a switch or router rack module.
      */
     public record SwitchLinkSpec(
@@ -52,14 +79,73 @@ public final class SwitchLinkCatalog {
             int downlinkPorts,
             int uplinkPorts,
             long backplaneMbps,
-            long l3ThroughputMbps
+            long l3ThroughputMbps,
+            SwitchBrand brand,
+            int rackUnits,
+            PortMediaKind downlinkMedia,
+            int downlinkMbps,
+            PortMediaKind uplinkMedia,
+            int uplinkMbps,
+            long poeBudgetFePerTick
     ) {
+        public SwitchLinkSpec {
+            Objects.requireNonNull(itemPath, "itemPath");
+            Objects.requireNonNull(brand, "brand");
+            Objects.requireNonNull(downlinkMedia, "downlinkMedia");
+            Objects.requireNonNull(uplinkMedia, "uplinkMedia");
+        }
+
+        /**
+         * Backwards-compatible 9-argument constructor deriving brand, media, speeds, and PoE budget
+         * matching legacy {@code DevicePortIntrospector} rules.
+         */
+        public SwitchLinkSpec(
+                String itemPath,
+                int tier,
+                boolean classB,
+                boolean isL3Router,
+                int linkClassMbps,
+                int downlinkPorts,
+                int uplinkPorts,
+                long backplaneMbps,
+                long l3ThroughputMbps
+        ) {
+            this(
+                    itemPath,
+                    tier,
+                    classB,
+                    isL3Router,
+                    linkClassMbps,
+                    downlinkPorts,
+                    uplinkPorts,
+                    backplaneMbps,
+                    l3ThroughputMbps,
+                    inferDefaultBrand(itemPath),
+                    1,
+                    inferDefaultDownlinkMedia(itemPath, tier, classB, isL3Router, linkClassMbps),
+                    linkClassMbps,
+                    inferDefaultUplinkMedia(itemPath, tier, classB, isL3Router, linkClassMbps),
+                    linkClassMbps,
+                    isDefaultCopperPoeSwitch(itemPath, tier, classB, isL3Router)
+                            ? defaultPoeBudgetForTier(tier)
+                            : 0L
+            );
+        }
+
         public int totalPorts() {
             return this.downlinkPorts + this.uplinkPorts;
         }
 
         public long uplinkCapacityMbps() {
-            return (long) this.uplinkPorts * (long) this.linkClassMbps;
+            return (long) this.uplinkPorts * (long) Math.max(this.uplinkMbps, 0);
+        }
+
+        public int maxPortMbps() {
+            return Math.max(this.downlinkMbps, Math.max(this.uplinkMbps, this.linkClassMbps));
+        }
+
+        public boolean isPoeSwitch() {
+            return this.poeBudgetFePerTick > 0L;
         }
 
         public RackColumnTopology.SwitchCandidate toCandidate(int unitIndex) {
@@ -71,6 +157,85 @@ public final class SwitchLinkCatalog {
                     this.isL3Router
             );
         }
+    }
+
+    private static SwitchBrand inferDefaultBrand(String itemPath) {
+        String lower = itemPath == null ? "" : itemPath.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("switch_a_t") || lower.startsWith("switch_b_t") || "router_module".equals(lower)) {
+            return SwitchBrand.LEGACY;
+        }
+        return SwitchBrand.GENERIC;
+    }
+
+    private static boolean isDefaultCopperPoeSwitch(String itemPath, int tier, boolean classB, boolean isL3Router) {
+        if (isL3Router || classB) {
+            return false;
+        }
+        String lower = itemPath == null ? "" : itemPath.toLowerCase(Locale.ROOT);
+        if (lower.contains("rj45") || lower.startsWith("switch_acc_")) {
+            return true;
+        }
+        return tier <= 2;
+    }
+
+    private static long defaultPoeBudgetForTier(int tier) {
+        if (tier <= 1) {
+            return 120L;
+        }
+        if (tier == 2) {
+            return 240L;
+        }
+        if (tier == 3) {
+            return 360L;
+        }
+        return 480L;
+    }
+
+    private static PortMediaKind inferMediaFromPathAndMbps(String lowerPath, long mbps) {
+        if (lowerPath.contains("rj45") || mbps <= 2_500L) {
+            return PortMediaKind.RJ45_COPPER;
+        }
+        if (lowerPath.contains("qsfp") || lowerPath.contains("osfp") || mbps >= 100_000L) {
+            return PortMediaKind.QSFP_HIGH_SPEED;
+        }
+        return PortMediaKind.SFP_OPTICAL_OR_DAC;
+    }
+
+    private static PortMediaKind inferDefaultDownlinkMedia(
+            String itemPath,
+            int tier,
+            boolean classB,
+            boolean isL3Router,
+            int linkClassMbps
+    ) {
+        String lower = itemPath == null ? "" : itemPath.toLowerCase(Locale.ROOT);
+        if (isL3Router) {
+            return inferMediaFromPathAndMbps(lower, linkClassMbps);
+        }
+        if (isDefaultCopperPoeSwitch(itemPath, tier, classB, false)) {
+            return PortMediaKind.RJ45_COPPER;
+        }
+        return inferMediaFromPathAndMbps(lower, linkClassMbps);
+    }
+
+    private static PortMediaKind inferDefaultUplinkMedia(
+            String itemPath,
+            int tier,
+            boolean classB,
+            boolean isL3Router,
+            int linkClassMbps
+    ) {
+        String lower = itemPath == null ? "" : itemPath.toLowerCase(Locale.ROOT);
+        if (isL3Router) {
+            return inferMediaFromPathAndMbps(lower, linkClassMbps);
+        }
+        if (linkClassMbps >= 100_000 || tier >= 4 || lower.contains("qsfp") || lower.contains("osfp")) {
+            return PortMediaKind.QSFP_HIGH_SPEED;
+        }
+        if (tier <= 1 && isDefaultCopperPoeSwitch(itemPath, tier, classB, false)) {
+            return PortMediaKind.RJ45_COPPER;
+        }
+        return PortMediaKind.SFP_OPTICAL_OR_DAC;
     }
 
     private static final Map<String, SwitchLinkSpec> BUILTIN_SPECS;
@@ -160,7 +325,14 @@ public final class SwitchLinkCatalog {
                         spec.downlinkPorts(),
                         spec.uplinkPorts(),
                         spec.backplaneMbps(),
-                        spec.l3ThroughputMbps()
+                        spec.l3ThroughputMbps(),
+                        spec.brand(),
+                        spec.rackUnits(),
+                        spec.downlinkMedia(),
+                        spec.downlinkMbps(),
+                        spec.uplinkMedia(),
+                        spec.uplinkMbps(),
+                        spec.poeBudgetFePerTick()
                 );
         Map<String, SwitchLinkSpec> current = SPECS_BY_PATH;
         if (normalized.equals(current.get(path))) {
@@ -203,7 +375,14 @@ public final class SwitchLinkCatalog {
                             spec.downlinkPorts(),
                             spec.uplinkPorts(),
                             spec.backplaneMbps(),
-                            spec.l3ThroughputMbps()
+                            spec.l3ThroughputMbps(),
+                            spec.brand(),
+                            spec.rackUnits(),
+                            spec.downlinkMedia(),
+                            spec.downlinkMbps(),
+                            spec.uplinkMedia(),
+                            spec.uplinkMbps(),
+                            spec.poeBudgetFePerTick()
                     );
             Map<String, SwitchLinkSpec> checkMap = (next != null) ? next : current;
             if (normalized.equals(checkMap.get(path))) {

@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_uniflux_agg_8p_10g",
+  "stats": {
+    "bandwidth_per_tick": 640,
+    "fe_per_tick": 77,
+    "height_u": 1,
+    "idle_heat_hu": 56,
+    "load_heat_hu": 87,
+    "ports_provided": 8
+  }
+}

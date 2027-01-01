@@ -18,6 +18,16 @@ public final class PortNegotiator {
      */
     public static final long RACK_PATCH_COPPER_MAX_MBPS = 25_000L;
 
+    /**
+     * Synthetic cable specification ID used for short intra-rack optical/DAC patch leads.
+     */
+    public static final String CABLE_RACK_PATCH_OPTICAL = "rack_patch_optical";
+
+    /**
+     * Maximum nominal bandwidth for intra-rack optical patch leads (800 Gbps).
+     */
+    public static final long RACK_PATCH_OPTICAL_MAX_MBPS = 800_000L;
+
     private PortNegotiator() {
     }
 
@@ -47,7 +57,8 @@ public final class PortNegotiator {
                 || cableSpecId.equals(CABLE_RACK_PATCH_COPPER)) {
             return true;
         }
-        if (cableSpecId.startsWith("fiber_")
+        if (cableSpecId.equals(CABLE_RACK_PATCH_OPTICAL)
+                || cableSpecId.startsWith("fiber_")
                 || cableSpecId.startsWith("mpo_")
                 || cableSpecId.startsWith("osfp_")
                 || cableSpecId.startsWith("dac_")
@@ -56,6 +67,56 @@ public final class PortNegotiator {
         }
         CableSpec spec = CablePalette.byId(cableSpecId);
         return spec != null && spec.domain() == StrandDomain.DATA_COPPER;
+    }
+
+    /**
+     * Returns {@code true} when two physical port media types can be directly patched together.
+     * Optical and DAC cage families ({@link PortMediaKind#SFP_OPTICAL_OR_DAC} and
+     * {@link PortMediaKind#QSFP_HIGH_SPEED}) are mutually compatible with each other, while
+     * {@link PortMediaKind#RJ45_COPPER} and {@link PortMediaKind#VIRTUAL_BACKPLANE} only match
+     * their own kind.
+     */
+    public static boolean arePortMediaCompatible(PortMediaKind a, PortMediaKind b) {
+        if (a == null || b == null) {
+            return false;
+        }
+        if (a == PortMediaKind.VIRTUAL_BACKPLANE || b == PortMediaKind.VIRTUAL_BACKPLANE) {
+            return a == b;
+        }
+        if (a == PortMediaKind.RJ45_COPPER || b == PortMediaKind.RJ45_COPPER) {
+            return a == b;
+        }
+        return true;
+    }
+
+    /**
+     * Returns {@code true} when {@code cableSpecId} is a valid data cable for {@code media}.
+     * Power cables are always rejected. The legacy {@code network_cable} block ID is accepted
+     * as a fallback for copper, SFP, and QSFP physical ports.
+     */
+    public static boolean isCableCompatibleWithPortMedia(String cableSpecId, PortMediaKind media) {
+        if (cableSpecId == null || cableSpecId.isEmpty() || media == null) {
+            return false;
+        }
+        if (cableSpecId.startsWith("power_cable_")) {
+            return false;
+        }
+        CableSpec spec = CablePalette.byId(cableSpecId);
+        if (spec != null && spec.domain().isPower()) {
+            return false;
+        }
+        return switch (media) {
+            case VIRTUAL_BACKPLANE -> false;
+            case RJ45_COPPER -> "network_cable".equals(cableSpecId) || isCopperCable(cableSpecId);
+            case SFP_OPTICAL_OR_DAC, QSFP_HIGH_SPEED ->
+                    "network_cable".equals(cableSpecId)
+                            || CABLE_RACK_PATCH_OPTICAL.equals(cableSpecId)
+                            || cableSpecId.startsWith("dac_")
+                            || cableSpecId.startsWith("fiber_")
+                            || cableSpecId.startsWith("mpo_")
+                            || cableSpecId.startsWith("osfp_")
+                            || (spec != null && (spec.domain().isFiber() || spec.domain() == StrandDomain.DATA_DAC));
+        };
     }
 
     /**

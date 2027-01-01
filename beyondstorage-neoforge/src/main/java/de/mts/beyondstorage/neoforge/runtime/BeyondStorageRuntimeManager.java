@@ -1579,6 +1579,10 @@ public final class BeyondStorageRuntimeManager {
         return this.worldAccess;
     }
 
+    public ServerCableConductorAccess getConductorAccess() {
+        return this.conductorAccess;
+    }
+
     public RackColumnManager getRackColumnManager() {
         return this.rackColumnManager;
     }

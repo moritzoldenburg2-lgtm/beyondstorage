@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_netvear_m4500_48xf8c_100g",
+  "stats": {
+    "bandwidth_per_tick": 5120,
+    "fe_per_tick": 334,
+    "height_u": 1,
+    "idle_heat_hu": 86,
+    "load_heat_hu": 133,
+    "ports_provided": 56
+  }
+}

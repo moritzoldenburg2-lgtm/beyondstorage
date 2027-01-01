@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_switch_1u",
+  "textures": {
+    "body": "beyondstorage:item/switch/sw_hpeon_pc2930f_24g_4sfpp",
+    "particle": "beyondstorage:item/switch/sw_hpeon_pc2930f_24g_4sfpp"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_hpeon_pc3810m_24s_poe",
+  "stats": {
+    "bandwidth_per_tick": 400,
+    "fe_per_tick": 136,
+    "height_u": 1,
+    "idle_heat_hu": 38,
+    "load_heat_hu": 59,
+    "ports_provided": 28
+  }
+}

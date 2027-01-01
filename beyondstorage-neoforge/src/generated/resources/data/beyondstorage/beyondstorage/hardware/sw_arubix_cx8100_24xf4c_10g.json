@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_arubix_cx8100_24xf4c_10g",
+  "stats": {
+    "bandwidth_per_tick": 5120,
+    "fe_per_tick": 494,
+    "height_u": 1,
+    "idle_heat_hu": 104,
+    "load_heat_hu": 161,
+    "ports_provided": 28
+  }
+}

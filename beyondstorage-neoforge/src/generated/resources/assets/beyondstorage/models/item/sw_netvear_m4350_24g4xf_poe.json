@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_switch_1u",
+  "textures": {
+    "body": "beyondstorage:item/switch/sw_netvear_m4350_24g4xf_poe",
+    "particle": "beyondstorage:item/switch/sw_netvear_m4350_24g4xf_poe"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_ciscore_cat9200_24t_4x",
+  "stats": {
+    "bandwidth_per_tick": 256,
+    "fe_per_tick": 56,
+    "height_u": 1,
+    "idle_heat_hu": 38,
+    "load_heat_hu": 59,
+    "ports_provided": 28
+  }
+}

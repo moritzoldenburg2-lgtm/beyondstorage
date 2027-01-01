@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:chassis_4u",
+    "beyondstorage:chassis_4u",
+    "#beyondstorage:cpus/tier_6",
+    "#beyondstorage:ram/ddr5",
+    "#beyondstorage:ram/ddr5",
+    "beyondstorage:switch_asic_t6",
+    "beyondstorage:transceiver_osfp_800g",
+    "beyondstorage:rtr_junipex_mx204_400g_1u"
+  ],
+  "result": {
+    "id": "beyondstorage:rtr_junipex_ptx10008_800g_8u"
+  }
+}

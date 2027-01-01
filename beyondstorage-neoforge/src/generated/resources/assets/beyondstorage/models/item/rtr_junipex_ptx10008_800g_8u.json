@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_router_8u",
+  "textures": {
+    "body": "beyondstorage:item/switch/rtr_junipex_ptx10008_800g_8u",
+    "particle": "beyondstorage:item/switch/rtr_junipex_ptx10008_800g_8u"
+  }
+}

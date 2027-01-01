@@ -34,6 +34,13 @@ public final class ServerRackModuleQuadBuilder {
     private static final int COL3_X0 = 98, COL3_X1 = 126;
     private static final int COL4_X0 = 130, COL4_X1 = 158;
     private static final int COL5_X0 = 162, COL5_X1 = 190;
+    // Branded switch/router columns matching Switch3dTextureDrawer (x=194..222 and x=226..254).
+    private static final int COL6_X0 = 194, COL6_X1 = 222;
+    private static final int COL7_X0 = 226, COL7_X1 = 254;
+    private static final int[] COL6_1U_Y = {1, 5, 9, 13, 17, 21, 25, 29};
+    private static final int[] COL6_2U_Y = {36, 42, 48, 54, 60, 66};
+    private static final int[] COL7_4U_Y = {2, 12, 22, 32};
+    private static final int[] COL7_8U_Y = {44, 62, 80, 98};
 
     // Vertical Y offsets inside 1..4U (28 px) and 2..4U (24 px) module/bezel groups (1 px top/bottom pad).
     private static final int[] OFFSET_1_TO_4U = {1, 5, 11, 19};
@@ -251,21 +258,71 @@ public final class ServerRackModuleQuadBuilder {
                 }
             }
             case RackModuleKind.SWITCH -> {
-                int tier = slot.switchTier();
-                if (tier < 1 || tier > 6) {
-                    tier = 1;
+                byte brandStyle = slot.brandStyle();
+                if (brandStyle > 0) {
+                    if (heightU >= 8) {
+                        u0px = COL7_X0;
+                        u1px = COL7_X1;
+                        v0px = brand8uY(brandStyle);
+                        v1px = v0px + 16;
+                    } else if (heightU >= 4) {
+                        u0px = COL7_X0;
+                        u1px = COL7_X1;
+                        v0px = brand4uY(brandStyle);
+                        v1px = v0px + 8;
+                    } else if (heightU >= 2) {
+                        u0px = COL6_X0;
+                        u1px = COL6_X1;
+                        v0px = brand2uY(brandStyle);
+                        v1px = v0px + 4;
+                    } else {
+                        u0px = COL6_X0;
+                        u1px = COL6_X1;
+                        v0px = COL6_1U_Y[Math.clamp(brandStyle - 1, 0, COL6_1U_Y.length - 1)];
+                        v1px = v0px + 2;
+                    }
+                } else {
+                    int tier = slot.switchTier();
+                    if (tier < 1 || tier > 6) {
+                        tier = 1;
+                    }
+                    u0px = COL1_X0;
+                    u1px = COL1_X1;
+                    int baseY = (slot.switchVariant() == RackRenderState.SWITCH_B) ? SWITCH_B_BASE_Y : SWITCH_A_BASE_Y;
+                    v0px = baseY + (tier - 1) * 4 + 1;
+                    v1px = v0px + 2;
                 }
-                u0px = COL1_X0;
-                u1px = COL1_X1;
-                int baseY = (slot.switchVariant() == RackRenderState.SWITCH_B) ? SWITCH_B_BASE_Y : SWITCH_A_BASE_Y;
-                v0px = baseY + (tier - 1) * 4 + 1;
-                v1px = v0px + 2;
             }
             case RackModuleKind.ROUTER -> {
-                u0px = COL1_X0;
-                u1px = COL1_X1;
-                v0px = ROUTER_Y0;
-                v1px = ROUTER_Y1;
+                byte brandStyle = slot.brandStyle();
+                if (brandStyle > 0) {
+                    if (heightU >= 8) {
+                        u0px = COL7_X0;
+                        u1px = COL7_X1;
+                        v0px = brand8uY(brandStyle);
+                        v1px = v0px + 16;
+                    } else if (heightU >= 4) {
+                        u0px = COL7_X0;
+                        u1px = COL7_X1;
+                        v0px = brand4uY(brandStyle);
+                        v1px = v0px + 8;
+                    } else if (heightU >= 2) {
+                        u0px = COL6_X0;
+                        u1px = COL6_X1;
+                        v0px = brand2uY(brandStyle);
+                        v1px = v0px + 4;
+                    } else {
+                        u0px = COL6_X0;
+                        u1px = COL6_X1;
+                        v0px = COL6_1U_Y[Math.clamp(brandStyle - 1, 0, COL6_1U_Y.length - 1)];
+                        v1px = v0px + 2;
+                    }
+                } else {
+                    u0px = COL1_X0;
+                    u1px = COL1_X1;
+                    v0px = ROUTER_Y0;
+                    v1px = ROUTER_Y1;
+                }
             }
             case RackModuleKind.COOLING -> {
                 u0px = COL1_X0;
@@ -383,22 +440,34 @@ public final class ServerRackModuleQuadBuilder {
                 }
             }
             case RackModuleKind.SWITCH -> {
-                // Subtle left 1-px tier accent stripe.
-                addOverlay(builder, mq, modulesMaterial, facing, y0, hNorm,
-                        0.0f, 0.08f, 0.45f, 0.92f, slot.tierAccentArgb(), ledLit);
-                // Right-end status LED aligned to X_local_atlas = 26..27 (13.0..13.75 block px).
-                addOverlay(builder, mq, modulesMaterial, facing, y0, hNorm,
-                        13.0f, 0.28f, 13.75f, 0.72f, ledColor, ledLit);
+                if (slot.brandStyle() > 0) {
+                    // Right-end status LED aligned to reserved cavity X_local_atlas = 26..27.
+                    addOverlay(builder, mq, modulesMaterial, facing, y0, hNorm,
+                            13.0f, topRowBot, 13.75f, topRowTop, ledColor, ledLit);
+                } else {
+                    // Subtle left 1-px tier accent stripe.
+                    addOverlay(builder, mq, modulesMaterial, facing, y0, hNorm,
+                            0.0f, 0.08f, 0.45f, 0.92f, slot.tierAccentArgb(), ledLit);
+                    // Right-end status LED aligned to X_local_atlas = 26..27 (13.0..13.75 block px).
+                    addOverlay(builder, mq, modulesMaterial, facing, y0, hNorm,
+                            13.0f, 0.28f, 13.75f, 0.72f, ledColor, ledLit);
+                }
             }
             case RackModuleKind.ROUTER -> {
-                // WAN amber port LED left (X_local_atlas = 3..5) + LAN cyan/crimson port LED right (23..25).
-                addOverlay(builder, mq, modulesMaterial, facing, y0, hNorm,
-                        1.5f, 0.30f, 2.5f, 0.70f, ledLit ? UiTokens.STATUS_AMBER : UiTokens.LED_OFF, ledLit);
-                int lanColor = !ledLit
-                        ? UiTokens.LED_OFF
-                        : (slot.ledState() == RackRenderState.LED_CRIMSON ? UiTokens.STATUS_CRIMSON : UiTokens.ACCENT_CYAN);
-                addOverlay(builder, mq, modulesMaterial, facing, y0, hNorm,
-                        11.5f, 0.30f, 12.5f, 0.70f, lanColor, ledLit);
+                if (slot.brandStyle() > 0) {
+                    // Live status LED inside reserved top-right cutout X_local_atlas = 26..27.
+                    addOverlay(builder, mq, modulesMaterial, facing, y0, hNorm,
+                            13.0f, topRowBot, 13.75f, topRowTop, ledColor, ledLit);
+                } else {
+                    // WAN amber port LED left (X_local_atlas = 3..5) + LAN cyan/crimson port LED right (23..25).
+                    addOverlay(builder, mq, modulesMaterial, facing, y0, hNorm,
+                            1.5f, 0.30f, 2.5f, 0.70f, ledLit ? UiTokens.STATUS_AMBER : UiTokens.LED_OFF, ledLit);
+                    int lanColor = !ledLit
+                            ? UiTokens.LED_OFF
+                            : (slot.ledState() == RackRenderState.LED_CRIMSON ? UiTokens.STATUS_CRIMSON : UiTokens.ACCENT_CYAN);
+                    addOverlay(builder, mq, modulesMaterial, facing, y0, hNorm,
+                            11.5f, 0.30f, 12.5f, 0.70f, lanColor, ledLit);
+                }
             }
             case RackModuleKind.COOLING -> {
                 // RPM status LED aligned at right bezel.
@@ -1279,6 +1348,35 @@ public final class ServerRackModuleQuadBuilder {
             case RackRenderState.LED_CRIMSON -> UiTokens.STATUS_CRIMSON;
             case RackRenderState.LED_VIOLET -> UiTokens.CREATIVE_VIOLET;
             default -> UiTokens.LED_OFF;
+        };
+    }
+
+    private static int brand2uY(byte brandStyle) {
+        return switch (brandStyle) {
+            case 1 -> COL6_2U_Y[0]; // UNIFLUX
+            case 2 -> COL6_2U_Y[1]; // ARUBIX
+            case 3 -> COL6_2U_Y[2]; // HPEON
+            case 4 -> COL6_2U_Y[3]; // NETVEAR
+            case 5 -> COL6_2U_Y[4]; // CISCORE
+            default -> COL6_2U_Y[5]; // ARISTIX / JUNIPEX / GENERIC
+        };
+    }
+
+    private static int brand4uY(byte brandStyle) {
+        return switch (brandStyle) {
+            case 2 -> COL7_4U_Y[0]; // ARUBIX
+            case 3 -> COL7_4U_Y[1]; // HPEON
+            case 6 -> COL7_4U_Y[2]; // ARISTIX
+            default -> COL7_4U_Y[3]; // GENERIC / others
+        };
+    }
+
+    private static int brand8uY(byte brandStyle) {
+        return switch (brandStyle) {
+            case 2 -> COL7_8U_Y[0]; // ARUBIX CX8400
+            case 3 -> COL7_8U_Y[1]; // HPEON FF12908
+            case 5 -> COL7_8U_Y[2]; // CISCORE 8808
+            default -> COL7_8U_Y[3]; // JUNIPEX PTX10008 / fallback
         };
     }
 }

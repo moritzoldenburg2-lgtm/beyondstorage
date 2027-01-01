@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:chassis_1u",
+    "#beyondstorage:cpus/tier_4",
+    "#beyondstorage:ram/ddr5",
+    "#beyondstorage:ram/ddr5",
+    "beyondstorage:switch_asic_t4",
+    "beyondstorage:transceiver_qsfp28_100g",
+    "minecraft:green_dye"
+  ],
+  "result": {
+    "id": "beyondstorage:rtr_junipex_mx204_400g_1u"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_switch_2u",
+  "textures": {
+    "body": "beyondstorage:item/switch/sw_arubix_cx8360_48y6c_25g_2u",
+    "particle": "beyondstorage:item/switch/sw_arubix_cx8360_48y6c_25g_2u"
+  }
+}

@@ -4,7 +4,6 @@ import de.mts.beyondstorage.core.cabling.CablePalette;
 import de.mts.beyondstorage.core.controlplane.ControlPlaneDevice;
 import de.mts.beyondstorage.core.controlplane.Ipv4Cidr;
 import de.mts.beyondstorage.core.controlplane.PortEndpoint;
-import de.mts.beyondstorage.core.controlplane.PortNegotiator;
 import de.mts.beyondstorage.core.controlplane.RouteTraceResult;
 import de.mts.beyondstorage.core.controlplane.RouterInterfaceBinding;
 import de.mts.beyondstorage.core.controlplane.StaticRouteEntry;
@@ -540,14 +539,12 @@ public record ControlPlaneActionPayload(
                 ControlPlaneDeltaPayload.sendToPlayer(player, manager, null);
             }
             case PATCH_PORTS -> {
-                String spec = p.textA.isEmpty() ? PortNegotiator.CABLE_RACK_PATCH_COPPER : p.textA;
-                long maxMbps = p.longA > 0L ? p.longA : PortNegotiator.RACK_PATCH_COPPER_MAX_MBPS;
-                manager.patchPorts(
+                manager.patchPortsValidated(
                         new PortEndpoint(p.idA, p.intA),
                         new PortEndpoint(p.idB, p.intB),
-                        spec,
-                        maxMbps,
-                        0L
+                        runtime.getWorldAccess(),
+                        runtime.getConductorAccess(),
+                        null
                 );
                 rebuildAndPush(player, manager);
             }
@@ -983,6 +980,6 @@ public record ControlPlaneActionPayload(
         if (msg == null || msg.isBlank()) {
             return ex.getClass().getSimpleName();
         }
-        return msg.length() > 96 ? msg.substring(0, 96) : msg;
+        return msg.length() > 128 ? msg.substring(0, 128) : msg;
     }
 }

@@ -17,6 +17,8 @@ import de.mts.beyondstorage.neoforge.block.SiliconStalactiteBlock;
 import de.mts.beyondstorage.neoforge.client.item.ServerBezelSelectProperty;
 import de.mts.beyondstorage.neoforge.client.model.NetworkCableDynamicModel;
 import de.mts.beyondstorage.neoforge.client.model.ServerRackDynamicModel;
+import de.mts.beyondstorage.neoforge.catalog.CatalogSkuSpec;
+import de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog;
 import de.mts.beyondstorage.neoforge.hardware.BezelCatalog;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModFluids;
@@ -43,8 +45,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.client.model.generators.blockstate.CustomBlockStateModelBuilder;
 import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredItem;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -156,8 +160,8 @@ public final class ModModelProvider extends ModelProvider {
         blockModels.createAirLikeBlock(ModFluids.DOPED_PHOTONIC_FLUID_BLOCK.get(), WATER_STILL);
         blockModels.createAirLikeBlock(ModFluids.DIELECTRIC_COOLANT_BLOCK.get(), WATER_STILL);
 
-        // 7. 3D Hardware Item Models (42 items: 13 switches/router, 6 cooling/power, 9 chassis, 4 servers, 10 bezels)
-        Set<Item> custom3dItems = Set.of(
+        // 7. 3D Hardware Item Models (legacy 42 items + all catalog switch/router SKUs)
+        Set<Item> custom3dItems = new HashSet<>(Set.of(
                 // 13 switches & router
                 ModItems.SWITCH_A_T1.get(), ModItems.SWITCH_A_T2.get(), ModItems.SWITCH_A_T3.get(),
                 ModItems.SWITCH_A_T4.get(), ModItems.SWITCH_A_T5.get(), ModItems.SWITCH_A_T6.get(),
@@ -179,8 +183,8 @@ public final class ModModelProvider extends ModelProvider {
                 ModItems.BEZEL_UNIFI_ALU.get(), ModItems.BEZEL_OBSIDIAN_MESH.get(),
                 ModItems.BEZEL_SUPERMICRO.get(), ModItems.BEZEL_CISCO_UCS.get(), ModItems.BEZEL_FUJITSU_PRIMERGY.get(),
                 ModItems.BEZEL_IBM_POWER.get(), ModItems.BEZEL_APPLE_XSERVE.get()
-        );
-        registerSwitches(itemModels);
+        ));
+        registerSwitches(itemModels, custom3dItems);
         registerModules(itemModels);
         registerChassis(itemModels);
         registerBezels(itemModels);
@@ -1107,29 +1111,76 @@ public final class ModModelProvider extends ModelProvider {
         // Technical proxy block has NO BlockItem and NO item model.
     }
 
-    private void registerSwitches(ItemModelGenerators itemModels) {
-        Identifier templateId = id("item/template_switch_1u");
-        itemModels.modelOutput.accept(templateId, ModModelProvider::buildSwitchTemplate);
+    private void registerSwitches(ItemModelGenerators itemModels, Set<Item> custom3dItems) {
+        Identifier template1u = id("item/template_switch_1u");
+        Identifier templateCompact1u = id("item/template_switch_compact_1u");
+        Identifier template2u = id("item/template_switch_2u");
+        Identifier template4u = id("item/template_router_4u");
+        Identifier template8u = id("item/template_router_8u");
 
-        List<DeferredHolder<Item, ? extends Item>> switches = List.of(
+        itemModels.modelOutput.accept(template1u, () -> buildRackSwitchTemplate(6.5, 9.5, 0.78));
+        itemModels.modelOutput.accept(templateCompact1u, ModModelProvider::buildCompactSwitchTemplate);
+        itemModels.modelOutput.accept(template2u, () -> buildRackSwitchTemplate(5.5, 10.5, 0.74));
+        itemModels.modelOutput.accept(template4u, () -> buildRackSwitchTemplate(3.5, 12.5, 0.68));
+        itemModels.modelOutput.accept(template8u, () -> buildRackSwitchTemplate(1.0, 15.0, 0.62));
+
+        List<DeferredHolder<Item, ? extends Item>> legacySwitches = List.of(
                 ModItems.SWITCH_A_T1, ModItems.SWITCH_A_T2, ModItems.SWITCH_A_T3,
                 ModItems.SWITCH_A_T4, ModItems.SWITCH_A_T5, ModItems.SWITCH_A_T6,
                 ModItems.SWITCH_B_T1, ModItems.SWITCH_B_T2, ModItems.SWITCH_B_T3,
                 ModItems.SWITCH_B_T4, ModItems.SWITCH_B_T5, ModItems.SWITCH_B_T6,
                 ModItems.ROUTER_MODULE
         );
-        for (DeferredHolder<Item, ? extends Item> holder : switches) {
+        for (DeferredHolder<Item, ? extends Item> holder : legacySwitches) {
             String path = holder.getId().getPath();
             Identifier modelId = id("item/" + path);
             String tex = id("item/switch/" + path).toString();
-            itemModels.modelOutput.accept(modelId, () -> buildSwitchChild(templateId, tex));
+            itemModels.modelOutput.accept(modelId, () -> buildSwitchChild(template1u, tex));
             itemModels.itemModelOutput.accept(holder.get(), ItemModelUtils.plainModel(modelId));
+        }
+
+        // Dynamically emit 3D models for every catalog switch and router SKU (skipping legacy 13).
+        for (CatalogSkuSpec sku : MasterHardwareCatalog.allSkus()) {
+            if (sku.hardwareDef() == null) {
+                continue;
+            }
+            String category = sku.hardwareDef().category();
+            if (!"switch".equals(category) && !"router".equals(category)) {
+                continue;
+            }
+            DeferredItem<? extends Item> holder = ModItems.findRegisteredItem(sku.id());
+            if (holder == null) {
+                continue;
+            }
+            Item item = holder.get();
+            if (!custom3dItems.add(item)) {
+                continue;
+            }
+            String skuId = sku.id();
+            int heightU = sku.hardwareDef().stats().heightU();
+            int portsProvided = sku.hardwareDef().stats().portsProvided();
+            Identifier chosenTemplate;
+            if (heightU >= 8) {
+                chosenTemplate = template8u;
+            } else if (heightU >= 4) {
+                chosenTemplate = template4u;
+            } else if (heightU >= 2) {
+                chosenTemplate = template2u;
+            } else if (portsProvided <= 8 && !skuId.startsWith("rtr_") && !skuId.startsWith("router_")) {
+                chosenTemplate = templateCompact1u;
+            } else {
+                chosenTemplate = template1u;
+            }
+            Identifier modelId = id("item/" + skuId);
+            String tex = id("item/switch/" + skuId).toString();
+            itemModels.modelOutput.accept(modelId, () -> buildSwitchChild(chosenTemplate, tex));
+            itemModels.itemModelOutput.accept(item, ItemModelUtils.plainModel(modelId));
         }
     }
 
-    private static JsonObject buildSwitchTemplate() {
+    private static JsonObject buildRackSwitchTemplate(double y0, double y1, double guiScale) {
         JsonObject root = new JsonObject();
-        root.add("display", buildDisplay(0.78));
+        root.add("display", buildDisplay(guiScale));
 
         JsonObject textures = new JsonObject();
         textures.addProperty("particle", "#body");
@@ -1147,8 +1198,8 @@ public final class ModModelProvider extends ModelProvider {
         double[] rightEarCapUv = {15, 13, 16, 14};
 
         JsonArray elements = new JsonArray();
-        // Main 1U body (SOUTH = front faceplate facing GUI camera at [30, 315, 0])
-        elements.add(rackElementUv(1, 6.5, 3, 15, 9.5, 13,
+        // Main rack body (SOUTH = front faceplate facing GUI camera at [30, 315, 0])
+        elements.add(rackElementUv(1, y0, 3, 15, y1, 13,
                 "#body", backUv,
                 "#body", flankUv,
                 "#body", frontUv,
@@ -1156,20 +1207,46 @@ public final class ModModelProvider extends ModelProvider {
                 "#body", topBottomUv,
                 "#body", topBottomUv));
         // Left & right mounting rack ears
-        elements.add(rackElementUv(0, 6.5, 12.25, 1, 9.5, 13,
+        elements.add(rackElementUv(0, y0, 12.25, 1, y1, 13,
                 "#body", leftEarFaceUv,
                 "#body", leftEarFlankUv,
                 "#body", leftEarFaceUv,
                 "#body", leftEarFlankUv,
                 "#body", leftEarCapUv,
                 "#body", leftEarCapUv));
-        elements.add(rackElementUv(15, 6.5, 12.25, 16, 9.5, 13,
+        elements.add(rackElementUv(15, y0, 12.25, 16, y1, 13,
                 "#body", rightEarFaceUv,
                 "#body", rightEarFlankUv,
                 "#body", rightEarFaceUv,
                 "#body", rightEarFlankUv,
                 "#body", rightEarCapUv,
                 "#body", rightEarCapUv));
+        root.add("elements", elements);
+        return root;
+    }
+
+    private static JsonObject buildCompactSwitchTemplate() {
+        JsonObject root = new JsonObject();
+        root.add("display", buildDisplay(0.82));
+
+        JsonObject textures = new JsonObject();
+        textures.addProperty("particle", "#body");
+        root.add("textures", textures);
+
+        double[] topBottomUv = {0, 0, 16, 10};
+        double[] frontUv = {0, 10, 16, 13};
+        double[] backUv = {0, 13, 16, 16};
+        double[] flankUv = {0, 13, 10, 16};
+
+        JsonArray elements = new JsonArray();
+        // Compact desktop 4P-8P switch housing (no 19" rack ears)
+        elements.add(rackElementUv(2.5, 6.5, 4.5, 13.5, 9.25, 12.5,
+                "#body", backUv,
+                "#body", flankUv,
+                "#body", frontUv,
+                "#body", flankUv,
+                "#body", topBottomUv,
+                "#body", topBottomUv));
         root.add("elements", elements);
         return root;
     }

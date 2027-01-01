@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_netvear_m4350_24x4v_25g",
+  "stats": {
+    "bandwidth_per_tick": 1360,
+    "fe_per_tick": 134,
+    "height_u": 1,
+    "idle_heat_hu": 58,
+    "load_heat_hu": 90,
+    "ports_provided": 28
+  }
+}

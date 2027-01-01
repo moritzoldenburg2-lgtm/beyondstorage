@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_arubix_cx6000_24g_4sfp",
+  "stats": {
+    "bandwidth_per_tick": 112,
+    "fe_per_tick": 28,
+    "height_u": 1,
+    "idle_heat_hu": 24,
+    "load_heat_hu": 37,
+    "ports_provided": 28
+  }
+}

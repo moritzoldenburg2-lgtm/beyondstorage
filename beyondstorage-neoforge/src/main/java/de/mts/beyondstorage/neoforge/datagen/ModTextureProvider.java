@@ -3,12 +3,15 @@ package de.mts.beyondstorage.neoforge.datagen;
 import com.google.common.hash.HashCode;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
 import de.mts.beyondstorage.core.controlplane.ApHardwareTier;
+import de.mts.beyondstorage.neoforge.catalog.CatalogSkuSpec;
+import de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog;
 import de.mts.beyondstorage.neoforge.datagen.texture.CableAndTrayIconDrawer;
 import de.mts.beyondstorage.neoforge.datagen.texture.ComputeHardwareIconDrawer;
 import de.mts.beyondstorage.neoforge.datagen.texture.EnterpriseNetworkIconDrawer;
 import de.mts.beyondstorage.neoforge.datagen.texture.ExpansionAndPeriphIconDrawer;
 import de.mts.beyondstorage.neoforge.datagen.texture.MaterialIconDrawer;
 import de.mts.beyondstorage.neoforge.datagen.texture.OreAndWorldIconDrawer;
+import de.mts.beyondstorage.neoforge.datagen.texture.Switch3dTextureDrawer;
 import de.mts.beyondstorage.neoforge.registry.ModBlocks;
 import de.mts.beyondstorage.neoforge.registry.ModItems;
 import net.minecraft.data.CachedOutput;
@@ -250,7 +253,7 @@ public final class ModTextureProvider implements DataProvider {
             tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/" + path + ".png"), drawItem(path)));
         }
 
-        // 3D switch & router textures (13)
+        // 3D switch & router textures (13 legacy + all catalog switch/router SKUs)
         for (int t = 0; t < 6; t++) {
             int tier = t + 1;
             tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/switch/switch_a_t" + tier + ".png"),
@@ -260,6 +263,26 @@ public final class ModTextureProvider implements DataProvider {
         }
         tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/switch/router_module.png"),
                 drawRouterItemTexture()));
+        for (CatalogSkuSpec sku : MasterHardwareCatalog.allSkus()) {
+            if (sku.hardwareDef() == null) {
+                continue;
+            }
+            String category = sku.hardwareDef().category();
+            if (!"switch".equals(category) && !"router".equals(category)) {
+                continue;
+            }
+            String skuId = sku.id();
+            if (skuId.startsWith("switch_a_t") || skuId.startsWith("switch_b_t") || "router_module".equals(skuId)) {
+                continue;
+            }
+            int heightU = sku.hardwareDef().stats().heightU();
+            int portsProvided = sku.hardwareDef().stats().portsProvided();
+            tasks.add(savePng(
+                    cachedOutput,
+                    texturesRoot.resolve("item/switch/" + skuId + ".png"),
+                    Switch3dTextureDrawer.drawSwitch3dItemTexture(skuId, heightU, portsProvided, sku.tabSortOrder())
+            ));
+        }
 
         // 3D cooling & power module textures (6)
         tasks.add(savePng(cachedOutput, texturesRoot.resolve("item/module/cooling_module_2u.png"),
@@ -744,6 +767,9 @@ public final class ModTextureProvider implements DataProvider {
         fillCell(base, 7, 3, 12, 8, 2, 1, STEEL);
         fillCell(base, 7, 3, 6, 10, 4, 3, SLATE);
         fillCell(base, 7, 3, 6, 13, 4, 1, COOLANT_DIM);
+
+        // Columns 6 & 7 (x=194..222 and x=226..254): branded 1U/2U/4U/8U switches & core routers.
+        Switch3dTextureDrawer.drawRackAtlasColumns(base, emissive);
 
         return new RackModuleAtlases(base, emissive);
     }

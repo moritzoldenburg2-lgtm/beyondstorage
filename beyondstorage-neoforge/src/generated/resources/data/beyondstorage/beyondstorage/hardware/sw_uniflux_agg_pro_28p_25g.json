@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_uniflux_agg_pro_28p_25g",
+  "stats": {
+    "bandwidth_per_tick": 3040,
+    "fe_per_tick": 194,
+    "height_u": 1,
+    "idle_heat_hu": 76,
+    "load_heat_hu": 118,
+    "ports_provided": 32
+  }
+}

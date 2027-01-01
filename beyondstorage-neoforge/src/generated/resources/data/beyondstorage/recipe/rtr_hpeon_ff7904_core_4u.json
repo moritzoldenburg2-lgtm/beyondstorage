@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:chassis_4u",
+    "#beyondstorage:cpus/tier_4",
+    "#beyondstorage:ram/ddr5",
+    "#beyondstorage:ram/ddr5",
+    "beyondstorage:switch_asic_t4",
+    "beyondstorage:transceiver_qsfp28_100g",
+    "beyondstorage:sw_hpeon_ff5960_32qd_400g_2u"
+  ],
+  "result": {
+    "id": "beyondstorage:rtr_hpeon_ff7904_core_4u"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_aristix_7060px6_64o_800g_2u",
+  "stats": {
+    "bandwidth_per_tick": 250000,
+    "fe_per_tick": 3628,
+    "height_u": 2,
+    "idle_heat_hu": 266,
+    "load_heat_hu": 412,
+    "ports_provided": 64
+  }
+}

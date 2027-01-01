@@ -11,6 +11,7 @@ import de.mts.beyondstorage.neoforge.component.BladeHardwareComponent;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareCategory;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import de.mts.beyondstorage.neoforge.fabric.SwitchLinkCatalog;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
@@ -903,13 +904,74 @@ public final class HardwareTooltipFormatter {
                 new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
                 new StyledSpan(UiNumberFormatter.formatCompact(s.bandwidthPerTick()) + " BW/t", UiTokens.ACCENT_CYAN)
         )));
+        SwitchLinkCatalog.SwitchLinkSpec spec = SwitchLinkCatalog.lookup(def.item().toString());
+        if (spec != null) {
+            String speed = formatNicSpeed(spec.linkClassMbps());
+            if (spec.uplinkPorts() > 0 && spec.downlinkPorts() > 0) {
+                lines.add(TooltipLine.labeled(
+                        "Ports",
+                        spec.downlinkPorts() + "x " + speed + " + " + spec.uplinkPorts() + "x " + speed + " Uplink",
+                        UiTokens.ACCENT_CYAN
+                ));
+            } else if (spec.totalPorts() > 0) {
+                lines.add(TooltipLine.labeled(
+                        "Ports",
+                        spec.totalPorts() + "x " + speed,
+                        UiTokens.ACCENT_CYAN
+                ));
+            }
+            long poeBudget = computeSwitchPoeBudget(spec);
+            if (poeBudget > 0L) {
+                lines.add(TooltipLine.labeled(
+                        "AP PoE Budget",
+                        UiNumberFormatter.formatThousands(poeBudget) + " FE/t",
+                        UiTokens.STATUS_EMERALD
+                ));
+            }
+        }
         addPowerHeatLine(s.fePerTick(), s.idleHeatHu(), s.loadHeatHu(), tr, lines);
     }
 
     private static void formatRouter(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
         HardwareDefinition.Stats s = def.stats();
         lines.add(TooltipLine.single(tr.translate("beyondstorage.tooltip.router.summary", s.heightU()), UiTokens.TEXT_PRIMARY));
+        SwitchLinkCatalog.SwitchLinkSpec spec = SwitchLinkCatalog.lookup(def.item().toString());
+        if (spec != null) {
+            int routedPorts = Math.max(2, spec.totalPorts());
+            String speed = formatNicSpeed(spec.linkClassMbps());
+            long l3Mbps = spec.l3ThroughputMbps() > 0L
+                    ? spec.l3ThroughputMbps()
+                    : (long) routedPorts * (long) Math.max(1, spec.linkClassMbps());
+            lines.add(new TooltipLine(List.of(
+                    new StyledSpan("Ports: ", UiTokens.TEXT_SECONDARY),
+                    new StyledSpan(routedPorts + "x " + speed + " Routed", UiTokens.ACCENT_CYAN),
+                    new StyledSpan(" · ", UiTokens.TEXT_SECONDARY),
+                    new StyledSpan(ServerBenchEngine.formatAggregateGbps(l3Mbps) + " L3", UiTokens.STATUS_EMERALD)
+            )));
+        }
         addPowerHeatLine(s.fePerTick(), s.idleHeatHu(), s.loadHeatHu(), tr, lines);
+    }
+
+    private static long computeSwitchPoeBudget(SwitchLinkCatalog.SwitchLinkSpec spec) {
+        if (spec.isL3Router() || spec.classB()) {
+            return 0L;
+        }
+        String lower = spec.itemPath().toLowerCase(Locale.ROOT);
+        boolean copperPoe = lower.contains("rj45") || lower.startsWith("switch_acc_") || spec.tier() <= 2;
+        if (!copperPoe) {
+            return 0L;
+        }
+        int tier = Math.max(1, spec.tier());
+        if (tier <= 1) {
+            return 120L;
+        }
+        if (tier == 2) {
+            return 240L;
+        }
+        if (tier == 3) {
+            return 360L;
+        }
+        return 480L;
     }
 
     private static void formatRackTerminal(HardwareDefinition def, Translator tr, List<TooltipLine> lines) {
@@ -1074,6 +1136,21 @@ public final class HardwareTooltipFormatter {
                 lines.add(TooltipLine.single(
                         tr.translate("beyondstorage.tooltip.front.fan", p.internalFanCoolingHu()),
                         UiTokens.STATUS_EMERALD
+                ));
+            }
+
+            ResolvedServerProfile.ServerNicSummary nic = p.nicSummary();
+            if (nic.usingFallbackLom()) {
+                lines.add(TooltipLine.labeled(
+                        "Network",
+                        nic.compactLabel() + " (Onboard LOM)",
+                        UiTokens.TEXT_SECONDARY
+                ));
+            } else {
+                lines.add(TooltipLine.labeled(
+                        "Network",
+                        nic.compactLabel() + " (" + ServerBenchEngine.formatAggregateGbps(nic.aggregateMbps()) + ")",
+                        p.maxNicPortMbps() >= 40_000 ? UiTokens.ACCENT_CYAN : UiTokens.STATUS_EMERALD
                 ));
             }
 

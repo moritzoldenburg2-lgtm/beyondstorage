@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_router_8u",
+  "textures": {
+    "body": "beyondstorage:item/switch/rtr_hpeon_ff12908_core_8u",
+    "particle": "beyondstorage:item/switch/rtr_hpeon_ff12908_core_8u"
+  }
+}

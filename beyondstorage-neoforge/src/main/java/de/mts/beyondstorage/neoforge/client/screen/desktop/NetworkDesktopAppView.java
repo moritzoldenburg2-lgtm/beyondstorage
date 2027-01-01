@@ -78,6 +78,7 @@ public final class NetworkDesktopAppView {
     private static final String BTN_AUTO_FULL = "AUTO-PATCH FREE SERVERS";
     private static final String BTN_AUTO_SHORT = "AUTO-PATCH";
     private static final String BTN_UNPATCH = "UNPATCH";
+    private static final String BTN_DISCONNECT_PORT = "DISCONNECT PORT";
 
     private static final String LBL_NO_DEVICE = "Select a device";
     private static final String LBL_NO_PORT = "No ports available";
@@ -217,7 +218,10 @@ public final class NetworkDesktopAppView {
             boolean poePowered,
             int accentColor,
             String cachedTooltip,
-            List<PortConfigView> ports
+            List<PortConfigView> ports,
+            int rackColumnIndex,
+            long rackId,
+            String rackGroupLabel
     ) {
         public DeviceView {
             name = name == null ? "" : name;
@@ -230,6 +234,34 @@ public final class NetworkDesktopAppView {
             trafficSummary = trafficSummary == null ? "0 Mbps" : trafficSummary;
             cachedTooltip = cachedTooltip == null ? "" : cachedTooltip;
             ports = ports == null ? List.of() : List.copyOf(ports);
+            rackGroupLabel = (rackGroupLabel == null || rackGroupLabel.isBlank()) ? "PERIPHERALS" : rackGroupLabel;
+        }
+
+        public DeviceView(
+                long deviceNodeId,
+                String name,
+                String roleLabel,
+                byte roleCode,
+                int layerTier,
+                String modelLabel,
+                String ipAddress,
+                int prefixLength,
+                String gateway,
+                boolean dhcpEnabled,
+                int vlanId,
+                String uplinkSummary,
+                String trafficSummary,
+                long trafficSortKey,
+                int heatHu,
+                boolean online,
+                boolean poePowered,
+                int accentColor,
+                String cachedTooltip,
+                List<PortConfigView> ports
+        ) {
+            this(deviceNodeId, name, roleLabel, roleCode, layerTier, modelLabel, ipAddress, prefixLength,
+                    gateway, dhcpEnabled, vlanId, uplinkSummary, trafficSummary, trafficSortKey, heatHu,
+                    online, poePowered, accentColor, cachedTooltip, ports, -1, -1L, "PERIPHERALS");
         }
 
         public int usedPortCount() {
@@ -530,6 +562,25 @@ public final class NetworkDesktopAppView {
         this.topologyCanvas.setOnLinkSelected(link -> {
             this.selectedLinkId = link.linkId();
             refreshToolbarStates();
+        });
+        this.topologyCanvas.setOnLinkUnpatchRequested(link -> {
+            if (this.listener != null) {
+                this.selectedLinkId = -1L;
+                this.topologyCanvas.clearSelection();
+                this.listener.onUnpatchLink(link.linkId());
+                setStatusMessage("Link disconnected", BeyondDesktopTokens.STATUS_WARN);
+                refreshToolbarStates();
+            }
+        });
+        this.portMatrix.setOnPortUnpatchRequested(slot -> {
+            if (this.listener != null) {
+                this.selectedDeviceId = slot.deviceNodeId();
+                this.selectedPortIndex = slot.portIndex();
+                this.selectedLinkId = -1L;
+                this.listener.onUnpatchPort(slot.deviceNodeId(), slot.portIndex());
+                setStatusMessage("Port disconnected", BeyondDesktopTokens.STATUS_WARN);
+                refreshToolbarStates();
+            }
         });
     }
 
@@ -874,6 +925,9 @@ public final class NetworkDesktopAppView {
         BeyondDesktopTokens.drawBadgeRight(g, font, x + w - 3, cardY + 3, this.cachedPortStateBadge, this.cachedPortStateColor);
         g.text(font, this.cachedPortPeerLine, x + 4, cardY + 15, BeyondDesktopTokens.TEXT_MUTED, false);
 
+        // Quick-access [DISCONNECT PORT] directly below the summary card (no scrolling needed).
+        this.btnPortUnpatch.render(g, font, mouseX, mouseY);
+
         this.btnAdminToggle.render(g, font, mouseX, mouseY);
         this.btnModeToggle.render(g, font, mouseX, mouseY);
 
@@ -909,7 +963,6 @@ public final class NetworkDesktopAppView {
         g.text(font, this.cachedLagValue, lagBoxX + (lagBoxW - lagW) / 2, lagBoxY + 3, BeyondDesktopTokens.TEXT_PRIMARY, false);
 
         this.btnPoeToggle.render(g, font, mouseX, mouseY);
-        this.btnPortUnpatch.render(g, font, mouseX, mouseY);
 
         if (port == null) {
             g.text(font, LBL_HINT_NO_PORT_SEL, x, body.bottom() - 10, BeyondDesktopTokens.TEXT_MUTED, false);
@@ -1154,6 +1207,12 @@ public final class NetworkDesktopAppView {
                 return focused.keyPressed(event) || focused.canConsumeInput();
             }
         }
+        if (!isTextInputFocused() && (event.key() == 261 || event.key() == 259)) {
+            if (this.selectedLinkId != -1L || isSelectedPortPatched()) {
+                triggerUnpatch();
+                return true;
+            }
+        }
         return false;
     }
 
@@ -1344,7 +1403,8 @@ public final class NetworkDesktopAppView {
                     dev.modelLabel(), dev.ipAddress(), dev.prefixLength(), dev.gateway(),
                     dev.dhcpEnabled(), dev.vlanId(), dev.uplinkSummary(), dev.trafficSummary(),
                     dev.trafficSortKey(), dev.heatHu(), dev.online(), dev.poePowered(),
-                    dev.accentColor(), dev.cachedTooltip(), updatedPorts
+                    dev.accentColor(), dev.cachedTooltip(), updatedPorts,
+                    dev.rackColumnIndex(), dev.rackId(), dev.rackGroupLabel()
             );
             this.deviceById.put(deviceNodeId, updatedDev);
             for (int i = 0; i < this.devices.size(); i++) {
@@ -1634,6 +1694,16 @@ public final class NetworkDesktopAppView {
         this.portCardY = curY;
         curY += 30;
 
+        boolean patched = hasPort && (port.peerNodeId() != -1L || !port.peerSummary().isEmpty());
+        if (patched) {
+            this.btnPortUnpatch.set(x, curY - scroll, w, TOOLBAR_BTN_H, BTN_DISCONNECT_PORT,
+                    true, true, true, BeyondDesktopTokens.STATUS_ERROR);
+            curY += TOOLBAR_BTN_H + 5;
+        } else {
+            this.btnPortUnpatch.set(x, curY - scroll, 0, 0, BTN_DISCONNECT_PORT,
+                    false, false, false, BeyondDesktopTokens.STATUS_ERROR);
+        }
+
         int halfW = Math.max(20, (w - 3) / 2);
         int rightX = x + halfW + 3;
         int rightW = w - halfW - 3;
@@ -1681,9 +1751,7 @@ public final class NetworkDesktopAppView {
         boolean poeCap = hasPort && port.poeCapable();
         boolean poeOn = poeCap && port.poeEnabled();
         String poeLabel = !poeCap ? LBL_POE_NA : (poeOn ? LBL_POE_ON : LBL_POE_OFF);
-        this.btnPoeToggle.set(x, curY - scroll, halfW, TOOLBAR_BTN_H, poeLabel, true, poeCap, poeOn, BeyondDesktopTokens.STATUS_POE);
-        boolean patched = hasPort && (port.peerNodeId() != -1L || !port.peerSummary().isEmpty());
-        this.btnPortUnpatch.set(rightX, curY - scroll, rightW, TOOLBAR_BTN_H, BTN_UNPATCH, true, patched, false, BeyondDesktopTokens.STATUS_WARN);
+        this.btnPoeToggle.set(x, curY - scroll, w, TOOLBAR_BTN_H, poeLabel, true, poeCap, poeOn, BeyondDesktopTokens.STATUS_POE);
         curY += TOOLBAR_BTN_H + 6;
 
         int portContentH = curY - body.y();
@@ -1760,7 +1828,10 @@ public final class NetworkDesktopAppView {
                     d.usedPortCount(),
                     d.ports().size(),
                     d.accentColor(),
-                    d.cachedTooltip()
+                    d.cachedTooltip(),
+                    d.rackColumnIndex(),
+                    d.rackId(),
+                    d.rackGroupLabel()
             ));
         }
 

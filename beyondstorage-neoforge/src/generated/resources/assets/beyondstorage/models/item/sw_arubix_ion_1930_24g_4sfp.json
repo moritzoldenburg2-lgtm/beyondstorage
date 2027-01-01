@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_switch_1u",
+  "textures": {
+    "body": "beyondstorage:item/switch/sw_arubix_ion_1930_24g_4sfp",
+    "particle": "beyondstorage:item/switch/sw_arubix_ion_1930_24g_4sfp"
+  }
+}

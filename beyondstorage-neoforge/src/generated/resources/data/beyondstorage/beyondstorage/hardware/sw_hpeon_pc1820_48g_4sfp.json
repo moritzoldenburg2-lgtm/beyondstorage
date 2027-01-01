@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_hpeon_pc1820_48g_4sfp",
+  "stats": {
+    "bandwidth_per_tick": 208,
+    "fe_per_tick": 28,
+    "height_u": 1,
+    "idle_heat_hu": 24,
+    "load_heat_hu": 37,
+    "ports_provided": 52
+  }
+}

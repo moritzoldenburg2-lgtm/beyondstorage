@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_switch_compact_1u",
+  "textures": {
+    "body": "beyondstorage:item/switch/sw_uniflux_lite_8_poe",
+    "particle": "beyondstorage:item/switch/sw_uniflux_lite_8_poe"
+  }
+}

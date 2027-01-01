@@ -1,0 +1,11 @@
+{
+  "category": "router",
+  "item": "beyondstorage:rtr_junipex_ptx10008_800g_8u",
+  "stats": {
+    "fe_per_tick": 5940,
+    "height_u": 8,
+    "idle_heat_hu": 670,
+    "load_heat_hu": 1039,
+    "ports_provided": 64
+  }
+}

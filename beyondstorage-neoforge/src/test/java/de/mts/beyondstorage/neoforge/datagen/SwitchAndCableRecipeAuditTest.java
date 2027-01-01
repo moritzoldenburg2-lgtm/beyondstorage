@@ -29,9 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * Headless FML-free QA audit covering all 36 switches/routers, T1-T6 CPU/RAM recipe tags,
- * all 9 cables, 6 switch ASICs, 6 transceivers, 3 cable raw materials, 10 riser cages,
- * and all 518 expanded catalog SKU recipes.
+ * Headless FML-free QA audit covering all 136 switches/routers (13 legacy + 123 catalog),
+ * all 7 fantasy networking brands, T1-T6 CPU/RAM recipe tags, all 9 cables, 6 switch ASICs,
+ * 6 transceivers, 3 cable raw materials, 10 riser cages, and all 618 expanded catalog SKU recipes.
  */
 class SwitchAndCableRecipeAuditTest {
     private static final Path GENERATED_ROOT = Path.of("src/generated/resources");
@@ -43,6 +43,16 @@ class SwitchAndCableRecipeAuditTest {
             "switch_a_t1", "switch_a_t2", "switch_a_t3", "switch_a_t4", "switch_a_t5", "switch_a_t6",
             "switch_b_t1", "switch_b_t2", "switch_b_t3", "switch_b_t4", "switch_b_t5", "switch_b_t6",
             "router_module"
+    );
+
+    private static final Set<SwitchLinkCatalog.SwitchBrand> EXPECTED_FANTASY_BRANDS = Set.of(
+            SwitchLinkCatalog.SwitchBrand.NETVEAR,
+            SwitchLinkCatalog.SwitchBrand.UNIFLUX,
+            SwitchLinkCatalog.SwitchBrand.ARUBIX,
+            SwitchLinkCatalog.SwitchBrand.HPEON,
+            SwitchLinkCatalog.SwitchBrand.CISCORE,
+            SwitchLinkCatalog.SwitchBrand.ARISTIX,
+            SwitchLinkCatalog.SwitchBrand.JUNIPEX
     );
 
     private static final List<String> ALL_CABLES = List.of(
@@ -140,7 +150,7 @@ class SwitchAndCableRecipeAuditTest {
     }
 
     @Test
-    void all36SwitchesAndRoutersHaveValidTierTaggedRecipes() throws IOException {
+    void all136SwitchesAndRoutersHaveValidTierTaggedRecipes() throws IOException {
         List<String> switchAndRouterIds = new ArrayList<>();
         Set<String> newIds = new TreeSet<>();
         try (Stream<Path> stream = Files.list(HW_DIR)) {
@@ -157,8 +167,8 @@ class SwitchAndCableRecipeAuditTest {
             }
         }
 
-        assertEquals(36, switchAndRouterIds.size(), "Expected exactly 36 switches and core routers in hardware datapack");
-        assertEquals(23, newIds.size(), "Expected exactly 23 new switch/router modules beyond the 13 legacy ones");
+        assertEquals(136, switchAndRouterIds.size(), "Expected exactly 136 switches and core routers in hardware datapack");
+        assertEquals(123, newIds.size(), "Expected exactly 123 catalog switch/router modules beyond the 13 legacy ones");
         for (String legacy : LEGACY_SWITCH_AND_ROUTERS) {
             assertTrue(switchAndRouterIds.contains(legacy), "Missing legacy switch/router hardware def: " + legacy);
         }
@@ -166,15 +176,35 @@ class SwitchAndCableRecipeAuditTest {
             assertTrue(newId.startsWith("switch_acc_")
                             || newId.startsWith("switch_leaf_")
                             || newId.startsWith("switch_spine_")
-                            || newId.startsWith("router_core_"),
+                            || newId.startsWith("router_core_")
+                            || newId.startsWith("sw_")
+                            || newId.startsWith("rtr_"),
                     "Unexpected new switch/router id prefix: " + newId);
         }
 
         Map<String, SwitchLinkCatalog.SwitchLinkSpec> specsByPath = new HashMap<>();
+        Set<SwitchLinkCatalog.SwitchBrand> seenBrands = new HashSet<>();
+        int mixedMediaOrSpeedSwitches = 0;
+        int eightUCount = 0;
         for (SwitchLinkCatalog.SwitchLinkSpec spec : MasterHardwareCatalog.allSwitchLinkSpecs()) {
             specsByPath.put(spec.itemPath(), spec);
+            seenBrands.add(spec.brand());
+            if (!spec.isL3Router() && spec.uplinkPorts() > 0
+                    && (spec.downlinkMedia() != spec.uplinkMedia() || spec.downlinkMbps() != spec.uplinkMbps())) {
+                mixedMediaOrSpeedSwitches++;
+            }
+            if (spec.rackUnits() == 8) {
+                eightUCount++;
+            }
         }
-        assertEquals(36, specsByPath.size(), "Expected exactly 36 switch/router specs in MasterHardwareCatalog");
+        assertEquals(136, specsByPath.size(), "Expected exactly 136 switch/router specs in MasterHardwareCatalog");
+        for (SwitchLinkCatalog.SwitchBrand expectedBrand : EXPECTED_FANTASY_BRANDS) {
+            assertTrue(seenBrands.contains(expectedBrand),
+                    "Missing fantasy networking brand in MasterHardwareCatalog: " + expectedBrand);
+        }
+        assertTrue(mixedMediaOrSpeedSwitches >= 30,
+                "Expected realistic switches with mixed downlink/uplink media or speed, found " + mixedMediaOrSpeedSwitches);
+        assertTrue(eightUCount >= 4, "Expected 8U core chassis routers in catalog, found " + eightUCount);
 
         for (String id : switchAndRouterIds) {
             Path recipePath = RECIPE_DIR.resolve(id + ".json");
@@ -186,9 +216,8 @@ class SwitchAndCableRecipeAuditTest {
 
             JsonObject hw = readJson(HW_DIR.resolve(id + ".json"));
             int heightU = hw.getAsJsonObject("stats").get("height_u").getAsInt();
-            String expectedChassis = "beyondstorage:chassis_" + heightU + "u";
-            assertTrue(heightU == 1 || heightU == 2 || heightU == 4,
-                    "Expected switch/router height 1U, 2U, or 4U for " + id + ", got " + heightU);
+            assertTrue(heightU == 1 || heightU == 2 || heightU == 4 || heightU == 8,
+                    "Expected switch/router height 1U, 2U, 4U, or 8U for " + id + ", got " + heightU);
 
             int tier = resolveTier(id, specsByPath);
             String expectedCpuTag = "#beyondstorage:cpus/tier_" + tier;
@@ -200,14 +229,20 @@ class SwitchAndCableRecipeAuditTest {
             assertTrue(ingredients.getOrDefault(expectedCpuTag, 0) >= 1,
                     () -> id + " (T" + tier + ") must reference CPU tag " + expectedCpuTag + ", got " + ingredients);
             int ramCount = ingredients.getOrDefault(expectedRamTag, 0);
-            int minRam = (id.startsWith("router_") || tier == 6) ? 2 : 1;
+            int minRam = (id.startsWith("router_") || id.startsWith("rtr_") || tier == 6) ? 2 : 1;
             assertTrue(ramCount >= minRam,
                     () -> id + " (T" + tier + ") must reference >= " + minRam + "x " + expectedRamTag
                             + ", found " + ramCount + " in " + ingredients);
             assertTrue(ingredients.getOrDefault(expectedAsic, 0) >= 1,
                     () -> id + " (T" + tier + ") must reference " + expectedAsic + ", got " + ingredients);
-            assertTrue(ingredients.getOrDefault(expectedChassis, 0) >= 1,
-                    () -> id + " (" + heightU + "U) must reference " + expectedChassis + ", got " + ingredients);
+            if (heightU == 8) {
+                assertTrue(ingredients.getOrDefault("beyondstorage:chassis_4u", 0) >= 2,
+                        () -> id + " (8U) must reference >= 2x beyondstorage:chassis_4u, got " + ingredients);
+            } else {
+                String expectedChassis = "beyondstorage:chassis_" + heightU + "u";
+                assertTrue(ingredients.getOrDefault(expectedChassis, 0) >= 1,
+                        () -> id + " (" + heightU + "U) must reference " + expectedChassis + ", got " + ingredients);
+            }
 
             // Ensure no mismatched CPU tier tags or mismatched ASIC tiers slipped in.
             for (int otherTier = 1; otherTier <= 6; otherTier++) {
@@ -260,7 +295,7 @@ class SwitchAndCableRecipeAuditTest {
     }
 
     @Test
-    void allCablesAsicsTransceiversRawMaterialsRisersAnd518CatalogSkusHaveValidRecipes() throws IOException {
+    void allCablesAsicsTransceiversRawMaterialsRisersAnd618CatalogSkusHaveValidRecipes() throws IOException {
         assertEquals(9, ALL_CABLES.size());
         for (String cableId : ALL_CABLES) {
             Path recipePath = RECIPE_DIR.resolve(cableId + ".json");
@@ -298,7 +333,7 @@ class SwitchAndCableRecipeAuditTest {
 
         MasterHardwareCatalog.validateSelf();
         List<CatalogSkuSpec> allSkus = MasterHardwareCatalog.allSkus();
-        assertEquals(518, allSkus.size(), "Expected exactly 518 expanded catalog SKUs");
+        assertEquals(618, allSkus.size(), "Expected exactly 618 expanded catalog SKUs");
 
         for (CatalogSkuSpec sku : allSkus) {
             Path recipePath = RECIPE_DIR.resolve(sku.id() + ".json");

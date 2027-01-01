@@ -267,10 +267,26 @@ public final class ServerBenchSmartFilterBridge {
         int totalPcieLanes = Math.max(0, bSlots.pcieLanes());
         int remainingLanes = Math.max(0, totalPcieLanes - usedLanes);
 
-        List<PcieSlotSpec> baseSlots = (installedRiser != null)
-                ? installedRiser.slots()
-                : defaultSlotsForChassis(chassisHeightU);
+        List<PcieSlotSpec> baseSlots;
+        if (bladeBackplane) {
+            baseSlots = List.of(
+                    new PcieSlotSpec(0, PcieCardHeight.FULL_HEIGHT, PcieSlotWidth.SINGLE_SLOT, 16),
+                    new PcieSlotSpec(1, PcieCardHeight.LOW_PROFILE, PcieSlotWidth.SINGLE_SLOT, 16)
+            );
+        } else if (installedRiser != null) {
+            baseSlots = installedRiser.slots();
+        } else if (supportsSxm) {
+            baseSlots = List.of(
+                    new PcieSlotSpec(0, PcieCardHeight.FULL_HEIGHT, PcieSlotWidth.DOUBLE_SLOT, 16),
+                    new PcieSlotSpec(1, PcieCardHeight.FULL_HEIGHT, PcieSlotWidth.SINGLE_SLOT, 16),
+                    new PcieSlotSpec(2, PcieCardHeight.LOW_PROFILE, PcieSlotWidth.SINGLE_SLOT, 16),
+                    new PcieSlotSpec(3, PcieCardHeight.LOW_PROFILE, PcieSlotWidth.SINGLE_SLOT, 8)
+            );
+        } else {
+            baseSlots = defaultSlotsForChassis(chassisHeightU);
+        }
         List<PcieSlotSpec> freeSlots = computeFreeSlots(baseSlots, installedCards);
+        int effectiveRemainingLanes = bladeBackplane ? Math.max(remainingLanes, 16) : remainingLanes;
 
         String lockedCpu = bSlots.cpuSockets() > 1 ? firstInstalledCpuId(snapshot.cpuOrBladeSlots()) : "";
         boolean allowLegacyUntyped = chassisMaxDriveBays > 0 && (hasStorageController || bSlots.onboardDrivePorts() > 0);
@@ -289,7 +305,7 @@ public final class ServerBenchSmartFilterBridge {
                 bCompat.effectiveMemoryTypes(),
                 freeSlots,
                 installedRiser != null,
-                remainingLanes,
+                effectiveRemainingLanes,
                 hasStorageController,
                 chassisMaxDriveBays,
                 allowLffSata, allowSffSata, allowLffSas, allowSffSas, allowNvme, allowLegacyUntyped

@@ -1,9 +1,12 @@
 package de.mts.beyondstorage.neoforge.controlplane;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import de.mts.beyondstorage.core.cabling.CableBundleNode;
 import de.mts.beyondstorage.core.cabling.CablePalette;
+import de.mts.beyondstorage.core.cabling.CableSpec;
 import de.mts.beyondstorage.core.cabling.TrayStrand;
 import de.mts.beyondstorage.core.controlplane.ApHardwareTier;
 import de.mts.beyondstorage.core.controlplane.CompiledControlPlaneSnapshot;
@@ -27,28 +30,48 @@ import de.mts.beyondstorage.core.routing.AclFilterMode;
 import de.mts.beyondstorage.core.routing.RoutePermissions;
 import de.mts.beyondstorage.core.routing.RouterAclRule;
 import de.mts.beyondstorage.neoforge.cabling.CableConductorGraphAccess;
+import de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog;
+import de.mts.beyondstorage.neoforge.component.BladeHardwareComponent;
+import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
 import de.mts.beyondstorage.neoforge.controlplane.NetworkControlPlaneManager.ScannedSsid;
+import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import de.mts.beyondstorage.neoforge.fabric.SwitchLinkCatalog;
+import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
+import de.mts.beyondstorage.neoforge.hardware.HardwareProfileValidator;
+import de.mts.beyondstorage.neoforge.hardware.HardwareValidationResult;
+import de.mts.beyondstorage.neoforge.hardware.ResolvedServerProfile;
+import de.mts.beyondstorage.neoforge.hardware.ScalingSnapshot;
+import de.mts.beyondstorage.neoforge.hardware.ServerBenchEngine;
 import de.mts.beyondstorage.neoforge.runtime.BeyondStorageSavedData;
 import de.mts.beyondstorage.neoforge.runtime.NodePos;
 import de.mts.beyondstorage.neoforge.runtime.TopologyGraphAccess;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -797,5 +820,265 @@ class RealWorldNetworkEndToEndTest {
         public short getStandaloneCablePaletteAt(NodePos pos) {
             return this.standalone.getOrDefault(pos, CablePalette.EMPTY_PALETTE_ID);
         }
+    }
+
+    @Test
+    void brandedMixedPortSwitchIntrospectionAndTerminalPoeCheck() {
+        MasterHardwareCatalog.allSwitchLinkSpecs();
+
+        SwitchLinkCatalog.SwitchLinkSpec arubixSpec = SwitchLinkCatalog.lookup("sw_arubix_cx6100_24g_4sfpp");
+        assertNotNull(arubixSpec, "Missing SwitchLinkSpec for sw_arubix_cx6100_24g_4sfpp");
+        DevicePortIntrospector.DeviceIntrospection arubix = DevicePortIntrospector.introspectSwitch(501L, arubixSpec);
+        assertEquals(DeviceRole.SWITCH, arubix.role());
+        assertEquals(28, arubix.ports().size());
+        assertEquals(0L, arubix.poeBudgetFePerTick());
+        for (int i = 0; i < 24; i++) {
+            DevicePortDescriptor p = arubix.ports().get(i);
+            assertEquals(PortMediaKind.RJ45_COPPER, p.mediaKind());
+            assertEquals(1_000L, p.maxMbps());
+            assertFalse(p.poeCapable(), "Non-PoE switch downlink must have poeCapable=false");
+            assertFalse(p.uplink());
+        }
+        for (int i = 24; i < 28; i++) {
+            DevicePortDescriptor p = arubix.ports().get(i);
+            assertEquals(PortMediaKind.SFP_OPTICAL_OR_DAC, p.mediaKind());
+            assertEquals(10_000L, p.maxMbps());
+            assertFalse(p.poeCapable(), "Optical uplink must have poeCapable=false");
+            assertTrue(p.uplink());
+        }
+
+        SwitchLinkCatalog.SwitchLinkSpec unifluxSpec = SwitchLinkCatalog.lookup("sw_uniflux_promax_24_2_5g_poe");
+        assertNotNull(unifluxSpec, "Missing SwitchLinkSpec for sw_uniflux_promax_24_2_5g_poe");
+        DevicePortIntrospector.DeviceIntrospection uniflux = DevicePortIntrospector.introspectSwitch(502L, unifluxSpec);
+        assertEquals(26, uniflux.ports().size());
+        assertEquals(480L, uniflux.poeBudgetFePerTick());
+        for (int i = 0; i < 24; i++) {
+            DevicePortDescriptor p = uniflux.ports().get(i);
+            assertEquals(PortMediaKind.RJ45_COPPER, p.mediaKind());
+            assertEquals(2_500L, p.maxMbps());
+            assertTrue(p.poeCapable(), "PoE switch RJ45 downlink must have poeCapable=true");
+            assertFalse(p.uplink());
+        }
+        for (int i = 24; i < 26; i++) {
+            DevicePortDescriptor p = uniflux.ports().get(i);
+            assertEquals(PortMediaKind.SFP_OPTICAL_OR_DAC, p.mediaKind());
+            assertEquals(10_000L, p.maxMbps());
+            assertFalse(p.poeCapable(), "SFP+ uplink on PoE switch must have poeCapable=false");
+            assertTrue(p.uplink());
+        }
+
+        SwitchLinkCatalog.SwitchLinkSpec junipexSpec = SwitchLinkCatalog.lookup("rtr_junipex_ptx10008_800g_8u");
+        assertNotNull(junipexSpec, "Missing SwitchLinkSpec for rtr_junipex_ptx10008_800g_8u");
+        assertEquals(8, junipexSpec.rackUnits());
+        assertTrue(junipexSpec.isL3Router());
+        DevicePortIntrospector.DeviceIntrospection junipex = DevicePortIntrospector.introspectRouter(503L, junipexSpec);
+        assertEquals(DeviceRole.L3_ROUTER, junipex.role());
+        assertEquals(64, junipex.ports().size());
+        assertEquals(0L, junipex.poeBudgetFePerTick());
+        assertEquals("OSFP1", junipex.ports().get(0).label());
+        assertEquals("OSFP64", junipex.ports().get(63).label());
+        for (DevicePortDescriptor p : junipex.ports()) {
+            assertEquals(PortMediaKind.QSFP_HIGH_SPEED, p.mediaKind());
+            assertEquals(800_000L, p.maxMbps());
+            assertFalse(p.poeCapable());
+            assertTrue(p.uplink());
+        }
+
+        DevicePortIntrospector.DeviceIntrospection terminal = DevicePortIntrospector.introspectTerminal(504L);
+        assertEquals(DeviceRole.TERMINAL, terminal.role());
+        assertEquals(0L, terminal.poeDrawFePerTick());
+        assertEquals(1, terminal.ports().size());
+        assertFalse(terminal.ports().get(0).poeCapable());
+        assertEquals(PortMediaKind.RJ45_COPPER, terminal.ports().get(0).mediaKind());
+        assertEquals(1_000L, terminal.ports().get(0).maxMbps());
+    }
+
+    @Test
+    void patchPortsValidatedEnforcesStrictPhysicalCableStrandReservationAndMedia() {
+        NetworkControlPlaneManager manager = new NetworkControlPlaneManager();
+        long swA = 601L;
+        long swB = 602L;
+
+        ControlPlaneDevice devA = new ControlPlaneDevice(
+                swA, DeviceRole.SWITCH, "SW-Rack-A", "sw_arubix_cx6100_24g_4sfpp",
+                0, 1L, 0, true, 0L, 0L, 400_000L, 0L,
+                List.of(
+                        port(swA, 0, "RJ45-1", false, PortMediaKind.RJ45_COPPER, 1_000L, false),
+                        port(swA, 1, "SFP-U1", true, PortMediaKind.SFP_OPTICAL_OR_DAC, 10_000L, false),
+                        port(swA, 2, "SFP-U2", true, PortMediaKind.SFP_OPTICAL_OR_DAC, 10_000L, false)
+                ),
+                0, 0, 0
+        );
+        ControlPlaneDevice devB = new ControlPlaneDevice(
+                swB, DeviceRole.SWITCH, "SW-Rack-B", "sw_arubix_cx6100_24g_4sfpp",
+                1, 2L, 0, true, 0L, 0L, 400_000L, 0L,
+                List.of(
+                        port(swB, 0, "RJ45-1", false, PortMediaKind.RJ45_COPPER, 1_000L, false),
+                        port(swB, 1, "SFP-U1", true, PortMediaKind.SFP_OPTICAL_OR_DAC, 10_000L, false),
+                        port(swB, 2, "SFP-U2", true, PortMediaKind.SFP_OPTICAL_OR_DAC, 10_000L, false)
+                ),
+                0, 0, 0
+        );
+        manager.registerDevice(devA, CORE_ROUTER_POS);
+        manager.registerDevice(devB, POE_SW2_POS);
+
+        FakeTopologyGraph topo = new FakeTopologyGraph(Set.of(CORE_ROUTER_POS, POE_SW2_POS));
+        FakeConductorGraph emptyGraph = new FakeConductorGraph();
+
+        // 1. Separate racks without any physical cable -> must throw IllegalStateException.
+        assertThrows(IllegalStateException.class, () -> manager.patchPortsValidated(
+                new PortEndpoint(swA, 1), new PortEndpoint(swB, 1), topo, emptyGraph, null
+        ));
+
+        // 2. Power cable (power_cable_230v) cannot carry data.
+        FakeConductorGraph powerOnlyGraph = buildSingleTrayPath(CablePalette.POWER_CABLE_230V);
+        assertThrows(IllegalStateException.class, () -> manager.patchPortsValidated(
+                new PortEndpoint(swA, 1), new PortEndpoint(swB, 1), topo, powerOnlyGraph, null
+        ));
+        assertThrows(IllegalStateException.class, () -> manager.patchPortsValidated(
+                new PortEndpoint(swA, 0), new PortEndpoint(swB, 0), topo, powerOnlyGraph, null
+        ));
+
+        // 3. Single fiber strand in cable_tray.
+        FakeConductorGraph oneFiberGraph = buildFiberTrayPath();
+
+        // Copper RJ45 <-> Optical SFP+ port media mismatch must be rejected.
+        IllegalStateException portMismatch = assertThrows(IllegalStateException.class, () -> manager.patchPortsValidated(
+                new PortEndpoint(swA, 0), new PortEndpoint(swB, 1), topo, oneFiberGraph, null
+        ));
+        assertTrue(portMismatch.getMessage().toLowerCase().contains("media"), portMismatch.getMessage());
+
+        // Copper <-> Copper over optical-only fiber must be rejected.
+        IllegalStateException cableMismatch = assertThrows(IllegalStateException.class, () -> manager.patchPortsValidated(
+                new PortEndpoint(swA, 0), new PortEndpoint(swB, 0), topo, oneFiberGraph, null
+        ));
+        assertTrue(cableMismatch.getMessage().toLowerCase().contains("media"), cableMismatch.getMessage());
+
+        // 1st cross-rack optical link succeeds and compiles UP.
+        PhysicalPortLink firstLink = manager.patchPortsValidated(
+                new PortEndpoint(swA, 1), new PortEndpoint(swB, 1), topo, oneFiberGraph, null
+        );
+        assertTrue(firstLink.physicalMediaIntact());
+        assertEquals(CablePalette.FIBER_OM4_100G.id(), firstLink.cableSpecId());
+        assertEquals(10_000L, firstLink.negotiatedMbps());
+        CompiledControlPlaneSnapshot snap1 = manager.rebuildNow();
+        assertEquals(PortOperationalStatus.UP, snap1.getPortStatus(swA, 1));
+        assertEquals(PortOperationalStatus.UP, snap1.getPortStatus(swB, 1));
+
+        // 2nd cross-rack optical link over the same single strand must be rejected ("already in use").
+        IllegalStateException strandExhausted = assertThrows(IllegalStateException.class, () -> manager.patchPortsValidated(
+                new PortEndpoint(swA, 2), new PortEndpoint(swB, 2), topo, oneFiberGraph, null
+        ));
+        assertTrue(strandExhausted.getMessage().contains("already in use"), strandExhausted.getMessage());
+
+        // Unpatching 1st link immediately frees both ports and the physical strand.
+        assertTrue(manager.unpatchLink(firstLink.linkId()));
+        assertTrue(manager.getReservedSegmentsForLink(firstLink.linkId()).isEmpty());
+
+        PhysicalPortLink replacementLink = manager.patchPortsValidated(
+                new PortEndpoint(swA, 2), new PortEndpoint(swB, 2), topo, oneFiberGraph, null
+        );
+        assertTrue(replacementLink.physicalMediaIntact());
+        CompiledControlPlaneSnapshot snap2 = manager.rebuildNow();
+        assertEquals(PortOperationalStatus.UP, snap2.getPortStatus(swA, 2));
+        assertEquals(PortOperationalStatus.UP, snap2.getPortStatus(swB, 2));
+    }
+
+    @Test
+    void serverBenchNicInstallationSummaryAndChassisCompatibility() throws IOException {
+        Path hwDir = Path.of("src/generated/resources/data/beyondstorage/beyondstorage/hardware");
+        List<HardwareDefinition> defs = new ArrayList<>();
+        try (Stream<Path> stream = Files.list(hwDir)) {
+            for (Path file : stream.filter(p -> p.toString().endsWith(".json")).sorted().toList()) {
+                JsonObject json = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
+                defs.add(HardwareDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+            }
+        }
+        HardwareLookup lookup = HardwareLookup.ofDefinitions(defs);
+
+        Identifier nic25 = Identifier.fromNamespaceAndPath("beyondstorage", "nic_25g_dual_sfp28_lp");
+        Identifier nic100 = Identifier.fromNamespaceAndPath("beyondstorage", "nic_100g_dual_qsfp28_fh");
+
+        // 1. Combined 25G dual SFP28 + 100G dual QSFP28 summary -> 4 ports / 250_000 Mbps.
+        BladeHardwareComponent bladeHw = new BladeHardwareComponent(
+                List.of(Identifier.fromNamespaceAndPath("beyondstorage", "cpu_mbc_epyk_9754")),
+                Collections.nCopies(4, Identifier.fromNamespaceAndPath("beyondstorage", "ram_ddr5"))
+        );
+        ServerHardwareComponent bladeServer = new ServerHardwareComponent(
+                Identifier.fromNamespaceAndPath("beyondstorage", "chassis_4u_blade"),
+                Identifier.fromNamespaceAndPath("beyondstorage", "board_blade_backplane"),
+                List.of(ServerHardwareComponent.InstalledBlade.blade(
+                        Identifier.fromNamespaceAndPath("beyondstorage", "blade_node_m5"), bladeHw
+                )),
+                List.of(),
+                List.of(),
+                List.of(nic25, nic100),
+                List.of()
+        );
+        ResolvedServerProfile.ServerNicSummary summary = ServerBenchEngine.computeServerNicSummary(bladeServer, lookup);
+        assertEquals(4, summary.totalPorts());
+        assertEquals(250_000L, summary.aggregateMbps());
+        assertFalse(summary.usingFallbackLom());
+        assertEquals(4, summary.portLines().size());
+        long sfp28Lines = summary.portLines().stream().filter(l -> l.contains("25G SFP28")).count();
+        long qsfp28Lines = summary.portLines().stream().filter(l -> l.contains("100G QSFP28")).count();
+        assertEquals(2L, sfp28Lines, "Expected 2x 25G SFP28 lines in " + summary.portLines());
+        assertEquals(2L, qsfp28Lines, "Expected 2x 100G QSFP28 lines in " + summary.portLines());
+
+        // 2. board_blade_backplane accepts both NICs cleanly via HardwareProfileValidator.
+        HardwareValidationResult bladeValidation = HardwareProfileValidator.validate(bladeServer, lookup, ScalingSnapshot.DEFAULT);
+        assertTrue(bladeValidation.valid(), () -> "board_blade_backplane must accept NICs cleanly: " + bladeValidation.issues());
+        DevicePortIntrospector.DeviceIntrospection bladeIntro = DevicePortIntrospector.introspectServer(701L, bladeServer, lookup);
+        assertEquals(4, bladeIntro.ports().size());
+        assertEquals(250_000L, bladeIntro.backplaneMbps());
+
+        // 3. chassis_1u + board_e1_entry accepts nic_25g_dual_sfp28_lp cleanly.
+        ServerHardwareComponent server1u = new ServerHardwareComponent(
+                Identifier.fromNamespaceAndPath("beyondstorage", "chassis_1u"),
+                Identifier.fromNamespaceAndPath("beyondstorage", "board_e1_entry"),
+                List.of(ServerHardwareComponent.InstalledBlade.cpu(
+                        Identifier.fromNamespaceAndPath("beyondstorage", "cpu_exon_5160")
+                )),
+                List.of(
+                        Identifier.fromNamespaceAndPath("beyondstorage", "ram_ddr1"),
+                        Identifier.fromNamespaceAndPath("beyondstorage", "ram_ddr1")
+                ),
+                List.of(),
+                List.of(nic25),
+                List.of(),
+                Optional.empty(),
+                List.of(),
+                0
+        );
+        HardwareValidationResult val1u = HardwareProfileValidator.validate(server1u, lookup, ScalingSnapshot.DEFAULT);
+        assertTrue(val1u.valid(), () -> "chassis_1u must accept nic_25g_dual_sfp28_lp cleanly: " + val1u.issues());
+        DevicePortIntrospector.DeviceIntrospection intro1u = DevicePortIntrospector.introspectServer(702L, server1u, lookup);
+        assertEquals(2, intro1u.ports().size());
+        assertEquals(50_000L, intro1u.backplaneMbps());
+        assertEquals(PortMediaKind.SFP_OPTICAL_OR_DAC, intro1u.ports().get(0).mediaKind());
+        assertEquals(25_000L, intro1u.ports().get(0).maxMbps());
+    }
+
+    private static FakeConductorGraph buildSingleTrayPath(CableSpec palette) {
+        CableBundleNode tray1 = new CableBundleNode();
+        tray1.placeStrand(0, palette);
+        tray1.getStrand(0).setLink(TrayStrand.DIR_WEST, TrayStrand.EXTERNAL_EXIT);
+        tray1.getStrand(0).setLink(TrayStrand.DIR_EAST, (byte) 0);
+
+        CableBundleNode tray2 = new CableBundleNode();
+        tray2.placeStrand(0, palette);
+        tray2.getStrand(0).setLink(TrayStrand.DIR_WEST, (byte) 0);
+        tray2.getStrand(0).setLink(TrayStrand.DIR_EAST, (byte) 0);
+
+        CableBundleNode tray3 = new CableBundleNode();
+        tray3.placeStrand(0, palette);
+        tray3.getStrand(0).setLink(TrayStrand.DIR_WEST, (byte) 0);
+        tray3.getStrand(0).setLink(TrayStrand.DIR_EAST, TrayStrand.EXTERNAL_EXIT);
+
+        FakeConductorGraph graph = new FakeConductorGraph();
+        graph.putTray(TRAY_1_POS, tray1);
+        graph.putTray(TRAY_2_POS, tray2);
+        graph.putTray(TRAY_3_POS, tray3);
+        return graph;
     }
 }

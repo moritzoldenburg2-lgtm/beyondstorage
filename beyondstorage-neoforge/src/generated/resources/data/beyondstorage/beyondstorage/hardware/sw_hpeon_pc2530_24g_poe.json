@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_hpeon_pc2530_24g_poe",
+  "stats": {
+    "bandwidth_per_tick": 112,
+    "fe_per_tick": 60,
+    "height_u": 1,
+    "idle_heat_hu": 24,
+    "load_heat_hu": 37,
+    "ports_provided": 28
+  }
+}

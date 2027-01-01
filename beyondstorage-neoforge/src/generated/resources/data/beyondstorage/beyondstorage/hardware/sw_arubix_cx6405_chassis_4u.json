@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_arubix_cx6405_chassis_4u",
+  "stats": {
+    "bandwidth_per_tick": 32000,
+    "fe_per_tick": 536,
+    "height_u": 4,
+    "idle_heat_hu": 146,
+    "load_heat_hu": 226,
+    "ports_provided": 56
+  }
+}

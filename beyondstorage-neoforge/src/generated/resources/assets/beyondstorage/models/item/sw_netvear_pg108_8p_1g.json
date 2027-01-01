@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_switch_compact_1u",
+  "textures": {
+    "body": "beyondstorage:item/switch/sw_netvear_pg108_8p_1g",
+    "particle": "beyondstorage:item/switch/sw_netvear_pg108_8p_1g"
+  }
+}

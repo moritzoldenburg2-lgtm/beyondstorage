@@ -1,0 +1,11 @@
+{
+  "category": "router",
+  "item": "beyondstorage:rtr_junipex_mx204_400g_1u",
+  "stats": {
+    "fe_per_tick": 740,
+    "height_u": 1,
+    "idle_heat_hu": 150,
+    "load_heat_hu": 233,
+    "ports_provided": 12
+  }
+}

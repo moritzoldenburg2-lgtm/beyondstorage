@@ -31,7 +31,7 @@ public final class MasterHardwareCatalog {
     private static final List<SwitchLinkCatalog.SwitchLinkSpec> ALL_SWITCH_LINK_SPECS;
 
     static {
-        List<CatalogSkuSpec> combined = new ArrayList<>(520);
+        List<CatalogSkuSpec> combined = new ArrayList<>(620);
         combined.addAll(IntrixExonCpuShard.build());
         combined.addAll(AmdyneMbcCpuShard.build());
         combined.addAll(MainboardAndRiserShard.build());
@@ -39,6 +39,7 @@ public final class MasterHardwareCatalog {
         combined.addAll(GpuAcceleratorShard.build());
         combined.addAll(NicAndStorageCardShard.build());
         combined.addAll(NetworkingAndOpticsShard.build());
+        combined.addAll(EnterpriseSwitchCatalogShard.build());
         ALL_SKUS = Collections.unmodifiableList(combined);
 
         Map<String, CatalogSkuSpec> byId = new LinkedHashMap<>(combined.size() * 2);
@@ -87,10 +88,18 @@ public final class MasterHardwareCatalog {
                     meta.downlinkPorts(),
                     meta.uplinkPorts(),
                     meta.backplaneMbps(),
-                    meta.l3ThroughputMbps()
+                    meta.l3ThroughputMbps(),
+                    meta.brand(),
+                    meta.rackUnits(),
+                    meta.downlinkMedia(),
+                    meta.downlinkMbps(),
+                    meta.uplinkMedia(),
+                    meta.uplinkMbps(),
+                    meta.poeBudgetFePerTick()
             ));
         }
         ALL_SWITCH_LINK_SPECS = List.copyOf(switchSpecs.values());
+        SwitchLinkCatalog.registerSpecs(ALL_SWITCH_LINK_SPECS);
     }
 
     private MasterHardwareCatalog() {

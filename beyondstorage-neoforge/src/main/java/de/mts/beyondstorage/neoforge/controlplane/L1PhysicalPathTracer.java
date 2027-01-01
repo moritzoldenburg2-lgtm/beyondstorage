@@ -4,6 +4,9 @@ import de.mts.beyondstorage.core.cabling.CableBundleNode;
 import de.mts.beyondstorage.core.cabling.CablePalette;
 import de.mts.beyondstorage.core.cabling.CableSpec;
 import de.mts.beyondstorage.core.cabling.TrayStrand;
+import de.mts.beyondstorage.core.controlplane.ControlPlaneDevice;
+import de.mts.beyondstorage.core.controlplane.DeviceRole;
+import de.mts.beyondstorage.core.controlplane.PortMediaKind;
 import de.mts.beyondstorage.core.controlplane.PortNegotiator;
 import de.mts.beyondstorage.neoforge.cabling.CableConductorGraphAccess;
 import de.mts.beyondstorage.neoforge.runtime.NodePos;
@@ -17,16 +20,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.PriorityQueue;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
  * Event-driven, FML-free Layer 1 physical path tracer verifying DATA cable continuity between
  * two {@link NodePos} endpoints across:
  * <ul>
- *     <li>Same rack column (intra-rack copper patch lead {@code rack_patch_copper}, 25 Gbps, hash {@code 0L})</li>
+ *     <li>Same rack column (intra-rack patch lead {@code rack_patch_copper} or {@code rack_patch_optical}, hash {@code 0L})</li>
  *     <li>Lane-isolated {@code cable_tray} DATA strands (power strands NEVER bridge data)</li>
  *     <li>Freestanding DATA {@code standalone_cable} runs</li>
- *     <li>Legacy {@code network_cable} runs (and direct adjacent {@code canConnect} links)</li>
+ *     <li>Legacy {@code network_cable} runs (and direct adjacent {@code canConnect} links when not rack-to-rack)</li>
  * </ul>
  *
  * <p>Uses a widest-path (highest bottleneck Mbps, then fewest hops) search bounded by
@@ -35,14 +39,23 @@ import java.util.function.Predicate;
 public final class L1PhysicalPathTracer {
     public static final String CABLE_RACK_PATCH_COPPER = PortNegotiator.CABLE_RACK_PATCH_COPPER;
     public static final long RACK_PATCH_COPPER_MAX_MBPS = PortNegotiator.RACK_PATCH_COPPER_MAX_MBPS;
+    public static final String CABLE_RACK_PATCH_OPTICAL = PortNegotiator.CABLE_RACK_PATCH_OPTICAL;
+    public static final long RACK_PATCH_OPTICAL_MAX_MBPS = PortNegotiator.RACK_PATCH_OPTICAL_MAX_MBPS;
     public static final String CABLE_NETWORK_CABLE = "network_cable";
     public static final long NETWORK_CABLE_MAX_MBPS = CablePalette.CAT_6A_10G.capacityMbps();
 
-    private static final int MAX_VISITED_STATES = 4096;
-    private static final int SLOT_STANDALONE = -1;
-    private static final int SLOT_NETWORK_CABLE = -2;
+    public static final int SLOT_STANDALONE = -1;
+    public static final int SLOT_NETWORK_CABLE = -2;
     private static final int SLOT_ENDPOINT = -3;
+    private static final int MAX_VISITED_STATES = 4096;
     private static final Direction[] DIRS = Direction.values();
+
+    /**
+     * Identifies one physical conductor segment traversed by a Layer 1 link:
+     * a {@code cable_tray} lane ({@code 0..7}), {@link #SLOT_STANDALONE}, or {@link #SLOT_NETWORK_CABLE}.
+     */
+    public record ConductorSegment(NodePos pos, int slot) {
+    }
 
     /**
      * Result of tracing a physical Layer 1 DATA path between two endpoints.
@@ -52,9 +65,20 @@ public final class L1PhysicalPathTracer {
             String cableSpecId,
             long maxMbps,
             long physicalPathHash,
-            List<NodePos> hops
+            List<NodePos> hops,
+            List<ConductorSegment> segments
     ) {
-        public static final PathResult DISCONNECTED = new PathResult(false, "", 0L, 0L, List.of());
+        public static final PathResult DISCONNECTED = new PathResult(false, "", 0L, 0L, List.of(), List.of());
+
+        public PathResult(
+                boolean connected,
+                String cableSpecId,
+                long maxMbps,
+                long physicalPathHash,
+                List<NodePos> hops
+        ) {
+            this(connected, cableSpecId, maxMbps, physicalPathHash, hops, List.of());
+        }
 
         public PathResult {
             cableSpecId = (cableSpecId == null) ? "" : cableSpecId;
@@ -62,6 +86,7 @@ public final class L1PhysicalPathTracer {
                 throw new IllegalArgumentException("maxMbps must be >= 0: " + maxMbps);
             }
             hops = (hops == null || hops.isEmpty()) ? List.of() : List.copyOf(hops);
+            segments = (segments == null || segments.isEmpty()) ? List.of() : List.copyOf(segments);
         }
     }
 
@@ -89,13 +114,63 @@ public final class L1PhysicalPathTracer {
     }
 
     /**
-     * Returns the canonical synthetic Layer 1 patch path for two devices inside the same rack column.
+     * Returns the canonical synthetic Layer 1 copper patch path for two devices inside the same rack column.
      */
     public static PathResult sameRackColumnPath(NodePos start, NodePos end) {
         Objects.requireNonNull(start, "start");
         Objects.requireNonNull(end, "end");
         List<NodePos> hops = start.equals(end) ? List.of(start) : List.of(start, end);
-        return new PathResult(true, CABLE_RACK_PATCH_COPPER, RACK_PATCH_COPPER_MAX_MBPS, 0L, hops);
+        return new PathResult(true, CABLE_RACK_PATCH_COPPER, RACK_PATCH_COPPER_MAX_MBPS, 0L, hops, List.of());
+    }
+
+    /**
+     * Returns the canonical synthetic Layer 1 intra-rack patch path matching the port media kind.
+     */
+    public static PathResult sameRackLocationPath(
+            @Nullable NodePos start,
+            @Nullable NodePos end,
+            PortMediaKind media
+    ) {
+        List<NodePos> hops;
+        if (start == null || end == null) {
+            hops = List.of();
+        } else {
+            hops = start.equals(end) ? List.of(start) : List.of(start, end);
+        }
+        boolean optical = media == PortMediaKind.SFP_OPTICAL_OR_DAC || media == PortMediaKind.QSFP_HIGH_SPEED;
+        String specId = optical ? CABLE_RACK_PATCH_OPTICAL : CABLE_RACK_PATCH_COPPER;
+        long maxMbps = optical ? RACK_PATCH_OPTICAL_MAX_MBPS : RACK_PATCH_COPPER_MAX_MBPS;
+        return new PathResult(true, specId, maxMbps, 0L, hops, List.of());
+    }
+
+    /**
+     * Returns {@code true} only when two devices reside in the same rack or rack column.
+     * Two separate racks at different {@code (X, Z)} coordinates are never considered the same rack location.
+     */
+    public static boolean areSameRackOrColumn(
+            @Nullable ControlPlaneDevice a,
+            @Nullable NodePos posA,
+            @Nullable ControlPlaneDevice b,
+            @Nullable NodePos posB
+    ) {
+        if (a == null || b == null) {
+            return false;
+        }
+        if (a.rackColumnIndex() >= 0 && a.rackColumnIndex() == b.rackColumnIndex()) {
+            return true;
+        }
+        if (a.rackId() > 0L && a.rackId() == b.rackId()) {
+            return true;
+        }
+        return posA != null && posB != null
+                && posA.dimension().equals(posB.dimension())
+                && posA.x() == posB.x()
+                && posA.z() == posB.z()
+                && a.role() != DeviceRole.ACCESS_POINT
+                && b.role() != DeviceRole.ACCESS_POINT
+                && a.role() != DeviceRole.TERMINAL
+                && b.role() != DeviceRole.TERMINAL
+                && Math.abs(posA.y() - posB.y()) <= 3;
     }
 
     /**
@@ -142,11 +217,32 @@ public final class L1PhysicalPathTracer {
             CableConductorGraphAccess conductors,
             @Nullable Predicate<NodePos> isNetworkCable
     ) {
+        return traceAvailableDataPath(start, end, sameRackColumn, null, Set.of(), topo, conductors, isNetworkCable);
+    }
+
+    /**
+     * Traces an available physical DATA path honoring optional media compatibility filtering
+     * and skipping any {@link ConductorSegment} already reserved by another cross-rack link.
+     * Direct face-to-face adjacency between two {@code server_rack} blocks is forbidden when
+     * {@code !sameRackLocation}.
+     */
+    public static PathResult traceAvailableDataPath(
+            NodePos start,
+            NodePos end,
+            boolean sameRackLocation,
+            @Nullable PortMediaKind requiredMedia,
+            @Nullable Set<ConductorSegment> reservedSegments,
+            TopologyGraphAccess topo,
+            CableConductorGraphAccess conductors,
+            @Nullable Predicate<NodePos> isNetworkCable
+    ) {
         if (start == null || end == null) {
             return PathResult.DISCONNECTED;
         }
-        if (sameRackColumn) {
-            return sameRackColumnPath(start, end);
+        if (sameRackLocation) {
+            return (requiredMedia != null)
+                    ? sameRackLocationPath(start, end, requiredMedia)
+                    : sameRackColumnPath(start, end);
         }
         if (!start.dimension().equals(end.dimension()) || start.equals(end)) {
             return PathResult.DISCONNECTED;
@@ -155,12 +251,18 @@ public final class L1PhysicalPathTracer {
             return PathResult.DISCONNECTED;
         }
 
-        // Fast path: direct adjacent network nodes connected via open faces.
-        for (Direction dir : DIRS) {
-            if (start.relative(dir).equals(end) && topo.canConnect(start, dir, end)) {
-                List<NodePos> hops = List.of(start, end);
-                long hash = computePathHash(hops, CABLE_NETWORK_CABLE);
-                return new PathResult(true, CABLE_NETWORK_CABLE, NETWORK_CABLE_MAX_MBPS, hash, hops);
+        Set<ConductorSegment> reserved = (reservedSegments == null) ? Set.of() : reservedSegments;
+
+        // Direct face-to-face adjacency is only allowed when at least one endpoint is NOT a server_rack
+        // (e.g. a Terminal, Access Point, or Machine Gate mounted directly against a rack face).
+        boolean allowDirectAdjacency = !topo.isServerRack(start) || !topo.isServerRack(end);
+        if (allowDirectAdjacency && isCableAllowed(CABLE_NETWORK_CABLE, requiredMedia)) {
+            for (Direction dir : DIRS) {
+                if (start.relative(dir).equals(end) && topo.canConnect(start, dir, end)) {
+                    List<NodePos> hops = List.of(start, end);
+                    long hash = computePathHash(hops, CABLE_NETWORK_CABLE);
+                    return new PathResult(true, CABLE_NETWORK_CABLE, NETWORK_CABLE_MAX_MBPS, hash, hops, List.of());
+                }
             }
         }
 
@@ -184,13 +286,19 @@ public final class L1PhysicalPathTracer {
             int backIdx = backDir.get3DDataValue();
 
             // A: freestanding standalone data cable
-            enqueueStandaloneIfData(next, backIdx, Long.MAX_VALUE, "", 1, startEntry, conductors, queue, bestBandwidth);
+            enqueueStandaloneIfData(next, backIdx, Long.MAX_VALUE, "", 1, startEntry,
+                    requiredMedia, reserved, conductors, queue, bestBandwidth);
 
             // B: cable tray data strand with external exit facing start
-            enqueueTrayExternalEntries(next, backIdx, Long.MAX_VALUE, "", 1, startEntry, conductors, queue, bestBandwidth);
+            enqueueTrayExternalEntries(next, backIdx, Long.MAX_VALUE, "", 1, startEntry,
+                    requiredMedia, reserved, conductors, queue, bestBandwidth);
 
             // C: legacy network_cable run
-            if (!next.equals(end) && isTransitNetworkCable(next, topo, isNetworkCable) && isNodeFaceOpen(topo, next, backDir)) {
+            if (!next.equals(end)
+                    && isCableAllowed(CABLE_NETWORK_CABLE, requiredMedia)
+                    && !isReserved(reserved, next, SLOT_NETWORK_CABLE)
+                    && isTransitNetworkCable(next, topo, isNetworkCable)
+                    && isNodeFaceOpen(topo, next, backDir)) {
                 enqueueIfBetter(
                         new StateKey(next, SLOT_NETWORK_CABLE),
                         NETWORK_CABLE_MAX_MBPS,
@@ -217,18 +325,19 @@ public final class L1PhysicalPathTracer {
 
             if (slot == SLOT_ENDPOINT && pos.equals(end)) {
                 List<NodePos> hops = reconstructHops(curr);
+                List<ConductorSegment> segments = reconstructSegments(curr);
                 String specId = curr.bottleneckSpecId.isEmpty() ? CABLE_NETWORK_CABLE : curr.bottleneckSpecId;
                 long mbps = (curr.bottleneckMbps == Long.MAX_VALUE) ? NETWORK_CABLE_MAX_MBPS : curr.bottleneckMbps;
                 long hash = computePathHash(hops, specId);
-                return new PathResult(true, specId, mbps, hash, hops);
+                return new PathResult(true, specId, mbps, hash, hops, segments);
             }
 
             if (slot == SLOT_STANDALONE) {
-                expandStandalone(curr, end, topo, conductors, isNetworkCable, queue, bestBandwidth);
+                expandStandalone(curr, end, requiredMedia, reserved, topo, conductors, isNetworkCable, queue, bestBandwidth);
             } else if (slot == SLOT_NETWORK_CABLE) {
-                expandNetworkCable(curr, end, topo, conductors, isNetworkCable, queue, bestBandwidth);
+                expandNetworkCable(curr, end, requiredMedia, reserved, topo, conductors, isNetworkCable, queue, bestBandwidth);
             } else if (slot >= 0) {
-                expandTrayLane(curr, slot, end, topo, conductors, isNetworkCable, queue, bestBandwidth);
+                expandTrayLane(curr, slot, end, requiredMedia, reserved, topo, conductors, isNetworkCable, queue, bestBandwidth);
             }
         }
 
@@ -238,6 +347,8 @@ public final class L1PhysicalPathTracer {
     private static void expandStandalone(
             QueueEntry curr,
             NodePos end,
+            @Nullable PortMediaKind requiredMedia,
+            Set<ConductorSegment> reserved,
             TopologyGraphAccess topo,
             CableConductorGraphAccess conductors,
             @Nullable Predicate<NodePos> isNetworkCable,
@@ -268,11 +379,14 @@ public final class L1PhysicalPathTracer {
             }
 
             enqueueStandaloneIfData(next, backIdx, curr.bottleneckMbps, curr.bottleneckSpecId,
-                    curr.hopCount + 1, curr, conductors, queue, bestBandwidth);
+                    curr.hopCount + 1, curr, requiredMedia, reserved, conductors, queue, bestBandwidth);
             enqueueTrayExternalEntries(next, backIdx, curr.bottleneckMbps, curr.bottleneckSpecId,
-                    curr.hopCount + 1, curr, conductors, queue, bestBandwidth);
+                    curr.hopCount + 1, curr, requiredMedia, reserved, conductors, queue, bestBandwidth);
 
-            if (isTransitNetworkCable(next, topo, isNetworkCable) && isNodeFaceOpen(topo, next, backDir)) {
+            if (isCableAllowed(CABLE_NETWORK_CABLE, requiredMedia)
+                    && !isReserved(reserved, next, SLOT_NETWORK_CABLE)
+                    && isTransitNetworkCable(next, topo, isNetworkCable)
+                    && isNodeFaceOpen(topo, next, backDir)) {
                 long nextBw = Math.min(curr.bottleneckMbps, NETWORK_CABLE_MAX_MBPS);
                 String nextSpec = (NETWORK_CABLE_MAX_MBPS < curr.bottleneckMbps || curr.bottleneckSpecId.isEmpty())
                         ? CABLE_NETWORK_CABLE : curr.bottleneckSpecId;
@@ -292,6 +406,8 @@ public final class L1PhysicalPathTracer {
     private static void expandNetworkCable(
             QueueEntry curr,
             NodePos end,
+            @Nullable PortMediaKind requiredMedia,
+            Set<ConductorSegment> reserved,
             TopologyGraphAccess topo,
             CableConductorGraphAccess conductors,
             @Nullable Predicate<NodePos> isNetworkCable,
@@ -320,7 +436,10 @@ public final class L1PhysicalPathTracer {
                 continue;
             }
 
-            if (isTransitNetworkCable(next, topo, isNetworkCable) && isNodeFaceOpen(topo, next, backDir)) {
+            if (isCableAllowed(CABLE_NETWORK_CABLE, requiredMedia)
+                    && !isReserved(reserved, next, SLOT_NETWORK_CABLE)
+                    && isTransitNetworkCable(next, topo, isNetworkCable)
+                    && isNodeFaceOpen(topo, next, backDir)) {
                 long nextBw = Math.min(curr.bottleneckMbps, NETWORK_CABLE_MAX_MBPS);
                 String nextSpec = (NETWORK_CABLE_MAX_MBPS < curr.bottleneckMbps || curr.bottleneckSpecId.isEmpty())
                         ? CABLE_NETWORK_CABLE : curr.bottleneckSpecId;
@@ -336,9 +455,9 @@ public final class L1PhysicalPathTracer {
             }
 
             enqueueStandaloneIfData(next, backIdx, curr.bottleneckMbps, curr.bottleneckSpecId,
-                    curr.hopCount + 1, curr, conductors, queue, bestBandwidth);
+                    curr.hopCount + 1, curr, requiredMedia, reserved, conductors, queue, bestBandwidth);
             enqueueTrayExternalEntries(next, backIdx, curr.bottleneckMbps, curr.bottleneckSpecId,
-                    curr.hopCount + 1, curr, conductors, queue, bestBandwidth);
+                    curr.hopCount + 1, curr, requiredMedia, reserved, conductors, queue, bestBandwidth);
         }
     }
 
@@ -346,6 +465,8 @@ public final class L1PhysicalPathTracer {
             QueueEntry curr,
             int slot,
             NodePos end,
+            @Nullable PortMediaKind requiredMedia,
+            Set<ConductorSegment> reserved,
             TopologyGraphAccess topo,
             CableConductorGraphAccess conductors,
             @Nullable Predicate<NodePos> isNetworkCable,
@@ -385,8 +506,11 @@ public final class L1PhysicalPathTracer {
                     continue;
                 }
                 enqueueStandaloneIfData(next, backIdx, curr.bottleneckMbps, curr.bottleneckSpecId,
-                        curr.hopCount + 1, curr, conductors, queue, bestBandwidth);
-                if (isTransitNetworkCable(next, topo, isNetworkCable) && isNodeFaceOpen(topo, next, backDir)) {
+                        curr.hopCount + 1, curr, requiredMedia, reserved, conductors, queue, bestBandwidth);
+                if (isCableAllowed(CABLE_NETWORK_CABLE, requiredMedia)
+                        && !isReserved(reserved, next, SLOT_NETWORK_CABLE)
+                        && isTransitNetworkCable(next, topo, isNetworkCable)
+                        && isNodeFaceOpen(topo, next, backDir)) {
                     long nextBw = Math.min(curr.bottleneckMbps, NETWORK_CABLE_MAX_MBPS);
                     String nextSpec = (NETWORK_CABLE_MAX_MBPS < curr.bottleneckMbps || curr.bottleneckSpecId.isEmpty())
                             ? CABLE_NETWORK_CABLE : curr.bottleneckSpecId;
@@ -406,6 +530,9 @@ public final class L1PhysicalPathTracer {
                 if (nbSlot < 0 || nbSlot >= CableBundleNode.MAX_SLOTS || conductors.isTraySideDisconnected(next, backIdx)) {
                     continue;
                 }
+                if (isReserved(reserved, next, nbSlot)) {
+                    continue;
+                }
                 CableBundleNode nbBundle = conductors.getTrayBundleAt(next);
                 if (nbBundle == null) {
                     continue;
@@ -416,6 +543,9 @@ public final class L1PhysicalPathTracer {
                 }
                 CableSpec spec = CablePalette.byPaletteId(nbStrand.getCablePaletteId());
                 if (spec == null || !spec.domain().isData() || spec.capacityMbps() <= 0L) {
+                    continue;
+                }
+                if (!isCableAllowed(spec.id(), requiredMedia)) {
                     continue;
                 }
                 long nextBw = Math.min(curr.bottleneckMbps, spec.capacityMbps());
@@ -441,13 +571,21 @@ public final class L1PhysicalPathTracer {
             String currSpec,
             int nextHops,
             QueueEntry parent,
+            @Nullable PortMediaKind requiredMedia,
+            Set<ConductorSegment> reserved,
             CableConductorGraphAccess conductors,
             PriorityQueue<QueueEntry> queue,
             Map<StateKey, Long> bestBandwidth
     ) {
+        if (isReserved(reserved, next, SLOT_STANDALONE)) {
+            return;
+        }
         short pid = conductors.getStandaloneCablePaletteAt(next);
         CableSpec spec = CablePalette.byPaletteId(pid);
         if (spec == null || !spec.domain().isData() || spec.capacityMbps() <= 0L) {
+            return;
+        }
+        if (!isCableAllowed(spec.id(), requiredMedia)) {
             return;
         }
         if (conductors.isStandaloneSideDisconnected(next, backIdx)) {
@@ -465,6 +603,8 @@ public final class L1PhysicalPathTracer {
             String currSpec,
             int nextHops,
             QueueEntry parent,
+            @Nullable PortMediaKind requiredMedia,
+            Set<ConductorSegment> reserved,
             CableConductorGraphAccess conductors,
             PriorityQueue<QueueEntry> queue,
             Map<StateKey, Long> bestBandwidth
@@ -474,6 +614,9 @@ public final class L1PhysicalPathTracer {
             return;
         }
         for (int slot = 0; slot < CableBundleNode.MAX_SLOTS; slot++) {
+            if (isReserved(reserved, next, slot)) {
+                continue;
+            }
             TrayStrand strand = bundle.getStrand(slot);
             if (strand.isEmpty() || !strand.getDomain().isData() || !strand.isExternalExit(backIdx)) {
                 continue;
@@ -482,10 +625,21 @@ public final class L1PhysicalPathTracer {
             if (spec == null || !spec.domain().isData() || spec.capacityMbps() <= 0L) {
                 continue;
             }
+            if (!isCableAllowed(spec.id(), requiredMedia)) {
+                continue;
+            }
             long nextBw = Math.min(currBw, spec.capacityMbps());
             String nextSpec = (spec.capacityMbps() < currBw || currSpec.isEmpty()) ? spec.id() : currSpec;
             enqueueIfBetter(new StateKey(next, slot), nextBw, nextSpec, nextHops, parent, queue, bestBandwidth);
         }
+    }
+
+    private static boolean isCableAllowed(String cableSpecId, @Nullable PortMediaKind requiredMedia) {
+        return requiredMedia == null || PortNegotiator.isCableCompatibleWithPortMedia(cableSpecId, requiredMedia);
+    }
+
+    private static boolean isReserved(Set<ConductorSegment> reserved, NodePos pos, int slot) {
+        return !reserved.isEmpty() && reserved.contains(new ConductorSegment(pos, slot));
     }
 
     private static void enqueueIfBetter(
@@ -539,6 +693,26 @@ public final class L1PhysicalPathTracer {
         for (int i = count - 1; i >= 0 && cursor != null; i--) {
             arr[i] = cursor.key.pos;
             cursor = cursor.parent;
+        }
+        return List.of(arr);
+    }
+
+    private static List<ConductorSegment> reconstructSegments(QueueEntry endEntry) {
+        int count = 0;
+        for (QueueEntry cursor = endEntry; cursor != null; cursor = cursor.parent) {
+            if (cursor.key.slot != SLOT_ENDPOINT) {
+                count++;
+            }
+        }
+        if (count == 0) {
+            return List.of();
+        }
+        ConductorSegment[] arr = new ConductorSegment[count];
+        int idx = count - 1;
+        for (QueueEntry cursor = endEntry; cursor != null && idx >= 0; cursor = cursor.parent) {
+            if (cursor.key.slot != SLOT_ENDPOINT) {
+                arr[idx--] = new ConductorSegment(cursor.key.pos, cursor.key.slot);
+            }
         }
         return List.of(arr);
     }

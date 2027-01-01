@@ -4,6 +4,8 @@ import de.mts.beyondstorage.core.compute.ComputeProfile;
 import de.mts.beyondstorage.core.rack.RackModuleSpec;
 import de.mts.beyondstorage.core.rack.ServerFrontVariant;
 
+import java.util.List;
+
 /**
  * Resolved server telemetry for {@code server_bench} live previews and direct conversion into a
  * core {@link RackModuleSpec}.
@@ -52,9 +54,50 @@ public record ResolvedServerProfile(
         int totalNicPorts,
         int maxNicPortMbps,
         long aggregateNicMbps,
-        int thermalDensitySurchargeHu
+        int thermalDensitySurchargeHu,
+        ServerNicSummary nicSummary
 ) {
     private static final long[] EMPTY_LONG_ARRAY = new long[0];
+
+    public record NicPortGroup(int count, long portMbps, String mediaLabel) {
+        public NicPortGroup {
+            count = Math.max(0, count);
+            portMbps = Math.max(0L, portMbps);
+            mediaLabel = (mediaLabel == null || mediaLabel.isBlank()) ? "RJ45" : mediaLabel;
+        }
+    }
+
+    public record ServerNicSummary(
+            int totalPorts,
+            long aggregateMbps,
+            boolean usingFallbackLom,
+            String compactLabel,
+            List<String> portLines
+    ) {
+        public static final ServerNicSummary FALLBACK_LOM = new ServerNicSummary(
+                1,
+                1_000L,
+                true,
+                "1x 1G RJ45",
+                List.of("eth0: 1G RJ45 (Onboard LOM)")
+        );
+
+        public ServerNicSummary {
+            totalPorts = Math.max(0, totalPorts);
+            aggregateMbps = Math.max(0L, aggregateMbps);
+            compactLabel = (compactLabel == null) ? "" : compactLabel;
+            portLines = (portLines == null) ? List.of() : List.copyOf(portLines);
+        }
+
+        public static ServerNicSummary fallbackIfEmpty(int totalPorts, int maxPortMbps, long aggregateMbps) {
+            if (totalPorts <= 0 || aggregateMbps <= 0L) {
+                return FALLBACK_LOM;
+            }
+            long speedMbps = (maxPortMbps > 0) ? maxPortMbps : Math.max(1L, aggregateMbps / totalPorts);
+            String label = totalPorts + "x " + ServerBenchEngine.formatNicSpeed(speedMbps);
+            return new ServerNicSummary(totalPorts, aggregateMbps, false, label, List.of(label));
+        }
+    }
 
     public ResolvedServerProfile {
         if (!ServerFrontVariant.isValid(frontVariant)) {
@@ -72,10 +115,74 @@ public record ResolvedServerProfile(
         maxNicPortMbps = Math.max(0, maxNicPortMbps);
         aggregateNicMbps = Math.max(0L, aggregateNicMbps);
         thermalDensitySurchargeHu = Math.max(0, thermalDensitySurchargeHu);
+        nicSummary = (nicSummary == null)
+                ? ServerNicSummary.fallbackIfEmpty(totalNicPorts, maxNicPortMbps, aggregateNicMbps)
+                : nicSummary;
     }
 
     public boolean mlagCapable() {
         return this.totalNicPorts >= 2;
+    }
+
+    public ResolvedServerProfile(
+            int heightU,
+            byte frontVariant,
+            int effectiveExpansionSlots,
+            int usedExpansionSlots,
+            int effectiveDriveBays,
+            int usedDriveBays,
+            int maxChassisDriveBays,
+            int totalPcieLanes,
+            int usedPcieLanes,
+            boolean noLocalRamWarning,
+            boolean sxmSynergyActive,
+            int highClockCores,
+            int bestHighClockStepTicks,
+            int manyCoreCores,
+            int bestManyCoreStepTicks,
+            long totalRamMb,
+            int gpuBatchFactor,
+            long gpuGcuPerSec,
+            long gpuMaxGraphNodes,
+            int gpuLoadHeatHu,
+            int researchSpeedBonusBps,
+            int bonusBandwidthPerTick,
+            int fePerTick,
+            int idleHeatHu,
+            int maxHeatHu,
+            long[] partitionIds,
+            ComputeProfile computeProfile,
+            int chassisBaseHeatHu,
+            int internalFanCoolingHu,
+            int storagePriority,
+            long maxStorageBwUnitsPerTick,
+            boolean pulloutCapable,
+            int sataSasBaysTotal,
+            int sataSasPortsTotal,
+            int sataSasUsed,
+            int u2NvmeBaysTotal,
+            int u2NvmeLanesTotal,
+            int u2NvmeUsed,
+            int m2CarrierBaysTotal,
+            int m2CarrierUsed,
+            int totalNicPorts,
+            int maxNicPortMbps,
+            long aggregateNicMbps,
+            int thermalDensitySurchargeHu
+    ) {
+        this(
+                heightU, frontVariant, effectiveExpansionSlots, usedExpansionSlots,
+                effectiveDriveBays, usedDriveBays, maxChassisDriveBays, totalPcieLanes, usedPcieLanes,
+                noLocalRamWarning, sxmSynergyActive, highClockCores, bestHighClockStepTicks,
+                manyCoreCores, bestManyCoreStepTicks, totalRamMb, gpuBatchFactor, gpuGcuPerSec,
+                gpuMaxGraphNodes, gpuLoadHeatHu, researchSpeedBonusBps, bonusBandwidthPerTick,
+                fePerTick, idleHeatHu, maxHeatHu, partitionIds, computeProfile,
+                chassisBaseHeatHu, internalFanCoolingHu, storagePriority, maxStorageBwUnitsPerTick,
+                pulloutCapable, sataSasBaysTotal, sataSasPortsTotal, sataSasUsed,
+                u2NvmeBaysTotal, u2NvmeLanesTotal, u2NvmeUsed, m2CarrierBaysTotal, m2CarrierUsed,
+                totalNicPorts, maxNicPortMbps, aggregateNicMbps, thermalDensitySurchargeHu,
+                ServerNicSummary.fallbackIfEmpty(totalNicPorts, maxNicPortMbps, aggregateNicMbps)
+        );
     }
 
     public ResolvedServerProfile(
@@ -130,7 +237,7 @@ public record ResolvedServerProfile(
                 chassisBaseHeatHu, internalFanCoolingHu, storagePriority, maxStorageBwUnitsPerTick,
                 pulloutCapable, sataSasBaysTotal, sataSasPortsTotal, sataSasUsed,
                 u2NvmeBaysTotal, u2NvmeLanesTotal, u2NvmeUsed, m2CarrierBaysTotal, m2CarrierUsed,
-                0, 0, 0L, 0
+                0, 0, 0L, 0, ServerNicSummary.FALLBACK_LOM
         );
     }
 

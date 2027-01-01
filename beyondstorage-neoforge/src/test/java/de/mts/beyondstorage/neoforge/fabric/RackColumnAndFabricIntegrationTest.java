@@ -81,7 +81,13 @@ class RackColumnAndFabricIntegrationTest {
         assertNull(SwitchLinkCatalog.lookup("minecraft:stone"));
         assertNull(SwitchLinkCatalog.lookup("other:switch_a_t1"));
         assertNull(SwitchLinkCatalog.lookup("beyondstorage:unknown_module"));
-        assertEquals(13, SwitchLinkCatalog.allSpecs().size());
+        assertTrue(SwitchLinkCatalog.allSpecs().size() >= 13,
+                "SwitchLinkCatalog must retain at least the 13 built-in legacy specs");
+        for (int t = 1; t <= 6; t++) {
+            assertNotNull(SwitchLinkCatalog.lookup("switch_a_t" + t));
+            assertNotNull(SwitchLinkCatalog.lookup("switch_b_t" + t));
+        }
+        assertNotNull(SwitchLinkCatalog.lookup("router_module"));
     }
 
     @Test

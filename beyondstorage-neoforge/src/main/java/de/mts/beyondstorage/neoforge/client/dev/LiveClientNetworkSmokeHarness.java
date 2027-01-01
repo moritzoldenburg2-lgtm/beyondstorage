@@ -10,6 +10,7 @@ import de.mts.beyondstorage.core.controlplane.ControlPlaneDevice;
 import de.mts.beyondstorage.core.controlplane.DevicePortDescriptor;
 import de.mts.beyondstorage.core.controlplane.DeviceRole;
 import de.mts.beyondstorage.core.controlplane.Ipv4Cidr;
+import de.mts.beyondstorage.core.controlplane.PhysicalPortLink;
 import de.mts.beyondstorage.core.controlplane.PortEndpoint;
 import de.mts.beyondstorage.core.controlplane.PortMediaKind;
 import de.mts.beyondstorage.core.controlplane.RouteDiagnosticCode;
@@ -129,7 +130,8 @@ public final class LiveClientNetworkSmokeHarness {
             DesktopAppId.NETWORK,
             DesktopAppId.ROUTING,
             DesktopAppId.WIRELESS,
-            DesktopAppId.VOLUMES
+            DesktopAppId.VOLUMES,
+            DesktopAppId.TELEMETRY
     };
 
     private enum Phase {
@@ -391,51 +393,68 @@ public final class LiveClientNetworkSmokeHarness {
             BlockPos base = player.blockPosition();
             BlockPos origin = new BlockPos(base.getX(), base.getY(), base.getZ() - 4);
             BlockPos coreRackPos = origin;
-            BlockPos terminalPos = origin.east(1);
+            BlockPos terminalPos = origin.west(1);
             BlockPos factoryRackPos = origin.east(6);
             BlockPos apWifi7Pos = factoryRackPos.above(2);
             BlockPos researchRackPos = origin.east(3).north(5);
             BlockPos researchBayPos = researchRackPos.east(1);
             BlockPos apEnt25Pos = researchRackPos.above(2);
 
-            // 1. Place physical blocks: Main Core Subnet (VLAN 10) rack + terminal.
+            // 1. Place physical blocks: Main Core Subnet (VLAN 10) rack + terminal directly west of core rack.
             placeRackColumn(level, coreRackPos, Direction.SOUTH);
             BlockState termState = ModBlocks.TERMINAL.get().defaultBlockState()
                     .setValue(TerminalBlock.FACING, Direction.SOUTH)
                     .setValue(TerminalBlock.ONLINE, true);
             level.setBlock(terminalPos, termState, Block.UPDATE_ALL);
 
-            // 2. Place physical 3D cable_tray backbone carrying fiber_om4_100g & cat_6a_10g.
-            for (int dx = 2; dx <= 5; dx++) {
+            // 2. Place physical 3D cable_tray backbone touching coreRackPos (east 1), factoryRackPos (east 5),
+            //    and researchRackPos (east 3 north 4) with dedicated lane-isolated fiber & copper strands:
+            //    - lane 0: fiber_om4_100g strictly coreRackPos <-> factoryRackPos
+            //    - lane 1: cat_6a_10g copper backbone + north branch
+            //    - lane 2: fiber_om4_100g strictly coreRackPos <-> researchRackPos
+            for (int dx = 1; dx <= 5; dx++) {
                 BlockPos trayPos = origin.east(dx);
-                Direction westLink = (dx == 2) ? null : Direction.WEST;
-                Direction eastLink = (dx == 5) ? null : Direction.EAST;
-                boolean branchNorth = (dx == 3);
-                placeCableTray(level, trayPos, westLink, eastLink, branchNorth ? Direction.NORTH : null, null,
-                        dx == 2 ? Direction.WEST : null,
-                        dx == 5 ? Direction.EAST : null);
+                Direction wL = (dx == 1) ? null : Direction.WEST;
+                Direction eL = (dx == 5) ? null : Direction.EAST;
+                Direction wExt = (dx == 1) ? Direction.WEST : null;
+                Direction eExt = (dx == 5) ? Direction.EAST : null;
+                boolean atJunction = (dx == 3);
+                placeBackboneTray(
+                        level, trayPos,
+                        dx <= 5, wL, eL, null, wExt, eExt,
+                        dx <= 3, wL, atJunction ? null : eL, atJunction ? Direction.NORTH : null, wExt, null
+                );
             }
             for (int dz = 1; dz <= 4; dz++) {
                 BlockPos trayPos = origin.east(3).north(dz);
-                Direction southLink = Direction.SOUTH;
-                Direction northLink = (dz == 4) ? null : Direction.NORTH;
-                placeCableTray(level, trayPos, null, null, northLink, southLink,
-                        null,
-                        dz == 4 ? Direction.NORTH : null);
+                Direction sL = Direction.SOUTH;
+                Direction nL = (dz == 4) ? null : Direction.NORTH;
+                Direction nExt = (dz == 4) ? Direction.NORTH : null;
+                placeBackboneTray(
+                        level, trayPos,
+                        false, null, null, null, null, null,
+                        true, sL, nL, null, null, nExt
+                );
             }
 
-            // 3. Place Subnet 2 (VLAN 20 - Factory-North) rack + ap_wifi7_10g.
+            // 3. Place Subnet 2 (VLAN 20 - Factory-North) rack + ap_wifi7_10g + vertical cat_6a_10g PoE drop.
             placeRackColumn(level, factoryRackPos, Direction.SOUTH);
             BlockState ap7State = ModBlocks.AP_WIFI7_10G.get().defaultBlockState()
                     .setValue(EnterpriseAccessPointBlock.FACING, Direction.SOUTH);
             level.setBlock(apWifi7Pos, ap7State, Block.UPDATE_ALL);
+            placeCopperDropTray(level, factoryRackPos.east(1), null, Direction.UP, Direction.WEST);
+            placeCopperDropTray(level, factoryRackPos.east(1).above(1), Direction.DOWN, Direction.UP, null);
+            placeCopperDropTray(level, factoryRackPos.east(1).above(2), Direction.DOWN, null, Direction.WEST);
 
-            // 4. Place Subnet 3 (VLAN 30 - Research-DMZ) rack + research_bay + ap_enterprise_25g.
+            // 4. Place Subnet 3 (VLAN 30 - Research-DMZ) rack + research_bay + ap_enterprise_25g + vertical cat_6a_10g PoE drop.
             placeRackColumn(level, researchRackPos, Direction.SOUTH);
             level.setBlock(researchBayPos, ModBlocks.RESEARCH_BAY.get().defaultBlockState(), Block.UPDATE_ALL);
             BlockState ap25State = ModBlocks.AP_ENTERPRISE_25G.get().defaultBlockState()
                     .setValue(EnterpriseAccessPointBlock.FACING, Direction.SOUTH);
             level.setBlock(apEnt25Pos, ap25State, Block.UPDATE_ALL);
+            placeCopperDropTray(level, researchRackPos.west(1), null, Direction.UP, Direction.EAST);
+            placeCopperDropTray(level, researchRackPos.west(1).above(1), Direction.DOWN, Direction.UP, null);
+            placeCopperDropTray(level, researchRackPos.west(1).above(2), Direction.DOWN, null, Direction.EAST);
 
             // Position player overlooking the datacenter and within TerminalBlock distance.
             player.teleportTo(
@@ -494,18 +513,19 @@ public final class LiveClientNetworkSmokeHarness {
                     "Clean-Cut isolation violated: racks bridged by cable_tray merged into the same ManagedNetwork ("
                             + coreNetId + ", " + factoryNetId + ", " + researchNetId + ")");
 
-            // Mount real physical modules via tryInsertModuleFromMenu (triggers auto-discovery).
+            // Mount real branded switches, routers & servers with NICs via tryInsertModuleFromMenu.
             mountModule(level, player, coreBottomBe, new ItemStack(ModItems.POWER_MODULE_CREATIVE_8U.get()), 0, "power_module_creative_8u@coreU0");
-            mountModule(level, player, coreBottomBe, new ItemStack(itemByPath("router_core_8p_100g")), 8, "router_core_8p_100g@coreU8");
-            mountModule(level, player, coreBottomBe, new ItemStack(itemByPath("switch_acc_24p_1g")), 10, "switch_acc_24p_1g@coreU10");
+            mountModule(level, player, coreBottomBe, new ItemStack(itemByPath("rtr_uniflux_udm_pro_1u")), 8, "rtr_uniflux_udm_pro_1u@coreU8");
+            mountModule(level, player, coreBottomBe, new ItemStack(itemByPath("sw_arubix_cx8325_48y8c_25g")), 10, "sw_arubix_cx8325_48y8c_25g@coreU10");
+            mountModule(level, player, coreBottomBe, new ItemStack(itemByPath("sw_hpeon_pc2930f_24g_4sfpp")), 11, "sw_hpeon_pc2930f_24g_4sfpp@coreU11");
 
             ItemStack nvmeServer = buildServerStack("server_1u", new ServerHardwareComponent(
                     id("chassis_1u"),
-                    id("board_e1_entry"),
-                    List.of(ServerHardwareComponent.InstalledBlade.cpu(id("cpu_exon_5160"))),
-                    List.of(id("ram_ddr1"), id("ram_ddr1")),
+                    id("board_e2_std"),
+                    List.of(ServerHardwareComponent.InstalledBlade.cpu(id("cpu_exon_x5460"))),
+                    List.of(id("ram_ddr2"), id("ram_ddr2")),
                     List.of(),
-                    List.of(id("card_nvme_expander_8")),
+                    List.of(id("card_nvme_expander_8"), id("nic_25g_dual_sfp28_lp")),
                     List.of(
                             new ServerHardwareComponent.DriveRef(id("nvme_item_t3"), runtime.allocatePartitionId(), 0),
                             new ServerHardwareComponent.DriveRef(id("nvme_item_t3"), runtime.allocatePartitionId(), 1)
@@ -521,7 +541,7 @@ public final class LiveClientNetworkSmokeHarness {
                     List.of(ServerHardwareComponent.InstalledBlade.cpu(id("cpu_exon_e5_2680"))),
                     List.of(id("ram_ddr5"), id("ram_ddr5")),
                     List.of(),
-                    List.of(id("card_hba_sas_32")),
+                    List.of(id("card_hba_sas_32"), id("nic_25g_dual_sfp28_lp")),
                     List.of(
                             new ServerHardwareComponent.DriveRef(id("hdd_item_t6"), runtime.allocatePartitionId(), 0),
                             new ServerHardwareComponent.DriveRef(id("hdd_item_t6"), runtime.allocatePartitionId(), 1),
@@ -537,14 +557,14 @@ public final class LiveClientNetworkSmokeHarness {
             mountModule(level, player, coreTopBe, bulkServer, 4, "Bulk-Archive-01@coreTopU4");
 
             mountModule(level, player, factoryBe, new ItemStack(ModItems.POWER_MODULE_CREATIVE_8U.get()), 0, "power_module_creative_8u@factoryU0");
-            mountModule(level, player, factoryBe, new ItemStack(itemByPath("switch_acc_8p_1g")), 8, "switch_acc_8p_1g@factoryU8");
+            mountModule(level, player, factoryBe, new ItemStack(itemByPath("sw_uniflux_promax_24_2_5g_poe")), 8, "sw_uniflux_promax_24_2_5g_poe@factoryU8");
             ItemStack computeServer = buildServerStack("server_2u", new ServerHardwareComponent(
                     id("chassis_2u"),
                     id("board_e2_std"),
                     List.of(ServerHardwareComponent.InstalledBlade.cpu(id("cpu_exon_x5460"))),
                     List.of(id("ram_ddr2"), id("ram_ddr2")),
                     List.of(),
-                    List.of(),
+                    List.of(id("nic_10g_dual_rj45_lp")),
                     List.of(new ServerHardwareComponent.DriveRef(id("sata_ssd_item_t2"), runtime.allocatePartitionId(), 0)),
                     Optional.empty(),
                     List.of(id("front_bay_sff"), id("front_bay_sff")),
@@ -554,7 +574,7 @@ public final class LiveClientNetworkSmokeHarness {
             mountModule(level, player, factoryBe, computeServer, 10, "Factory-Compute-01@factoryU10");
 
             mountModule(level, player, researchBe, new ItemStack(ModItems.POWER_MODULE_CREATIVE_8U.get()), 0, "power_module_creative_8u@researchU0");
-            mountModule(level, player, researchBe, new ItemStack(itemByPath("switch_acc_8p_1g")), 8, "switch_acc_8p_1g@researchU8");
+            mountModule(level, player, researchBe, new ItemStack(itemByPath("sw_arubix_cx6200f_24g_poe")), 8, "sw_arubix_cx6200f_24g_poe@researchU8");
             ItemStack gpuServer = buildServerStack("server_4u", new ServerHardwareComponent(
                     id("chassis_4u_sxm"),
                     id("board_sxm5_octa"),
@@ -589,7 +609,8 @@ public final class LiveClientNetworkSmokeHarness {
             }
 
             long routerId = findDeviceIdAt(cp, coreRackNode, 8, DeviceRole.L3_ROUTER);
-            long leafSw1Id = findDeviceIdAt(cp, coreRackNode, 10, DeviceRole.SWITCH);
+            long coreOptSwId = findDeviceIdAt(cp, coreRackNode, 10, DeviceRole.SWITCH);
+            long coreAccessSwId = findDeviceIdAt(cp, coreRackNode, 11, DeviceRole.SWITCH);
             long nvmeId = findDeviceIdAt(cp, coreTopNode, 0, DeviceRole.SERVER);
             long bulkId = findDeviceIdAt(cp, coreTopNode, 4, DeviceRole.SERVER);
             long poeSw2Id = findDeviceIdAt(cp, factoryRackNode, 8, DeviceRole.SWITCH);
@@ -604,13 +625,18 @@ public final class LiveClientNetworkSmokeHarness {
                         -1, 0L, 0, true, null, null
                 );
             }
+            ControlPlaneDevice termDev = cp.getDevice(termNodeId);
+            require(termDev != null && termDev.poeDrawFePerTick() == 0L
+                            && termDev.port(0) != null && !termDev.port(0).poeCapable(),
+                    "Core-Terminal must be non-PoE with 0 FE/t PoE draw");
 
-            SwitchLinkCatalog.SwitchLinkSpec routerSpec = SwitchLinkCatalog.lookup("router_core_8p_100g");
-            SwitchLinkCatalog.SwitchLinkSpec leafSpec = SwitchLinkCatalog.lookup("switch_acc_24p_1g");
-            SwitchLinkCatalog.SwitchLinkSpec poeSwSpec = SwitchLinkCatalog.lookup("switch_acc_8p_1g");
-            require(routerSpec != null, "Missing SwitchLinkSpec for router_core_8p_100g");
-            require(leafSpec != null, "Missing SwitchLinkSpec for switch_acc_24p_1g");
-            require(poeSwSpec != null, "Missing SwitchLinkSpec for switch_acc_8p_1g");
+            SwitchLinkCatalog.SwitchLinkSpec routerSpec = SwitchLinkCatalog.lookup("rtr_uniflux_udm_pro_1u");
+            SwitchLinkCatalog.SwitchLinkSpec coreOptSpec = SwitchLinkCatalog.lookup("sw_arubix_cx8325_48y8c_25g");
+            SwitchLinkCatalog.SwitchLinkSpec coreAccessSpec = SwitchLinkCatalog.lookup("sw_hpeon_pc2930f_24g_4sfpp");
+            SwitchLinkCatalog.SwitchLinkSpec poeSw2Spec = SwitchLinkCatalog.lookup("sw_uniflux_promax_24_2_5g_poe");
+            SwitchLinkCatalog.SwitchLinkSpec poeSw3Spec = SwitchLinkCatalog.lookup("sw_arubix_cx6200f_24g_poe");
+            require(routerSpec != null && coreOptSpec != null && coreAccessSpec != null
+                    && poeSw2Spec != null && poeSw3Spec != null, "Missing branded SwitchLinkSpecs");
 
             // 6. Define 3 Subnets: VLAN 10 Core-Storage, VLAN 20 Factory-North, VLAN 30 Research-DMZ.
             SubnetDefinition coreSubnet = cp.upsertSubnet(new SubnetDefinition(
@@ -629,47 +655,84 @@ public final class LiveClientNetworkSmokeHarness {
                     true, Ipv4Cidr.parse("10.0.30.100"), Ipv4Cidr.parse("10.0.30.250")
             ));
 
-            // 7. Patch L1 links (fiber_om4_100g trunks + cat_6a_10g PoE drops).
-            int leafUplinkPort = leafSpec.downlinkPorts();
-            int poeUplinkPort = poeSwSpec.downlinkPorts();
-            cp.patchPorts(new PortEndpoint(routerId, 0), new PortEndpoint(leafSw1Id, leafUplinkPort),
-                    CablePalette.FIBER_OM4_100G.id(), 100_000L, 1001L);
-            cp.patchPorts(new PortEndpoint(routerId, 1), new PortEndpoint(poeSw2Id, poeUplinkPort),
-                    CablePalette.FIBER_OM4_100G.id(), 100_000L, 2001L);
-            cp.patchPorts(new PortEndpoint(routerId, 2), new PortEndpoint(poeSw3Id, poeUplinkPort),
-                    CablePalette.FIBER_OM4_100G.id(), 100_000L, 3001L);
+            // 7. Strict patchPortsValidated checks:
+            var worldAccess = runtime.getWorldAccess();
+            var conductorAccess = runtime.getConductorAccess();
+            int coreAccessUplink = coreAccessSpec.downlinkPorts(); // 24 (SFP-U1)
+            int poe2Uplink = poeSw2Spec.downlinkPorts();           // 24 (SFP-U1)
+            int poe3Uplink = poeSw3Spec.downlinkPorts();           // 24 (SFP-U1)
 
-            cp.patchPorts(new PortEndpoint(leafSw1Id, 0), new PortEndpoint(nvmeId, 0),
-                    CablePalette.FIBER_OM4_100G.id(), 100_000L, 1002L);
-            cp.patchPorts(new PortEndpoint(leafSw1Id, 1), new PortEndpoint(bulkId, 0),
-                    CablePalette.FIBER_OM4_100G.id(), 100_000L, 1003L);
-            cp.patchPorts(new PortEndpoint(leafSw1Id, 2), new PortEndpoint(termNodeId, 0),
-                    CablePalette.CAT_6A_10G.id(), 10_000L, 1004L);
+            // 7a. Un-cabled Factory <-> Research optical link MUST be rejected.
+            boolean unCabledRejected = false;
+            try {
+                cp.patchPortsValidated(
+                        new PortEndpoint(poeSw2Id, poe2Uplink + 1),
+                        new PortEndpoint(poeSw3Id, poe3Uplink + 1),
+                        worldAccess, conductorAccess, null
+                );
+            } catch (IllegalStateException expected) {
+                unCabledRejected = true;
+            }
+            require(unCabledRejected, "patchPortsValidated must reject un-cabled Factory <-> Research optical link");
 
-            cp.patchPorts(new PortEndpoint(poeSw2Id, 0), new PortEndpoint(computeId, 0),
-                    CablePalette.CAT_6A_10G.id(), 10_000L, 2002L);
-            cp.patchPorts(new PortEndpoint(poeSw2Id, 1), new PortEndpoint(apWifi7Id, 0),
-                    CablePalette.CAT_6A_10G.id(), 10_000L, 2003L);
+            // 7b. Real intra-rack & cross-rack links via cable_tray fiber strands and AP copper drops.
+            cp.patchPortsValidated(new PortEndpoint(routerId, 0), new PortEndpoint(coreOptSwId, 2), worldAccess, conductorAccess, null);
+            cp.patchPortsValidated(new PortEndpoint(coreOptSwId, 3), new PortEndpoint(coreAccessSwId, coreAccessUplink), worldAccess, conductorAccess, null);
 
-            cp.patchPorts(new PortEndpoint(poeSw3Id, 0), new PortEndpoint(gpuId, 0),
-                    CablePalette.CAT_6A_10G.id(), 10_000L, 3002L);
-            cp.patchPorts(new PortEndpoint(poeSw3Id, 1), new PortEndpoint(apEnt25Id, 0),
-                    CablePalette.CAT_6A_10G.id(), 25_000L, 3003L);
+            PhysicalPortLink factoryTrunkLink = cp.patchPortsValidated(
+                    new PortEndpoint(routerId, 1), new PortEndpoint(poeSw2Id, poe2Uplink),
+                    worldAccess, conductorAccess, null
+            );
+            // Verify unpatch + re-patch frees strand and succeeds cleanly.
+            require(cp.unpatchLink(factoryTrunkLink.linkId()), "unpatchLink failed for factory trunk");
+            factoryTrunkLink = cp.patchPortsValidated(
+                    new PortEndpoint(routerId, 1), new PortEndpoint(poeSw2Id, poe2Uplink),
+                    worldAccess, conductorAccess, null
+            );
+            require(factoryTrunkLink.physicalMediaIntact(), "Re-patched factory trunk must be intact");
 
-            // 8. Configure 802.1Q VLANs & PoE ports.
+            // 2nd optical link over the single core->factory fiber lane must be rejected ("already in use").
+            boolean strandBusyRejected = false;
+            try {
+                cp.patchPortsValidated(
+                        new PortEndpoint(routerId, 3), new PortEndpoint(poeSw2Id, poe2Uplink + 1),
+                        worldAccess, conductorAccess, null
+                );
+            } catch (IllegalStateException expected) {
+                strandBusyRejected = expected.getMessage() != null && expected.getMessage().contains("already in use");
+            }
+            require(strandBusyRejected, "2nd optical link on single core->factory fiber lane must be rejected as already in use");
+
+            cp.patchPortsValidated(new PortEndpoint(routerId, 2), new PortEndpoint(poeSw3Id, poe3Uplink), worldAccess, conductorAccess, null);
+
+            cp.patchPortsValidated(new PortEndpoint(coreOptSwId, 0), new PortEndpoint(nvmeId, 0), worldAccess, conductorAccess, null);
+            cp.patchPortsValidated(new PortEndpoint(coreOptSwId, 1), new PortEndpoint(bulkId, 0), worldAccess, conductorAccess, null);
+            cp.patchPortsValidated(new PortEndpoint(coreAccessSwId, 0), new PortEndpoint(termNodeId, 0), worldAccess, conductorAccess, null);
+
+            cp.patchPortsValidated(new PortEndpoint(poeSw2Id, 0), new PortEndpoint(computeId, 0), worldAccess, conductorAccess, null);
+            cp.patchPortsValidated(new PortEndpoint(poeSw2Id, 1), new PortEndpoint(apWifi7Id, 0), worldAccess, conductorAccess, null);
+
+            cp.patchPortsValidated(new PortEndpoint(poeSw3Id, 0), new PortEndpoint(gpuId, 0), worldAccess, conductorAccess, null);
+            cp.patchPortsValidated(new PortEndpoint(poeSw3Id, 1), new PortEndpoint(apEnt25Id, 0), worldAccess, conductorAccess, null);
+
+            // 8. Configure 802.1Q VLANs & PoE ports (Terminal stays non-PoE; APs get PoE!).
             cp.setSwitchPortConfig(routerId, SwitchPortConfig.defaultTrunk(0, 10, false, VlanBitset.singleVlan(10)));
             cp.setSwitchPortConfig(routerId, SwitchPortConfig.defaultTrunk(1, 20, false, VlanBitset.singleVlan(20)));
             cp.setSwitchPortConfig(routerId, SwitchPortConfig.defaultTrunk(2, 30, false, VlanBitset.singleVlan(30)));
-            cp.setSwitchPortConfig(leafSw1Id, SwitchPortConfig.defaultTrunk(leafUplinkPort, 10, false, VlanBitset.singleVlan(10)));
-            cp.setSwitchPortConfig(leafSw1Id, SwitchPortConfig.defaultAccess(0, 10, false));
-            cp.setSwitchPortConfig(leafSw1Id, SwitchPortConfig.defaultAccess(1, 10, false));
-            cp.setSwitchPortConfig(leafSw1Id, SwitchPortConfig.defaultAccess(2, 10, true));
 
-            cp.setSwitchPortConfig(poeSw2Id, SwitchPortConfig.defaultTrunk(poeUplinkPort, 20, false, VlanBitset.singleVlan(20)));
+            cp.setSwitchPortConfig(coreOptSwId, SwitchPortConfig.defaultTrunk(2, 10, false, VlanBitset.singleVlan(10)));
+            cp.setSwitchPortConfig(coreOptSwId, SwitchPortConfig.defaultTrunk(3, 10, false, VlanBitset.singleVlan(10)));
+            cp.setSwitchPortConfig(coreOptSwId, SwitchPortConfig.defaultAccess(0, 10, false));
+            cp.setSwitchPortConfig(coreOptSwId, SwitchPortConfig.defaultAccess(1, 10, false));
+
+            cp.setSwitchPortConfig(coreAccessSwId, SwitchPortConfig.defaultTrunk(coreAccessUplink, 10, false, VlanBitset.singleVlan(10)));
+            cp.setSwitchPortConfig(coreAccessSwId, SwitchPortConfig.defaultAccess(0, 10, false));
+
+            cp.setSwitchPortConfig(poeSw2Id, SwitchPortConfig.defaultTrunk(poe2Uplink, 20, false, VlanBitset.singleVlan(20)));
             cp.setSwitchPortConfig(poeSw2Id, SwitchPortConfig.defaultAccess(0, 20, false));
             cp.setSwitchPortConfig(poeSw2Id, SwitchPortConfig.defaultAccess(1, 20, true));
 
-            cp.setSwitchPortConfig(poeSw3Id, SwitchPortConfig.defaultTrunk(poeUplinkPort, 30, false, VlanBitset.singleVlan(30)));
+            cp.setSwitchPortConfig(poeSw3Id, SwitchPortConfig.defaultTrunk(poe3Uplink, 30, false, VlanBitset.singleVlan(30)));
             cp.setSwitchPortConfig(poeSw3Id, SwitchPortConfig.defaultAccess(0, 30, false));
             cp.setSwitchPortConfig(poeSw3Id, SwitchPortConfig.defaultAccess(1, 30, true));
 
@@ -922,15 +985,21 @@ public final class LiveClientNetworkSmokeHarness {
         level.setBlock(bottom.above(), t, Block.UPDATE_ALL);
     }
 
-    private static void placeCableTray(
+    private static void placeBackboneTray(
             ServerLevel level,
             BlockPos pos,
-            Direction link1,
-            Direction link2,
-            Direction link3,
-            Direction link4,
-            Direction ext1,
-            Direction ext2
+            boolean hasFactoryFiber,
+            Direction fLink1,
+            Direction fLink2,
+            Direction fLink3,
+            Direction fExt1,
+            Direction fExt2,
+            boolean hasResearchFiber,
+            Direction rLink1,
+            Direction rLink2,
+            Direction rLink3,
+            Direction rExt1,
+            Direction rExt2
     ) {
         BlockState state = ModBlocks.CABLE_TRAY.get().defaultBlockState()
                 .setValue(CableTrayBlock.MOUNT_POSITION, TrayMountPosition.FLOOR)
@@ -938,21 +1007,73 @@ public final class LiveClientNetworkSmokeHarness {
         level.setBlock(pos, state, Block.UPDATE_ALL);
         if (level.getBlockEntity(pos) instanceof CableTrayBlockEntity trayBe) {
             CableBundleNode bundle = trayBe.getBundleNode();
-            bundle.placeStrand(0, CablePalette.FIBER_OM4_100G);
+            if (hasFactoryFiber) {
+                bundle.placeStrand(0, CablePalette.FIBER_OM4_100G);
+                TrayStrand f0 = bundle.getStrand(0);
+                for (Direction d : new Direction[]{fLink1, fLink2, fLink3}) {
+                    if (d != null) {
+                        f0.setLink(d.get3DDataValue(), (byte) 0);
+                    }
+                }
+                for (Direction d : new Direction[]{fExt1, fExt2}) {
+                    if (d != null) {
+                        f0.setLink(d.get3DDataValue(), TrayStrand.EXTERNAL_EXIT);
+                    }
+                }
+            }
+            // Place a parallel cat_6a_10g copper strand in lane 1 for visual realism.
             bundle.placeStrand(1, CablePalette.CAT_6A_10G);
-            TrayStrand fiber = bundle.getStrand(0);
-            TrayStrand copper = bundle.getStrand(1);
-            for (Direction d : new Direction[]{link1, link2, link3, link4}) {
+            TrayStrand c1 = bundle.getStrand(1);
+            for (Direction d : new Direction[]{fLink1, fLink2, fLink3, rLink1, rLink2, rLink3}) {
                 if (d != null) {
-                    fiber.setLink(d.get3DDataValue(), (byte) 0);
+                    c1.setLink(d.get3DDataValue(), (byte) 1);
+                }
+            }
+            for (Direction d : new Direction[]{fExt1, fExt2, rExt1, rExt2}) {
+                if (d != null) {
+                    c1.setLink(d.get3DDataValue(), TrayStrand.EXTERNAL_EXIT);
+                }
+            }
+            if (hasResearchFiber) {
+                bundle.placeStrand(2, CablePalette.FIBER_OM4_100G);
+                TrayStrand f2 = bundle.getStrand(2);
+                for (Direction d : new Direction[]{rLink1, rLink2, rLink3}) {
+                    if (d != null) {
+                        f2.setLink(d.get3DDataValue(), (byte) 2);
+                    }
+                }
+                for (Direction d : new Direction[]{rExt1, rExt2}) {
+                    if (d != null) {
+                        f2.setLink(d.get3DDataValue(), TrayStrand.EXTERNAL_EXIT);
+                    }
+                }
+            }
+            trayBe.onStrandsMutated();
+        }
+    }
+
+    private static void placeCopperDropTray(
+            ServerLevel level,
+            BlockPos pos,
+            Direction link1,
+            Direction link2,
+            Direction ext
+    ) {
+        BlockState state = ModBlocks.CABLE_TRAY.get().defaultBlockState()
+                .setValue(CableTrayBlock.MOUNT_POSITION, TrayMountPosition.FLOOR)
+                .setValue(CableTrayBlock.THEME, TrayVisualTheme.INDUSTRIAL_GALVANIZED);
+        level.setBlock(pos, state, Block.UPDATE_ALL);
+        if (level.getBlockEntity(pos) instanceof CableTrayBlockEntity trayBe) {
+            CableBundleNode bundle = trayBe.getBundleNode();
+            bundle.placeStrand(1, CablePalette.CAT_6A_10G);
+            TrayStrand copper = bundle.getStrand(1);
+            for (Direction d : new Direction[]{link1, link2}) {
+                if (d != null) {
                     copper.setLink(d.get3DDataValue(), (byte) 1);
                 }
             }
-            for (Direction d : new Direction[]{ext1, ext2}) {
-                if (d != null) {
-                    fiber.setLink(d.get3DDataValue(), TrayStrand.EXTERNAL_EXIT);
-                    copper.setLink(d.get3DDataValue(), TrayStrand.EXTERNAL_EXIT);
-                }
+            if (ext != null) {
+                copper.setLink(ext.get3DDataValue(), TrayStrand.EXTERNAL_EXIT);
             }
             trayBe.onStrandsMutated();
         }

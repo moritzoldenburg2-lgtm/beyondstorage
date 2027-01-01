@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -32,6 +33,9 @@ public final class InteractiveTopologyCanvas {
     private static final int COLOR_DOT_GRID = 0xFF1A2230;
     private static final int COLOR_DOT_GRID_MAJOR = 0xFF212B3D;
     private static final int COLOR_FRAME_BORDER = 0xFF283448;
+    private static final int COLOR_RACK_FILL = 0x44131B28;
+    private static final int COLOR_RACK_HEADER_FILL = 0xAA172131;
+    private static final int COLOR_RACK_BORDER = 0xFF2B3B52;
     private static final int COLOR_NODE_SHADOW = 0x5506090F;
     private static final int COLOR_NODE_FILL = 0xFF161E2E;
     private static final int COLOR_NODE_FILL_HOVER = 0xFF1D273B;
@@ -47,6 +51,9 @@ public final class InteractiveTopologyCanvas {
     private static final int COLOR_TEXT_MUTED = 0xFF5D6B80;
     private static final int COLOR_PORT_BAR_BG = 0xFF0E1420;
     private static final int COLOR_PILL_BG = 0xEE0C121D;
+    private static final int COLOR_DISCONNECT_BG = 0xCC2A1215;
+    private static final int COLOR_DISCONNECT_BG_HOVER = 0xEE4C1D24;
+    private static final int COLOR_DISCONNECT_BORDER = 0xFFEF4444;
 
     private static final int COLOR_LINK_100G = 0xFF22D3EE;
     private static final int COLOR_LINK_10G = 0xFF22C55E;
@@ -64,6 +71,11 @@ public final class InteractiveTopologyCanvas {
     private static final int NODE_H = 38;
     private static final int LAYER_H_GAP = 26;
     private static final int LAYER_V_GAP = 54;
+    private static final int RACK_BAY_GAP = 44;
+    private static final int RACK_PAD_X = 12;
+    private static final int RACK_PAD_TOP = 20;
+    private static final int RACK_PAD_BOTTOM = 12;
+    private static final int RACK_NODE_V_GAP = 16;
     private static final int FIT_PADDING = 14;
     private static final float WORLD_GRID_SPACING = 24.0f;
     private static final float ZOOM_STEP = 1.125f;
@@ -79,6 +91,8 @@ public final class InteractiveTopologyCanvas {
     private static final String[] ZOOM_PCT_STRINGS = new String[191]; // 35%..225%
     private static final String[] TIER_LABELS = {"CORE L3", "SPINE", "LEAF", "EDGE"};
     private static final String LABEL_PATCH_MODE = "PATCH MODE";
+    private static final String LABEL_DISCONNECT_LINK = "X DISCONNECT LINK";
+    private static final String LABEL_PERIPHERALS = "PERIPHERALS";
     private static final String LABEL_EMPTY = "NO TOPOLOGY DATA";
     private static final String LABEL_OFFLINE = "OFF";
     private static final String LABEL_STP_MARK = "STP";
@@ -128,8 +142,52 @@ public final class InteractiveTopologyCanvas {
             int usedPorts,
             int totalPorts,
             int accentColor,
-            String cachedTooltip
+            String cachedTooltip,
+            int rackColumnIndex,
+            long rackId,
+            String rackGroupLabel
     ) {
+        public TopologyNodeView {
+            rackGroupLabel = (rackGroupLabel == null || rackGroupLabel.isBlank())
+                    ? LABEL_PERIPHERALS
+                    : rackGroupLabel;
+        }
+
+        public TopologyNodeView(
+                long deviceNodeId,
+                String label,
+                String subLabel,
+                byte roleCode,
+                int layerTier,
+                int vlanId,
+                boolean online,
+                boolean poePowered,
+                int usedPorts,
+                int totalPorts,
+                int accentColor,
+                String cachedTooltip
+        ) {
+            this(deviceNodeId, label, subLabel, roleCode, layerTier, vlanId, online, poePowered,
+                    usedPorts, totalPorts, accentColor, cachedTooltip, -1, -1L, LABEL_PERIPHERALS);
+        }
+    }
+
+    private static final class CachedRackEnclosure {
+        final String label;
+        final float x;
+        final float y;
+        final float w;
+        final float h;
+        final boolean peripheral;
+
+        CachedRackEnclosure(String label, float x, float y, float w, float h, boolean peripheral) {
+            this.label = label;
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+            this.peripheral = peripheral;
+        }
     }
 
     /**
@@ -219,6 +277,7 @@ public final class InteractiveTopologyCanvas {
 
     private final List<CachedNode> nodes = new ArrayList<>();
     private final List<CachedLink> links = new ArrayList<>();
+    private final List<CachedRackEnclosure> rackEnclosures = new ArrayList<>();
     private final Map<Long, CachedNode> nodeById = new HashMap<>();
     private final Map<Long, CachedLink> linkById = new HashMap<>();
     private final List<List<CachedNode>> tierBuckets = new ArrayList<>(TIER_COUNT);
@@ -246,6 +305,12 @@ public final class InteractiveTopologyCanvas {
     private long hoveredLinkId = -1L;
     private long pendingPatchSourceNodeId = -1L;
 
+    private boolean disconnectPillVisible;
+    private int disconnectPillX;
+    private int disconnectPillY;
+    private int disconnectPillW;
+    private int disconnectPillH;
+
     private boolean panning;
     private int dragButton = -1;
     private double pressX;
@@ -254,6 +319,7 @@ public final class InteractiveTopologyCanvas {
 
     private Consumer<TopologyNodeView> onNodeSelected;
     private Consumer<TopologyLinkView> onLinkSelected;
+    private Consumer<TopologyLinkView> onLinkUnpatchRequested;
 
     public InteractiveTopologyCanvas() {
         for (int i = 0; i < TIER_COUNT; i++) {
@@ -267,6 +333,10 @@ public final class InteractiveTopologyCanvas {
 
     public void setOnLinkSelected(Consumer<TopologyLinkView> onLinkSelected) {
         this.onLinkSelected = onLinkSelected;
+    }
+
+    public void setOnLinkUnpatchRequested(Consumer<TopologyLinkView> onLinkUnpatchRequested) {
+        this.onLinkUnpatchRequested = onLinkUnpatchRequested;
     }
 
     public void setBounds(int x, int y, int w, int h) {
@@ -341,6 +411,9 @@ public final class InteractiveTopologyCanvas {
             }
         }
 
+        if (this.nodes.isEmpty()) {
+            this.rackEnclosures.clear();
+        }
         if (!topologyChanged && prevX != null && prevY != null) {
             for (CachedNode cn : this.nodes) {
                 Float x = prevX.get(cn.view.deviceNodeId());
@@ -350,6 +423,7 @@ public final class InteractiveTopologyCanvas {
                     cn.worldY = y;
                 }
             }
+            rebuildRackEnclosuresFromNodes();
             rebuildLinkRoutes();
         } else {
             this.pendingAutoFit = true;
@@ -372,10 +446,98 @@ public final class InteractiveTopologyCanvas {
     }
 
     /**
-     * Hierarchical auto-layout placing Core L3 Routers at the top, then Spines, Leaf/Access
-     * Switches, and Servers/APs/Terminals/Gates in evenly spaced centered horizontal layers.
+     * Auto-layout grouping devices into side-by-side vertical Rack Bay enclosures when rack
+     * groups are present, otherwise falling back to a centered 4-tier horizontal hierarchy.
      */
     public void autoLayout() {
+        this.rackEnclosures.clear();
+        if (this.nodes.isEmpty()) {
+            return;
+        }
+
+        Map<String, List<CachedNode>> groups = new LinkedHashMap<>();
+        boolean hasNamedRack = false;
+        for (int i = 0; i < this.nodes.size(); i++) {
+            CachedNode cn = this.nodes.get(i);
+            String label = cn.view.rackGroupLabel();
+            if (!LABEL_PERIPHERALS.equals(label)) {
+                hasNamedRack = true;
+            }
+            groups.computeIfAbsent(label, k -> new ArrayList<>()).add(cn);
+        }
+
+        if (groups.size() >= 2 || hasNamedRack) {
+            List<Map.Entry<String, List<CachedNode>>> orderedGroups = new ArrayList<>(groups.entrySet());
+            orderedGroups.sort((a, b) -> {
+                boolean aPeriph = LABEL_PERIPHERALS.equals(a.getKey());
+                boolean bPeriph = LABEL_PERIPHERALS.equals(b.getKey());
+                if (aPeriph != bPeriph) {
+                    return aPeriph ? 1 : -1;
+                }
+                CachedNode firstA = a.getValue().get(0);
+                CachedNode firstB = b.getValue().get(0);
+                int colA = firstA.view.rackColumnIndex();
+                int colB = firstB.view.rackColumnIndex();
+                if (colA >= 0 && colB >= 0 && colA != colB) {
+                    return Integer.compare(colA, colB);
+                }
+                if ((colA >= 0) != (colB >= 0)) {
+                    return colA >= 0 ? -1 : 1;
+                }
+                long rA = firstA.view.rackId();
+                long rB = firstB.view.rackId();
+                if (rA > 0L && rB > 0L && rA != rB) {
+                    return Long.compare(rA, rB);
+                }
+                return String.CASE_INSENSITIVE_ORDER.compare(a.getKey(), b.getKey());
+            });
+
+            int rackW = NODE_W + RACK_PAD_X * 2;
+            int count = orderedGroups.size();
+            float totalW = count * rackW + (count - 1) * RACK_BAY_GAP;
+            float maxRackH = 0.0f;
+            for (int gIdx = 0; gIdx < count; gIdx++) {
+                int nCount = orderedGroups.get(gIdx).getValue().size();
+                float rh = RACK_PAD_TOP + nCount * NODE_H + Math.max(0, nCount - 1) * RACK_NODE_V_GAP + RACK_PAD_BOTTOM;
+                if (rh > maxRackH) {
+                    maxRackH = rh;
+                }
+            }
+
+            float curX = -totalW * 0.5f;
+            float topY = -maxRackH * 0.5f;
+            for (int gIdx = 0; gIdx < count; gIdx++) {
+                Map.Entry<String, List<CachedNode>> entry = orderedGroups.get(gIdx);
+                List<CachedNode> rackNodes = entry.getValue();
+                rackNodes.sort((a, b) -> {
+                    int tc = Integer.compare(a.tier, b.tier);
+                    if (tc != 0) {
+                        return tc;
+                    }
+                    return NODE_ORDER_COMPARATOR.compare(a, b);
+                });
+
+                float nodeX = curX + RACK_PAD_X;
+                float nodeY = topY + RACK_PAD_TOP;
+                for (int i = 0; i < rackNodes.size(); i++) {
+                    CachedNode cn = rackNodes.get(i);
+                    cn.worldX = nodeX;
+                    cn.worldY = nodeY;
+                    cn.orderInTier = gIdx;
+                    nodeY += NODE_H + RACK_NODE_V_GAP;
+                }
+                float rackH = RACK_PAD_TOP + rackNodes.size() * NODE_H
+                        + Math.max(0, rackNodes.size() - 1) * RACK_NODE_V_GAP + RACK_PAD_BOTTOM;
+                this.rackEnclosures.add(new CachedRackEnclosure(
+                        entry.getKey(), curX, topY, rackW, rackH, LABEL_PERIPHERALS.equals(entry.getKey())));
+                curX += rackW + RACK_BAY_GAP;
+            }
+
+            rebuildLinkRoutes();
+            return;
+        }
+
+        // Legacy flat hierarchical layout when no rack grouping metadata is present.
         int occupiedLayers = 0;
         for (int t = 0; t < TIER_COUNT; t++) {
             List<CachedNode> bucket = this.tierBuckets.get(t);
@@ -414,9 +576,51 @@ public final class InteractiveTopologyCanvas {
         rebuildLinkRoutes();
     }
 
+    private void rebuildRackEnclosuresFromNodes() {
+        this.rackEnclosures.clear();
+        if (this.nodes.isEmpty()) {
+            return;
+        }
+        Map<String, List<CachedNode>> groups = new LinkedHashMap<>();
+        boolean hasNamedRack = false;
+        for (int i = 0; i < this.nodes.size(); i++) {
+            CachedNode cn = this.nodes.get(i);
+            String label = cn.view.rackGroupLabel();
+            if (!LABEL_PERIPHERALS.equals(label)) {
+                hasNamedRack = true;
+            }
+            groups.computeIfAbsent(label, k -> new ArrayList<>()).add(cn);
+        }
+        if (groups.size() < 2 && !hasNamedRack) {
+            return;
+        }
+        for (Map.Entry<String, List<CachedNode>> e : groups.entrySet()) {
+            List<CachedNode> list = e.getValue();
+            float minX = Float.POSITIVE_INFINITY;
+            float minY = Float.POSITIVE_INFINITY;
+            float maxX = Float.NEGATIVE_INFINITY;
+            float maxY = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < list.size(); i++) {
+                CachedNode cn = list.get(i);
+                minX = Math.min(minX, cn.worldX);
+                minY = Math.min(minY, cn.worldY);
+                maxX = Math.max(maxX, cn.worldX + NODE_W);
+                maxY = Math.max(maxY, cn.worldY + NODE_H);
+            }
+            this.rackEnclosures.add(new CachedRackEnclosure(
+                    e.getKey(),
+                    minX - RACK_PAD_X,
+                    minY - RACK_PAD_TOP,
+                    (maxX - minX) + RACK_PAD_X * 2,
+                    (maxY - minY) + RACK_PAD_TOP + RACK_PAD_BOTTOM,
+                    LABEL_PERIPHERALS.equals(e.getKey())
+            ));
+        }
+    }
+
     /**
-     * Fits and centers all nodes inside the given canvas rectangle, clamping zoom to
-     * {@code [0.35, 2.25]}.
+     * Fits and centers all nodes and rack enclosures inside the given canvas rectangle, clamping
+     * zoom to {@code [0.35, 2.25]}.
      */
     public void fitToView(int x, int y, int w, int h) {
         if (!this.nodes.isEmpty() && w > 0 && h > 0) {
@@ -449,6 +653,13 @@ public final class InteractiveTopologyCanvas {
             if (bottom > maxY) {
                 maxY = bottom;
             }
+        }
+        for (int i = 0; i < this.rackEnclosures.size(); i++) {
+            CachedRackEnclosure re = this.rackEnclosures.get(i);
+            minX = Math.min(minX, re.x);
+            minY = Math.min(minY, re.y);
+            maxX = Math.max(maxX, re.x + re.w);
+            maxY = Math.max(maxY, re.y + re.h);
         }
 
         float contentW = Math.max(NODE_W, maxX - minX);
@@ -583,7 +794,26 @@ public final class InteractiveTopologyCanvas {
             this.dragMoved = false;
             return true;
         }
+        if (button == 1) {
+            CachedLink hitLink = hitTestLink(mouseX, mouseY);
+            if (hitLink != null) {
+                if (this.onLinkUnpatchRequested != null) {
+                    this.onLinkUnpatchRequested.accept(hitLink.view);
+                }
+                return true;
+            }
+            return false;
+        }
         if (button == 0) {
+            if (this.disconnectPillVisible && this.selectedLinkId != -1L
+                    && mouseX >= this.disconnectPillX && mouseX < this.disconnectPillX + this.disconnectPillW
+                    && mouseY >= this.disconnectPillY && mouseY < this.disconnectPillY + this.disconnectPillH) {
+                CachedLink sel = this.linkById.get(this.selectedLinkId);
+                if (sel != null && this.onLinkUnpatchRequested != null) {
+                    this.onLinkUnpatchRequested.accept(sel.view);
+                }
+                return true;
+            }
             CachedNode hitNode = hitTestNode(mouseX, mouseY);
             if (hitNode != null) {
                 this.selectedNodeId = hitNode.view.deviceNodeId();
@@ -691,6 +921,11 @@ public final class InteractiveTopologyCanvas {
                 int lw = font.width(LABEL_EMPTY);
                 g.text(font, LABEL_EMPTY, x + (w - lw) / 2, y + (h - 8) / 2, COLOR_TEXT_MUTED, false);
             } else {
+                // Draw translucent rack enclosure boxes behind links and nodes.
+                if (!this.rackEnclosures.isEmpty()) {
+                    drawRackEnclosures(g, font);
+                }
+
                 // Draw normal links first, then highlighted/selected/hovered links on top.
                 drawLinksPass(g, font, false);
                 drawLinksPass(g, font, true);
@@ -704,9 +939,38 @@ public final class InteractiveTopologyCanvas {
                 }
             }
 
-            drawOverlayChrome(g, font, x, y, w, h);
+            drawOverlayChrome(g, font, x, y, w, h, mouseX, mouseY);
         } finally {
             g.disableScissor();
+        }
+    }
+
+    private void drawRackEnclosures(GuiGraphicsExtractor g, Font font) {
+        int hdrH = Math.max(8, Math.round(14 * this.zoom));
+        float labelScale = clampFloat(this.zoom, 0.55f, 1.0f) * 0.85f;
+        for (int i = 0, n = this.rackEnclosures.size(); i < n; i++) {
+            CachedRackEnclosure re = this.rackEnclosures.get(i);
+            int rx = toScreenX(re.x);
+            int ry = toScreenY(re.y);
+            int rw = Math.max(20, Math.round(re.w * this.zoom));
+            int rh = Math.max(20, Math.round(re.h * this.zoom));
+            if (rx + rw < this.viewX || rx > this.viewX + this.viewW
+                    || ry + rh < this.viewY || ry > this.viewY + this.viewH) {
+                continue;
+            }
+            g.fill(rx, ry, rx + rw, ry + rh, COLOR_RACK_FILL);
+            g.fill(rx + 1, ry + 1, rx + rw - 1, ry + Math.min(hdrH, rh - 1), COLOR_RACK_HEADER_FILL);
+            if (hdrH < rh - 2) {
+                g.fill(rx + 1, ry + hdrH, rx + rw - 1, ry + hdrH + 1, COLOR_RACK_BORDER);
+            }
+            g.outline(rx, ry, rw, rh, COLOR_RACK_BORDER);
+
+            if (rw >= 32 && hdrH >= 8) {
+                int tx = rx + Math.max(3, Math.round(5 * this.zoom));
+                int ty = ry + Math.max(2, Math.round(3 * this.zoom));
+                drawScaledText(g, font, re.label, tx, ty, labelScale,
+                        re.peripheral ? COLOR_TEXT_MUTED : COLOR_TEXT_SECONDARY);
+            }
         }
     }
 
@@ -1017,7 +1281,7 @@ public final class InteractiveTopologyCanvas {
         g.fill(tx, ty, tx + 1, ty + 1, COLOR_TEXT_PRIMARY);
     }
 
-    private void drawOverlayChrome(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h) {
+    private void drawOverlayChrome(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h, int mouseX, int mouseY) {
         if (isPatchMode()) {
             int pw = font.width(LABEL_PATCH_MODE) + 10;
             int px = x + 6;
@@ -1025,6 +1289,24 @@ public final class InteractiveTopologyCanvas {
             g.fill(px, py, px + pw, py + 13, COLOR_PILL_BG);
             g.outline(px, py, pw, 13, COLOR_PATCH_CORE);
             g.text(font, LABEL_PATCH_MODE, px + 5, py + 3, COLOR_PATCH_CORE, false);
+        }
+
+        // Top-right clickable [X DISCONNECT LINK] pill when a link is selected (avoids zoom badge & hints).
+        this.disconnectPillVisible = false;
+        if (this.selectedLinkId != -1L && this.linkById.containsKey(this.selectedLinkId) && w >= 120 && h >= 40) {
+            int bw = font.width(LABEL_DISCONNECT_LINK) + 10;
+            int bh = 13;
+            int bx = x + w - bw - 6;
+            int by = y + 6;
+            this.disconnectPillVisible = true;
+            this.disconnectPillX = bx;
+            this.disconnectPillY = by;
+            this.disconnectPillW = bw;
+            this.disconnectPillH = bh;
+            boolean hovered = mouseX >= bx && mouseX < bx + bw && mouseY >= by && mouseY < by + bh;
+            g.fill(bx, by, bx + bw, by + bh, hovered ? COLOR_DISCONNECT_BG_HOVER : COLOR_DISCONNECT_BG);
+            g.outline(bx, by, bw, bh, COLOR_DISCONNECT_BORDER);
+            g.text(font, LABEL_DISCONNECT_LINK, bx + 5, by + 3, COLOR_TEXT_PRIMARY, false);
         }
 
         // Bottom-left control hint (subtle).
@@ -1190,6 +1472,75 @@ public final class InteractiveTopologyCanvas {
                 cl.labelWorldX = ox;
                 cl.labelWorldY = (sy1 + sy2) * 0.5f;
                 continue;
+            }
+
+            if (!this.rackEnclosures.isEmpty()) {
+                boolean sameRack = Math.abs(a.worldX - b.worldX) <= 1.0f;
+                if (sameRack) {
+                    CachedNode upper = a.worldY < b.worldY ? a : b;
+                    CachedNode lower = a.worldY < b.worldY ? b : a;
+                    float gapY = lower.worldY - (upper.worldY + NODE_H);
+                    if (gapY <= RACK_NODE_V_GAP + 2.0f) {
+                        float cx = upper.worldX + NODE_W * 0.5f + ((peerChannelIdx % 3) - 1) * 10.0f;
+                        cl.px[0] = cx;
+                        cl.py[0] = upper.worldY + NODE_H;
+                        cl.px[1] = cx;
+                        cl.py[1] = lower.worldY;
+                        cl.pointCount = 2;
+                        cl.labelWorldX = cx;
+                        cl.labelWorldY = upper.worldY + NODE_H + gapY * 0.5f;
+                    } else {
+                        float busX = upper.worldX - 6.0f - (peerChannelIdx % 2) * 3.0f;
+                        float y1 = upper.worldY + NODE_H * 0.5f;
+                        float y2 = lower.worldY + NODE_H * 0.5f;
+                        cl.px[0] = upper.worldX;
+                        cl.py[0] = y1;
+                        cl.px[1] = busX;
+                        cl.py[1] = y1;
+                        cl.px[2] = busX;
+                        cl.py[2] = y2;
+                        cl.px[3] = lower.worldX;
+                        cl.py[3] = y2;
+                        cl.pointCount = 4;
+                        cl.labelWorldX = busX;
+                        cl.labelWorldY = (y1 + y2) * 0.5f;
+                    }
+                    peerChannelIdx++;
+                    continue;
+                } else {
+                    CachedNode left = a.worldX < b.worldX ? a : b;
+                    CachedNode right = a.worldX < b.worldX ? b : a;
+                    float x1 = left.worldX + NODE_W;
+                    float x2 = right.worldX;
+                    float y1 = left.worldY + NODE_H * 0.5f + ((peerChannelIdx % 3) - 1) * 5.0f;
+                    float y2 = right.worldY + NODE_H * 0.5f + ((peerChannelIdx % 3) - 1) * 5.0f;
+                    float spanX = x2 - x1;
+                    float offsetX = ((peerChannelIdx % 5) - 2) * 4.0f;
+                    float midX = x1 + clampFloat(spanX * 0.5f + offsetX, 14.0f, Math.max(14.0f, spanX - 14.0f));
+                    if (Math.abs(y1 - y2) < 1.5f) {
+                        cl.px[0] = x1;
+                        cl.py[0] = y1;
+                        cl.px[1] = x2;
+                        cl.py[1] = y1;
+                        cl.pointCount = 2;
+                        cl.labelWorldX = midX;
+                        cl.labelWorldY = y1;
+                    } else {
+                        cl.px[0] = x1;
+                        cl.py[0] = y1;
+                        cl.px[1] = midX;
+                        cl.py[1] = y1;
+                        cl.px[2] = midX;
+                        cl.py[2] = y2;
+                        cl.px[3] = x2;
+                        cl.py[3] = y2;
+                        cl.pointCount = 4;
+                        cl.labelWorldX = midX;
+                        cl.labelWorldY = (y1 + y2) * 0.5f;
+                    }
+                    peerChannelIdx++;
+                    continue;
+                }
             }
 
             if (Math.abs(a.worldY - b.worldY) <= 1.0f) {

@@ -11,6 +11,7 @@ import de.mts.beyondstorage.core.controlplane.DevicePortDescriptor;
 import de.mts.beyondstorage.core.controlplane.NetworkControlPlaneCompiler;
 import de.mts.beyondstorage.core.controlplane.PhysicalPortLink;
 import de.mts.beyondstorage.core.controlplane.PortEndpoint;
+import de.mts.beyondstorage.core.controlplane.PortMediaKind;
 import de.mts.beyondstorage.core.controlplane.PortNegotiator;
 import de.mts.beyondstorage.core.controlplane.RouterInterfaceBinding;
 import de.mts.beyondstorage.core.controlplane.StaticRouteEntry;
@@ -31,10 +32,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -76,6 +79,7 @@ public final class NetworkControlPlaneManager {
     private final Map<Long, NodePos> devicePositions = new LinkedHashMap<>();
     private final Map<Long, ApHardwareTier> apTiers = new LinkedHashMap<>();
     private final Map<Long, PhysicalPortLink> links = new LinkedHashMap<>();
+    private final Map<Long, List<L1PhysicalPathTracer.ConductorSegment>> linkReservedSegments = new LinkedHashMap<>();
     private final Map<PortEndpoint, SwitchPortConfig> switchPortConfigs = new LinkedHashMap<>();
     private final Map<Long, DeviceStaticIpEntry> staticIps = new LinkedHashMap<>();
     private final Map<Integer, SubnetDefinition> subnets = new LinkedHashMap<>();
@@ -265,7 +269,13 @@ public final class NetworkControlPlaneManager {
         this.apTiers.remove(deviceNodeId);
         this.staticIps.remove(deviceNodeId);
         this.routerAclRules.remove(deviceNodeId);
-        this.links.values().removeIf(link -> link.touches(deviceNodeId));
+        this.links.entrySet().removeIf(entry -> {
+            if (entry.getValue().touches(deviceNodeId)) {
+                this.linkReservedSegments.remove(entry.getKey());
+                return true;
+            }
+            return false;
+        });
         this.switchPortConfigs.keySet().removeIf(ep -> ep.deviceNodeId() == deviceNodeId);
         this.routerInterfaces.removeIf(binding -> binding.routerNodeId() == deviceNodeId);
         this.staticRoutes.values().removeIf(route -> route.routerNodeId() == deviceNodeId);
@@ -387,8 +397,134 @@ public final class NetworkControlPlaneManager {
         return link;
     }
 
+    /**
+     * Validates port media compatibility, rack colocation, physical L1 cable continuity,
+     * cable media compatibility, and dedicated strand reservation before creating a link.
+     */
+    public synchronized PhysicalPortLink patchPortsValidated(
+            PortEndpoint a,
+            PortEndpoint b,
+            @Nullable TopologyGraphAccess topo,
+            @Nullable CableConductorGraphAccess conductors,
+            @Nullable Predicate<NodePos> isNetworkCable
+    ) {
+        Objects.requireNonNull(a, "a");
+        Objects.requireNonNull(b, "b");
+        if (a.equals(b)) {
+            throw new IllegalArgumentException("Cannot patch a port to itself: " + a);
+        }
+
+        ControlPlaneDevice devA = this.devices.get(a.deviceNodeId());
+        if (devA == null) {
+            throw new IllegalStateException("Unknown source device: " + a.deviceNodeId());
+        }
+        ControlPlaneDevice devB = this.devices.get(b.deviceNodeId());
+        if (devB == null) {
+            throw new IllegalStateException("Unknown target device: " + b.deviceNodeId());
+        }
+        DevicePortDescriptor portA = devA.port(a.portIndex());
+        if (portA == null) {
+            throw new IllegalStateException("Unknown source port: " + a);
+        }
+        DevicePortDescriptor portB = devB.port(b.portIndex());
+        if (portB == null) {
+            throw new IllegalStateException("Unknown target port: " + b);
+        }
+
+        for (PhysicalPortLink existing : this.links.values()) {
+            if (existing.endpointA().equals(a) || existing.endpointB().equals(a)) {
+                throw new IllegalStateException("Endpoint already patched: " + a);
+            }
+            if (existing.endpointA().equals(b) || existing.endpointB().equals(b)) {
+                throw new IllegalStateException("Endpoint already patched: " + b);
+            }
+        }
+
+        if (!PortNegotiator.arePortMediaCompatible(portA.mediaKind(), portB.mediaKind())) {
+            throw new IllegalStateException(
+                    "Port media mismatch: " + portA.mediaKind() + " cannot connect to " + portB.mediaKind()
+            );
+        }
+
+        NodePos posA = this.devicePositions.get(a.deviceNodeId());
+        NodePos posB = this.devicePositions.get(b.deviceNodeId());
+        boolean sameRack = L1PhysicalPathTracer.areSameRackOrColumn(devA, posA, devB, posB);
+
+        L1PhysicalPathTracer.PathResult path;
+        if (sameRack) {
+            path = L1PhysicalPathTracer.sameRackLocationPath(posA, posB, portA.mediaKind());
+        } else {
+            if (posA == null || posB == null) {
+                throw new IllegalStateException(
+                        "No physical data cable between devices - connect racks with a Cable Tray strand or Data Cable first"
+                );
+            }
+            if (topo == null || conductors == null) {
+                throw new IllegalStateException("World topology unavailable for physical cable validation");
+            }
+            Set<L1PhysicalPathTracer.ConductorSegment> reserved = collectReservedSegmentsLocked();
+            path = L1PhysicalPathTracer.traceAvailableDataPath(
+                    posA, posB, false, portA.mediaKind(), reserved, topo, conductors, isNetworkCable
+            );
+            if (!path.connected()) {
+                L1PhysicalPathTracer.PathResult mediaOnly = L1PhysicalPathTracer.traceAvailableDataPath(
+                        posA, posB, false, portA.mediaKind(), Set.of(), topo, conductors, isNetworkCable
+                );
+                if (mediaOnly.connected()) {
+                    throw new IllegalStateException(
+                            "All physical cable strands between racks are already in use - pull another cable strand"
+                    );
+                }
+                L1PhysicalPathTracer.PathResult anyMedia = L1PhysicalPathTracer.traceAvailableDataPath(
+                        posA, posB, false, null, Set.of(), topo, conductors, isNetworkCable
+                );
+                if (anyMedia.connected()) {
+                    String requiredLabel = (portA.mediaKind() == PortMediaKind.RJ45_COPPER)
+                            ? "Copper (Cat6A/Cat7)"
+                            : "Optical Fiber / DAC";
+                    throw new IllegalStateException(
+                            "Cable media mismatch: port requires " + requiredLabel + " cable"
+                    );
+                }
+                throw new IllegalStateException(
+                        "No physical data cable between devices - connect racks with a Cable Tray strand or Data Cable first"
+                );
+            }
+        }
+
+        long negotiatedMbps = Math.min(portA.maxMbps(), Math.min(portB.maxMbps(), path.maxMbps()));
+        boolean carriesPoe = computeCarriesPoe(a, b, path.cableSpecId());
+        long linkId = this.nextLinkId++;
+        PhysicalPortLink link = new PhysicalPortLink(
+                linkId,
+                a,
+                b,
+                path.cableSpecId(),
+                negotiatedMbps,
+                carriesPoe,
+                path.physicalPathHash(),
+                true
+        );
+        this.links.put(linkId, link);
+        if (!sameRack && !path.segments().isEmpty()) {
+            this.linkReservedSegments.put(linkId, path.segments());
+        }
+        markDirty();
+        return link;
+    }
+
+    /**
+     * Returns the immutable list of physical conductor segments reserved by {@code linkId},
+     * or an empty list for intra-rack, direct-adjacent, or synthetic links.
+     */
+    public synchronized List<L1PhysicalPathTracer.ConductorSegment> getReservedSegmentsForLink(long linkId) {
+        List<L1PhysicalPathTracer.ConductorSegment> segs = this.linkReservedSegments.get(linkId);
+        return (segs == null || segs.isEmpty()) ? List.of() : List.copyOf(segs);
+    }
+
     public synchronized boolean unpatchLink(long linkId) {
         PhysicalPortLink removed = this.links.remove(linkId);
+        this.linkReservedSegments.remove(linkId);
         if (removed != null) {
             markDirty();
             return true;
@@ -398,9 +534,14 @@ public final class NetworkControlPlaneManager {
 
     public synchronized boolean unpatchPort(long devId, int portIndex) {
         PortEndpoint target = new PortEndpoint(devId, portIndex);
-        boolean removed = this.links.values().removeIf(
-                link -> link.endpointA().equals(target) || link.endpointB().equals(target)
-        );
+        boolean removed = this.links.entrySet().removeIf(entry -> {
+            PhysicalPortLink link = entry.getValue();
+            if (link.endpointA().equals(target) || link.endpointB().equals(target)) {
+                this.linkReservedSegments.remove(entry.getKey());
+                return true;
+            }
+            return false;
+        });
         if (removed) {
             markDirty();
         }
@@ -458,6 +599,7 @@ public final class NetworkControlPlaneManager {
     /**
      * Re-traces all physical patch links with an optional {@code isNetworkCable} predicate for
      * distinguishing legacy {@code network_cable} blocks from other network nodes.
+     * Rebuilds dedicated conductor reservations greedily in ascending {@code linkId} order.
      */
     public synchronized int revalidatePhysicalLinks(
             TopologyGraphAccess topo,
@@ -469,6 +611,10 @@ public final class NetworkControlPlaneManager {
 
         int changed = 0;
         List<Long> linkIds = new ArrayList<>(this.links.keySet());
+        linkIds.sort(Long::compareTo);
+        this.linkReservedSegments.clear();
+        Set<L1PhysicalPathTracer.ConductorSegment> claimedSegments = new HashSet<>();
+
         for (Long linkId : linkIds) {
             PhysicalPortLink link = this.links.get(linkId);
             if (link == null) {
@@ -481,13 +627,29 @@ public final class NetworkControlPlaneManager {
             }
             ControlPlaneDevice devA = this.devices.get(link.endpointA().deviceNodeId());
             ControlPlaneDevice devB = this.devices.get(link.endpointB().deviceNodeId());
-            boolean sameColumn = devA != null && devB != null
-                    && devA.rackColumnIndex() >= 0
-                    && devA.rackColumnIndex() == devB.rackColumnIndex();
+            DevicePortDescriptor portA = (devA == null) ? null : devA.port(link.endpointA().portIndex());
+            DevicePortDescriptor portB = (devB == null) ? null : devB.port(link.endpointB().portIndex());
+            PortMediaKind requiredMedia = (portA != null) ? portA.mediaKind() : null;
+            boolean sameRack = L1PhysicalPathTracer.areSameRackOrColumn(devA, posA, devB, posB);
 
-            L1PhysicalPathTracer.PathResult result = L1PhysicalPathTracer.traceDataPath(
-                    posA, posB, sameColumn, topo, conductors, isNetworkCable
-            );
+            L1PhysicalPathTracer.PathResult result;
+            if (sameRack) {
+                result = (requiredMedia != null)
+                        ? L1PhysicalPathTracer.sameRackLocationPath(posA, posB, requiredMedia)
+                        : L1PhysicalPathTracer.sameRackColumnPath(posA, posB);
+            } else if (portA != null && portB != null
+                    && !PortNegotiator.arePortMediaCompatible(portA.mediaKind(), portB.mediaKind())) {
+                result = L1PhysicalPathTracer.PathResult.DISCONNECTED;
+            } else {
+                result = L1PhysicalPathTracer.traceAvailableDataPath(
+                        posA, posB, false, requiredMedia, claimedSegments, topo, conductors, isNetworkCable
+                );
+                if (result.connected() && !result.segments().isEmpty()) {
+                    this.linkReservedSegments.put(linkId, result.segments());
+                    claimedSegments.addAll(result.segments());
+                }
+            }
+
             boolean nextIntact = result.connected();
             long nextHash = nextIntact ? result.physicalPathHash() : link.physicalPathHash();
             long nextMbps = nextIntact
@@ -518,6 +680,17 @@ public final class NetworkControlPlaneManager {
             markDirty();
         }
         return changed;
+    }
+
+    private Set<L1PhysicalPathTracer.ConductorSegment> collectReservedSegmentsLocked() {
+        if (this.linkReservedSegments.isEmpty()) {
+            return Set.of();
+        }
+        Set<L1PhysicalPathTracer.ConductorSegment> reserved = new HashSet<>();
+        for (List<L1PhysicalPathTracer.ConductorSegment> segs : this.linkReservedSegments.values()) {
+            reserved.addAll(segs);
+        }
+        return reserved;
     }
 
     public synchronized List<PhysicalPortLink> getLinks() {
@@ -892,6 +1065,7 @@ public final class NetworkControlPlaneManager {
         ControlPlaneSavedRecord safe = (record == null) ? ControlPlaneSavedRecord.EMPTY : record;
 
         this.links.clear();
+        this.linkReservedSegments.clear();
         this.switchPortConfigs.clear();
         this.staticIps.clear();
         this.subnets.clear();

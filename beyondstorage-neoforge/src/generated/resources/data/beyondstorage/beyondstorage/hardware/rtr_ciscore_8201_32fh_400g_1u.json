@@ -1,0 +1,11 @@
+{
+  "category": "router",
+  "item": "beyondstorage:rtr_ciscore_8201_32fh_400g_1u",
+  "stats": {
+    "fe_per_tick": 1980,
+    "height_u": 1,
+    "idle_heat_hu": 235,
+    "load_heat_hu": 364,
+    "ports_provided": 32
+  }
+}

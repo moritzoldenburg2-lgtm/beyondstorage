@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:chassis_1u",
+    "#beyondstorage:cpus/tier_3",
+    "#beyondstorage:ram/ddr4",
+    "beyondstorage:switch_asic_t3",
+    "beyondstorage:transceiver_sfp28_25g",
+    "beyondstorage:sw_ciscore_cat9200_24t_4x"
+  ],
+  "result": {
+    "id": "beyondstorage:sw_ciscore_cat9300_48uxm_poe"
+  }
+}

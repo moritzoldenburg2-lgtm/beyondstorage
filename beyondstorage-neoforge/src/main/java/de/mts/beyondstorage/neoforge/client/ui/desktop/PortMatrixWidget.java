@@ -7,6 +7,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Self-contained enterprise hardware faceplate widget for switches, core L3 routers,
@@ -35,17 +36,27 @@ public final class PortMatrixWidget {
     private static final int CHASSIS_BOTTOM_SHADE = 0xFF0A0E14;
     private static final int EAR_BG = 0xFF121821;
     private static final int EAR_SCREW_RING = 0xFF334155;
-    private static final int JACK_FRAME_COPPER = 0xFF38465A;
-    private static final int JACK_FRAME_FIBER = 0xFF475569;
+    private static final int JACK_FRAME_COPPER = 0xFF6B533B;
+    private static final int JACK_FRAME_FIBER = 0xFF7D92A8;
+    private static final int JACK_FRAME_FIBER_INNER = 0xFF47586B;
     private static final int JACK_FRAME_HOVER = 0xFF60A5FA;
     private static final int JACK_CAVITY = 0xFF090D12;
-    private static final int JACK_PIN_ACTIVE = 0xFFB08D4F;
-    private static final int JACK_PIN_IDLE = 0xFF283344;
-    private static final int JACK_LATCH_ACTIVE = 0xFF94A3B8;
+    private static final int JACK_PIN_ACTIVE = 0xFFD4A74A;
+    private static final int JACK_PIN_IDLE = 0xFF5A4930;
+    private static final int JACK_FERRULE_IDLE = 0xFF64748B;
+    private static final int JACK_LASER_TX = 0xFF22D3EE;
+    private static final int JACK_LASER_RX = 0xFF22C55E;
+    private static final int JACK_BAIL_ACTIVE = 0xFFCBD5E1;
+    private static final int JACK_BAIL_IDLE = 0xFF94A3B8;
+    private static final int JACK_HEATSINK_DARK = 0xFF334155;
+    private static final int JACK_TAB_QSFP = 0xFF06B6D4;
+    private static final int JACK_TAB_OSFP = 0xFFE11D48;
     private static final int JACK_LATCH_IDLE = 0xFF334155;
-    private static final int JACK_SEPTUM = 0xFF2D394B;
     private static final int SELECTED_WASH = 0x223B82F6;
     private static final int PATCH_WASH = 0x2822D3EE;
+    private static final int DISCONNECT_BG = 0x38EF4444;
+    private static final int DISCONNECT_BG_HOVER = 0x66EF4444;
+    private static final int DISCONNECT_BORDER = 0xFFEF4444;
     private static final int SCROLL_TRACK_BG = 0xFF0F151E;
     private static final int SCROLL_THUMB_BG = 0xFF3B4B63;
     private static final int SCROLL_THUMB_ACTIVE = 0xFF3B82F6;
@@ -87,6 +98,8 @@ public final class PortMatrixWidget {
     private static final String LEGEND_STP = "STP";
     private static final String LEGEND_ERR = "ERR";
     private static final String LEGEND_POE = "PoE";
+    private static final String DISCONNECT_BTN_LABEL = "DISCONNECT";
+    private static final int DISCONNECT_BTN_H = 10;
 
     private static final String[] LEGEND_LABELS = {
             LEGEND_100G, LEGEND_10G, LEGEND_1G, LEGEND_STP, LEGEND_ERR, LEGEND_POE
@@ -197,6 +210,13 @@ public final class PortMatrixWidget {
 
         public int ledColor() {
             return resolveLedColor(this.state, this.negotiatedMbps, this.poeExceeded);
+        }
+
+        public boolean isPatched() {
+            return !this.peerSummary.isEmpty()
+                    || this.state == PortState.UP
+                    || this.state == PortState.L1_BROKEN
+                    || this.state == PortState.STP_BLOCKING;
         }
 
         /**
@@ -446,6 +466,17 @@ public final class PortMatrixWidget {
     // Cached hover state (index into layoutEntries, or -1).
     private int hoveredIndex = -1;
 
+    // Unpatch callback and pre-cached header disconnect state (zero alloc in render).
+    @Nullable
+    private Consumer<PortSlot> onPortUnpatchRequested;
+    @Nullable
+    private PortEntry cachedSelectedPatchedEntry;
+    private String cachedHeaderPeerLine = "";
+    private boolean disconnectBtnVisible;
+    private int disconnectBtnX;
+    private int disconnectBtnY;
+    private int disconnectBtnW;
+
     public PortMatrixWidget() {
         this(0, 0, 0, 0);
     }
@@ -456,6 +487,10 @@ public final class PortMatrixWidget {
         this.width = Math.max(0, width);
         this.height = Math.max(0, height);
         recomputeLayout();
+    }
+
+    public void setOnPortUnpatchRequested(@Nullable Consumer<PortSlot> callback) {
+        this.onPortUnpatchRequested = callback;
     }
 
     public void setBounds(int x, int y, int width, int height) {
@@ -500,6 +535,7 @@ public final class PortMatrixWidget {
         this.hoveredIndex = -1;
         this.scrollOffset = 0;
         recomputeLayout();
+        refreshHeaderDisconnectCache();
     }
 
     public void setPorts(long deviceNodeId, String chassisLabel, String specLine, List<PortEntry> ports) {
@@ -508,6 +544,7 @@ public final class PortMatrixWidget {
 
     public void setSelectedPort(@Nullable PortSlot slot) {
         this.selectedPort = slot;
+        refreshHeaderDisconnectCache();
     }
 
     @Nullable
@@ -517,6 +554,7 @@ public final class PortMatrixWidget {
 
     public void clearSelection() {
         this.selectedPort = null;
+        refreshHeaderDisconnectCache();
     }
 
     public void setPendingPatchSource(@Nullable PortSlot slot) {
@@ -671,7 +709,7 @@ public final class PortMatrixWidget {
 
         // Top faceplate header bar.
         if (this.headerH > 0) {
-            drawHeader(g, font);
+            drawHeader(g, font, mouseX, mouseY);
         }
 
         // Recessed port bay frame.
@@ -789,6 +827,14 @@ public final class PortMatrixWidget {
         if (!isMouseOver(mouseX, mouseY)) {
             return null;
         }
+        if (button == 0 && this.disconnectBtnVisible && this.cachedSelectedPatchedEntry != null
+                && mouseX >= this.disconnectBtnX && mouseX < this.disconnectBtnX + this.disconnectBtnW
+                && mouseY >= this.disconnectBtnY && mouseY < this.disconnectBtnY + DISCONNECT_BTN_H) {
+            if (this.onPortUnpatchRequested != null) {
+                this.onPortUnpatchRequested.accept(this.cachedSelectedPatchedEntry.slot());
+            }
+            return null;
+        }
         if (button == 0 && this.scrollbarVisible && isMouseOverScrollbar(mouseX, mouseY)) {
             int trackX = this.bayX;
             int trackW = this.bayW;
@@ -813,9 +859,17 @@ public final class PortMatrixWidget {
 
         int hit = hitTestIndex(mouseX, mouseY);
         if (hit >= 0) {
-            PortSlot clicked = this.layoutEntries[hit].slot();
+            PortEntry entry = this.layoutEntries[hit];
+            PortSlot clicked = entry.slot();
+            if (button == 1) {
+                if (entry.isPatched() && this.onPortUnpatchRequested != null) {
+                    this.onPortUnpatchRequested.accept(clicked);
+                }
+                return null;
+            }
             if (this.autoSelectOnClick) {
                 this.selectedPort = clicked;
+                refreshHeaderDisconnectCache();
             }
             return clicked;
         }
@@ -933,10 +987,31 @@ public final class PortMatrixWidget {
         return "P" + portIndex;
     }
 
-    private void drawHeader(GuiGraphicsExtractor g, Font font) {
+    private void refreshHeaderDisconnectCache() {
+        this.cachedSelectedPatchedEntry = null;
+        this.cachedHeaderPeerLine = "";
+        PortSlot sel = this.selectedPort;
+        if (sel != null) {
+            for (int i = 0; i < this.layoutEntries.length; i++) {
+                PortEntry e = this.layoutEntries[i];
+                if (e.deviceNodeId() == sel.deviceNodeId() && e.portIndex() == sel.portIndex()) {
+                    if (e.isPatched()) {
+                        this.cachedSelectedPatchedEntry = e;
+                        this.cachedHeaderPeerLine = e.peerSummary().isEmpty()
+                                ? "Peer: CONNECTED"
+                                : ("Peer: " + e.peerSummary());
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    private void drawHeader(GuiGraphicsExtractor g, Font font, int mouseX, int mouseY) {
         int hx = this.x + this.earW;
         int hy = this.y + 1;
         int hw = Math.max(0, this.width - this.earW * 2);
+        this.disconnectBtnVisible = false;
         if (hw <= 4) {
             return;
         }
@@ -954,6 +1029,36 @@ public final class PortMatrixWidget {
         g.enableScissor(hx, hy, hx + hw, hy + this.headerH - 1);
         try {
             g.text(font, title, titleX, textY, TEXT_PRIMARY, false);
+
+            // When selected port is patched, show "Peer: <peer>" and clickable [DISCONNECT] button.
+            if (this.cachedSelectedPatchedEntry != null && freeW > 20) {
+                int btnW = font.width(DISCONNECT_BTN_LABEL) + 8;
+                int btnX = rightLimit - btnW;
+                int btnY = hy + 1;
+                if (btnX > titleX + titleW + 6) {
+                    this.disconnectBtnVisible = true;
+                    this.disconnectBtnX = btnX;
+                    this.disconnectBtnY = btnY;
+                    this.disconnectBtnW = btnW;
+
+                    boolean hoverBtn = mouseX >= btnX && mouseX < btnX + btnW
+                            && mouseY >= btnY && mouseY < btnY + DISCONNECT_BTN_H;
+                    g.fill(btnX, btnY, btnX + btnW, btnY + DISCONNECT_BTN_H,
+                            hoverBtn ? DISCONNECT_BG_HOVER : DISCONNECT_BG);
+                    g.outline(btnX, btnY, btnW, DISCONNECT_BTN_H, DISCONNECT_BORDER);
+                    g.text(font, DISCONNECT_BTN_LABEL, btnX + 4, btnY + 1, TEXT_PRIMARY, false);
+
+                    int peerRight = btnX - 6;
+                    int peerAvail = peerRight - (titleX + titleW + 8);
+                    if (peerAvail > 24 && !this.cachedHeaderPeerLine.isEmpty()) {
+                        int peerW = font.width(this.cachedHeaderPeerLine);
+                        if (peerW <= peerAvail) {
+                            g.text(font, this.cachedHeaderPeerLine, peerRight - peerW, textY, TEXT_SECONDARY, false);
+                        }
+                    }
+                    return;
+                }
+            }
 
             if (this.showLegend && freeW > 0) {
                 int legendW = measureLegendWidth(font);
@@ -1078,9 +1183,10 @@ public final class PortMatrixWidget {
                 : (entry.jackType().isFiberCage() ? JACK_FRAME_FIBER : JACK_FRAME_COPPER);
 
         switch (entry.jackType()) {
-            case RJ45 -> drawRj45Jack(g, jx, jy, jw, jh, frameColor, isUp, hero);
-            case SFP, SFP_PLUS -> drawSfpCage(g, jx, jy, jw, jh, frameColor, isUp, hero);
-            case QSFP, OSFP -> drawQsfpCage(g, jx, jy, jw, jh, frameColor, isUp, ledColor, hero);
+            case RJ45 -> drawRj45Jack(g, jx, jy, jw, jh, hovered ? JACK_FRAME_HOVER : JACK_FRAME_COPPER, isUp, hero);
+            case SFP, SFP_PLUS -> drawSfpCage(g, jx, jy, jw, jh, hovered ? JACK_FRAME_HOVER : JACK_FRAME_FIBER, isUp, hero);
+            case QSFP -> drawQsfpCage(g, jx, jy, jw, jh, hovered ? JACK_FRAME_HOVER : JACK_FRAME_FIBER, isUp, false, hero);
+            case OSFP -> drawQsfpCage(g, jx, jy, jw, jh, hovered ? JACK_FRAME_HOVER : JACK_FRAME_FIBER, isUp, true, hero);
         }
 
         // Bottom-right PoE micro-dot (purple active, crimson exceeded).
@@ -1101,27 +1207,33 @@ public final class PortMatrixWidget {
             boolean isUp,
             boolean hero
     ) {
+        // Copper-tinted outer frame and single dark cavity.
         g.fill(x, y, x + w, y + h, frameColor);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, JACK_CAVITY);
 
-        // Notched top locking-tab recess characteristic of an RJ45 copper jack.
+        // Stepped top T-latch notch characteristic of an RJ45 copper jack.
         int notchW = hero ? 6 : 3;
         int notchH = hero ? 2 : 1;
         int notchX = x + (w - notchW) / 2;
         g.fill(notchX, y, notchX + notchW, y + notchH, JACK_CAVITY);
         if (hero) {
             g.fill(notchX + 1, y + notchH, notchX + notchW - 1, y + notchH + 1, JACK_CAVITY);
+        } else if (w >= 7) {
+            g.fill(notchX + 1, y + notchH, notchX + notchW - 1, y + notchH + 1, JACK_CAVITY);
         }
 
-        // Subtle gold contact pins along inner bottom edge.
+        // Vertical gold 8P8C contact pins along inner bottom edge.
         int pinColor = isUp ? JACK_PIN_ACTIVE : JACK_PIN_IDLE;
-        int pinY = y + h - (hero ? 3 : 2);
-        int pinCount = hero ? 4 : 3;
-        int step = hero ? 3 : 2;
+        int pinH = hero ? 3 : 2;
+        int pinY = y + h - 1 - pinH;
+        int pinCount = hero ? 6 : 3;
+        int step = 2;
         int startX = x + (w - (pinCount * step - 1)) / 2;
         for (int i = 0; i < pinCount; i++) {
             int px = startX + i * step;
-            g.fill(px, pinY, px + 1, pinY + (hero ? 2 : 1), pinColor);
+            if (px >= x + 1 && px < x + w - 1) {
+                g.fill(px, pinY, px + 1, pinY + pinH, pinColor);
+            }
         }
     }
 
@@ -1135,23 +1247,58 @@ public final class PortMatrixWidget {
             boolean isUp,
             boolean hero
     ) {
-        // Rectangular EMI shield cage bezel.
+        // Bright brushed steel/silver outer bezel (NO top T-notch!).
         g.fill(x, y, x + w, y + h, frameColor);
-        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, ELEVATED_BG);
+        if (hero) {
+            g.fill(x + 1, y + 1, x + w - 1, y + h - 1, JACK_FRAME_FIBER_INNER);
+        }
 
-        // Recessed optical cavity.
-        int cavInsetY = hero ? 3 : 2;
-        int cavBottom = y + h - (hero ? 2 : 1);
-        g.fill(x + 1, y + cavInsetY, x + w - 1, cavBottom, JACK_CAVITY);
+        // Two distinct side-by-side square LC Duplex optical ferrule bores separated by metal center bridge.
+        int innerX = x + (hero ? 2 : 1);
+        int innerRight = x + w - (hero ? 2 : 1);
+        int boreTop = y + (hero ? 2 : 1);
+        int boreBottom = y + h - (hero ? 3 : 2);
+        int mid = x + (w / 2);
+        int bridgeHalf = hero ? 1 : 0;
+        int leftEnd = mid - bridgeHalf;
+        int rightStart = mid + (hero ? 1 : 1);
 
-        // Top metallic bail latch bar.
-        int latchW = hero ? 8 : 4;
-        int latchX = x + (w - latchW) / 2;
-        g.fill(latchX, y + 1, latchX + latchW, y + 2, isUp ? JACK_LATCH_ACTIVE : JACK_LATCH_IDLE);
+        // Left TX bore & Right RX bore dark optical cavities.
+        if (leftEnd > innerX && boreBottom > boreTop) {
+            g.fill(innerX, boreTop, leftEnd, boreBottom, JACK_CAVITY);
+        }
+        if (innerRight > rightStart && boreBottom > boreTop) {
+            g.fill(rightStart, boreTop, innerRight, boreBottom, JACK_CAVITY);
+        }
+        // Vertical metal center bridge between TX and RX bores.
+        g.fill(leftEnd, boreTop, rightStart, boreBottom, frameColor);
 
-        // Left/right cage guide ticks.
-        g.fill(x, y + cavInsetY + 1, x + 1, y + cavInsetY + 2, JACK_CAVITY);
-        g.fill(x + w - 1, y + cavInsetY + 1, x + w, y + cavInsetY + 2, JACK_CAVITY);
+        // Ceramic ferrule rims (slate when idle) and cyan TX / emerald RX laser cores when UP.
+        int leftCoreColor = isUp ? JACK_LASER_TX : JACK_FERRULE_IDLE;
+        int rightCoreColor = isUp ? JACK_LASER_RX : JACK_FERRULE_IDLE;
+        int leftW = Math.max(0, leftEnd - innerX);
+        int rightW = Math.max(0, innerRight - rightStart);
+        int boreH = Math.max(0, boreBottom - boreTop);
+        if (hero && leftW >= 4 && rightW >= 4 && boreH >= 4) {
+            int lcx = innerX + (leftW - 2) / 2;
+            int rcx = rightStart + (rightW - 2) / 2;
+            int cy = boreTop + (boreH - 2) / 2;
+            g.fill(lcx - 1, cy - 1, lcx + 3, cy + 3, JACK_FERRULE_IDLE);
+            g.fill(lcx, cy, lcx + 2, cy + 2, leftCoreColor);
+            g.fill(rcx - 1, cy - 1, rcx + 3, cy + 3, JACK_FERRULE_IDLE);
+            g.fill(rcx, cy, rcx + 2, cy + 2, rightCoreColor);
+        } else if (leftW >= 1 && rightW >= 1 && boreH >= 2) {
+            int lcx = innerX + leftW / 2;
+            int rcx = rightStart + rightW / 2;
+            int cy = boreTop + boreH / 2;
+            g.fill(lcx, cy, lcx + 1, cy + 1, leftCoreColor);
+            g.fill(rcx, cy, rcx + 1, cy + 1, rightCoreColor);
+        }
+
+        // Silver horizontal bottom wire bail-clasp bar.
+        int bailColor = isUp ? JACK_BAIL_ACTIVE : JACK_BAIL_IDLE;
+        int bailInset = hero ? 2 : 1;
+        g.fill(x + bailInset, y + h - 1, x + w - bailInset, y + h, bailColor);
     }
 
     private static void drawQsfpCage(
@@ -1162,27 +1309,52 @@ public final class PortMatrixWidget {
             int h,
             int frameColor,
             boolean isUp,
-            int ledColor,
+            boolean osfp,
             boolean hero
     ) {
-        // Chamfered dual-bay outer cage silhouette (1 px clipped corners).
-        g.fill(x + 1, y, x + w - 1, y + h, frameColor);
-        g.fill(x, y + 1, x + w, y + h - 1, frameColor);
+        // Wide heatsink cage outer bezel.
+        g.fill(x, y, x + w, y + h, frameColor);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, JACK_HEATSINK_DARK);
 
-        // Dual optical bay cavities separated by a vertical center septum.
-        int innerY1 = y + 2;
-        int innerY2 = y + h - 2;
-        int mid = x + w / 2;
-        int septumHalf = 1;
-        g.fill(x + 2, innerY1, mid - septumHalf, innerY2, JACK_CAVITY);
-        g.fill(mid + septumHalf, innerY1, x + w - 2, innerY2, JACK_CAVITY);
-        g.fill(mid - septumHalf, innerY1, mid + septumHalf, innerY2, JACK_SEPTUM);
+        // Top heatsink micro-fins.
+        for (int fx = x + 2; fx < x + w - 2; fx += 2) {
+            g.fill(fx, y, fx + 1, y + 1, JACK_CAVITY);
+        }
 
-        // Twin pull-tab accent bars top edge.
-        int tabColor = isUp ? ledColor : JACK_LATCH_IDLE;
-        int tabW = hero ? 5 : 3;
-        g.fill(x + 3, y + 1, x + 3 + tabW, y + 2, tabColor);
-        g.fill(x + w - 3 - tabW, y + 1, x + w - 3, y + 2, tabColor);
+        // Wide horizontal MPO ribbon ferrule slot across the middle containing 4 glowing optical lane dots.
+        int slotTop = y + (hero ? 4 : 2);
+        int slotBottom = y + h - (hero ? 5 : 3);
+        int slotLeft = x + 1;
+        int slotRight = x + w - 1;
+        if (slotBottom > slotTop) {
+            g.fill(slotLeft, slotTop, slotRight, slotBottom, JACK_CAVITY);
+        }
+
+        int slotW = slotRight - slotLeft;
+        int dotSize = hero ? 2 : 1;
+        int dotY = slotTop + Math.max(0, (slotBottom - slotTop - dotSize) / 2);
+        if (slotW >= 8 && slotBottom > slotTop) {
+            int totalDotsW = 4 * dotSize;
+            int gapSpace = Math.max(0, slotW - 2 - totalDotsW);
+            int step = Math.max(dotSize + 1, (gapSpace + totalDotsW) / 4);
+            int startX = slotLeft + 1 + Math.max(0, (slotW - 2 - (3 * step + dotSize)) / 2);
+            for (int lane = 0; lane < 4; lane++) {
+                int dx = startX + lane * step;
+                if (dx + dotSize <= slotRight) {
+                    int laneColor = !isUp
+                            ? JACK_FERRULE_IDLE
+                            : ((lane & 1) == 0 ? JACK_LASER_TX : JACK_LASER_RX);
+                    g.fill(dx, dotY, dx + dotSize, dotY + dotSize, laneColor);
+                }
+            }
+        }
+
+        // Colored pull-tab at bottom edge (cyan for QSFP, rose-magenta for OSFP).
+        int tabColor = osfp ? JACK_TAB_OSFP : JACK_TAB_QSFP;
+        int tabW = hero ? Math.max(8, w - 8) : Math.max(5, w - 4);
+        int tabX = x + (w - tabW) / 2;
+        int tabH = hero ? 2 : 1;
+        g.fill(tabX, y + h - tabH, tabX + tabW, y + h, tabColor);
     }
 
     private void recomputeViewportMetrics() {
@@ -1560,13 +1732,13 @@ public final class PortMatrixWidget {
             return switch (type) {
                 case QSFP, OSFP -> 26;
                 case SFP, SFP_PLUS -> 20;
-                case RJ45 -> 18;
+                case RJ45 -> 16;
             };
         }
         return switch (type) {
-            case QSFP, OSFP -> 18;
-            case SFP, SFP_PLUS -> 12;
-            case RJ45 -> 11;
+            case QSFP, OSFP -> 15;
+            case SFP, SFP_PLUS -> 11;
+            case RJ45 -> 9;
         };
     }
 

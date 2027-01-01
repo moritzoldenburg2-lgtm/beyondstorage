@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_switch_1u",
+  "textures": {
+    "body": "beyondstorage:item/switch/sw_uniflux_agg_pro_28p_25g",
+    "particle": "beyondstorage:item/switch/sw_uniflux_agg_pro_28p_25g"
+  }
+}

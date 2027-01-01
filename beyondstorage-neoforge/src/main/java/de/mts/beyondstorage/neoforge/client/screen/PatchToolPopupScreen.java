@@ -136,6 +136,25 @@ public final class PatchToolPopupScreen extends Screen {
         }
     }
 
+    private static final int ICON_RJ45 = 0;
+    private static final int ICON_SFP = 1;
+    private static final int ICON_QSFP = 2;
+    private static final int ICON_OSFP = 3;
+
+    private static final int ICON_FRAME_COPPER = 0xFF6B533B;
+    private static final int ICON_FRAME_SILVER = 0xFF7D92A8;
+    private static final int ICON_CAVITY = 0xFF090D12;
+    private static final int ICON_PIN_ACTIVE = 0xFFD4A74A;
+    private static final int ICON_PIN_IDLE = 0xFF5A4930;
+    private static final int ICON_FERRULE_IDLE = 0xFF64748B;
+    private static final int ICON_LASER_TX = 0xFF22D3EE;
+    private static final int ICON_LASER_RX = 0xFF22C55E;
+    private static final int ICON_BAIL_ACTIVE = 0xFFCBD5E1;
+    private static final int ICON_BAIL_IDLE = 0xFF94A3B8;
+    private static final int ICON_HEATSINK = 0xFF334155;
+    private static final int ICON_TAB_QSFP = 0xFF06B6D4;
+    private static final int ICON_TAB_OSFP = 0xFFE11D48;
+
     private static final class CachedRow {
         final PortRow row;
         final String portTitle;
@@ -147,6 +166,8 @@ public final class PatchToolPopupScreen extends Screen {
         final int primaryBtnColor;
         final String poeBadge;
         final int poeColor;
+        final int iconKind;
+        final boolean isUp;
 
         CachedRow(PortRow row, @Nullable PendingSource pending, long thisPos, int thisBaseU, long thisNodeId) {
             this.row = row;
@@ -187,6 +208,24 @@ public final class PatchToolPopupScreen extends Screen {
                 this.poeBadge = "";
                 this.poeColor = 0;
             }
+            this.iconKind = classifyIconKind(row.mediaLabel(), row.speedLabel());
+            this.isUp = row.patched() && "UP".equals(row.statusLabel());
+        }
+
+        private static int classifyIconKind(String mediaLabel, String speedLabel) {
+            String m = mediaLabel == null ? "" : mediaLabel.toUpperCase(java.util.Locale.ROOT);
+            String s = speedLabel == null ? "" : speedLabel.toUpperCase(java.util.Locale.ROOT);
+            if (m.contains("OSFP") || s.contains("800G")) {
+                return ICON_OSFP;
+            }
+            if (m.contains("QSFP") || m.contains("MPO") || s.contains("400G") || s.contains("100G") || s.contains("40G")) {
+                return ICON_QSFP;
+            }
+            if (m.contains("SFP") || m.contains("OM4") || m.contains("OS2")
+                    || m.contains("DAC") || m.contains("FIBER") || m.contains("OPT")) {
+                return ICON_SFP;
+            }
+            return ICON_RJ45;
         }
     }
 
@@ -409,9 +448,9 @@ public final class PatchToolPopupScreen extends Screen {
         g.outline(this.listX, colHdrY, this.listW, COL_HEADER_H, BeyondDesktopTokens.BORDER);
         int textY = colHdrY + 4;
         g.text(this.font, HDR_PORT, this.listX + 5, textY, BeyondDesktopTokens.TEXT_SECONDARY, false);
-        int colLinkX = this.listX + 58;
-        int colStateX = this.listX + 126;
-        int colPeerX = this.listX + 186;
+        int colLinkX = this.listX + 70;
+        int colStateX = this.listX + 138;
+        int colPeerX = this.listX + 196;
         int colActionRight = this.listX + this.listW - (needsScrollbar() ? SCROLLBAR_W + 4 : 4);
         g.text(this.font, HDR_LINK, colLinkX, textY, BeyondDesktopTokens.TEXT_SECONDARY, false);
         g.text(this.font, HDR_STATE, colStateX, textY, BeyondDesktopTokens.TEXT_SECONDARY, false);
@@ -500,8 +539,9 @@ public final class PatchToolPopupScreen extends Screen {
                 }
                 BeyondDesktopTokens.drawDividerH(g, areaX, ry + ROW_H - 1, areaW, BeyondDesktopTokens.DIVIDER);
 
-                // Port label + jack type
-                g.text(this.font, cr.portTitle, areaX + 4, ry + 7, BeyondDesktopTokens.TEXT_PRIMARY, false);
+                // Mini 12x10 vector port icon + port label / jack type
+                drawMiniPortIcon(g, areaX + 4, ry + (ROW_H - 10) / 2, cr.iconKind, cr.isUp);
+                g.text(this.font, cr.portTitle, areaX + 19, ry + 7, BeyondDesktopTokens.TEXT_PRIMARY, false);
 
                 // Speed + media badges (+ optional PoE badge)
                 int badgeY = ry + (ROW_H - BeyondDesktopTokens.BADGE_HEIGHT) / 2;
@@ -548,6 +588,45 @@ public final class PatchToolPopupScreen extends Screen {
 
         if (showScroll) {
             renderScrollbar(g, areaRight, areaY, SCROLLBAR_W, areaH);
+        }
+    }
+
+    private static void drawMiniPortIcon(GuiGraphicsExtractor g, int x, int y, int iconKind, boolean isUp) {
+        if (iconKind == ICON_RJ45) {
+            // Copper RJ45 jack with top stepped T-notch and bottom gold pins (centered 10x10 inside 12x10).
+            int ix = x + 1;
+            g.fill(ix, y, ix + 10, y + 10, ICON_FRAME_COPPER);
+            g.fill(ix + 1, y + 1, ix + 9, y + 9, ICON_CAVITY);
+            g.fill(ix + 3, y, ix + 7, y + 1, ICON_CAVITY);
+            g.fill(ix + 4, y + 1, ix + 6, y + 2, ICON_CAVITY);
+            int pinCol = isUp ? ICON_PIN_ACTIVE : ICON_PIN_IDLE;
+            g.fill(ix + 2, y + 7, ix + 3, y + 9, pinCol);
+            g.fill(ix + 4, y + 7, ix + 5, y + 9, pinCol);
+            g.fill(ix + 6, y + 7, ix + 7, y + 9, pinCol);
+            g.fill(ix + 8, y + 7, ix + 9, y + 9, pinCol);
+        } else if (iconKind == ICON_SFP) {
+            // Silver dual-bore LC Duplex optical cage (12x10, NO top notch, TX+RX bores, bottom bail bar).
+            g.fill(x, y, x + 12, y + 10, ICON_FRAME_SILVER);
+            g.fill(x + 1, y + 1, x + 5, y + 8, ICON_CAVITY);
+            g.fill(x + 7, y + 1, x + 11, y + 8, ICON_CAVITY);
+            g.fill(x + 5, y + 1, x + 7, y + 8, ICON_FRAME_SILVER);
+            g.fill(x + 2, y + 4, x + 4, y + 6, isUp ? ICON_LASER_TX : ICON_FERRULE_IDLE);
+            g.fill(x + 8, y + 4, x + 10, y + 6, isUp ? ICON_LASER_RX : ICON_FERRULE_IDLE);
+            g.fill(x + 2, y + 9, x + 10, y + 10, isUp ? ICON_BAIL_ACTIVE : ICON_BAIL_IDLE);
+        } else {
+            // Wide QSFP/OSFP 4-lane MPO ribbon cage with heatsink top micro-fins and colored pull-tab.
+            g.fill(x, y, x + 12, y + 10, ICON_FRAME_SILVER);
+            g.fill(x + 1, y + 1, x + 11, y + 9, ICON_HEATSINK);
+            for (int fx = x + 2; fx < x + 10; fx += 2) {
+                g.fill(fx, y, fx + 1, y + 1, ICON_CAVITY);
+            }
+            g.fill(x + 1, y + 3, x + 11, y + 7, ICON_CAVITY);
+            for (int lane = 0; lane < 4; lane++) {
+                int dx = x + 2 + lane * 2;
+                int col = !isUp ? ICON_FERRULE_IDLE : ((lane & 1) == 0 ? ICON_LASER_TX : ICON_LASER_RX);
+                g.fill(dx, y + 4, dx + 1, y + 6, col);
+            }
+            g.fill(x + 2, y + 8, x + 10, y + 10, iconKind == ICON_OSFP ? ICON_TAB_OSFP : ICON_TAB_QSFP);
         }
     }
 

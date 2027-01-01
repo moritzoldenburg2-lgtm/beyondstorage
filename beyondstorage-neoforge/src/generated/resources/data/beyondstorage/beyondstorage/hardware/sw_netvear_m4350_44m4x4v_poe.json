@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_netvear_m4350_44m4x4v_poe",
+  "stats": {
+    "bandwidth_per_tick": 840,
+    "fe_per_tick": 254,
+    "height_u": 1,
+    "idle_heat_hu": 58,
+    "load_heat_hu": 90,
+    "ports_provided": 48
+  }
+}

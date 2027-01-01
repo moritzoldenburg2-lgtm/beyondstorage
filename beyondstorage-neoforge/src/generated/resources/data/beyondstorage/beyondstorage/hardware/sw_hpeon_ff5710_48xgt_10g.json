@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_hpeon_ff5710_48xgt_10g",
+  "stats": {
+    "bandwidth_per_tick": 4320,
+    "fe_per_tick": 334,
+    "height_u": 1,
+    "idle_heat_hu": 86,
+    "load_heat_hu": 133,
+    "ports_provided": 54
+  }
+}

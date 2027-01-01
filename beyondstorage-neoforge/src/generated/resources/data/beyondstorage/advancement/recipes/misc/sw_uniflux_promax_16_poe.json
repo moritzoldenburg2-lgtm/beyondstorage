@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_chassis_1u": {
+      "conditions": {
+        "items": [
+          {
+            "items": "beyondstorage:chassis_1u"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "beyondstorage:sw_uniflux_promax_16_poe"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_chassis_1u"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "beyondstorage:sw_uniflux_promax_16_poe"
+    ]
+  }
+}

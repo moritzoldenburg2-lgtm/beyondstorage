@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_netvear_pg105_5p_1g",
+  "stats": {
+    "bandwidth_per_tick": 20,
+    "fe_per_tick": 28,
+    "height_u": 1,
+    "idle_heat_hu": 24,
+    "load_heat_hu": 37,
+    "ports_provided": 5
+  }
+}

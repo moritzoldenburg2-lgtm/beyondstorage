@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:chassis_4u",
+    "#beyondstorage:cpus/tier_6",
+    "#beyondstorage:ram/ddr5",
+    "#beyondstorage:ram/ddr5",
+    "beyondstorage:switch_asic_t6",
+    "beyondstorage:transceiver_osfp_800g",
+    "beyondstorage:sw_aristix_7060px6_64o_800g_2u"
+  ],
+  "result": {
+    "id": "beyondstorage:sw_aristix_7804_spine_800g_4u"
+  }
+}

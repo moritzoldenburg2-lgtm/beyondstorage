@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_switch_compact_1u",
+  "textures": {
+    "body": "beyondstorage:item/switch/sw_hpeon_pc1420_8g_poe",
+    "particle": "beyondstorage:item/switch/sw_hpeon_pc1420_8g_poe"
+  }
+}

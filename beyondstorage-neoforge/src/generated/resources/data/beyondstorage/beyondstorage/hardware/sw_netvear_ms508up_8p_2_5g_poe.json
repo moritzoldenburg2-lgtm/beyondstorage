@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_netvear_ms508up_8p_2_5g_poe",
+  "stats": {
+    "bandwidth_per_tick": 160,
+    "fe_per_tick": 96,
+    "height_u": 1,
+    "idle_heat_hu": 38,
+    "load_heat_hu": 59,
+    "ports_provided": 10
+  }
+}

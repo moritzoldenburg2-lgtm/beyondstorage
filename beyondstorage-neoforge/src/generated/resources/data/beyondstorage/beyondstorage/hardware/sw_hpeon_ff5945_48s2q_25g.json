@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_hpeon_ff5945_48s2q_25g",
+  "stats": {
+    "bandwidth_per_tick": 16000,
+    "fe_per_tick": 494,
+    "height_u": 1,
+    "idle_heat_hu": 104,
+    "load_heat_hu": 161,
+    "ports_provided": 56
+  }
+}

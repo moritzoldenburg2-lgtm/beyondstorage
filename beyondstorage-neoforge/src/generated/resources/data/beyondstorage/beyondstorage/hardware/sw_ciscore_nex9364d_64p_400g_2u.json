@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_ciscore_nex9364d_64p_400g_2u",
+  "stats": {
+    "bandwidth_per_tick": 204800,
+    "fe_per_tick": 1378,
+    "height_u": 2,
+    "idle_heat_hu": 171,
+    "load_heat_hu": 265,
+    "ports_provided": 64
+  }
+}

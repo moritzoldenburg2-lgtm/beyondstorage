@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_hpeon_ff5960_32qd_400g_2u",
+  "stats": {
+    "bandwidth_per_tick": 102400,
+    "fe_per_tick": 1378,
+    "height_u": 2,
+    "idle_heat_hu": 171,
+    "load_heat_hu": 265,
+    "ports_provided": 32
+  }
+}

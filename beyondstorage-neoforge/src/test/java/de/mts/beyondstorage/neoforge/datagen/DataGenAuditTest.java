@@ -635,10 +635,10 @@ class DataGenAuditTest {
     }
 
     @Test
-    void hardwareDatapackContains641ValidDefinitionsAndValidatesRealBuilds() throws IOException {
+    void hardwareDatapackContains741ValidDefinitionsAndValidatesRealBuilds() throws IOException {
         Path hwDir = GENERATED_ROOT.resolve("data/beyondstorage/beyondstorage/hardware");
         List<Path> files = listJsonFiles(hwDir);
-        assertEquals(641, files.size(), "Expected exactly 641 hardware datapack JSON files");
+        assertEquals(741, files.size(), "Expected exactly 741 hardware datapack JSON files");
 
         List<HardwareDefinition> definitions = new ArrayList<>(files.size());
         Map<String, Integer> categoryCounts = new TreeMap<>();
@@ -667,8 +667,8 @@ class DataGenAuditTest {
         expectedCategories.put("gpu", 90);
         expectedCategories.put("expansion_card", 122);
         expectedCategories.put("drive", 30);
-        expectedCategories.put("switch", 29);
-        expectedCategories.put("router", 7);
+        expectedCategories.put("switch", 120);
+        expectedCategories.put("router", 16);
         expectedCategories.put("rack_terminal", 1);
         expectedCategories.put("cooling", 1);
         expectedCategories.put("power", 5);
@@ -677,6 +677,20 @@ class DataGenAuditTest {
         assertEquals(expectedCategories, categoryCounts, "Hardware category distribution mismatch");
 
         HardwareLookup lookup = HardwareLookup.ofDefinitions(definitions);
+
+        int builtSwitchRouterSpecs = 0;
+        for (HardwareDefinition def : definitions) {
+            if ("switch".equals(def.category()) || "router".equals(def.category())) {
+                RackModuleSpec spec = ServerProfileBuilder.buildSimpleRackModuleSpec(
+                        1000L + builtSwitchRouterSpecs, def.item(), lookup, ScalingSnapshot.DEFAULT
+                ).orElseThrow(() -> new AssertionError("Switch/router must build RackModuleSpec: " + def.item()));
+                int h = spec.getHeightU();
+                assertTrue(h == 1 || h == 2 || h == 4 || h == 8,
+                        () -> "Unexpected switch/router RackModuleSpec heightU=" + h + " for " + def.item());
+                builtSwitchRouterSpecs++;
+            }
+        }
+        assertEquals(136, builtSwitchRouterSpecs, "Expected all 136 switches/routers to build valid RackModuleSpecs");
 
         HardwareDefinition ups16 = lookup.findByItem(id("power_module_16u"))
                 .orElseThrow(() -> new AssertionError("Missing power_module_16u"));
@@ -979,7 +993,7 @@ class DataGenAuditTest {
         }
         assertTrue(Files.isRegularFile(GENERATED_ROOT.resolve("data/beyondstorage/neoforge/biome_modifier/add_silicate_ores.json")));
 
-        // 3. Blockstates (24 gameplay + 3 fluid blocks = 27) and client item defs (743)
+        // 3. Blockstates (24 gameplay + 3 fluid blocks = 27) and client item defs (843)
         Path blockstatesDir = GENERATED_ROOT.resolve("assets/beyondstorage/blockstates");
         List<Path> blockstates = listJsonFiles(blockstatesDir);
         assertEquals(27, blockstates.size(), "Expected 27 blockstates (24 gameplay + 3 fluid blocks)");
@@ -997,7 +1011,7 @@ class DataGenAuditTest {
 
         Path itemsDir = GENERATED_ROOT.resolve("assets/beyondstorage/items");
         List<Path> itemDefs = listJsonFiles(itemsDir);
-        assertEquals(743, itemDefs.size(), "Expected 743 client item definitions (220 legacy + 518 catalog SKUs + 5 Phase 6 items)");
+        assertEquals(843, itemDefs.size(), "Expected 843 client item definitions (220 legacy + 618 catalog SKUs + 5 Phase 6 items)");
         assertFalse(Files.exists(itemsDir.resolve("toploader_drawer.json")),
                 "Technical proxy block toploader_drawer must NOT have a client item definition");
         assertFalse(Files.exists(itemsDir.resolve("standalone_cable.json")),

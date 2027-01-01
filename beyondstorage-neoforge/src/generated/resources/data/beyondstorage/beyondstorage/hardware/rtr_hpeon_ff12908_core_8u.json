@@ -1,0 +1,11 @@
+{
+  "category": "router",
+  "item": "beyondstorage:rtr_hpeon_ff12908_core_8u",
+  "stats": {
+    "fe_per_tick": 3240,
+    "height_u": 8,
+    "idle_heat_hu": 550,
+    "load_heat_hu": 853,
+    "ports_provided": 32
+  }
+}

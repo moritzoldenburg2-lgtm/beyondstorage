@@ -2,6 +2,8 @@ package de.mts.beyondstorage.neoforge.datagen;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog;
+import de.mts.beyondstorage.neoforge.fabric.SwitchLinkCatalog;
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
@@ -14,6 +16,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -30,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Headless pixel-level QA audit for Phase 2.4C-2 16x16 2D texture overhaul
- * and Phase 2.4C-1 3D/atlas regression guards.
+ * and Phase 2.4C-1 / Enterprise Switch Catalog 3D & atlas regression guards.
  * Reads generated PNGs directly from {@code src/generated/resources} without bootstrapping Minecraft.
  */
 class TextureOverhaulAuditTest {
@@ -41,7 +44,7 @@ class TextureOverhaulAuditTest {
 
     /**
      * Exact 42 flat legacy PNGs belonging to Phase 2.4C-1 / 2.4D / 3.0B1-A / power addon 3D-modeled items (incl. all 10 bezels).
-     * Kept emitted on disk for backwards compatibility, verified unreferenced via {@code layer0}.
+     * Combined with the 123 catalog 3D switch/router flat PNGs in {@link #ALL_3D_FLAT_EXCLUSIONS} = 165 total unreferenced PNGs.
      */
     private static final Set<String> LEGACY_3D_FLAT_EXCLUSIONS = Set.of(
             "chassis_1u.png", "chassis_2u.png", "chassis_2u_sxm.png",
@@ -60,6 +63,16 @@ class TextureOverhaulAuditTest {
             "bezel_supermicro.png", "bezel_cisco_ucs.png", "bezel_fujitsu_primergy.png",
             "bezel_ibm_power.png", "bezel_apple_xserve.png"
     );
+
+    private static final Set<String> ALL_3D_FLAT_EXCLUSIONS = buildAll3dFlatExclusions();
+
+    private static Set<String> buildAll3dFlatExclusions() {
+        Set<String> all = new HashSet<>(LEGACY_3D_FLAT_EXCLUSIONS);
+        for (SwitchLinkCatalog.SwitchLinkSpec spec : MasterHardwareCatalog.allSwitchLinkSpecs()) {
+            all.add(spec.itemPath() + ".png");
+        }
+        return Collections.unmodifiableSet(all);
+    }
 
     private static final String[] ORE_MASK = {
             "................",
@@ -373,6 +386,36 @@ class TextureOverhaulAuditTest {
             }
         }
 
+        // Verify rack_modules.png and rack_modules_emissive.png COL6 (x=194..224) and COL7 (x=226..254) are populated.
+        BufferedImage emissiveAtlas = readPng(BLOCK_DIR.resolve("rack_modules_emissive.png"));
+        for (int[] colRange : new int[][]{{194, 224}, {226, 254}}) {
+            int baseOpaque = 0;
+            int emissiveOpaque = 0;
+            for (int y = 0; y < baseAtlas.getHeight(); y++) {
+                for (int x = colRange[0]; x <= colRange[1]; x++) {
+                    if (alpha(baseAtlas.getRGB(x, y)) > 0) {
+                        baseOpaque++;
+                    }
+                    if (alpha(emissiveAtlas.getRGB(x, y)) > 0) {
+                        emissiveOpaque++;
+                    }
+                }
+            }
+            assertTrue(baseOpaque > 0, "Expected non-empty base pixels in rack_modules.png x=" + colRange[0] + ".." + colRange[1]);
+            assertTrue(emissiveOpaque > 0, "Expected non-empty emissive pixels in rack_modules_emissive.png x=" + colRange[0] + ".." + colRange[1]);
+        }
+
+        // Verify all 136 switch/router 3D textures exist under textures/item/switch/<id>.png as valid 16x16 PNGs.
+        int switch3dCount = 0;
+        for (SwitchLinkCatalog.SwitchLinkSpec spec : MasterHardwareCatalog.allSwitchLinkSpecs()) {
+            Path swPng = ITEM_DIR.resolve("switch/" + spec.itemPath() + ".png");
+            BufferedImage swImg = readPng(swPng);
+            assertEquals(16, swImg.getWidth(), swPng + " width");
+            assertEquals(16, swImg.getHeight(), swPng + " height");
+            switch3dCount++;
+        }
+        assertEquals(136, switch3dCount, "Expected exactly 136 3D switch/router textures under textures/item/switch/");
+
         assertEquals(34, EXPECTED_3D_ITEM_TEXTURES.size(), "Expected 34 tracked 3D item textures");
         Set<String> serverFrontHashes = new HashSet<>();
         MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
@@ -446,6 +489,8 @@ class TextureOverhaulAuditTest {
     @Test
     void legacy3dFlatExclusionsAreUnreferencedByLayer0Models() throws IOException {
         assertEquals(42, LEGACY_3D_FLAT_EXCLUSIONS.size(), "Expected exactly 42 legacy 3D flat exclusions");
+        assertEquals(165, ALL_3D_FLAT_EXCLUSIONS.size(),
+                "Expected exactly 165 total 3D flat exclusions (42 legacy + 123 catalog switches/routers)");
         Set<String> layer0Refs = new HashSet<>();
         try (Stream<Path> stream = Files.list(MODELS_ITEM_DIR)) {
             for (Path modelPath : stream.filter(p -> p.getFileName().toString().endsWith(".json")).toList()) {
@@ -463,13 +508,15 @@ class TextureOverhaulAuditTest {
                 }
             }
         }
-        for (String excluded : LEGACY_3D_FLAT_EXCLUSIONS) {
+        for (String excluded : ALL_3D_FLAT_EXCLUSIONS) {
             assertFalse(layer0Refs.contains(excluded),
-                    "Excluded legacy PNG must NOT be referenced via layer0: " + excluded);
+                    "Excluded 3D flat PNG must NOT be referenced via layer0: " + excluded);
         }
         List<Path> active2d = listDirectItemPngs();
-        assertEquals(681, active2d.size(),
-                "Expected 681 active 2D item PNGs (161 legacy + 518 catalog SKUs + 2 Phase 6 tools)");
+        assertEquals(658, active2d.size(),
+                "Expected 658 active 2D item PNGs (823 direct PNGs - 165 3D flat exclusions)");
+        assertEquals(658, layer0Refs.size(),
+                "Expected 658 layer0 references matching active 2D item PNGs");
         assertTrue(Files.isRegularFile(ITEM_DIR.resolve("network_patch_tool.png")),
                 "Missing 2D item PNG: network_patch_tool.png");
         assertTrue(Files.isRegularFile(ITEM_DIR.resolve("wireless_network_terminal.png")),
@@ -485,7 +532,7 @@ class TextureOverhaulAuditTest {
             return stream
                     .filter(Files::isRegularFile)
                     .filter(p -> p.getFileName().toString().endsWith(".png"))
-                    .filter(p -> !LEGACY_3D_FLAT_EXCLUSIONS.contains(p.getFileName().toString()))
+                    .filter(p -> !ALL_3D_FLAT_EXCLUSIONS.contains(p.getFileName().toString()))
                     .sorted()
                     .toList();
         }

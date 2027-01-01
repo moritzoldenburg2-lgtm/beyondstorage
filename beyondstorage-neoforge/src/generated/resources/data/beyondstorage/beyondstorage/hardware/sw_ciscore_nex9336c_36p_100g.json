@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_ciscore_nex9336c_36p_100g",
+  "stats": {
+    "bandwidth_per_tick": 28800,
+    "fe_per_tick": 494,
+    "height_u": 1,
+    "idle_heat_hu": 104,
+    "load_heat_hu": 161,
+    "ports_provided": 36
+  }
+}

@@ -1,6 +1,7 @@
 {
-  "parent": "minecraft:item/generated",
+  "parent": "beyondstorage:item/template_switch_2u",
   "textures": {
-    "layer0": "beyondstorage:item/switch_spine_16p_25g"
+    "body": "beyondstorage:item/switch/switch_spine_16p_25g",
+    "particle": "beyondstorage:item/switch/switch_spine_16p_25g"
   }
 }

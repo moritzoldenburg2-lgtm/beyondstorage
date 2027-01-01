@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_arubix_cx8360_48y6c_25g_2u",
+  "stats": {
+    "bandwidth_per_tick": 14400,
+    "fe_per_tick": 508,
+    "height_u": 2,
+    "idle_heat_hu": 118,
+    "load_heat_hu": 183,
+    "ports_provided": 54
+  }
+}

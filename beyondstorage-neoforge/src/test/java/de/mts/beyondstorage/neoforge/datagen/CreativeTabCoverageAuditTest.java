@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.mts.beyondstorage.neoforge.catalog.CreativeTabCatalog;
 import de.mts.beyondstorage.neoforge.catalog.CreativeTabId;
+import de.mts.beyondstorage.neoforge.catalog.MasterHardwareCatalog;
+import de.mts.beyondstorage.neoforge.fabric.SwitchLinkCatalog;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -118,7 +120,7 @@ class CreativeTabCoverageAuditTest {
     @Test
     void creativeTabCatalogCovers100PercentOfGeneratedItemsWithZeroDuplicates() throws IOException {
         Set<String> generatedItems = listGeneratedItemIds();
-        assertEquals(743, generatedItems.size(), "Expected exactly 743 generated client item definitions");
+        assertEquals(843, generatedItems.size(), "Expected exactly 843 generated client item definitions");
 
         Map<String, CreativeTabId> assigned = new HashMap<>();
         List<String> duplicates = new ArrayList<>();
@@ -149,7 +151,7 @@ class CreativeTabCoverageAuditTest {
         assertTrue(duplicates.isEmpty(), () -> "Creative tab duplicates found:\n" + String.join("\n", duplicates));
         assertTrue(unknown.isEmpty(), () -> "Creative tab references unknown items:\n" + String.join("\n", unknown));
         assertTrue(missing.isEmpty(), () -> "Generated items missing from Creative tabs:\n" + String.join("\n", missing));
-        assertEquals(743, assigned.size(), "Expected exactly 743 uniquely assigned items across all 6 tabs");
+        assertEquals(843, assigned.size(), "Expected exactly 843 uniquely assigned items across all 6 tabs");
     }
 
     @Test
@@ -160,7 +162,7 @@ class CreativeTabCoverageAuditTest {
                 hwDefs.put(p.getFileName().toString().replace(".json", ""), readJson(p));
             }
         }
-        assertEquals(641, hwDefs.size(), "Expected exactly 641 generated hardware definitions");
+        assertEquals(741, hwDefs.size(), "Expected exactly 741 generated hardware definitions");
 
         // Load CPU tier mapping from generated tags cpus/tier_1..6.json
         Map<String, Integer> cpuTierMap = new HashMap<>();
@@ -235,9 +237,55 @@ class CreativeTabCoverageAuditTest {
         assertEquals(109, CreativeTabCatalog.itemsForTab(CreativeTabId.MEMORY_STORAGE).size(),
                 "MEMORY_STORAGE tab must contain ONLY the 109 RAM/drive/carrier items");
 
-        assertEquals(36, switchRouterCount, "Expected exactly 36 switch/router items");
-        assertEquals(80, CreativeTabCatalog.itemsForTab(CreativeTabId.NETWORKING).size(),
-                "Expected exactly 80 items in NETWORKING tab");
+        assertEquals(136, switchRouterCount, "Expected exactly 136 switch/router items");
+        List<String> networkingItems = CreativeTabCatalog.itemsForTab(CreativeTabId.NETWORKING);
+        assertEquals(180, networkingItems.size(), "Expected exactly 180 items in NETWORKING tab");
+
+        // Verify monotonic ordering inside Group 1 (120 switches by maxPortMbps) and Group 2 (16 routers by rackUnits).
+        MasterHardwareCatalog.allSwitchLinkSpecs();
+        int switchGroupCount = 0;
+        int routerGroupCount = 0;
+        int prevSwitchMbps = 0;
+        int prevRouterU = 0;
+        int lastGroup = 0;
+        for (String netId : networkingItems) {
+            JsonObject def = hwDefs.get(netId);
+            String cat = (def != null) ? def.get("category").getAsString() : "";
+            int group;
+            if ("switch".equals(cat)) {
+                group = 1;
+            } else if ("router".equals(cat)) {
+                group = 2;
+            } else {
+                group = (lastGroup >= 1) ? 3 : 0;
+            }
+            assertTrue(group >= lastGroup,
+                    "NETWORKING tab groups must be ordered 0->1(switches)->2(routers)->3: saw group "
+                            + group + " after " + lastGroup + " at " + netId);
+            lastGroup = group;
+
+            if (group == 1) {
+                SwitchLinkCatalog.SwitchLinkSpec spec = SwitchLinkCatalog.lookup(netId);
+                assertNotNull(spec, "Missing SwitchLinkSpec for switch in NETWORKING tab: " + netId);
+                assertFalse(spec.isL3Router(), "Expected switch, got router: " + netId);
+                assertTrue(spec.maxPortMbps() >= prevSwitchMbps,
+                        "Switches in Group 1 must be monotonically ordered by maxPortMbps: "
+                                + netId + " (" + spec.maxPortMbps() + ") after " + prevSwitchMbps);
+                prevSwitchMbps = spec.maxPortMbps();
+                switchGroupCount++;
+            } else if (group == 2) {
+                SwitchLinkCatalog.SwitchLinkSpec spec = SwitchLinkCatalog.lookup(netId);
+                assertNotNull(spec, "Missing SwitchLinkSpec for router in NETWORKING tab: " + netId);
+                assertTrue(spec.isL3Router(), "Expected router, got switch: " + netId);
+                assertTrue(spec.rackUnits() >= prevRouterU,
+                        "Routers in Group 2 must be monotonically ordered by rackUnits: "
+                                + netId + " (" + spec.rackUnits() + "U) after " + prevRouterU + "U");
+                prevRouterU = spec.rackUnits();
+                routerGroupCount++;
+            }
+        }
+        assertEquals(120, switchGroupCount, "Expected exactly 120 switches in NETWORKING Group 1");
+        assertEquals(16, routerGroupCount, "Expected exactly 16 routers in NETWORKING Group 2");
 
         assertEquals(CreativeTabId.NETWORKING, CreativeTabCatalog.tabForItem("cable_tray"));
         for (String netItem : List.of(

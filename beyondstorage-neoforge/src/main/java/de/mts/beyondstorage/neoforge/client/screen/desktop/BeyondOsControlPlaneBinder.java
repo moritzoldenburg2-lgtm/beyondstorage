@@ -239,6 +239,14 @@ public final class BeyondOsControlPlaneBinder {
             }
 
             DeviceRole role = d.role();
+            String rackGroupLabel;
+            if (d.rackColumnIndex() >= 0) {
+                rackGroupLabel = "RACK COL " + (d.rackColumnIndex() + 1);
+            } else if (d.rackId() > 0L) {
+                rackGroupLabel = "RACK #" + d.rackId();
+            } else {
+                rackGroupLabel = "PERIPHERALS";
+            }
             String trafficSummary = formatSpeedShort(totalLinkMbps);
             String devTip = d.hostname() + " [" + role.name() + "] " + d.modelId()
                     + (ipStr.equals("--") ? "" : (" | " + ipStr + "/" + prefixLen));
@@ -263,7 +271,10 @@ public final class BeyondOsControlPlaneBinder {
                     d.poePowered(),
                     roleAccentColor(role),
                     devTip,
-                    portViews
+                    portViews,
+                    d.rackColumnIndex(),
+                    d.rackId(),
+                    rackGroupLabel
             ));
         }
 
@@ -830,6 +841,7 @@ public final class BeyondOsControlPlaneBinder {
 
         List<TelemetryDesktopAppView.FabricLinkVm> links = new ArrayList<>();
         List<TelemetryDesktopAppView.SwitchPoeBudgetVm> poeBudgets = new ArrayList<>();
+        List<TelemetryDesktopAppView.NicInventoryVm> nicInventory = new ArrayList<>();
 
         if (cp != null) {
             throughputGbps = cp.totalAllocatedMbps() / 1000.0;
@@ -838,11 +850,18 @@ public final class BeyondOsControlPlaneBinder {
             Map<Long, ControlPlaneDeltaPayload.DeviceEntry> devById = new HashMap<>();
             Map<Long, Integer> totalPortsByDev = new HashMap<>();
             Map<Long, Integer> activePortsByDev = new HashMap<>();
+            Map<Long, List<ControlPlaneDeltaPayload.PortEntry>> portsByDev = new HashMap<>();
             for (ControlPlaneDeltaPayload.DeviceEntry d : cp.devices()) {
                 devById.put(d.deviceNodeId(), d);
             }
             for (ControlPlaneDeltaPayload.PortEntry p : cp.ports()) {
                 totalPortsByDev.merge(p.deviceNodeId(), 1, Integer::sum);
+                portsByDev.computeIfAbsent(p.deviceNodeId(), k -> new ArrayList<>()).add(p);
+            }
+            Set<Long> patchedEndpoints = new HashSet<>(cp.links().size() * 2 + 1);
+            for (ControlPlaneDeltaPayload.LinkEntry l : cp.links()) {
+                patchedEndpoints.add(endpointKey(l.deviceA(), l.portA()));
+                patchedEndpoints.add(endpointKey(l.deviceB(), l.portB()));
             }
             Map<Long, PortOperationalStatus> statusByKey = new HashMap<>();
             for (ControlPlaneDeltaPayload.PortStatusEntry s : cp.portStatuses()) {
@@ -858,6 +877,7 @@ public final class BeyondOsControlPlaneBinder {
             }
 
             for (ControlPlaneDeltaPayload.DeviceEntry d : cp.devices()) {
+                String hostName = d.hostname().isEmpty() ? ("DEV-" + d.deviceNodeId()) : d.hostname();
                 if (d.role() == DeviceRole.SWITCH && d.poeBudgetFePerTick() > 0L) {
                     totalPoeBudget += d.poeBudgetFePerTick();
                     poeBudgets.add(new TelemetryDesktopAppView.SwitchPoeBudgetVm(
@@ -870,6 +890,52 @@ public final class BeyondOsControlPlaneBinder {
                             totalPortsByDev.getOrDefault(d.deviceNodeId(), 0)
                     ));
                 }
+
+                List<ControlPlaneDeltaPayload.PortEntry> devPorts = portsByDev.getOrDefault(d.deviceNodeId(), List.of());
+                int usedPorts = 0;
+                long maxPortMbps = 0L;
+                long aggBwMbps = 0L;
+                Map<String, Integer> mediaCounts = new java.util.LinkedHashMap<>();
+                for (ControlPlaneDeltaPayload.PortEntry p : devPorts) {
+                    if (patchedEndpoints.contains(endpointKey(d.deviceNodeId(), p.portIndex()))) {
+                        usedPorts++;
+                    }
+                    if (p.maxMbps() > maxPortMbps) {
+                        maxPortMbps = p.maxMbps();
+                    }
+                    aggBwMbps += Math.max(0L, p.maxMbps());
+                    String mediaTag = formatPortMediaTag(p.mediaKind(), p.maxMbps());
+                    mediaCounts.merge(mediaTag, 1, Integer::sum);
+                }
+                if (aggBwMbps == 0L && d.backplaneMbps() > 0L) {
+                    aggBwMbps = d.backplaneMbps();
+                }
+                StringBuilder mediaSb = new StringBuilder();
+                for (Map.Entry<String, Integer> me : mediaCounts.entrySet()) {
+                    if (mediaSb.length() > 0) {
+                        mediaSb.append(" + ");
+                    }
+                    mediaSb.append(me.getValue()).append("x ").append(me.getKey());
+                }
+                String mediaSummary = mediaSb.length() > 0 ? mediaSb.toString() : "--";
+                String stateLabel = d.online() ? "ONLINE" : (d.devicePowered() ? "NO LINK" : "OFFLINE");
+                int stateColor = d.online()
+                        ? BeyondDesktopTokens.STATUS_ONLINE
+                        : (d.devicePowered() ? BeyondDesktopTokens.STATUS_WARN : BeyondDesktopTokens.STATUS_ERROR);
+
+                nicInventory.add(new TelemetryDesktopAppView.NicInventoryVm(
+                        d.deviceNodeId(),
+                        hostName,
+                        shortRoleLabel(d.role()),
+                        usedPorts + "/" + devPorts.size(),
+                        mediaSummary,
+                        formatSpeedShort(maxPortMbps),
+                        maxPortMbps,
+                        formatSpeedShort(aggBwMbps),
+                        aggBwMbps,
+                        stateLabel,
+                        stateColor
+                ));
             }
 
             Map<Long, ControlPlaneDeltaPayload.SwitchPortConfigDto> cfgByKey = new HashMap<>();
@@ -952,7 +1018,7 @@ public final class BeyondOsControlPlaneBinder {
                 peakHeat,
                 maxHeat
         );
-        return new TelemetryDesktopAppView.TelemetrySnapshotVm(kpi, links, poeBudgets, rackThermals);
+        return new TelemetryDesktopAppView.TelemetrySnapshotVm(kpi, links, poeBudgets, rackThermals, nicInventory);
     }
 
     // -------------------------------------------------------------------------
@@ -1089,9 +1155,28 @@ public final class BeyondOsControlPlaneBinder {
     private static PortMatrixWidget.JackType toJackType(PortMediaKind kind, long maxMbps) {
         return switch (kind) {
             case RJ45_COPPER -> PortMatrixWidget.JackType.RJ45;
-            case SFP_OPTICAL_OR_DAC -> maxMbps >= 10_000L ? PortMatrixWidget.JackType.SFP_PLUS : PortMatrixWidget.JackType.SFP;
+            case SFP_OPTICAL_OR_DAC -> maxMbps <= 1_000L ? PortMatrixWidget.JackType.SFP : PortMatrixWidget.JackType.SFP_PLUS;
             case QSFP_HIGH_SPEED -> maxMbps >= 800_000L ? PortMatrixWidget.JackType.OSFP : PortMatrixWidget.JackType.QSFP;
             case VIRTUAL_BACKPLANE -> PortMatrixWidget.JackType.SFP_PLUS;
+        };
+    }
+
+    private static String formatPortMediaTag(PortMediaKind kind, long maxMbps) {
+        return switch (kind) {
+            case RJ45_COPPER -> "RJ45";
+            case SFP_OPTICAL_OR_DAC -> {
+                if (maxMbps >= 25_000L) {
+                    yield "SFP28";
+                }
+                yield maxMbps <= 1_000L ? "SFP" : "SFP+";
+            }
+            case QSFP_HIGH_SPEED -> {
+                if (maxMbps >= 800_000L) {
+                    yield "OSFP";
+                }
+                yield maxMbps >= 400_000L ? "QSFP-DD" : "QSFP28";
+            }
+            case VIRTUAL_BACKPLANE -> "BP";
         };
     }
 

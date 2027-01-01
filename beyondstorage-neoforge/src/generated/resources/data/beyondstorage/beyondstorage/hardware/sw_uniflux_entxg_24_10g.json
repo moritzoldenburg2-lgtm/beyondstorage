@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_uniflux_entxg_24_10g",
+  "stats": {
+    "bandwidth_per_tick": 1160,
+    "fe_per_tick": 134,
+    "height_u": 1,
+    "idle_heat_hu": 58,
+    "load_heat_hu": 90,
+    "ports_provided": 26
+  }
+}

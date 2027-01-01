@@ -1,0 +1,11 @@
+{
+  "category": "router",
+  "item": "beyondstorage:rtr_hpeon_ff7904_core_4u",
+  "stats": {
+    "fe_per_tick": 1280,
+    "height_u": 4,
+    "idle_heat_hu": 285,
+    "load_heat_hu": 442,
+    "ports_provided": 16
+  }
+}

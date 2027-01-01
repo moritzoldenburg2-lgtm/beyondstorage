@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_router_4u",
+  "textures": {
+    "body": "beyondstorage:item/switch/sw_arubix_cx6405_chassis_4u",
+    "particle": "beyondstorage:item/switch/sw_arubix_cx6405_chassis_4u"
+  }
+}

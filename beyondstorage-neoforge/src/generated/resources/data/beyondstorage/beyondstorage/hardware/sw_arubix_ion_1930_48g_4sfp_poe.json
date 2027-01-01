@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_arubix_ion_1930_48g_4sfp_poe",
+  "stats": {
+    "bandwidth_per_tick": 352,
+    "fe_per_tick": 117,
+    "height_u": 1,
+    "idle_heat_hu": 38,
+    "load_heat_hu": 59,
+    "ports_provided": 52
+  }
+}

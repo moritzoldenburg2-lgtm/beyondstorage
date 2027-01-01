@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_switch_2u",
+  "textures": {
+    "body": "beyondstorage:item/switch/sw_hpeon_ff5960_32qd_400g_2u",
+    "particle": "beyondstorage:item/switch/sw_hpeon_ff5960_32qd_400g_2u"
+  }
+}

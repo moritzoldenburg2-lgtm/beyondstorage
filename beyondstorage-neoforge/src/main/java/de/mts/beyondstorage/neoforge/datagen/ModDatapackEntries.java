@@ -85,7 +85,7 @@ public final class ModDatapackEntries {
         // ---------------------------------------------------------------------
         // 9 Chassis
         // ---------------------------------------------------------------------
-        regHw(ctx, chassis("chassis_1u", 1, 60, 1, 0, 1, "pcie_lp", Optional.empty(), List.of(), false, 1, 10, 15));
+        regHw(ctx, chassis("chassis_1u", 1, 60, 1, 0, 2, "pcie_lp", Optional.empty(), List.of(), false, 1, 10, 15));
         regHw(ctx, chassis("chassis_2u", 2, 60, 2, 0, 3, "pcie_fh", Optional.empty(), List.of(), false, 1, 20, 20));
         regHw(ctx, chassis("chassis_3u", 3, 60, 3, 0, 5, "pcie_fh", Optional.empty(), List.of(), false, 2, 35, 30));
         regHw(ctx, chassis("chassis_4u", 4, 60, 4, 0, 8, "pcie_fh", Optional.empty(), List.of(), false, 4, 50, 40));

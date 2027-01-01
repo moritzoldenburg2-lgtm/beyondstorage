@@ -26,7 +26,7 @@ import java.util.Optional;
 public final class DevicePortIntrospector {
     public static final long DEFAULT_SERVER_NIC_MBPS = 1_000L;
     public static final long TERMINAL_MAX_MBPS = 1_000L;
-    public static final long TERMINAL_POE_DRAW_FE_PER_TICK = 8L;
+    public static final long TERMINAL_POE_DRAW_FE_PER_TICK = 0L;
     public static final long PERIPHERAL_GATE_MAX_MBPS = 1_000L;
 
     public static final long POE_BUDGET_T1_FE_PER_TICK = 120L;
@@ -225,16 +225,12 @@ public final class DevicePortIntrospector {
             SwitchLinkCatalog.SwitchLinkSpec spec
     ) {
         Objects.requireNonNull(spec, "spec");
-        String path = spec.itemPath().toLowerCase(Locale.ROOT);
-        int tier = Math.max(1, spec.tier());
-        long linkMbps = Math.max(1L, spec.linkClassMbps());
-        boolean copperAccessOrLeaf = isCopperPoeSwitch(spec, path);
-
-        PortMediaKind downlinkMedia = copperAccessOrLeaf
-                ? PortMediaKind.RJ45_COPPER
-                : inferSwitchMedia(path, linkMbps);
-        PortMediaKind uplinkMedia = inferSwitchUplinkMedia(path, tier, linkMbps, copperAccessOrLeaf);
-        long poeBudget = copperAccessOrLeaf ? poeBudgetForTier(tier) : 0L;
+        PortMediaKind downlinkMedia = spec.downlinkMedia();
+        PortMediaKind uplinkMedia = spec.uplinkMedia();
+        long downlinkMbps = Math.max(1L, spec.downlinkMbps() > 0 ? spec.downlinkMbps() : spec.linkClassMbps());
+        long uplinkMbps = Math.max(1L, spec.uplinkMbps() > 0 ? spec.uplinkMbps() : spec.linkClassMbps());
+        long poeBudget = Math.max(0L, spec.poeBudgetFePerTick());
+        boolean downlinkPoe = poeBudget > 0L && downlinkMedia == PortMediaKind.RJ45_COPPER;
 
         int downlinks = Math.max(0, spec.downlinkPorts());
         int uplinks = Math.max(0, spec.uplinkPorts());
@@ -244,11 +240,11 @@ public final class DevicePortIntrospector {
         for (int d = 1; d <= downlinks; d++) {
             ports.add(new DevicePortDescriptor(
                     idx,
-                    String.valueOf(d),
+                    switchDownlinkLabel(downlinkMedia, downlinkMbps, d),
                     false,
                     downlinkMedia,
-                    linkMbps,
-                    copperAccessOrLeaf,
+                    downlinkMbps,
+                    downlinkPoe,
                     DevicePortDescriptor.generateMac(deviceNodeId, idx)
             ));
             idx++;
@@ -256,10 +252,10 @@ public final class DevicePortIntrospector {
         for (int u = 1; u <= uplinks; u++) {
             ports.add(new DevicePortDescriptor(
                     idx,
-                    "U" + u,
+                    switchUplinkLabel(uplinkMedia, uplinkMbps, u),
                     true,
                     uplinkMedia,
-                    linkMbps,
+                    uplinkMbps,
                     false,
                     DevicePortDescriptor.generateMac(deviceNodeId, idx)
             ));
@@ -286,14 +282,14 @@ public final class DevicePortIntrospector {
     ) {
         Objects.requireNonNull(spec, "spec");
         int portCount = Math.max(2, spec.totalPorts());
-        long portMbps = Math.max(1L, spec.linkClassMbps());
-        PortMediaKind media = inferSwitchMedia(spec.itemPath().toLowerCase(Locale.ROOT), portMbps);
+        long portMbps = Math.max(1L, spec.downlinkMbps() > 0 ? spec.downlinkMbps() : spec.linkClassMbps());
+        PortMediaKind media = spec.downlinkMedia();
 
         List<DevicePortDescriptor> ports = new ArrayList<>(portCount);
         for (int i = 0; i < portCount; i++) {
             ports.add(new DevicePortDescriptor(
                     i,
-                    "P" + (i + 1),
+                    routerPortLabel(media, portMbps, i + 1),
                     true,
                     media,
                     portMbps,
@@ -358,7 +354,7 @@ public final class DevicePortIntrospector {
                 false,
                 PortMediaKind.RJ45_COPPER,
                 TERMINAL_MAX_MBPS,
-                true,
+                false,
                 DevicePortDescriptor.generateMac(deviceNodeId, 0)
         ));
         return new DeviceIntrospection(
@@ -410,14 +406,30 @@ public final class DevicePortIntrospector {
         return POE_BUDGET_T4_PLUS_FE_PER_TICK;
     }
 
-    private static boolean isCopperPoeSwitch(SwitchLinkCatalog.SwitchLinkSpec spec, String lowerPath) {
-        if (spec.isL3Router() || spec.classB()) {
-            return false;
-        }
-        if (lowerPath.contains("rj45") || lowerPath.startsWith("switch_acc_")) {
-            return true;
-        }
-        return spec.tier() <= 2;
+    private static String switchDownlinkLabel(PortMediaKind media, long mbps, int oneBasedIndex) {
+        return switch (media) {
+            case RJ45_COPPER -> String.valueOf(oneBasedIndex);
+            case SFP_OPTICAL_OR_DAC -> "SFP" + oneBasedIndex;
+            case QSFP_HIGH_SPEED -> (mbps >= 800_000L ? "OSFP" : "QSFP") + oneBasedIndex;
+            case VIRTUAL_BACKPLANE -> "V" + oneBasedIndex;
+        };
+    }
+
+    private static String switchUplinkLabel(PortMediaKind media, long mbps, int oneBasedIndex) {
+        return switch (media) {
+            case RJ45_COPPER -> "U" + oneBasedIndex;
+            case SFP_OPTICAL_OR_DAC -> "SFP-U" + oneBasedIndex;
+            case QSFP_HIGH_SPEED -> (mbps >= 800_000L ? "OSFP-U" : "QSFP-U") + oneBasedIndex;
+            case VIRTUAL_BACKPLANE -> "V-U" + oneBasedIndex;
+        };
+    }
+
+    private static String routerPortLabel(PortMediaKind media, long mbps, int oneBasedIndex) {
+        return switch (media) {
+            case RJ45_COPPER, VIRTUAL_BACKPLANE -> "P" + oneBasedIndex;
+            case SFP_OPTICAL_OR_DAC -> "SFP" + oneBasedIndex;
+            case QSFP_HIGH_SPEED -> (mbps >= 800_000L ? "OSFP" : "QSFP") + oneBasedIndex;
+        };
     }
 
     private static PortMediaKind inferServerNicMedia(String itemPath, long mbps) {
@@ -427,31 +439,6 @@ public final class DevicePortIntrospector {
         }
         if (lower.contains("qsfp") || lower.contains("osfp") || mbps >= 100_000L) {
             return PortMediaKind.QSFP_HIGH_SPEED;
-        }
-        return PortMediaKind.SFP_OPTICAL_OR_DAC;
-    }
-
-    private static PortMediaKind inferSwitchMedia(String lowerPath, long mbps) {
-        if (lowerPath.contains("rj45") || mbps <= 2_500L) {
-            return PortMediaKind.RJ45_COPPER;
-        }
-        if (lowerPath.contains("qsfp") || lowerPath.contains("osfp") || mbps >= 100_000L) {
-            return PortMediaKind.QSFP_HIGH_SPEED;
-        }
-        return PortMediaKind.SFP_OPTICAL_OR_DAC;
-    }
-
-    private static PortMediaKind inferSwitchUplinkMedia(
-            String lowerPath,
-            int tier,
-            long mbps,
-            boolean copperAccessOrLeaf
-    ) {
-        if (mbps >= 100_000L || tier >= 4 || lowerPath.contains("qsfp") || lowerPath.contains("osfp")) {
-            return PortMediaKind.QSFP_HIGH_SPEED;
-        }
-        if (tier <= 1 && copperAccessOrLeaf) {
-            return PortMediaKind.RJ45_COPPER;
         }
         return PortMediaKind.SFP_OPTICAL_OR_DAC;
     }

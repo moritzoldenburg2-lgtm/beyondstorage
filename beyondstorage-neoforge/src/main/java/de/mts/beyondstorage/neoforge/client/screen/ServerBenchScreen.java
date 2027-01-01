@@ -16,6 +16,8 @@ import de.mts.beyondstorage.neoforge.client.ui.SharpPanel;
 import de.mts.beyondstorage.neoforge.client.ui.StatusBadge;
 import de.mts.beyondstorage.neoforge.client.ui.UiNumberFormatter;
 import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
+import de.mts.beyondstorage.neoforge.data.hardware.HardwareCategory;
+import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
 import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
 import de.mts.beyondstorage.neoforge.hardware.HardwareTooltipFormatter;
 import de.mts.beyondstorage.neoforge.hardware.ResolvedServerProfile;
@@ -68,7 +70,49 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
     private static final int BOM_ROW_H = 10;
     private static final int BOM_VISIBLE_ROWS = 5;
 
+    private static final int QUICK_NIC_PILL_W = 20;
+
+    private enum PcieSubFilter {
+        ALL("ALL"),
+        NIC("NIC"),
+        GPU("GPU"),
+        HBA("HBA");
+
+        private final String label;
+
+        PcieSubFilter(String label) {
+            this.label = label;
+        }
+
+        String label() {
+            return this.label;
+        }
+    }
+
     private static final DrawerCategory[] DRAWER_CATS = DrawerCategory.values();
+    private static final PcieSubFilter[] PCIE_SUB_FILTERS = PcieSubFilter.values();
+
+    private static final List<Component> TIP_FRONT_MODULES = List.of(
+            Component.literal("Front Bay Modules (LFF / SFF / NVMe / Fan)").withColor(UiTokens.TEXT_PRIMARY)
+    );
+    private static final List<Component> TIP_CPU_SOCKET = List.of(
+            Component.literal("CPU Socket").withColor(UiTokens.TEXT_PRIMARY)
+    );
+    private static final List<Component> TIP_BLADE_BAY = List.of(
+            Component.literal("Blade Server Bay").withColor(UiTokens.TEXT_PRIMARY)
+    );
+    private static final List<Component> TIP_EXP_PCIE = List.of(
+            Component.literal("PCIe Expansion & Network Cards (NIC / GPU / HBA / Riser)").withColor(UiTokens.TEXT_PRIMARY)
+    );
+    private static final List<Component> TIP_EXP_BLADE_NIC = List.of(
+            Component.literal("Dedicated Network Card (NIC) Slot").withColor(UiTokens.ACCENT_CYAN)
+    );
+    private static final List<Component> TIP_RAM_DIMM = List.of(
+            Component.literal("RAM DIMM Slot").withColor(UiTokens.TEXT_PRIMARY)
+    );
+    private static final List<Component> TIP_DRIVE_BAY = List.of(
+            Component.literal("Storage Drive Bay (HDD / SATA / SAS / NVMe)").withColor(UiTokens.TEXT_PRIMARY)
+    );
 
     private BenchScreenLayout benchLayout = ServerBenchLayoutCalculator.compute(640, 360);
 
@@ -103,6 +147,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
     private boolean suppressServerNameResponder;
     private boolean smartFilterEnabled = true;
     private DrawerCategory drawerCategory = DrawerCategory.ALL;
+    private PcieSubFilter pcieSubFilter = PcieSubFilter.ALL;
     private String drawerSearchText = "";
     private int drawerScrollRow;
     private String bpNameDraft = "";
@@ -119,6 +164,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
     private String netBadgeText = "OFFLINE";
     private int netBadgeColor = UiTokens.TEXT_SECONDARY;
     private String cpuSectionLabel = "";
+    private String pcieSectionLabel = "PCIe / NIC";
     private String frontSectionLabel = "";
     private String prioritySectionLabel = "";
     private String priorityValueText = "0";
@@ -133,6 +179,9 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
     private boolean synergyActive;
     private boolean noLocalRamWarning;
     private boolean unpackBlockedWarning;
+    private int nicRowIndex = -1;
+    private final boolean[] expSlotHasNic = new boolean[ServerBenchEngine.EXP_SLOT_COUNT];
+    private final List<Component> cachedNicTooltip = new ArrayList<>(8);
     private final List<String> fullIssueLines = new ArrayList<>(8);
     private final List<FormattedCharSequence> wrappedIssueLines = new ArrayList<>(12);
     private final List<TelemetryRow> telemetryRows = new ArrayList<>(20);
@@ -548,7 +597,10 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 this.drawerSearchText
         );
         Rect dr = this.benchLayout.drawerBounds();
-        this.drawerFilterBanner = clipToWidth(ServerBenchComponentFilter.formatContextBanner(ctx), dr.w() - 6);
+        int bannerTextMaxW = (this.drawerCategory == DrawerCategory.PCIE)
+                ? (dr.w() - 6)
+                : Math.max(16, dr.w() - QUICK_NIC_PILL_W - 8);
+        this.drawerFilterBanner = clipToWidth(ServerBenchComponentFilter.formatContextBanner(ctx), bannerTextMaxW);
 
         ServerBenchTelemetryPayload t = this.telemetry;
         if (t == null || !t.online() || !t.powered() || t.hasPortDeficit()) {
@@ -574,6 +626,11 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
             if (e == null) {
                 continue;
             }
+            if (this.drawerCategory == DrawerCategory.PCIE && this.pcieSubFilter != PcieSubFilter.ALL) {
+                if (!matchesPcieSubFilter(e.itemId(), lookup, this.pcieSubFilter)) {
+                    continue;
+                }
+            }
             Item item = BuiltInRegistries.ITEM.getValue(e.itemId());
             ItemStack icon = (item != Items.AIR) ? new ItemStack(item, 1) : ItemStack.EMPTY;
             this.filteredDrawerItems.add(new CachedDrawerItem(
@@ -585,6 +642,30 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         int totalRows = (this.filteredDrawerItems.size() + cols - 1) / cols;
         int maxScroll = Math.max(0, totalRows - this.benchLayout.drawerRows());
         this.drawerScrollRow = Math.clamp(this.drawerScrollRow, 0, maxScroll);
+    }
+
+    private static boolean matchesPcieSubFilter(Identifier itemId, HardwareLookup lookup, PcieSubFilter filter) {
+        if (filter == PcieSubFilter.ALL) {
+            return true;
+        }
+        HardwareDefinition def = lookup.findByItem(itemId).orElse(null);
+        if (def == null) {
+            return false;
+        }
+        HardwareCategory cat = def.parsedCategory().orElse(null);
+        return switch (filter) {
+            case ALL -> true;
+            case NIC -> cat == HardwareCategory.EXPANSION_CARD && def.stats().nicPorts() > 0;
+            case GPU -> cat == HardwareCategory.GPU;
+            case HBA -> cat == HardwareCategory.EXPANSION_CARD && (
+                    def.modifiers().addSataPorts() > 0
+                            || def.modifiers().addSasPorts() > 0
+                            || def.modifiers().addNvmeLanes() > 0
+                            || def.modifiers().addInternalNvmeBays() > 0
+                            || def.modifiers().addDriveBays() > 0
+                            || def.compatibility().requiresStorageController()
+            );
+        };
     }
 
     private void rebuildBlueprintCache() {
@@ -761,11 +842,30 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         this.cpuSectionLabel = layout.bladeBackplane()
                 ? tr("beyondstorage.ui.bench.section_blades", "BLADES")
                 : tr("beyondstorage.ui.bench.section_cpu", "CPU");
+        int pcieMaxW = this.benchLayout.centerPanelBounds().w() - (ServerBenchMenu.EXP_START_X - ServerBenchLayoutCalculator.CENTER_PANEL_X) - 4;
+        this.pcieSectionLabel = clipToWidth(layout.bladeBackplane() ? "NIC" : "PCIe / NIC", pcieMaxW);
         this.frontSectionLabel = tr("beyondstorage.ui.bench.slot_front", "FRT");
+
+        ServerBenchEngine.BenchSnapshot snapForNic = this.menu.getCurrentSnapshot();
+        HardwareLookup lookupForNic = this.menu.getHardwareLookup();
+        Identifier[] expSlots = snapForNic.expansionSlots();
+        for (int k = 0; k < ServerBenchEngine.EXP_SLOT_COUNT; k++) {
+            Identifier expId = (k < expSlots.length) ? expSlots[k] : null;
+            if (expId == null) {
+                this.expSlotHasNic[k] = false;
+            } else {
+                HardwareDefinition def = lookupForNic.findByItem(expId).orElse(null);
+                this.expSlotHasNic[k] = def != null
+                        && def.parsedCategory().orElse(null) == HardwareCategory.EXPANSION_CARD
+                        && def.stats().nicPorts() > 0;
+            }
+        }
 
         this.fullIssueLines.clear();
         this.wrappedIssueLines.clear();
         this.telemetryRows.clear();
+        this.cachedNicTooltip.clear();
+        this.nicRowIndex = -1;
         this.synergyActive = false;
         this.noLocalRamWarning = false;
         this.unpackBlockedWarning = false;
@@ -865,6 +965,33 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         this.wrappedIssueLines.addAll(split);
     }
 
+    private void cacheNicRow(ResolvedServerProfile.ServerNicSummary nic, long maxPortMbps) {
+        int color;
+        if (nic.usingFallbackLom()) {
+            color = UiTokens.TEXT_SECONDARY;
+        } else if (maxPortMbps >= 40_000L) {
+            color = UiTokens.ACCENT_CYAN;
+        } else {
+            color = UiTokens.STATUS_EMERALD;
+        }
+        this.nicRowIndex = this.telemetryRows.size();
+        this.telemetryRows.add(new TelemetryRow("NIC", nic.compactLabel(), color));
+
+        this.cachedNicTooltip.clear();
+        this.cachedNicTooltip.add(Component.literal(
+                "Network Ports (" + nic.totalPorts() + "P · "
+                        + ServerBenchEngine.formatAggregateGbps(nic.aggregateMbps()) + ")"
+        ).withColor(color));
+        for (String line : nic.portLines()) {
+            this.cachedNicTooltip.add(Component.literal(line).withColor(UiTokens.TEXT_PRIMARY));
+        }
+        if (nic.usingFallbackLom()) {
+            this.cachedNicTooltip.add(Component.literal(
+                    "Install a PCIe/OCP NIC for higher speeds"
+            ).withColor(UiTokens.TEXT_SECONDARY));
+        }
+    }
+
     private void populateFallbackBudgetTelemetry(BenchLayout layout) {
         ServerBenchEngine.BenchSnapshot snap = this.menu.getCurrentSnapshot();
         HardwareLookup lookup = this.menu.getHardwareLookup();
@@ -887,6 +1014,10 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         boolean lanesExceeded = totalLanes > 0 && usedLanes > totalLanes;
         this.telemetryRows.add(new TelemetryRow("LANES", usedLanes + "/" + totalLanes,
                 lanesExceeded ? UiTokens.STATUS_CRIMSON : UiTokens.ACCENT_CYAN));
+        cacheNicRow(
+                ServerBenchEngine.computeServerNicSummary(snap, lookup),
+                ServerBenchEngine.maxNicPortMbps(snap, lookup)
+        );
         this.telemetryRows.add(new TelemetryRow("BAYS", installedDrives + "/" + layout.activeDriveBays(),
                 UiTokens.TEXT_PRIMARY));
     }
@@ -901,6 +1032,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 p.noLocalRamWarning() ? UiTokens.STATUS_AMBER : UiTokens.TEXT_PRIMARY));
         this.telemetryRows.add(new TelemetryRow("LANES", p.usedPcieLanes() + "/" + p.totalPcieLanes(),
                 lanesExceeded ? UiTokens.STATUS_CRIMSON : UiTokens.ACCENT_CYAN));
+        cacheNicRow(p.nicSummary(), p.maxNicPortMbps());
         if (p.gpuBatchFactor() > 0 || p.gpuGcuPerSec() > 0L) {
             this.telemetryRows.add(new TelemetryRow("GPU", "x" + p.gpuBatchFactor() + " " + UiNumberFormatter.formatCompact(p.gpuGcuPerSec()), UiTokens.ACCENT_CYAN));
         }
@@ -1003,7 +1135,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         SharpPanel.draw(g, cp.x(), cp.y(), cp.w(), cp.h(), UiTokens.PANEL_SURFACE, UiTokens.BORDER_LINE, false);
         g.text(this.font, this.cpuSectionLabel, x + ServerBenchMenu.CPU_START_X, y + 21, UiTokens.TEXT_SECONDARY, false);
         g.verticalLine(x + 119, y + 22, y + 63, UiTokens.GRID_LINE_SUBTLE);
-        g.text(this.font, "EXP", x + ServerBenchMenu.EXP_START_X, y + 21, UiTokens.TEXT_SECONDARY, false);
+        g.text(this.font, this.pcieSectionLabel, x + ServerBenchMenu.EXP_START_X, y + 21, UiTokens.TEXT_SECONDARY, false);
         g.text(this.font, "RAM", x + ServerBenchMenu.RAM_START_X, y + 60, UiTokens.TEXT_SECONDARY, false);
         g.text(this.font, "DRV (" + layout.activeDriveBays() + ")",
                 x + ServerBenchMenu.DRIVE_START_X, y + 105, UiTokens.TEXT_SECONDARY, false);
@@ -1046,6 +1178,13 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
             int border = stranded ? UiTokens.STATUS_AMBER
                     : (active ? UiTokens.BORDER_LINE : UiTokens.GRID_LINE_SUBTLE);
             SharpPanel.draw(g, sx, sy, 18, 18, fill, border, false);
+            if (i >= ServerBenchEngine.SLOT_EXP_START && i < ServerBenchEngine.SLOT_DRIVE_START) {
+                int expIdx = i - ServerBenchEngine.SLOT_EXP_START;
+                if (this.expSlotHasNic[expIdx]) {
+                    g.fill(sx + 14, sy + 1, sx + 17, sy + 2, UiTokens.ACCENT_CYAN);
+                    g.fill(sx + 16, sy + 1, sx + 17, sy + 4, UiTokens.ACCENT_CYAN);
+                }
+            }
         }
 
         // Bottom-Left: Player Inventory
@@ -1096,7 +1235,7 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         g.horizontalLine(rp.x() + 1, rp.right() - 2, rp.y() + 12, UiTokens.GRID_LINE_SUBTLE);
 
         int rowY = rp.y() + 15;
-        int maxTelemetryY = rp.y() + 120;
+        int maxTelemetryY = rp.y() + 123;
         for (TelemetryRow row : this.telemetryRows) {
             if (rowY > maxTelemetryY) {
                 break;
@@ -1196,13 +1335,38 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 UiTokens.BORDER_LINE);
         g.text(this.font, this.drawerTitleText, dr.x() + 4, dr.y() + 4, UiTokens.ACCENT_CYAN, false);
 
-        // 1-line active smart filter banner
-        g.fill(dr.x() + 2, dr.y() + ServerBenchLayoutCalculator.DRAWER_BANNER_Y,
-                dr.right() - 2, dr.y() + ServerBenchLayoutCalculator.DRAWER_BANNER_Y + ServerBenchLayoutCalculator.DRAWER_BANNER_H,
-                UiTokens.BG_DEEP);
-        g.text(this.font, this.drawerFilterBanner,
-                dr.x() + 4, dr.y() + ServerBenchLayoutCalculator.DRAWER_BANNER_Y + 1,
-                this.smartFilterEnabled ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_SECONDARY, false);
+        // 1-line active smart filter banner (or 4 PCIe sub-filter micro-pills when PCIE tab is active)
+        int bannerY = dr.y() + ServerBenchLayoutCalculator.DRAWER_BANNER_Y;
+        int bannerH = ServerBenchLayoutCalculator.DRAWER_BANNER_H;
+        g.fill(dr.x() + 2, bannerY, dr.right() - 2, bannerY + bannerH, UiTokens.BG_DEEP);
+        if (this.drawerCategory == DrawerCategory.PCIE) {
+            int pillGap = 1;
+            int pillW = (dr.w() - 4 - pillGap * 3) / 4;
+            for (int i = 0; i < PCIE_SUB_FILTERS.length; i++) {
+                PcieSubFilter sub = PCIE_SUB_FILTERS[i];
+                int px = dr.x() + 2 + i * (pillW + pillGap);
+                boolean active = (this.pcieSubFilter == sub);
+                boolean hover = mouseX >= px && mouseX < px + pillW && mouseY >= bannerY && mouseY < bannerY + bannerH;
+                int bg = active ? 0xFF1D3342 : (hover ? 0xFF28303E : UiTokens.SLOT_SURFACE);
+                int border = active ? UiTokens.ACCENT_CYAN : (hover ? UiTokens.ACCENT_CYAN : UiTokens.BORDER_LINE);
+                g.fill(px, bannerY, px + pillW, bannerY + bannerH, bg);
+                g.outline(px, bannerY, pillW, bannerH, border);
+                drawMicroPillLabel(g, sub.label(), px, bannerY, pillW, bannerH,
+                        active ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_PRIMARY);
+            }
+        } else {
+            g.text(this.font, this.drawerFilterBanner,
+                    dr.x() + 4, bannerY + 1,
+                    this.smartFilterEnabled ? UiTokens.ACCENT_CYAN : UiTokens.TEXT_SECONDARY, false);
+            int pillX = dr.right() - 2 - QUICK_NIC_PILL_W;
+            boolean hover = mouseX >= pillX && mouseX < pillX + QUICK_NIC_PILL_W
+                    && mouseY >= bannerY && mouseY < bannerY + bannerH;
+            int bg = hover ? 0xFF1D3342 : UiTokens.SLOT_SURFACE;
+            int border = hover ? UiTokens.ACCENT_CYAN : UiTokens.BORDER_LINE;
+            g.fill(pillX, bannerY, pillX + QUICK_NIC_PILL_W, bannerY + bannerH, bg);
+            g.outline(pillX, bannerY, QUICK_NIC_PILL_W, bannerH, border);
+            drawMicroPillLabel(g, "NIC", pillX, bannerY, QUICK_NIC_PILL_W, bannerH, UiTokens.ACCENT_CYAN);
+        }
 
         // 2x4 Category Tabs (ALL | BASE | BRD | CPU / RAM | PCIe | DRV | FRT)
         int tabGap = 1;
@@ -1302,6 +1466,22 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         return (this.drawerScrollRow + row) * this.benchLayout.drawerCols() + col;
     }
 
+    private void drawMicroPillLabel(GuiGraphicsExtractor g, String label, int px, int py, int pw, int ph, int color) {
+        int lw = this.font.width(label);
+        if (lw <= pw - 2) {
+            g.text(this.font, label, px + (pw - lw) / 2, py + (ph - 7) / 2, color, false);
+        } else {
+            final float scale = 0.72f;
+            float tx = px + Math.max(0.5f, (pw - lw * scale) * 0.5f);
+            float ty = py + (ph - 7.0f * scale) * 0.5f;
+            g.pose().pushMatrix();
+            g.pose().translate(tx, ty);
+            g.pose().scale(scale, scale);
+            g.text(this.font, label, 0, 0, color, false);
+            g.pose().popMatrix();
+        }
+    }
+
     @Override
     protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top) {
         if (this.benchLayout.drawerBounds().contains(mouseX, mouseY)) {
@@ -1318,6 +1498,33 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
         // Left smart-filtered drawer interactions
         Rect dr = this.benchLayout.drawerBounds();
         if (dr.contains(mouseX, mouseY)) {
+            // Drawer banner: 4 PCIe micro-pills when PCIE tab is active, or quick [NIC] pill otherwise
+            int bannerY = dr.y() + ServerBenchLayoutCalculator.DRAWER_BANNER_Y;
+            int bannerH = ServerBenchLayoutCalculator.DRAWER_BANNER_H;
+            if (mouseY >= bannerY && mouseY < bannerY + bannerH) {
+                if (this.drawerCategory == DrawerCategory.PCIE) {
+                    int pillGap = 1;
+                    int pillW = (dr.w() - 4 - pillGap * 3) / 4;
+                    for (int i = 0; i < PCIE_SUB_FILTERS.length; i++) {
+                        int px = dr.x() + 2 + i * (pillW + pillGap);
+                        if (mouseX >= px && mouseX < px + pillW) {
+                            this.pcieSubFilter = PCIE_SUB_FILTERS[i];
+                            this.drawerScrollRow = 0;
+                            rebuildDrawerCache();
+                            return true;
+                        }
+                    }
+                } else {
+                    int pillX = dr.right() - 2 - QUICK_NIC_PILL_W;
+                    if (mouseX >= pillX && mouseX < pillX + QUICK_NIC_PILL_W) {
+                        this.drawerCategory = DrawerCategory.PCIE;
+                        this.pcieSubFilter = PcieSubFilter.NIC;
+                        this.drawerScrollRow = 0;
+                        rebuildDrawerCache();
+                        return true;
+                    }
+                }
+            }
             // Category tabs (2x4)
             int tabGap = 1;
             int tabW = (dr.w() - 4 - tabGap * 3) / 4;
@@ -1519,6 +1726,64 @@ public final class ServerBenchScreen extends AbstractContainerScreen<ServerBench
                 g.setComponentTooltipForNextFrame(this.font,
                         List.of(Component.literal(I18n.get("beyondstorage.ui.bench.dual_gpu_tooltip"))),
                         mouseX, mouseY);
+                return;
+            }
+        }
+
+        // Empty slot tooltips for Front, CPU/Blade, RAM, PCIe/NIC, and active-page Drive bays
+        int drivePage = this.menu.getDrivePage();
+        if (layout.mode() == BenchMode.SERVER_MODE) {
+            for (int f = 0; f < ServerBenchEngine.FRONT_SLOT_COUNT; f++) {
+                int slotIdx = ServerBenchEngine.SLOT_FRONT_START + f;
+                if (mouseInSlot(slotIdx, mouseX, mouseY) && !this.menu.slots.get(slotIdx).hasItem()) {
+                    g.setComponentTooltipForNextFrame(this.font, TIP_FRONT_MODULES, mouseX, mouseY);
+                    return;
+                }
+            }
+        }
+        for (int c = 0; c < ServerBenchEngine.CPU_SLOT_COUNT; c++) {
+            int slotIdx = ServerBenchEngine.SLOT_CPU_START + c;
+            if (mouseInSlot(slotIdx, mouseX, mouseY) && !this.menu.slots.get(slotIdx).hasItem()) {
+                g.setComponentTooltipForNextFrame(this.font,
+                        layout.bladeBackplane() ? TIP_BLADE_BAY : TIP_CPU_SOCKET,
+                        mouseX, mouseY);
+                return;
+            }
+        }
+        for (int k = 0; k < ServerBenchEngine.EXP_SLOT_COUNT; k++) {
+            int slotIdx = ServerBenchEngine.SLOT_EXP_START + k;
+            if (mouseInSlot(slotIdx, mouseX, mouseY) && !this.menu.slots.get(slotIdx).hasItem()) {
+                g.setComponentTooltipForNextFrame(this.font,
+                        layout.bladeBackplane() ? TIP_EXP_BLADE_NIC : TIP_EXP_PCIE,
+                        mouseX, mouseY);
+                return;
+            }
+        }
+        for (int r = 0; r < ServerBenchEngine.RAM_SLOT_COUNT; r++) {
+            int slotIdx = ServerBenchEngine.SLOT_RAM_START + r;
+            if (mouseInSlot(slotIdx, mouseX, mouseY) && !this.menu.slots.get(slotIdx).hasItem()) {
+                g.setComponentTooltipForNextFrame(this.font, TIP_RAM_DIMM, mouseX, mouseY);
+                return;
+            }
+        }
+        int drivePageStart = drivePage * ServerBenchEngine.DRIVES_PER_PAGE;
+        int drivePageEnd = Math.min(ServerBenchEngine.DRIVE_SLOT_COUNT, drivePageStart + ServerBenchEngine.DRIVES_PER_PAGE);
+        for (int d = drivePageStart; d < drivePageEnd; d++) {
+            int slotIdx = ServerBenchEngine.SLOT_DRIVE_START + d;
+            if (mouseInSlot(slotIdx, mouseX, mouseY) && !this.menu.slots.get(slotIdx).hasItem()) {
+                g.setComponentTooltipForNextFrame(this.font, TIP_DRIVE_BAY, mouseX, mouseY);
+                return;
+            }
+        }
+
+        // NIC telemetry row hover tooltip showing per-port speed, connector media, and aggregate Gbps
+        if (!this.blueprintsOpen && this.nicRowIndex >= 0 && !this.cachedNicTooltip.isEmpty()) {
+            Rect rp = this.benchLayout.rightPanelBounds();
+            int nicTopY = rp.y() + 15 + this.nicRowIndex * 9;
+            if (nicTopY <= rp.y() + 123
+                    && mouseX >= rp.x() + 2 && mouseX < rp.right() - 2
+                    && mouseY >= nicTopY && mouseY < nicTopY + 9) {
+                g.setComponentTooltipForNextFrame(this.font, this.cachedNicTooltip, mouseX, mouseY);
                 return;
             }
         }

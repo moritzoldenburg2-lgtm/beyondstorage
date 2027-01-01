@@ -1,0 +1,11 @@
+{
+  "category": "router",
+  "item": "beyondstorage:rtr_arubix_cx8400_core_8u",
+  "stats": {
+    "fe_per_tick": 2000,
+    "height_u": 8,
+    "idle_heat_hu": 465,
+    "load_heat_hu": 721,
+    "ports_provided": 32
+  }
+}

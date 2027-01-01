@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_aristix_7060dx5_32d_400g",
+  "stats": {
+    "bandwidth_per_tick": 102400,
+    "fe_per_tick": 1364,
+    "height_u": 1,
+    "idle_heat_hu": 157,
+    "load_heat_hu": 243,
+    "ports_provided": 32
+  }
+}

@@ -13,6 +13,7 @@ import de.mts.beyondstorage.neoforge.blockentity.RackRenderState;
 import de.mts.beyondstorage.neoforge.component.ServerHardwareComponent;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareCategory;
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import de.mts.beyondstorage.neoforge.datagen.texture.Switch3dTextureDrawer;
 import de.mts.beyondstorage.neoforge.fabric.SwitchLinkCatalog;
 import de.mts.beyondstorage.neoforge.hardware.HardwareLookup;
 import de.mts.beyondstorage.neoforge.hardware.HardwareProfileValidator;
@@ -496,10 +497,12 @@ public final class RackDirectInteractionService {
         byte kind = spec.getKind();
         byte switchVariant = RackRenderState.SWITCH_NONE;
         byte switchTier = 0;
+        byte brandStyle = Switch3dTextureDrawer.STYLE_LEGACY;
         int tierAccent = TIER_ACCENT_ARGB[0];
 
         if ((kind == RackModuleKind.SWITCH || kind == RackModuleKind.ROUTER) && itemId != null) {
             String path = itemId.getPath();
+            brandStyle = Switch3dTextureDrawer.resolveBrandStyle(path);
             SwitchLinkCatalog.SwitchLinkSpec linkSpec = SwitchLinkCatalog.lookup(path);
             if (linkSpec != null) {
                 if (linkSpec.isL3Router()) {
@@ -575,7 +578,8 @@ public final class RackDirectInteractionService {
                 List.of(),
                 false,
                 false,
-                creativePower
+                creativePower,
+                brandStyle
         );
     }
 

@@ -602,13 +602,16 @@ public final class ServerBenchEngine {
                     : (boardDef.slots().expansionSlots() > 0
                     ? Math.min(DEFAULT_MAX_BLADES, boardDef.slots().expansionSlots())
                     : DEFAULT_MAX_BLADES);
+            int bladeNicSlots = boardDef.slots().pcieLanes() > 0
+                    ? Math.min(2, EXP_SLOT_COUNT)
+                    : 0;
             return new BenchLayout(
                     BenchMode.SERVER_MODE,
                     true,
                     true,
                     Math.min(CPU_SLOT_COUNT, maxBlades),
                     0,
-                    0,
+                    bladeNicSlots,
                     0,
                     new boolean[EXP_SLOT_COUNT],
                     0,
@@ -769,6 +772,13 @@ public final class ServerBenchEngine {
             int idx = slotIndex - SLOT_EXP_START;
             if (!layout.isExpansionSlotActive(idx)) {
                 return false;
+            }
+            if (layout.bladeBackplane()) {
+                if (cat != HardwareCategory.EXPANSION_CARD) {
+                    return false;
+                }
+                HardwareDefinition cardDef = lookup.findByItem(itemId).orElse(null);
+                return cardDef != null && cardDef.stats().nicPorts() > 0;
             }
             if (cat != HardwareCategory.GPU && cat != HardwareCategory.EXPANSION_CARD) {
                 return false;
@@ -1485,6 +1495,245 @@ public final class ServerBenchEngine {
             }
         }
         return de.mts.beyondstorage.core.rack.ServerIdentity.suggestPlaceholderName(heightU, "Compute");
+    }
+
+    /**
+     * Computes a detailed NIC port and speed summary matching {@code DevicePortIntrospector.introspectServer}
+     * from a live {@code server_bench} snapshot. Falls back to {@code 1x 1G RJ45 (Onboard LOM)}.
+     */
+    public static ResolvedServerProfile.ServerNicSummary computeServerNicSummary(
+            @Nullable BenchSnapshot snapshot,
+            @Nullable HardwareLookup lookup
+    ) {
+        if (snapshot == null || lookup == null) {
+            return ResolvedServerProfile.ServerNicSummary.FALLBACK_LOM;
+        }
+        List<Identifier> cards = new ArrayList<>(EXP_SLOT_COUNT);
+        for (Identifier expId : snapshot.expansionSlots()) {
+            if (expId != null) {
+                cards.add(expId);
+            }
+        }
+        return buildServerNicSummary(snapshot.boardId(), cards, lookup);
+    }
+
+    /**
+     * Computes a detailed NIC port and speed summary matching {@code DevicePortIntrospector.introspectServer}
+     * from an assembled {@link ServerHardwareComponent}. Falls back to {@code 1x 1G RJ45 (Onboard LOM)}.
+     */
+    public static ResolvedServerProfile.ServerNicSummary computeServerNicSummary(
+            @Nullable ServerHardwareComponent hardware,
+            @Nullable HardwareLookup lookup
+    ) {
+        if (hardware == null || lookup == null) {
+            return ResolvedServerProfile.ServerNicSummary.FALLBACK_LOM;
+        }
+        return buildServerNicSummary(hardware.boardId(), hardware.cardIds(), lookup);
+    }
+
+    /**
+     * Returns the highest single-port NIC speed in Mbps across onboard and installed PCIe NICs
+     * (or {@code 1_000L} for the onboard LOM fallback).
+     */
+    public static long maxNicPortMbps(@Nullable BenchSnapshot snapshot, @Nullable HardwareLookup lookup) {
+        if (snapshot == null || lookup == null) {
+            return 1_000L;
+        }
+        long max = 0L;
+        if (snapshot.boardId() != null) {
+            HardwareDefinition boardDef = lookup.findByItem(snapshot.boardId()).orElse(null);
+            if (boardDef != null && boardDef.stats().nicPorts() > 0) {
+                max = Math.max(max, boardDef.stats().nicPortMbps() > 0 ? boardDef.stats().nicPortMbps() : 1_000L);
+            }
+        }
+        for (Identifier expId : snapshot.expansionSlots()) {
+            if (expId == null) {
+                continue;
+            }
+            HardwareDefinition cardDef = lookup.findByItem(expId).orElse(null);
+            if (cardDef != null && cardDef.stats().nicPorts() > 0) {
+                max = Math.max(max, cardDef.stats().nicPortMbps() > 0 ? cardDef.stats().nicPortMbps() : 1_000L);
+            }
+        }
+        return max > 0L ? max : 1_000L;
+    }
+
+    private static ResolvedServerProfile.ServerNicSummary buildServerNicSummary(
+            @Nullable Identifier boardId,
+            List<Identifier> cardIds,
+            HardwareLookup lookup
+    ) {
+        List<String> portLines = new ArrayList<>();
+        Map<String, ResolvedServerProfile.NicPortGroup> groups = new java.util.LinkedHashMap<>();
+        int ethCounter = 0;
+        int sfpCounter = 0;
+        int qsfpCounter = 0;
+        int totalPorts = 0;
+        long aggregateMbps = 0L;
+
+        if (boardId != null) {
+            HardwareDefinition boardDef = lookup.findByItem(boardId).orElse(null);
+            if (boardDef != null && boardDef.stats().nicPorts() > 0) {
+                int count = boardDef.stats().nicPorts();
+                long mbps = boardDef.stats().nicPortMbps() > 0 ? boardDef.stats().nicPortMbps() : 1_000L;
+                String media = inferNicMediaLabel(boardId.getPath(), mbps);
+                String speedText = formatNicSpeed(mbps);
+                for (int i = 0; i < count; i++) {
+                    String iface;
+                    if ("RJ45".equals(media)) {
+                        iface = "eth" + ethCounter++;
+                    } else if (media.startsWith("QSFP") || "OSFP".equals(media)) {
+                        iface = "qsfp" + qsfpCounter++;
+                    } else {
+                        iface = "sfp" + sfpCounter++;
+                    }
+                    portLines.add(iface + ": " + speedText + " " + media + " [" + boardId.getPath() + "]");
+                }
+                String key = mbps + "|" + media;
+                ResolvedServerProfile.NicPortGroup prev = groups.get(key);
+                groups.put(key, new ResolvedServerProfile.NicPortGroup((prev == null ? 0 : prev.count()) + count, mbps, media));
+                totalPorts += count;
+                aggregateMbps += (long) count * mbps;
+            }
+        }
+
+        for (Identifier cardId : cardIds) {
+            if (cardId == null) {
+                continue;
+            }
+            HardwareDefinition cardDef = lookup.findByItem(cardId).orElse(null);
+            if (cardDef == null || cardDef.stats().nicPorts() <= 0) {
+                continue;
+            }
+            int count = cardDef.stats().nicPorts();
+            long mbps = cardDef.stats().nicPortMbps() > 0 ? cardDef.stats().nicPortMbps() : 1_000L;
+            String media = inferNicMediaLabel(cardId.getPath(), mbps);
+            String speedText = formatNicSpeed(mbps);
+            for (int i = 0; i < count; i++) {
+                String iface;
+                if ("RJ45".equals(media)) {
+                    iface = "eth" + ethCounter++;
+                } else if (media.startsWith("QSFP") || "OSFP".equals(media)) {
+                    iface = "qsfp" + qsfpCounter++;
+                } else {
+                    iface = "sfp" + sfpCounter++;
+                }
+                portLines.add(iface + ": " + speedText + " " + media + " [" + cardId.getPath() + "]");
+            }
+            String key = mbps + "|" + media;
+            ResolvedServerProfile.NicPortGroup prev = groups.get(key);
+            groups.put(key, new ResolvedServerProfile.NicPortGroup((prev == null ? 0 : prev.count()) + count, mbps, media));
+            totalPorts += count;
+            aggregateMbps += (long) count * mbps;
+        }
+
+        if (totalPorts <= 0) {
+            return ResolvedServerProfile.ServerNicSummary.FALLBACK_LOM;
+        }
+
+        String compactLabel;
+        if (groups.size() == 1) {
+            ResolvedServerProfile.NicPortGroup g = groups.values().iterator().next();
+            compactLabel = g.count() + "x " + formatNicSpeed(g.portMbps()) + " " + g.mediaLabel();
+        } else {
+            compactLabel = totalPorts + "P (" + formatNicSpeed(aggregateMbps) + ")";
+        }
+
+        return new ResolvedServerProfile.ServerNicSummary(
+                totalPorts,
+                aggregateMbps,
+                false,
+                compactLabel,
+                portLines
+        );
+    }
+
+    /**
+     * Infers the physical NIC connector label from item registry path and per-port link speed.
+     */
+    public static String inferNicMediaLabel(@Nullable String itemPath, long mbps) {
+        String lower = (itemPath == null) ? "" : itemPath.toLowerCase(Locale.ROOT);
+        if (lower.contains("osfp")) {
+            return "OSFP";
+        }
+        if (lower.contains("qsfp_dd") || lower.contains("qsfp-dd")) {
+            return "QSFP-DD";
+        }
+        if (lower.contains("qsfp56")) {
+            return "QSFP56";
+        }
+        if (lower.contains("qsfp28")) {
+            return "QSFP28";
+        }
+        if (lower.contains("qsfp")) {
+            return "QSFP+";
+        }
+        if (lower.contains("sfp56")) {
+            return "SFP56";
+        }
+        if (lower.contains("sfp28")) {
+            return "SFP28";
+        }
+        if (lower.contains("sfp")) {
+            if (mbps >= 50_000L) {
+                return "SFP56";
+            }
+            if (mbps >= 25_000L) {
+                return "SFP28";
+            }
+            return "SFP+";
+        }
+        if (lower.contains("rj45")) {
+            return "RJ45";
+        }
+        if (mbps >= 800_000L) {
+            return "OSFP";
+        }
+        if (mbps >= 400_000L) {
+            return "QSFP-DD";
+        }
+        if (mbps >= 200_000L) {
+            return "QSFP56";
+        }
+        if (mbps >= 100_000L) {
+            return "QSFP28";
+        }
+        if (mbps >= 40_000L) {
+            return "QSFP+";
+        }
+        if (mbps >= 25_000L) {
+            return "SFP28";
+        }
+        if (mbps >= 10_000L) {
+            return "SFP+";
+        }
+        return "RJ45";
+    }
+
+    /**
+     * Formats link speed in Mbps into a compact label ({@code 1G}, {@code 2.5G}, {@code 25G}, {@code 100G}, etc.).
+     */
+    public static String formatNicSpeed(long mbps) {
+        if (mbps >= 1_000L && mbps % 1_000L == 0L) {
+            return (mbps / 1_000L) + "G";
+        }
+        if (mbps >= 1_000L) {
+            return String.format(Locale.ROOT, "%.1fG", mbps / 1000.0);
+        }
+        return Math.max(0L, mbps) + "M";
+    }
+
+    /**
+     * Formats aggregate throughput in Mbps with unit suffix ({@code 50 Gbps}, {@code 2.5 Gbps}, {@code 100 Mbps}).
+     */
+    public static String formatAggregateGbps(long mbps) {
+        if (mbps >= 1_000L && mbps % 1_000L == 0L) {
+            return (mbps / 1_000L) + " Gbps";
+        }
+        if (mbps >= 1_000L) {
+            return String.format(Locale.ROOT, "%.1f Gbps", mbps / 1000.0);
+        }
+        return Math.max(0L, mbps) + " Mbps";
     }
 
     /**

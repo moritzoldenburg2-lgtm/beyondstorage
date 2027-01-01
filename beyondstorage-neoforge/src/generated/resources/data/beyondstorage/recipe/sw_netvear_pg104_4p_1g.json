@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "beyondstorage:chassis_1u",
+    "#beyondstorage:cpus/tier_1",
+    "#beyondstorage:ram/ddr3",
+    "beyondstorage:switch_asic_t1",
+    "beyondstorage:transceiver_sfp_1g",
+    "minecraft:cyan_dye"
+  ],
+  "result": {
+    "id": "beyondstorage:sw_netvear_pg104_4p_1g"
+  }
+}

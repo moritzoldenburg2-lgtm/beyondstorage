@@ -1,6 +1,7 @@
 package de.mts.beyondstorage.neoforge.catalog;
 
 import de.mts.beyondstorage.neoforge.data.hardware.HardwareDefinition;
+import de.mts.beyondstorage.neoforge.fabric.SwitchLinkCatalog;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -13,7 +14,7 @@ import java.util.Objects;
 
 /**
  * FML-free single source of truth mapping 100% of registered Beyond Storage items (all 225 legacy
- * items plus all 518 expanded catalog SKUs = 743 total) to exactly one of the six creative tabs.
+ * items plus all 618 expanded catalog SKUs = 843 total) to exactly one of the six creative tabs.
  */
 public final class CreativeTabCatalog {
     public record LegacyCpuMeta(String id, int tier, boolean amdyne, int cores, int clockMhz) {
@@ -186,27 +187,35 @@ public final class CreativeTabCatalog {
         );
 
         // ---------------------------------------------------------------------
-        // 6. NETWORKING (legacy switches/router 13 + infra/cables/intermediates)
+        // 6. NETWORKING — 4 groups:
+        //    sortKeyA = 0: blocks, tools, APs, terminals, cable_tray, network_cable, machine_gate, 9 strands
+        //    sortKeyA = 1: all switches (sorted by maxPortMbps -> brand.ordinal -> totalPorts -> id)
+        //    sortKeyA = 2: all L3 core routers (sorted by rackUnits -> maxPortMbps -> brand.ordinal -> id)
+        //    sortKeyA = 3: networking silicon, ASICs, transceivers, raw cable materials
         // ---------------------------------------------------------------------
         List<OrderedEntry> netList = buckets.get(CreativeTabId.NETWORKING);
-        addLegacySeq(netList, 10,
-                "switch_a_t1", "switch_a_t2", "switch_a_t3", "switch_a_t4", "switch_a_t5", "switch_a_t6",
-                "switch_b_t1", "switch_b_t2", "switch_b_t3", "switch_b_t4", "switch_b_t5", "switch_b_t6",
-                "router_module"
-        );
-        addLegacySeq(netList, 1000,
+        addLegacyNetworkingGroup(netList, 0,
                 "cable_tray", "network_cable", "network_patch_tool", "machine_gate", "terminal",
                 "access_point", "ap_wifi6_1g", "ap_wifi7_10g", "ap_enterprise_25g",
                 "network_tablet", "wireless_network_terminal",
                 "cat_6a_10g", "cat_7_25g", "dac_100g", "fiber_om4_100g", "fiber_os2_100g",
-                "mpo_400g", "osfp_800g", "power_cable_230v", "power_cable_48v_dc",
+                "mpo_400g", "osfp_800g", "power_cable_230v", "power_cable_48v_dc"
+        );
+        for (String legacySwId : List.of(
+                "switch_a_t1", "switch_a_t2", "switch_a_t3", "switch_a_t4", "switch_a_t5", "switch_a_t6",
+                "switch_b_t1", "switch_b_t2", "switch_b_t3", "switch_b_t4", "switch_b_t5", "switch_b_t6",
+                "router_module"
+        )) {
+            netList.add(orderedSwitchOrRouter(legacySwId));
+        }
+        addLegacyNetworkingGroup(netList, 3,
                 "ap_transceiver_t2", "ap_transceiver_t3", "ap_transceiver_t4",
                 "switch_fabric_t1", "switch_fabric_t2", "switch_fabric_t3",
                 "switch_fabric_t4", "switch_fabric_t5", "switch_fabric_t6"
         );
 
         // ---------------------------------------------------------------------
-        // Add ALL catalog SKUs (518)
+        // Add ALL catalog SKUs (618)
         // ---------------------------------------------------------------------
         for (CatalogSkuSpec sku : MasterHardwareCatalog.allSkus()) {
             if (sku.tab() == CreativeTabId.CPUS) {
@@ -215,6 +224,12 @@ public final class CreativeTabCatalog {
                 int cores = (def != null) ? def.stats().cores() : 0;
                 int clock = (def != null) ? def.stats().clockMhz() : 0;
                 cpuList.add(new OrderedEntry(sku.id(), sku.progressionTier(), isAmdyne ? 1 : 0, cores, clock));
+            } else if (sku.tab() == CreativeTabId.NETWORKING) {
+                if (sku.switchLink() != null) {
+                    netList.add(orderedSwitchOrRouter(sku.id()));
+                } else {
+                    netList.add(new OrderedEntry(sku.id(), 3, sku.tabSortOrder(), 0, 0));
+                }
             } else {
                 buckets.get(sku.tab()).add(new OrderedEntry(sku.id(), sku.tabSortOrder(), 0, 0, 0));
             }
@@ -256,6 +271,25 @@ public final class CreativeTabCatalog {
         for (int i = 0; i < ids.length; i++) {
             target.add(new OrderedEntry(ids[i], startOrder + i, 0, 0, 0));
         }
+    }
+
+    private static void addLegacyNetworkingGroup(List<OrderedEntry> target, int groupKey, String... ids) {
+        for (int i = 0; i < ids.length; i++) {
+            target.add(new OrderedEntry(ids[i], groupKey, i, 0, 0));
+        }
+    }
+
+    private static OrderedEntry orderedSwitchOrRouter(String id) {
+        // Ensure MasterHardwareCatalog has registered all rich SwitchLinkSpecs before lookup.
+        MasterHardwareCatalog.allSwitchLinkSpecs();
+        SwitchLinkCatalog.SwitchLinkSpec spec = SwitchLinkCatalog.lookup(id);
+        if (spec == null) {
+            return new OrderedEntry(id, 1, 0, 0, 0);
+        }
+        if (spec.isL3Router()) {
+            return new OrderedEntry(id, 2, spec.rackUnits(), spec.maxPortMbps(), spec.brand().ordinal());
+        }
+        return new OrderedEntry(id, 1, spec.maxPortMbps(), spec.brand().ordinal(), spec.totalPorts());
     }
 
     public static List<String> itemsForTab(CreativeTabId tab) {

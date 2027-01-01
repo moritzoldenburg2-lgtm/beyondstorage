@@ -1,11 +1,9 @@
 package de.mts.beyondstorage.neoforge.network.controlplane;
 
-import de.mts.beyondstorage.core.cabling.CablePalette;
 import de.mts.beyondstorage.core.controlplane.ControlPlaneDevice;
 import de.mts.beyondstorage.core.controlplane.DevicePortDescriptor;
 import de.mts.beyondstorage.core.controlplane.PhysicalPortLink;
 import de.mts.beyondstorage.core.controlplane.PortEndpoint;
-import de.mts.beyondstorage.core.controlplane.PortNegotiator;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
 import de.mts.beyondstorage.neoforge.client.ui.UiTokens;
 import de.mts.beyondstorage.neoforge.component.PatchToolSelectionComponent;
@@ -117,18 +115,20 @@ public record PatchToolActionPayload(
             NetworkControlPlaneManager manager = runtime.getControlPlaneManager();
             ItemStack toolStack = findHeldPatchTool(player);
             try {
-                dispatch(player, manager, toolStack, payload);
+                dispatch(player, runtime, manager, toolStack, payload);
             } catch (RuntimeException ex) {
                 BeyondStorageMod.LOGGER.warn("Patch-tool action {} failed: {}", payload.action, ex.getMessage());
                 player.sendOverlayMessage(
                         Component.literal("Patch error: " + safeMessage(ex)).withColor(UiTokens.STATUS_CRIMSON)
                 );
+                ControlPlaneDeltaPayload.sendToPlayer(player, manager, null);
             }
         });
     }
 
     private static void dispatch(
             ServerPlayer player,
+            BeyondStorageRuntimeManager runtime,
             NetworkControlPlaneManager manager,
             ItemStack toolStack,
             PatchToolActionPayload p
@@ -170,29 +170,12 @@ public record PatchToolActionPayload(
                     );
                     return;
                 }
-                ControlPlaneDevice srcDev = manager.getDevice(sel.pendingDeviceNodeId());
-                ControlPlaneDevice dstDev = manager.getDevice(p.targetDeviceNodeId);
-                boolean sameColumn = srcDev != null && dstDev != null
-                        && srcDev.rackColumnIndex() >= 0
-                        && srcDev.rackColumnIndex() == dstDev.rackColumnIndex();
-
-                String specId = p.cableSpecId;
-                long maxMbps = p.cableMaxMbps;
-                if (specId.isEmpty()) {
-                    specId = sameColumn ? PortNegotiator.CABLE_RACK_PATCH_COPPER : CablePalette.CAT_6A_10G.id();
-                }
-                if (maxMbps <= 0L) {
-                    maxMbps = sameColumn
-                            ? PortNegotiator.RACK_PATCH_COPPER_MAX_MBPS
-                            : CablePalette.CAT_6A_10G.capacityMbps();
-                }
-
-                PhysicalPortLink link = manager.patchPorts(
+                PhysicalPortLink link = manager.patchPortsValidated(
                         new PortEndpoint(sel.pendingDeviceNodeId(), sel.pendingPortIndex()),
                         new PortEndpoint(p.targetDeviceNodeId(), p.targetPortIndex()),
-                        specId,
-                        maxMbps,
-                        0L
+                        runtime.getWorldAccess(),
+                        runtime.getConductorAccess(),
+                        null
                 );
                 NetworkPatchToolItem.setSelection(toolStack, PatchToolSelectionComponent.EMPTY);
                 manager.rebuildNow();
@@ -259,6 +242,6 @@ public record PatchToolActionPayload(
         if (msg == null || msg.isBlank()) {
             return ex.getClass().getSimpleName();
         }
-        return msg.length() > 96 ? msg.substring(0, 96) : msg;
+        return msg.length() > 128 ? msg.substring(0, 128) : msg;
     }
 }

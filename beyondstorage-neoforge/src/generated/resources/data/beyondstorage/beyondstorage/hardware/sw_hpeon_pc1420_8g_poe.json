@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_hpeon_pc1420_8g_poe",
+  "stats": {
+    "bandwidth_per_tick": 32,
+    "fe_per_tick": 48,
+    "height_u": 1,
+    "idle_heat_hu": 24,
+    "load_heat_hu": 37,
+    "ports_provided": 8
+  }
+}

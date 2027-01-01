@@ -38,6 +38,16 @@ public final class TelemetryDesktopAppView {
             new EnterpriseDataTable.TableColumn("status", "STATUS", 2, 36, EnterpriseDataTable.Alignment.CENTER, true)
     );
 
+    private static final List<EnterpriseDataTable.TableColumn> NIC_COLUMNS = List.of(
+            new EnterpriseDataTable.TableColumn("device", "DEVICE", 3, 56, EnterpriseDataTable.Alignment.LEFT, true),
+            new EnterpriseDataTable.TableColumn("role", "ROLE", 2, 34, EnterpriseDataTable.Alignment.CENTER, true),
+            new EnterpriseDataTable.TableColumn("ports", "PORTS", 1, 30, EnterpriseDataTable.Alignment.CENTER, true),
+            new EnterpriseDataTable.TableColumn("media", "MEDIA", 4, 62, EnterpriseDataTable.Alignment.LEFT, true),
+            new EnterpriseDataTable.TableColumn("maxspd", "MAX SPD", 2, 38, EnterpriseDataTable.Alignment.RIGHT, true),
+            new EnterpriseDataTable.TableColumn("aggbw", "AGG BW", 2, 38, EnterpriseDataTable.Alignment.RIGHT, true),
+            new EnterpriseDataTable.TableColumn("state", "STATE", 2, 38, EnterpriseDataTable.Alignment.CENTER, true)
+    );
+
     public enum LinkStatus {
         UP("UP", BeyondDesktopTokens.STATUS_ONLINE),
         DEGRADED("DEG", BeyondDesktopTokens.STATUS_WARN),
@@ -86,6 +96,21 @@ public final class TelemetryDesktopAppView {
     ) {
     }
 
+    public record NicInventoryVm(
+            long deviceId,
+            String deviceName,
+            String roleLabel,
+            String portsUsedTotal,
+            String mediaSummary,
+            String maxSpeedLabel,
+            long maxSpeedMbps,
+            String aggregateBwLabel,
+            long aggregateBwMbps,
+            String statusLabel,
+            int statusColor
+    ) {
+    }
+
     public record SwitchPoeBudgetVm(
             long switchId,
             String switchName,
@@ -122,10 +147,25 @@ public final class TelemetryDesktopAppView {
             KpiSnapshotVm kpi,
             List<FabricLinkVm> links,
             List<SwitchPoeBudgetVm> switchPoeBudgets,
-            List<RackThermalVm> rackThermals
+            List<RackThermalVm> rackThermals,
+            List<NicInventoryVm> nicInventory
     ) {
+        public TelemetrySnapshotVm {
+            nicInventory = (nicInventory == null) ? Collections.emptyList() : nicInventory;
+        }
+
+        public TelemetrySnapshotVm(
+                KpiSnapshotVm kpi,
+                List<FabricLinkVm> links,
+                List<SwitchPoeBudgetVm> switchPoeBudgets,
+                List<RackThermalVm> rackThermals
+        ) {
+            this(kpi, links, switchPoeBudgets, rackThermals, Collections.emptyList());
+        }
+
         public static final TelemetrySnapshotVm EMPTY = new TelemetrySnapshotVm(
                 KpiSnapshotVm.ZERO,
+                Collections.emptyList(),
                 Collections.emptyList(),
                 Collections.emptyList(),
                 Collections.emptyList()
@@ -184,13 +224,20 @@ public final class TelemetryDesktopAppView {
         int accent = BeyondDesktopTokens.BORDER_ACTIVE;
     }
 
+    public static final int MODE_LINKS = 0;
+    public static final int MODE_NIC_INVENTORY = 1;
+
     private DesktopViewportLayout.Rect bounds = new DesktopViewportLayout.Rect(0, 0, 0, 0);
     private DesktopViewportLayout.Rect poePanelRect = new DesktopViewportLayout.Rect(0, 0, 0, 0);
     private DesktopViewportLayout.Rect thermalPanelRect = new DesktopViewportLayout.Rect(0, 0, 0, 0);
     private DesktopViewportLayout.Rect refreshBtnRect = new DesktopViewportLayout.Rect(0, 0, 0, 0);
+    private DesktopViewportLayout.Rect tabLinksRect = new DesktopViewportLayout.Rect(0, 0, 0, 0);
+    private DesktopViewportLayout.Rect tabNicRect = new DesktopViewportLayout.Rect(0, 0, 0, 0);
     private boolean visible = true;
+    private int activeTableMode = MODE_LINKS;
 
     private final EnterpriseDataTable linksTable = new EnterpriseDataTable();
+    private final EnterpriseDataTable nicTable = new EnterpriseDataTable();
     private final CachedKpi[] kpis = new CachedKpi[KPI_COUNT];
     private final List<CachedBarRow> poeRows = new ArrayList<>();
     private final List<CachedBarRow> thermalRows = new ArrayList<>();
@@ -198,6 +245,7 @@ public final class TelemetryDesktopAppView {
     private int poeScrollOffset;
     private int thermalScrollOffset;
     private String linkCountBadge = "0";
+    private String nicCountBadge = "0";
     private String poeCountBadge = "0";
     private String thermalCountBadge = "0";
     private boolean layoutDirty = true;
@@ -206,6 +254,7 @@ public final class TelemetryDesktopAppView {
     private @Nullable Listener listener;
 
     private static final String HDR_LINKS = "FABRIC LINKS";
+    private static final String HDR_NIC_INV = "NIC & PORT INVENTORY";
     private static final String HDR_POE = "SWITCH POE BUDGETS";
     private static final String HDR_THERMAL = "RACK THERMALS";
     private static final String BTN_REFRESH = "REFRESH";
@@ -230,7 +279,24 @@ public final class TelemetryDesktopAppView {
                 this.listener.onSelectLink(id);
             }
         });
+
+        this.nicTable.setColumns(NIC_COLUMNS);
+        this.nicTable.setRowHeight(15);
+        this.nicTable.setEmptyMessage("No network devices reported");
+        this.nicTable.setOnRowClick(id -> {
+            if (this.listener != null) {
+                this.listener.onSelectSwitch(id);
+            }
+        });
         applyKpiCache(KpiSnapshotVm.ZERO);
+    }
+
+    public int getActiveTableMode() {
+        return this.activeTableMode;
+    }
+
+    public void setActiveTableMode(int mode) {
+        this.activeTableMode = (mode == MODE_NIC_INVENTORY) ? MODE_NIC_INVENTORY : MODE_LINKS;
     }
 
     public void setListener(@Nullable Listener listener) {
@@ -260,9 +326,11 @@ public final class TelemetryDesktopAppView {
         TelemetrySnapshotVm safe = (snapshot != null) ? snapshot : TelemetrySnapshotVm.EMPTY;
         applyKpiCache(safe.kpi());
         rebuildLinksTable(safe.links());
+        rebuildNicTable(safe.nicInventory());
         rebuildPoeRows(safe.switchPoeBudgets());
         rebuildThermalRows(safe.rackThermals());
         this.linkCountBadge = Integer.toString(safe.links().size());
+        this.nicCountBadge = Integer.toString(safe.nicInventory().size());
         this.poeCountBadge = Integer.toString(safe.switchPoeBudgets().size());
         this.thermalCountBadge = Integer.toString(safe.rackThermals().size());
         this.textClipDirty = true;
@@ -331,8 +399,12 @@ public final class TelemetryDesktopAppView {
 
         g.fill(hx, hy, hx + hw, hy + SECTION_HEADER_H, BeyondDesktopTokens.SIDEBAR_BG);
         g.outline(hx, hy, hw, SECTION_HEADER_H, BeyondDesktopTokens.BORDER);
-        g.text(font, HDR_LINKS, hx + 5, hy + 4, BeyondDesktopTokens.TEXT_PRIMARY, false);
-        BeyondDesktopTokens.drawBadge(g, font, hx + 8 + font.width(HDR_LINKS), hy + 2, this.linkCountBadge, BeyondDesktopTokens.STATUS_L3);
+
+        boolean linksActive = (this.activeTableMode == MODE_LINKS);
+        drawModeTab(g, font, this.tabLinksRect, HDR_LINKS, this.linkCountBadge,
+                linksActive, BeyondDesktopTokens.STATUS_L3, mouseX, mouseY);
+        drawModeTab(g, font, this.tabNicRect, HDR_NIC_INV, this.nicCountBadge,
+                !linksActive, BeyondDesktopTokens.STATUS_HIGH_SPEED, mouseX, mouseY);
 
         if (!this.refreshBtnRect.isEmpty()) {
             boolean hovered = this.refreshBtnRect.contains(mouseX, mouseY);
@@ -348,7 +420,40 @@ public final class TelemetryDesktopAppView {
                     false);
         }
 
-        this.linksTable.render(g, font, mouseX, mouseY);
+        if (linksActive) {
+            this.linksTable.render(g, font, mouseX, mouseY);
+        } else {
+            this.nicTable.render(g, font, mouseX, mouseY);
+        }
+    }
+
+    private static void drawModeTab(
+            GuiGraphicsExtractor g,
+            Font font,
+            DesktopViewportLayout.Rect rect,
+            String label,
+            String badge,
+            boolean active,
+            int accent,
+            int mouseX,
+            int mouseY
+    ) {
+        if (rect.isEmpty()) {
+            return;
+        }
+        boolean hovered = rect.contains(mouseX, mouseY);
+        int bg = active ? BeyondDesktopTokens.withAlpha(accent, 0x33)
+                : (hovered ? BeyondDesktopTokens.ROW_HOVER_BG : BeyondDesktopTokens.ELEVATED_BG);
+        int border = active ? accent : (hovered ? BeyondDesktopTokens.BORDER_ACTIVE : BeyondDesktopTokens.BORDER);
+        g.fill(rect.x(), rect.y(), rect.right(), rect.bottom(), bg);
+        g.outline(rect.x(), rect.y(), rect.w(), rect.h(), border);
+        int tx = rect.x() + 4;
+        int ty = rect.y() + 2;
+        g.text(font, label, tx, ty, active ? BeyondDesktopTokens.TEXT_PRIMARY : BeyondDesktopTokens.TEXT_SECONDARY, false);
+        int bx = tx + font.width(label) + 4;
+        if (bx + font.width(badge) + 4 <= rect.right()) {
+            g.text(font, badge, bx, ty, accent, false);
+        }
     }
 
     private void renderBarPanel(
@@ -445,13 +550,22 @@ public final class TelemetryDesktopAppView {
         if (!this.visible || button != 0 || !this.bounds.contains(mx, my)) {
             return false;
         }
+        if (this.tabLinksRect.contains(mx, my)) {
+            this.activeTableMode = MODE_LINKS;
+            return true;
+        }
+        if (this.tabNicRect.contains(mx, my)) {
+            this.activeTableMode = MODE_NIC_INVENTORY;
+            return true;
+        }
         if (this.refreshBtnRect.contains(mx, my)) {
             if (this.listener != null) {
                 this.listener.onRefreshRequested();
             }
             return true;
         }
-        if (this.linksTable.mouseClicked(mx, my, button, shiftDown, doubleClick)) {
+        EnterpriseDataTable activeTable = (this.activeTableMode == MODE_LINKS) ? this.linksTable : this.nicTable;
+        if (activeTable.mouseClicked(mx, my, button, shiftDown, doubleClick)) {
             return true;
         }
         if (this.poePanelRect.contains(mx, my)) {
@@ -472,18 +586,23 @@ public final class TelemetryDesktopAppView {
     }
 
     public boolean mouseReleased(MouseButtonEvent event) {
-        return this.linksTable.mouseReleased();
+        boolean a = this.linksTable.mouseReleased();
+        boolean b = this.nicTable.mouseReleased();
+        return a || b;
     }
 
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        return this.linksTable.mouseDragged(event.y());
+        return (this.activeTableMode == MODE_LINKS)
+                ? this.linksTable.mouseDragged(event.y())
+                : this.nicTable.mouseDragged(event.y());
     }
 
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (!this.visible || scrollY == 0.0) {
             return false;
         }
-        if (this.linksTable.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+        EnterpriseDataTable activeTable = (this.activeTableMode == MODE_LINKS) ? this.linksTable : this.nicTable;
+        if (activeTable.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
             return true;
         }
         if (this.poePanelRect.contains(mouseX, mouseY)) {
@@ -527,6 +646,14 @@ public final class TelemetryDesktopAppView {
         int tableY = afterKpiY + SECTION_HEADER_H;
         int tableH = Math.max(18, linksTotalH - SECTION_HEADER_H);
         this.linksTable.setBounds(x, tableY, w, tableH);
+        this.nicTable.setBounds(x, tableY, w, tableH);
+
+        int tabY = afterKpiY + 2;
+        int tabH = 12;
+        int linksTabW = 86;
+        int nicTabW = 128;
+        this.tabLinksRect = new DesktopViewportLayout.Rect(x + 2, tabY, linksTabW, tabH);
+        this.tabNicRect = new DesktopViewportLayout.Rect(x + 2 + linksTabW + 3, tabY, nicTabW, tabH);
 
         int btnW = 48;
         this.refreshBtnRect = new DesktopViewportLayout.Rect(x + w - btnW - 2, afterKpiY + 2, btnW, 12);
@@ -618,6 +745,36 @@ public final class TelemetryDesktopAppView {
             rows.add(new EnterpriseDataTable.TableRow(link.linkId(), cells, sortKeys));
         }
         this.linksTable.setRows(rows);
+    }
+
+    private void rebuildNicTable(List<NicInventoryVm> inventory) {
+        if (inventory.isEmpty()) {
+            this.nicTable.setRows(Collections.emptyList());
+            return;
+        }
+        List<EnterpriseDataTable.TableRow> rows = new ArrayList<>(inventory.size());
+        for (NicInventoryVm nic : inventory) {
+            EnterpriseDataTable.TableCell[] cells = {
+                    EnterpriseDataTable.TableCell.text(nic.deviceName(), BeyondDesktopTokens.TEXT_PRIMARY),
+                    EnterpriseDataTable.TableCell.badge(nic.roleLabel(), BeyondDesktopTokens.STATUS_L3),
+                    EnterpriseDataTable.TableCell.text(nic.portsUsedTotal(), BeyondDesktopTokens.TEXT_PRIMARY),
+                    EnterpriseDataTable.TableCell.text(nic.mediaSummary(), BeyondDesktopTokens.TEXT_SECONDARY),
+                    EnterpriseDataTable.TableCell.text(nic.maxSpeedLabel(), BeyondDesktopTokens.STATUS_HIGH_SPEED),
+                    EnterpriseDataTable.TableCell.text(nic.aggregateBwLabel(), BeyondDesktopTokens.STATUS_ONLINE),
+                    EnterpriseDataTable.TableCell.badge(nic.statusLabel(), nic.statusColor())
+            };
+            long[] sortKeys = {
+                    0L,
+                    0L,
+                    0L,
+                    0L,
+                    nic.maxSpeedMbps(),
+                    nic.aggregateBwMbps(),
+                    "ONLINE".equals(nic.statusLabel()) ? 2L : ("NO LINK".equals(nic.statusLabel()) ? 1L : 0L)
+            };
+            rows.add(new EnterpriseDataTable.TableRow(nic.deviceId(), cells, sortKeys));
+        }
+        this.nicTable.setRows(rows);
     }
 
     private void rebuildPoeRows(List<SwitchPoeBudgetVm> budgets) {

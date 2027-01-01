@@ -1,0 +1,12 @@
+{
+  "category": "switch",
+  "item": "beyondstorage:sw_uniflux_lite_16_poe",
+  "stats": {
+    "bandwidth_per_tick": 64,
+    "fe_per_tick": 54,
+    "height_u": 1,
+    "idle_heat_hu": 24,
+    "load_heat_hu": 37,
+    "ports_provided": 16
+  }
+}

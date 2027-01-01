@@ -1,0 +1,7 @@
+{
+  "parent": "beyondstorage:item/template_switch_2u",
+  "textures": {
+    "body": "beyondstorage:item/switch/sw_ciscore_nex9364d_64p_400g_2u",
+    "particle": "beyondstorage:item/switch/sw_ciscore_nex9364d_64p_400g_2u"
+  }
+}

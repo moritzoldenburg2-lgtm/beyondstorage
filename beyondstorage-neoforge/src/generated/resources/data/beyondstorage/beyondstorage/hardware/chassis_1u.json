@@ -8,7 +8,7 @@
   "slots": {
     "front_slots": 1,
     "max_drive_bays": 60,
-    "max_expansion_slots": 1
+    "max_expansion_slots": 2
   },
   "stats": {
     "fe_per_tick": 10,
