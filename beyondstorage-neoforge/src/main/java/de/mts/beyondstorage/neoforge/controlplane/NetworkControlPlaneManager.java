@@ -1,7 +1,10 @@
 package de.mts.beyondstorage.neoforge.controlplane;
 
+import de.mts.beyondstorage.core.cabling.CableBundleNode;
 import de.mts.beyondstorage.core.cabling.CablePalette;
 import de.mts.beyondstorage.core.cabling.CableSpec;
+import de.mts.beyondstorage.core.cabling.StrandDomain;
+import de.mts.beyondstorage.core.cabling.TrayStrand;
 import de.mts.beyondstorage.core.controlplane.ApHardwareTier;
 import de.mts.beyondstorage.core.controlplane.AutoPatchPlanner;
 import de.mts.beyondstorage.core.controlplane.CompiledControlPlaneSnapshot;
@@ -26,12 +29,14 @@ import de.mts.beyondstorage.neoforge.controlplane.ControlPlaneSavedRecord.Router
 import de.mts.beyondstorage.neoforge.controlplane.ControlPlaneSavedRecord.SwitchPortConfigEntry;
 import de.mts.beyondstorage.neoforge.runtime.NodePos;
 import de.mts.beyondstorage.neoforge.runtime.TopologyGraphAccess;
+import net.minecraft.core.Direction;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -69,6 +74,123 @@ public final class NetworkControlPlaneManager {
             double distanceBlocks,
             boolean interDimensional
     ) {
+    }
+
+    /**
+     * Aggregated summary of physical Layer 1 data cable trunks connecting two distinct rack enclosures.
+     */
+    public record PhysicalRackTrunkSummary(
+            int rackColumnA,
+            long rackIdA,
+            int rackColumnB,
+            long rackIdB,
+            String primaryCableSpecId,
+            long maxMbps,
+            int totalStrands,
+            int usedStrands,
+            boolean hasOptical,
+            boolean hasCopper
+    ) {
+        public PhysicalRackTrunkSummary {
+            primaryCableSpecId = (primaryCableSpecId == null) ? "" : primaryCableSpecId;
+            maxMbps = Math.max(0L, maxMbps);
+            totalStrands = Math.max(0, totalStrands);
+            usedStrands = Math.max(0, usedStrands);
+        }
+    }
+
+    private record RackEnclosureKey(int rackColumnIndex, long rackId) implements Comparable<RackEnclosureKey> {
+        @Override
+        public int compareTo(RackEnclosureKey other) {
+            int colCmp = Integer.compare(this.rackColumnIndex, other.rackColumnIndex);
+            if (colCmp != 0) {
+                return colCmp;
+            }
+            return Long.compare(this.rackId, other.rackId);
+        }
+    }
+
+    private record RackPairKey(RackEnclosureKey a, RackEnclosureKey b) {
+        static RackPairKey canonical(RackEnclosureKey first, RackEnclosureKey second) {
+            return (first.compareTo(second) <= 0)
+                    ? new RackPairKey(first, second)
+                    : new RackPairKey(second, first);
+        }
+    }
+
+    private static final class RackEnclosureInfo {
+        final RackEnclosureKey key;
+        long displayRackId;
+        @Nullable NodePos representativePos;
+
+        RackEnclosureInfo(RackEnclosureKey key, long displayRackId, @Nullable NodePos representativePos) {
+            this.key = key;
+            this.displayRackId = displayRackId;
+            this.representativePos = representativePos;
+        }
+    }
+
+    private static final class TrunkAccum {
+        final RackEnclosureInfo a;
+        final RackEnclosureInfo b;
+        String primaryCableSpecId = "";
+        long maxMbps;
+        int usedStrands;
+        int freeStrands;
+        boolean hasOptical;
+        boolean hasCopper;
+
+        TrunkAccum(RackEnclosureInfo a, RackEnclosureInfo b) {
+            this.a = a;
+            this.b = b;
+        }
+
+        void recordStrand(@Nullable String cableSpecId, long pathMbps, boolean used) {
+            String safeSpec = (cableSpecId == null) ? "" : cableSpecId;
+            CableSpec spec = safeSpec.isEmpty() ? null : CablePalette.byId(safeSpec);
+            long specMbps = (spec != null && spec.capacityMbps() > 0L)
+                    ? spec.capacityMbps()
+                    : Math.max(0L, pathMbps);
+            if (spec != null) {
+                if (spec.domain() == StrandDomain.DATA_COPPER) {
+                    this.hasCopper = true;
+                } else if (spec.domain().isData()) {
+                    this.hasOptical = true;
+                }
+            } else if (!safeSpec.isEmpty()) {
+                if (PortNegotiator.isCopperCable(safeSpec)) {
+                    this.hasCopper = true;
+                } else {
+                    this.hasOptical = true;
+                }
+            }
+            if (specMbps > this.maxMbps
+                    || (this.primaryCableSpecId.isEmpty() && !safeSpec.isEmpty())) {
+                this.maxMbps = specMbps;
+                this.primaryCableSpecId = safeSpec;
+            }
+            if (used) {
+                this.usedStrands++;
+            } else {
+                this.freeStrands++;
+            }
+        }
+
+        PhysicalRackTrunkSummary toSummary() {
+            int total = this.usedStrands + this.freeStrands;
+            return new PhysicalRackTrunkSummary(
+                    this.a.key.rackColumnIndex(),
+                    this.a.displayRackId,
+                    this.b.key.rackColumnIndex(),
+                    this.b.displayRackId,
+                    this.primaryCableSpecId,
+                    this.maxMbps,
+                    total,
+                    this.usedStrands,
+                    this.hasOptical,
+                    this.hasCopper
+            );
+        }
     }
 
     private static final Comparator<ScannedSsid> SCANNED_SSID_ORDER =
@@ -695,6 +817,192 @@ public final class NetworkControlPlaneManager {
 
     public synchronized List<PhysicalPortLink> getLinks() {
         return List.copyOf(this.links.values());
+    }
+
+    /**
+     * Summarizes all physical Layer 1 data cable trunks connecting distinct rack enclosures.
+     * Tallies intact cross-rack patched links first, then probes up to {@code 8} additional free
+     * physical paths per rack pair within Manhattan distance {@code <= 48} blocks (for up to
+     * {@code 48} rack enclosures). Unpatched transitive daisy-chain paths passing through an
+     * intermediate rack are suppressed to keep multi-rack topology views clean and legible.
+     */
+    public synchronized List<PhysicalRackTrunkSummary> summarizePhysicalRackTrunks(
+            @Nullable TopologyGraphAccess topo,
+            @Nullable CableConductorGraphAccess conductors
+    ) {
+        Map<RackEnclosureKey, RackEnclosureInfo> enclosureMap = new LinkedHashMap<>();
+        Map<Long, RackEnclosureKey> devToRack = new HashMap<>(this.devices.size() * 2 + 1);
+        Map<NodePos, RackEnclosureKey> allRackColumnPositions = new HashMap<>();
+
+        for (ControlPlaneDevice d : this.devices.values()) {
+            int col = d.rackColumnIndex();
+            long rackId = d.rackId();
+            if (col < 0 && rackId <= 0L) {
+                continue;
+            }
+            RackEnclosureKey key = (col >= 0) ? new RackEnclosureKey(col, 0L) : new RackEnclosureKey(-1, rackId);
+            NodePos pos = this.devicePositions.get(d.deviceNodeId());
+            RackEnclosureInfo info = enclosureMap.get(key);
+            if (info == null) {
+                info = new RackEnclosureInfo(key, Math.max(0L, rackId), pos);
+                enclosureMap.put(key, info);
+            } else {
+                if (rackId > 0L && (info.displayRackId <= 0L || rackId < info.displayRackId)) {
+                    info.displayRackId = rackId;
+                }
+                if (info.representativePos == null && pos != null) {
+                    info.representativePos = pos;
+                }
+            }
+            devToRack.put(d.deviceNodeId(), key);
+            if (pos != null) {
+                if (topo != null) {
+                    for (NodePos segPos : L1PhysicalPathTracer.collectRackColumnSegments(pos, topo)) {
+                        allRackColumnPositions.putIfAbsent(segPos, key);
+                    }
+                } else {
+                    allRackColumnPositions.putIfAbsent(pos, key);
+                }
+            }
+        }
+
+        if (enclosureMap.size() < 2) {
+            return List.of();
+        }
+
+        Map<RackPairKey, TrunkAccum> accumByPair = new LinkedHashMap<>();
+        for (PhysicalPortLink link : this.links.values()) {
+            if (!link.physicalMediaIntact()) {
+                continue;
+            }
+            RackEnclosureKey rA = devToRack.get(link.endpointA().deviceNodeId());
+            RackEnclosureKey rB = devToRack.get(link.endpointB().deviceNodeId());
+            if (rA == null || rB == null || rA.equals(rB)) {
+                continue;
+            }
+            RackPairKey pairKey = RackPairKey.canonical(rA, rB);
+            RackEnclosureInfo infoA = enclosureMap.get(pairKey.a());
+            RackEnclosureInfo infoB = enclosureMap.get(pairKey.b());
+            if (infoA == null || infoB == null) {
+                continue;
+            }
+            TrunkAccum acc = accumByPair.computeIfAbsent(pairKey, k -> new TrunkAccum(infoA, infoB));
+            acc.recordStrand(link.cableSpecId(), link.negotiatedMbps(), true);
+        }
+
+        if (topo != null && conductors != null && enclosureMap.size() <= 48) {
+            List<RackEnclosureInfo> enclosures = new ArrayList<>(enclosureMap.values());
+            enclosures.sort(Comparator.comparing(e -> e.key));
+            Set<L1PhysicalPathTracer.ConductorSegment> baseReserved = collectReservedSegmentsLocked();
+
+            for (int i = 0; i < enclosures.size(); i++) {
+                RackEnclosureInfo encA = enclosures.get(i);
+                NodePos posA = encA.representativePos;
+                if (posA == null) {
+                    continue;
+                }
+                for (int j = i + 1; j < enclosures.size(); j++) {
+                    RackEnclosureInfo encB = enclosures.get(j);
+                    NodePos posB = encB.representativePos;
+                    if (posB == null || !posA.dimension().equals(posB.dimension())) {
+                        continue;
+                    }
+                    int manhattan = Math.abs(posA.x() - posB.x())
+                            + Math.abs(posA.y() - posB.y())
+                            + Math.abs(posA.z() - posB.z());
+                    if (manhattan > 48) {
+                        continue;
+                    }
+                    RackPairKey pairKey = RackPairKey.canonical(encA.key, encB.key);
+                    boolean alreadyPatched = accumByPair.containsKey(pairKey);
+                    Set<L1PhysicalPathTracer.ConductorSegment> pairReserved = new HashSet<>(baseReserved);
+                    for (int probe = 0; probe < 8; probe++) {
+                        L1PhysicalPathTracer.PathResult path = L1PhysicalPathTracer.traceAvailableDataPath(
+                                posA, posB, false, null, pairReserved, topo, conductors, null
+                        );
+                        if (!path.connected() || path.segments().isEmpty()) {
+                            break;
+                        }
+                        if (!alreadyPatched
+                                && passesThroughIntermediateRack(path, encA.key, encB.key, allRackColumnPositions, conductors)) {
+                            break;
+                        }
+                        pairReserved.addAll(path.segments());
+                        RackEnclosureInfo infoA = enclosureMap.get(pairKey.a());
+                        RackEnclosureInfo infoB = enclosureMap.get(pairKey.b());
+                        TrunkAccum acc = accumByPair.computeIfAbsent(pairKey, k -> new TrunkAccum(infoA, infoB));
+                        acc.recordStrand(path.cableSpecId(), path.maxMbps(), false);
+                    }
+                }
+            }
+        }
+
+        if (accumByPair.isEmpty()) {
+            return List.of();
+        }
+        List<PhysicalRackTrunkSummary> summaries = new ArrayList<>(accumByPair.size());
+        for (TrunkAccum acc : accumByPair.values()) {
+            if (acc.usedStrands + acc.freeStrands > 0) {
+                summaries.add(acc.toSummary());
+            }
+        }
+        summaries.sort(Comparator.comparingInt(PhysicalRackTrunkSummary::rackColumnA)
+                .thenComparingLong(PhysicalRackTrunkSummary::rackIdA)
+                .thenComparingInt(PhysicalRackTrunkSummary::rackColumnB)
+                .thenComparingLong(PhysicalRackTrunkSummary::rackIdB));
+        return summaries;
+    }
+
+    private static boolean passesThroughIntermediateRack(
+            L1PhysicalPathTracer.PathResult path,
+            RackEnclosureKey keyA,
+            RackEnclosureKey keyB,
+            Map<NodePos, RackEnclosureKey> allRackColumnPositions,
+            CableConductorGraphAccess conductors
+    ) {
+        for (NodePos hop : path.hops()) {
+            RackEnclosureKey hopRack = allRackColumnPositions.get(hop);
+            if (hopRack != null && !hopRack.equals(keyA) && !hopRack.equals(keyB)) {
+                return true;
+            }
+        }
+        Direction[] dirs = Direction.values();
+        for (L1PhysicalPathTracer.ConductorSegment seg : path.segments()) {
+            if (seg.slot() == L1PhysicalPathTracer.SLOT_STANDALONE
+                    || seg.slot() == L1PhysicalPathTracer.SLOT_NETWORK_CABLE) {
+                for (Direction d : dirs) {
+                    RackEnclosureKey adjRack = allRackColumnPositions.get(seg.pos().relative(d));
+                    if (adjRack != null && !adjRack.equals(keyA) && !adjRack.equals(keyB)) {
+                        return true;
+                    }
+                }
+                if (seg.spanDir() >= 0 && seg.spanDir() < dirs.length) {
+                    NodePos farEnd = seg.pos().relative(dirs[seg.spanDir()]);
+                    for (Direction d : dirs) {
+                        RackEnclosureKey adjRack = allRackColumnPositions.get(farEnd.relative(d));
+                        if (adjRack != null && !adjRack.equals(keyA) && !adjRack.equals(keyB)) {
+                            return true;
+                        }
+                    }
+                }
+            } else if (seg.slot() >= 0) {
+                CableBundleNode bundle = conductors.getTrayBundleAt(seg.pos());
+                if (bundle != null) {
+                    TrayStrand strand = bundle.getStrand(seg.slot());
+                    if (strand != null) {
+                        for (Direction d : dirs) {
+                            if (strand.isExternalExit(d.get3DDataValue())) {
+                                RackEnclosureKey exitRack = allRackColumnPositions.get(seg.pos().relative(d));
+                                if (exitRack != null && !exitRack.equals(keyA) && !exitRack.equals(keyB)) {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     // -------------------------------------------------------------------------

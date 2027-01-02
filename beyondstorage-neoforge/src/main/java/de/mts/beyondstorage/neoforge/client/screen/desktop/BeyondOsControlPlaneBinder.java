@@ -249,14 +249,7 @@ public final class BeyondOsControlPlaneBinder {
             }
 
             DeviceRole role = d.role();
-            String rackGroupLabel;
-            if (d.rackColumnIndex() >= 0) {
-                rackGroupLabel = "RACK COL " + (d.rackColumnIndex() + 1);
-            } else if (d.rackId() > 0L) {
-                rackGroupLabel = "RACK #" + d.rackId();
-            } else {
-                rackGroupLabel = "PERIPHERALS";
-            }
+            String rackGroupLabel = formatRackGroupLabel(d.rackColumnIndex(), d.rackId());
             String trafficSummary = formatSpeedShort(totalLinkMbps);
             String devTip = d.hostname() + " [" + role.name() + "] " + d.modelId()
                     + (ipStr.equals("--") ? "" : (" | " + ipStr + "/" + prefixLen));
@@ -284,7 +277,8 @@ public final class BeyondOsControlPlaneBinder {
                     portViews,
                     d.rackColumnIndex(),
                     d.rackId(),
-                    rackGroupLabel
+                    rackGroupLabel,
+                    d.displayBaseU()
             ));
         }
 
@@ -336,7 +330,71 @@ public final class BeyondOsControlPlaneBinder {
             ));
         }
 
-        return new NetworkDesktopAppView.NetworkSnapshot(devices, links, fdb);
+        List<NetworkDesktopAppView.RackTrunkView> rackTrunks = new ArrayList<>(delta.rackTrunks().size());
+        for (ControlPlaneDeltaPayload.RackTrunkEntry t : delta.rackTrunks()) {
+            String labelA = formatRackGroupLabel(t.rackColumnA(), t.rackIdA());
+            String labelB = formatRackGroupLabel(t.rackColumnB(), t.rackIdB());
+            String cableBadge = formatCableTrunkBadge(t.primaryCableSpecId(), t.maxMbps(), t.hasOptical(), t.hasCopper());
+            String mediaText = (t.hasOptical() && t.hasCopper())
+                    ? "Optical + Copper"
+                    : (t.hasOptical() ? "Optical Fiber/DAC" : (t.hasCopper() ? "Copper RJ45" : "Data"));
+            String tip = labelA + " <-> " + labelB
+                    + "\n" + cableBadge + " (" + mediaText + ")"
+                    + "\nStrands: " + t.usedStrands() + "/" + t.totalStrands() + " patched";
+            rackTrunks.add(new NetworkDesktopAppView.RackTrunkView(
+                    labelA,
+                    labelB,
+                    cableBadge,
+                    t.maxMbps(),
+                    t.usedStrands(),
+                    t.totalStrands(),
+                    t.hasOptical(),
+                    t.hasCopper(),
+                    tip
+            ));
+        }
+
+        return new NetworkDesktopAppView.NetworkSnapshot(devices, links, fdb, rackTrunks);
+    }
+
+    public static String formatRackGroupLabel(int rackColumnIndex, long rackId) {
+        if (rackColumnIndex >= 0) {
+            return "RACK " + (rackColumnIndex < 9 ? "0" : "") + (rackColumnIndex + 1);
+        }
+        if (rackId > 0L) {
+            return "RACK #" + rackId;
+        }
+        return "PERIPHERALS";
+    }
+
+    public static String formatCableTrunkBadge(
+            @Nullable String cableSpecId,
+            long maxMbps,
+            boolean hasOptical,
+            boolean hasCopper
+    ) {
+        String id = (cableSpecId == null) ? "" : cableSpecId.trim().toLowerCase(Locale.ROOT);
+        return switch (id) {
+            case "fiber_om4_100g" -> "OM4 100G";
+            case "fiber_os2_100g" -> "OS2 100G";
+            case "mpo_400g", "mpo_trunk_400g" -> "MPO 400G";
+            case "osfp_800g", "mpo_800g" -> "MPO 800G";
+            case "dac_100g" -> "DAC 100G";
+            case "dac_25g" -> "DAC 25G";
+            case "cat_6a_10g", "network_cable" -> "CAT6A 10G";
+            case "cat_7_25g" -> "CAT7 25G";
+            case "cat_7_10g" -> "CAT7 10G";
+            default -> {
+                String spd = formatSpeedShort(maxMbps);
+                if (hasOptical) {
+                    yield "FIBER " + spd;
+                }
+                if (hasCopper) {
+                    yield "CAT6A " + spd;
+                }
+                yield spd.equals("--") ? "TRUNK" : spd;
+            }
+        };
     }
 
     // -------------------------------------------------------------------------

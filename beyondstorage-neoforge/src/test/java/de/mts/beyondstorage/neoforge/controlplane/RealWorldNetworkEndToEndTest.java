@@ -1059,6 +1059,214 @@ class RealWorldNetworkEndToEndTest {
         assertEquals(25_000L, intro1u.ports().get(0).maxMbps());
     }
 
+    @Test
+    void stackedRackColumnTopOfRackSwitchConnectsViaFloorOm4Tray() {
+        NodePos a0 = NodePos.of(DIM, 0, 64, 0);
+        NodePos a1 = NodePos.of(DIM, 0, 65, 0);
+        NodePos a2 = NodePos.of(DIM, 0, 66, 0);
+        NodePos b0 = NodePos.of(DIM, 2, 64, 0);
+        NodePos b1 = NodePos.of(DIM, 2, 65, 0);
+        NodePos floorTray = NodePos.of(DIM, 1, 64, 0);
+
+        FakeTopologyGraph topo = new FakeTopologyGraph(Set.of(a0, a1, a2, b0, b1));
+
+        CableBundleNode trayBundle = new CableBundleNode();
+        trayBundle.placeStrand(0, CablePalette.FIBER_OM4_100G);
+        trayBundle.getStrand(0).setLink(TrayStrand.DIR_WEST, TrayStrand.EXTERNAL_EXIT);
+        trayBundle.getStrand(0).setLink(TrayStrand.DIR_EAST, TrayStrand.EXTERNAL_EXIT);
+        FakeConductorGraph conductors = new FakeConductorGraph();
+        conductors.putTray(floorTray, trayBundle);
+
+        Set<NodePos> colASegments = L1PhysicalPathTracer.collectRackColumnSegments(a2, topo);
+        assertEquals(Set.of(a0, a1, a2), colASegments);
+        assertEquals(List.of(a0, a1, a2), new ArrayList<>(colASegments));
+
+        // Same-column Top-Switch (y+2) <-> Server (y+0) resolves as same rack location.
+        L1PhysicalPathTracer.PathResult intraRack = L1PhysicalPathTracer.traceAvailableDataPath(
+                a2, a0, false, PortMediaKind.SFP_OPTICAL_OR_DAC, Set.of(), topo, conductors, null
+        );
+        assertTrue(intraRack.connected());
+        assertEquals(L1PhysicalPathTracer.CABLE_RACK_PATCH_OPTICAL, intraRack.cableSpecId());
+        assertEquals(0L, intraRack.physicalPathHash());
+
+        // Cross-rack Top-Switch A (y+2) <-> Top-Switch B (y+1) via floor OM4 tray at y+0.
+        L1PhysicalPathTracer.PathResult crossRack = L1PhysicalPathTracer.traceAvailableDataPath(
+                a2, b1, false, PortMediaKind.SFP_OPTICAL_OR_DAC, Set.of(), topo, conductors, null
+        );
+        assertTrue(crossRack.connected(), "ToR switch at y+2 must reach peer ToR at y+1 via floor OM4 tray");
+        assertEquals(CablePalette.FIBER_OM4_100G.id(), crossRack.cableSpecId());
+        assertNotEquals(0L, crossRack.physicalPathHash());
+
+        NetworkControlPlaneManager manager = new NetworkControlPlaneManager();
+        long serverAId = 801L;
+        long topSwAId = 802L;
+        long topSwBId = 803L;
+
+        ControlPlaneDevice serverA = new ControlPlaneDevice(
+                serverAId, DeviceRole.SERVER, "SRV-ColA-Bottom", "chassis_1u",
+                0, 10L, 4, true, 0L, 0L, 25_000L, 0L,
+                List.of(port(serverAId, 0, "SFP0", false, PortMediaKind.SFP_OPTICAL_OR_DAC, 10_000L, false)),
+                0, 0, 0
+        );
+        ControlPlaneDevice topSwA = new ControlPlaneDevice(
+                topSwAId, DeviceRole.SWITCH, "ToR-ColA-Top", "sw_arubix_cx6100_24g_4sfpp",
+                0, 12L, 14, true, 0L, 0L, 400_000L, 0L,
+                List.of(
+                        port(topSwAId, 0, "SFP-D1", false, PortMediaKind.SFP_OPTICAL_OR_DAC, 10_000L, false),
+                        port(topSwAId, 1, "SFP-U1", true, PortMediaKind.SFP_OPTICAL_OR_DAC, 10_000L, false)
+                ),
+                0, 0, 0
+        );
+        ControlPlaneDevice topSwB = new ControlPlaneDevice(
+                topSwBId, DeviceRole.SWITCH, "ToR-ColB-Top", "sw_arubix_cx6100_24g_4sfpp",
+                1, 21L, 14, true, 0L, 0L, 400_000L, 0L,
+                List.of(port(topSwBId, 0, "SFP-U1", true, PortMediaKind.SFP_OPTICAL_OR_DAC, 10_000L, false)),
+                0, 0, 0
+        );
+        manager.registerDevice(serverA, a0);
+        manager.registerDevice(topSwA, a2);
+        manager.registerDevice(topSwB, b1);
+
+        PhysicalPortLink srvLink = manager.patchPortsValidated(
+                new PortEndpoint(topSwAId, 0), new PortEndpoint(serverAId, 0), topo, conductors, null
+        );
+        assertEquals(L1PhysicalPathTracer.CABLE_RACK_PATCH_OPTICAL, srvLink.cableSpecId());
+        assertEquals(0L, srvLink.physicalPathHash());
+
+        PhysicalPortLink uplLink = manager.patchPortsValidated(
+                new PortEndpoint(topSwAId, 1), new PortEndpoint(topSwBId, 0), topo, conductors, null
+        );
+        assertEquals(CablePalette.FIBER_OM4_100G.id(), uplLink.cableSpecId());
+        assertEquals(10_000L, uplLink.negotiatedMbps());
+
+        CompiledControlPlaneSnapshot snap = manager.rebuildNow();
+        assertEquals(PortOperationalStatus.UP, snap.getPortStatus(topSwAId, 0));
+        assertEquals(PortOperationalStatus.UP, snap.getPortStatus(serverAId, 0));
+        assertEquals(PortOperationalStatus.UP, snap.getPortStatus(topSwAId, 1));
+        assertEquals(PortOperationalStatus.UP, snap.getPortStatus(topSwBId, 0));
+    }
+
+    @Test
+    void multiRackDaisyChainedStandaloneOm4AllowsSequentialLinksAndBlocksReuse() {
+        NodePos r0 = NodePos.of(DIM, 0, 64, 0);
+        NodePos r1 = NodePos.of(DIM, 1, 64, 0);
+        NodePos r2 = NodePos.of(DIM, 2, 64, 0);
+        NodePos r3 = NodePos.of(DIM, 3, 64, 0);
+
+        FakeTopologyGraph topo = new FakeTopologyGraph(Set.of(r0, r1, r2, r3));
+        FakeConductorGraph conductors = new FakeConductorGraph();
+        short om4 = CablePalette.FIBER_OM4_100G.paletteId();
+        for (int x = 0; x <= 3; x++) {
+            conductors.putStandalone(NodePos.of(DIM, x, 64, 1), om4);
+        }
+
+        NetworkControlPlaneManager manager = new NetworkControlPlaneManager();
+        NodePos[] rackPositions = {r0, r1, r2, r3};
+        long[] swIds = {901L, 902L, 903L, 904L};
+        for (int i = 0; i < 4; i++) {
+            long id = swIds[i];
+            ControlPlaneDevice sw = new ControlPlaneDevice(
+                    id, DeviceRole.SWITCH, "SW-Daisy-" + i, "sw_arubix_cx6100_24g_4sfpp",
+                    i, i + 1L, 0, true, 0L, 0L, 400_000L, 0L,
+                    List.of(
+                            port(id, 0, "SFP-U1", true, PortMediaKind.SFP_OPTICAL_OR_DAC, 10_000L, false),
+                            port(id, 1, "SFP-U2", true, PortMediaKind.SFP_OPTICAL_OR_DAC, 10_000L, false),
+                            port(id, 2, "SFP-U3", true, PortMediaKind.SFP_OPTICAL_OR_DAC, 10_000L, false)
+                    ),
+                    0, 0, 0
+            );
+            manager.registerDevice(sw, rackPositions[i]);
+        }
+
+        PhysicalPortLink link01 = manager.patchPortsValidated(
+                new PortEndpoint(swIds[0], 0), new PortEndpoint(swIds[1], 0), topo, conductors, null
+        );
+        PhysicalPortLink link12 = manager.patchPortsValidated(
+                new PortEndpoint(swIds[1], 1), new PortEndpoint(swIds[2], 0), topo, conductors, null
+        );
+        PhysicalPortLink link23 = manager.patchPortsValidated(
+                new PortEndpoint(swIds[2], 1), new PortEndpoint(swIds[3], 0), topo, conductors, null
+        );
+        assertTrue(link01.physicalMediaIntact());
+        assertTrue(link12.physicalMediaIntact());
+        assertTrue(link23.physicalMediaIntact());
+        assertEquals(CablePalette.FIBER_OM4_100G.id(), link01.cableSpecId());
+        assertEquals(CablePalette.FIBER_OM4_100G.id(), link12.cableSpecId());
+        assertEquals(CablePalette.FIBER_OM4_100G.id(), link23.cableSpecId());
+
+        CompiledControlPlaneSnapshot snap = manager.rebuildNow();
+        assertEquals(PortOperationalStatus.UP, snap.getPortStatus(swIds[0], 0));
+        assertEquals(PortOperationalStatus.UP, snap.getPortStatus(swIds[1], 0));
+        assertEquals(PortOperationalStatus.UP, snap.getPortStatus(swIds[1], 1));
+        assertEquals(PortOperationalStatus.UP, snap.getPortStatus(swIds[2], 0));
+        assertEquals(PortOperationalStatus.UP, snap.getPortStatus(swIds[2], 1));
+        assertEquals(PortOperationalStatus.UP, snap.getPortStatus(swIds[3], 0));
+
+        // 2nd link over the already-reserved Rack 0 <-> Rack 1 span must be rejected.
+        IllegalStateException reused = assertThrows(IllegalStateException.class, () -> manager.patchPortsValidated(
+                new PortEndpoint(swIds[0], 2), new PortEndpoint(swIds[1], 2), topo, conductors, null
+        ));
+        assertTrue(reused.getMessage().contains("already in use"), reused.getMessage());
+    }
+
+    @Test
+    void apOnTopOfStackedRackPrefersRealCat6aPoeDropOverDirectAdjacency() {
+        NodePos rackBottom = NodePos.of(DIM, 0, 64, 0);
+        NodePos rackTop = NodePos.of(DIM, 0, 65, 0);
+        NodePos apPos = NodePos.of(DIM, 0, 66, 0);
+        NodePos dropTrayBottom = NodePos.of(DIM, 1, 65, 0);
+        NodePos dropTrayTop = NodePos.of(DIM, 1, 66, 0);
+
+        // Only rackBottom and rackTop are server_rack blocks; apPos is a non-rack network node directly atop rackTop.
+        TopologyGraphAccess topo = new TopologyGraphAccess() {
+            private final Set<NodePos> racks = Set.of(rackBottom, rackTop);
+            private final Set<NodePos> nodes = Set.of(rackBottom, rackTop, apPos);
+
+            @Override
+            public boolean isNetworkNode(NodePos pos) {
+                return this.nodes.contains(pos);
+            }
+
+            @Override
+            public boolean isServerRack(NodePos pos) {
+                return this.racks.contains(pos);
+            }
+
+            @Override
+            public @Nullable Direction getRackFacing(NodePos pos) {
+                return this.racks.contains(pos) ? Direction.NORTH : null;
+            }
+
+            @Override
+            public boolean rackHasCoolingTower(NodePos pos) {
+                return false;
+            }
+        };
+
+        CableBundleNode trayLower = new CableBundleNode();
+        trayLower.placeStrand(0, CablePalette.CAT_6A_10G);
+        trayLower.getStrand(0).setLink(TrayStrand.DIR_WEST, TrayStrand.EXTERNAL_EXIT);
+        trayLower.getStrand(0).setLink(TrayStrand.DIR_UP, (byte) 0);
+
+        CableBundleNode trayUpper = new CableBundleNode();
+        trayUpper.placeStrand(0, CablePalette.CAT_6A_10G);
+        trayUpper.getStrand(0).setLink(TrayStrand.DIR_DOWN, (byte) 0);
+        trayUpper.getStrand(0).setLink(TrayStrand.DIR_WEST, TrayStrand.EXTERNAL_EXIT);
+
+        FakeConductorGraph conductors = new FakeConductorGraph();
+        conductors.putTray(dropTrayBottom, trayLower);
+        conductors.putTray(dropTrayTop, trayUpper);
+
+        L1PhysicalPathTracer.PathResult result = L1PhysicalPathTracer.traceAvailableDataPath(
+                rackTop, apPos, false, PortMediaKind.RJ45_COPPER, Set.of(), topo, conductors, null
+        );
+        assertTrue(result.connected(), "AP atop stacked rack must connect via parallel cat_6a_10g drop");
+        assertEquals(CablePalette.CAT_6A_10G.id(), result.cableSpecId(),
+                "Real cat_6a_10g drop must take precedence over direct adjacency network_cable");
+        assertEquals(CablePalette.CAT_6A_10G.capacityMbps(), result.maxMbps());
+        assertNotEquals(0L, result.physicalPathHash());
+    }
+
     private static FakeConductorGraph buildSingleTrayPath(CableSpec palette) {
         CableBundleNode tray1 = new CableBundleNode();
         tray1.placeStrand(0, palette);

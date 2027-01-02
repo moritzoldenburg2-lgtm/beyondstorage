@@ -519,11 +519,12 @@ public record ControlPlaneActionPayload(
             try {
                 dispatch(player, runtime, manager, payload);
             } catch (RuntimeException ex) {
+                String msg = safeMessage(ex);
                 BeyondStorageMod.LOGGER.warn("Control-plane action {} failed: {}", payload.action, ex.getMessage());
                 player.sendOverlayMessage(
-                        Component.literal("Control plane error: " + safeMessage(ex)).withColor(UiTokens.STATUS_CRIMSON)
+                        Component.literal("Control plane error: " + msg).withColor(UiTokens.STATUS_CRIMSON)
                 );
-                ControlPlaneDeltaPayload.sendToPlayer(player, manager, null);
+                ControlPlaneDeltaPayload.sendToPlayerWithNotice(player, manager, msg, true);
             }
         });
     }
@@ -539,14 +540,20 @@ public record ControlPlaneActionPayload(
                 ControlPlaneDeltaPayload.sendToPlayer(player, manager, null);
             }
             case PATCH_PORTS -> {
-                manager.patchPortsValidated(
+                var link = manager.patchPortsValidated(
                         new PortEndpoint(p.idA, p.intA),
                         new PortEndpoint(p.idB, p.intB),
                         runtime.getWorldAccess(),
                         runtime.getConductorAccess(),
                         null
                 );
-                rebuildAndPush(player, manager);
+                manager.rebuildNow();
+                String speed = (link.negotiatedMbps() >= 1000L)
+                        ? ((link.negotiatedMbps() / 1000L) + "G")
+                        : (link.negotiatedMbps() + "M");
+                ControlPlaneDeltaPayload.sendToPlayerWithNotice(
+                        player, manager, "Patched " + speed + " link #" + link.linkId(), false
+                );
             }
             case UNPATCH_LINK -> {
                 manager.unpatchLink(p.idA);
@@ -557,8 +564,12 @@ public record ControlPlaneActionPayload(
                 rebuildAndPush(player, manager);
             }
             case AUTO_PATCH_RACK_COLUMN -> {
-                manager.autoPatchRackColumn(p.intA);
-                rebuildAndPush(player, manager);
+                var created = manager.autoPatchRackColumn(p.intA);
+                manager.rebuildNow();
+                String notice = created.isEmpty()
+                        ? "No free compatible ports to auto-patch"
+                        : ("Auto-patched " + created.size() + " intra-rack link(s)");
+                ControlPlaneDeltaPayload.sendToPlayerWithNotice(player, manager, notice, false);
             }
             case SET_SWITCH_PORT_CONFIG -> {
                 boolean trunkMode = (p.intD & PORT_FLAG_TRUNK) != 0;

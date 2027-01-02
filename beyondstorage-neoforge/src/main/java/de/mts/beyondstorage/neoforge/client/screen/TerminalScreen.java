@@ -1531,6 +1531,12 @@ public final class TerminalScreen extends AbstractContainerScreen<TerminalMenu> 
     public void applyControlPlaneDelta(ControlPlaneDeltaPayload payload) {
         this.controlPlaneDelta = payload;
         this.networkView.setData(BeyondOsControlPlaneBinder.toNetworkSnapshot(payload));
+        if (!payload.lastActionNotice().isEmpty()) {
+            this.networkView.setStatusMessage(
+                    payload.lastActionNotice(),
+                    payload.lastActionError() ? BeyondDesktopTokens.STATUS_ERROR : BeyondDesktopTokens.STATUS_ONLINE
+            );
+        }
         this.routingView.setSnapshot(BeyondOsControlPlaneBinder.toRoutingSnapshot(payload, this.lastRouteTrace));
         this.wirelessView.setViewModel(BeyondOsControlPlaneBinder.toWirelessViewModel(payload));
         this.volumesView.setSnapshot(BeyondOsControlPlaneBinder.toVolumesSnapshot(this.hsmDelta, payload));

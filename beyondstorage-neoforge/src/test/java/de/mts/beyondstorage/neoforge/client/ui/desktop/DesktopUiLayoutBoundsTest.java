@@ -145,6 +145,103 @@ final class DesktopUiLayoutBoundsTest {
         }
     }
 
+    @Test
+    void twentyRackFloorplanAutoLayoutAndFitToView() {
+        int[] vlans = {10, 20, 30, 40, 50};
+        List<InteractiveTopologyCanvas.TopologyNodeView> nodes = new ArrayList<>(60);
+        List<InteractiveTopologyCanvas.TopologyLinkView> links = new ArrayList<>(40);
+        List<InteractiveTopologyCanvas.TopologyTrunkView> trunks = new ArrayList<>(25);
+
+        long nodeId = 1L;
+        long linkId = 1L;
+        for (int r = 0; r < 20; r++) {
+            String rackLabel = (r + 1 < 10 ? "RACK 0" : "RACK ") + (r + 1);
+            int vlan = vlans[r % vlans.length];
+            long rackId = 100L + r;
+
+            long swId = nodeId++;
+            long srv1Id = nodeId++;
+            long srv2Id = nodeId++;
+
+            nodes.add(new InteractiveTopologyCanvas.TopologyNodeView(
+                    swId, "sw-" + (r + 1) + "-leaf", "10.0." + vlan + ".1",
+                    (byte) 2, InteractiveTopologyCanvas.TIER_LEAF, vlan, true, false,
+                    2, 24, 0, "Leaf Switch " + rackLabel, r, rackId, rackLabel, 31));
+            nodes.add(new InteractiveTopologyCanvas.TopologyNodeView(
+                    srv1Id, "srv-" + (r + 1) + "a", "10.0." + vlan + ".11",
+                    (byte) 3, InteractiveTopologyCanvas.TIER_ENDPOINT, vlan, true, false,
+                    1, 2, 0, "Server A " + rackLabel, r, rackId, rackLabel, 12));
+            nodes.add(new InteractiveTopologyCanvas.TopologyNodeView(
+                    srv2Id, "srv-" + (r + 1) + "b", "10.0." + vlan + ".12",
+                    (byte) 3, InteractiveTopologyCanvas.TIER_ENDPOINT, vlan, true, false,
+                    1, 2, 0, "Server B " + rackLabel, r, rackId, rackLabel, 4));
+
+            links.add(new InteractiveTopologyCanvas.TopologyLinkView(
+                    linkId++, swId, 0, srv1Id, 0, 10_000L, 42, false, false, false, false, vlan, "10G"));
+            links.add(new InteractiveTopologyCanvas.TopologyLinkView(
+                    linkId++, swId, 1, srv2Id, 0, 10_000L, 18, false, false, false, false, vlan, "10G"));
+        }
+
+        // 16 same-row trunks (4 per row across 5-column rows) + 9 cross-row vertical riser trunks = 25 total.
+        for (int row = 0; row < 4; row++) {
+            for (int col = 0; col < 4; col++) {
+                int a = row * 5 + col + 1;
+                int b = a + 1;
+                String labelA = (a < 10 ? "RACK 0" : "RACK ") + a;
+                String labelB = (b < 10 ? "RACK 0" : "RACK ") + b;
+                boolean mpo = (col == 0);
+                boolean copper = (col == 3);
+                String cable = mpo ? "MPO 400G" : (copper ? "CAT6A 10G" : "OM4 100G");
+                long mbps = mpo ? 400_000L : (copper ? 10_000L : 100_000L);
+                int used = (col == 2) ? 0 : (col == 1 ? 2 : 1);
+                int total = (col == 1) ? 2 : 1;
+                trunks.add(new InteractiveTopologyCanvas.TopologyTrunkView(
+                        labelA, labelB, cable, mbps, used, total, !copper, copper, cable + " " + used + "/" + total));
+            }
+        }
+        for (int i = 0; i < 9; i++) {
+            int a = (i % 15) + 1;
+            int b = a + 5;
+            String labelA = (a < 10 ? "RACK 0" : "RACK ") + a;
+            String labelB = (b < 10 ? "RACK 0" : "RACK ") + b;
+            trunks.add(new InteractiveTopologyCanvas.TopologyTrunkView(
+                    labelA, labelB, "OS2 100G", 100_000L, 1, 2, true, false, "OS2 100G 1/2"));
+        }
+
+        assertEquals(60, nodes.size());
+        assertEquals(25, trunks.size());
+
+        assertEquals(0.10f, InteractiveTopologyCanvas.MIN_ZOOM, 0.0001f);
+
+        InteractiveTopologyCanvas canvas = new InteractiveTopologyCanvas();
+        canvas.setData(nodes, links, trunks, true);
+
+        // Standard wide viewport (960x540 class canvas).
+        canvas.fitToView(10, 20, 820, 440);
+        assertEquals(4, canvas.getRackRowCount(), "20 racks should lay out into a 4x5 datacenter grid");
+        assertEquals(20, canvas.getRackEnclosureCount(), "Expected 20 distinct rack enclosures");
+        assertEquals(25, canvas.getTrunkCount(), "Expected all 25 physical trunks registered");
+        assertFalse(canvas.hasOverlappingRackEnclosures(), "Rack enclosures must not overlap");
+        assertTrue(canvas.getZoom() >= InteractiveTopologyCanvas.MIN_ZOOM
+                        && canvas.getZoom() <= InteractiveTopologyCanvas.MAX_ZOOM,
+                "Zoom must stay clamped within [MIN_ZOOM, MAX_ZOOM], got " + canvas.getZoom());
+        assertTrue(canvas.areAllRackEnclosuresInsideViewport(),
+                "All 20 rack enclosures must fit inside 820x440 viewport after fitToView");
+
+        // Tight 854x480 GUI scale 2 (427x240) desktop content canvas.
+        canvas.fitToView(84, 38, 335, 130);
+        assertTrue(canvas.getZoom() >= InteractiveTopologyCanvas.MIN_ZOOM
+                        && canvas.getZoom() <= InteractiveTopologyCanvas.MAX_ZOOM,
+                "Tight viewport zoom must stay clamped within [MIN_ZOOM, MAX_ZOOM], got " + canvas.getZoom());
+        assertTrue(canvas.areAllRackEnclosuresInsideViewport(),
+                "All 20 rack enclosures must fit inside tight 335x130 viewport (854x480@2) at zoom=" + canvas.getZoom());
+
+        canvas.setHighlightedVlan(20);
+        assertEquals(20, canvas.getHighlightedVlan());
+        canvas.setHighlightedVlan(0);
+        assertEquals(0, canvas.getHighlightedVlan());
+    }
+
     private static void collectJavaFiles(Path dir, List<Path> out) throws IOException {
         assertTrue(Files.isDirectory(dir), "Expected directory to exist: " + dir.toAbsolutePath());
         try (Stream<Path> stream = Files.list(dir)) {

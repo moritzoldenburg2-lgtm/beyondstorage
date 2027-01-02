@@ -39,14 +39,19 @@ public final class RackColumnManager {
     private record SwitchNodeKey(String dimension, RackColumnId columnId, int switchInstanceIndex) {
     }
 
+    private record ColumnGroupKey(String dimension, RackColumnId columnId) {
+    }
+
     private final Map<String, DimensionColumnState> dimensions = new LinkedHashMap<>();
     // Secondary flat index supporting dimension-agnostic packed-pos lookups.
     private final Map<Long, String> dimensionByPackedPos = new HashMap<>();
     // Stable dimension-aware FabricNode IDs shared between buildFabricNodes() and CableTrayFabricBridge.
     private final Map<SwitchNodeKey, Integer> switchNodeIds = new HashMap<>();
+    private final Map<ColumnGroupKey, Integer> columnGroupIds = new HashMap<>();
     private final Map<Long, CompiledAclSnapshot[]> routerAclByRackPos = new HashMap<>();
     private final Map<Long, long[]> routerMaxL3ByRackPos = new HashMap<>();
     private int nextFabricNodeId = 1;
+    private int nextColumnGroupId = 0;
 
     private @Nullable FabricTopologyManager boundFabricManager;
     private @Nullable BiConsumer<ServerLevel, BlockPos> conflictLedRefreshCallback;
@@ -349,6 +354,30 @@ public final class RackColumnManager {
     }
 
     /**
+     * Resolves a stable non-negative group ID ({@code 0, 1, 2, ...}) for any registered
+     * {@link RackColumnId} regardless of whether an active switch is installed yet.
+     * Returns {@code -1} only if no column is registered for {@code (dimension, packedRackPos)}.
+     */
+    public synchronized int resolveColumnGroupIdForRack(String dimension, long packedRackPos) {
+        DimensionColumnState dimState = this.dimensions.get(dimension);
+        if (dimState == null) {
+            return -1;
+        }
+        RackColumnId colId = dimState.columnIdByPos.get(packedRackPos);
+        if (colId == null) {
+            return -1;
+        }
+        ColumnGroupKey key = new ColumnGroupKey(dimension, colId);
+        Integer existing = this.columnGroupIds.get(key);
+        if (existing != null) {
+            return existing;
+        }
+        int allocated = this.nextColumnGroupId++;
+        this.columnGroupIds.put(key, allocated);
+        return allocated;
+    }
+
+    /**
      * Resolves the stable {@link FabricNode} ID of the primary active ToR switch serving the rack
      * at {@code (dimension, packedRackPos)}, or {@code -1} if no active ToR switch exists there.
      */
@@ -546,9 +575,11 @@ public final class RackColumnManager {
         this.dimensions.clear();
         this.dimensionByPackedPos.clear();
         this.switchNodeIds.clear();
+        this.columnGroupIds.clear();
         this.routerAclByRackPos.clear();
         this.routerMaxL3ByRackPos.clear();
         this.nextFabricNodeId = 1;
+        this.nextColumnGroupId = 0;
         markFabricDirty();
     }
 

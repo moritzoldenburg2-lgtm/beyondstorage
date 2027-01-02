@@ -1748,9 +1748,63 @@ public final class BeyondStorageRuntimeManager {
             return;
         }
         NodePos gPos = NodePos.of(level.dimension(), pos);
-        long rackId = rackBe.getRackId();
-        int colIndex = this.rackColumnManager.resolvePrimaryNodeIdForRack(gPos.dimension(), pos.asLong());
+        long packedPos = RackColumnManager.packPos(pos);
+        de.mts.beyondstorage.core.rack.column.RackColumnTopology col =
+                this.rackColumnManager.getColumnForRack(gPos.dimension(), packedPos);
+        if (col == null) {
+            this.rackColumnManager.rebuildColumnAt(level, pos);
+            col = this.rackColumnManager.getColumnForRack(gPos.dimension(), packedPos);
+        }
+        int colIndex = this.rackColumnManager.resolveColumnGroupIdForRack(gPos.dimension(), packedPos);
         HardwareLookup lookup = HardwareLookup.fromRegistry(level.registryAccess());
+        syncSingleRackBlockControlPlaneDevices(level, pos, rackBe, colIndex, lookup);
+
+        if (col != null && col.segmentPosLongs().size() > 1) {
+            for (long segPosLong : col.segmentPosLongs()) {
+                if (segPosLong == packedPos) {
+                    continue;
+                }
+                BlockPos siblingPos = new BlockPos(
+                        de.mts.beyondstorage.core.rack.column.RackColumnId.unpackX(segPosLong),
+                        de.mts.beyondstorage.core.rack.column.RackColumnId.unpackY(segPosLong),
+                        de.mts.beyondstorage.core.rack.column.RackColumnId.unpackZ(segPosLong)
+                );
+                if (!level.isLoaded(siblingPos)) {
+                    continue;
+                }
+                if (!(level.getBlockEntity(siblingPos) instanceof ServerRackBlockEntity siblingBe)) {
+                    continue;
+                }
+                NodePos siblingNodePos = NodePos.of(level.dimension(), siblingPos);
+                boolean needsResync = false;
+                synchronized (this.rackSlotControlPlaneIds) {
+                    for (Map.Entry<RackSlotKey, Long> entry : this.rackSlotControlPlaneIds.entrySet()) {
+                        if (entry.getKey().rackPos().equals(siblingNodePos)) {
+                            de.mts.beyondstorage.core.controlplane.ControlPlaneDevice dev =
+                                    this.controlPlaneManager.getDevice(entry.getValue());
+                            if (dev != null && dev.rackColumnIndex() != colIndex) {
+                                needsResync = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (needsResync) {
+                    syncSingleRackBlockControlPlaneDevices(level, siblingPos, siblingBe, colIndex, lookup);
+                }
+            }
+        }
+    }
+
+    private void syncSingleRackBlockControlPlaneDevices(
+            ServerLevel level,
+            BlockPos pos,
+            ServerRackBlockEntity rackBe,
+            int colIndex,
+            HardwareLookup lookup
+    ) {
+        NodePos gPos = NodePos.of(level.dimension(), pos);
+        long rackId = rackBe.getRackId();
         Set<Integer> activeBaseUs = new LinkedHashSet<>();
 
         synchronized (this.rackSlotControlPlaneIds) {
@@ -2942,7 +2996,34 @@ public final class BeyondStorageRuntimeManager {
             }
             net.getHsmController().bindKeyToActiveTagPolicies(
                     key, this.interner.getCanonicalId(key), state.getStoragePool().getHsmEngine(), ITEM_TAG_RESOLVER);
-            return state.getStoragePool().insert(key, stack.getCount(), false);
+            long remaining = stack.getCount();
+            long totalInserted = state.getStoragePool().insert(key, remaining, false);
+            remaining -= totalInserted;
+            if (remaining > 0L && this.useExplicitControlPlane) {
+                List<ReachableNetworkInfo> reachable = collectControlPlaneReachableNetworksLocked(
+                        topo, net, de.mts.beyondstorage.core.routing.RoutePermissions.ITEM_PUSH
+                );
+                if (reachable.size() > 1) {
+                    List<ReachableNetworkInfo> secondaries = new ArrayList<>(reachable.subList(1, reachable.size()));
+                    secondaries.sort(Comparator.comparingInt(info -> highestTierRank(info.network())));
+                    for (ReachableNetworkInfo info : secondaries) {
+                        if (remaining <= 0L) {
+                            break;
+                        }
+                        ManagedNetwork target = info.network();
+                        NetworkState targetState = target.getState();
+                        if (!targetState.getPowerGrid().isPowered() || targetState.hasPortDeficit()) {
+                            continue;
+                        }
+                        target.getHsmController().bindKeyToActiveTagPolicies(
+                                key, this.interner.getCanonicalId(key), targetState.getStoragePool().getHsmEngine(), ITEM_TAG_RESOLVER);
+                        long moved = targetState.getStoragePool().insert(key, remaining, false);
+                        totalInserted += moved;
+                        remaining -= moved;
+                    }
+                }
+            }
+            return totalInserted;
         });
         return (inserted == null) ? 0L : inserted;
     }
@@ -3043,7 +3124,32 @@ public final class BeyondStorageRuntimeManager {
             if (!state.getPowerGrid().isPowered() || state.hasPortDeficit()) {
                 return 0L;
             }
-            return state.getStoragePool().extract(resourceKey, requestedAmount, false);
+            long remaining = requestedAmount;
+            long totalExtracted = state.getStoragePool().extract(resourceKey, remaining, false);
+            remaining -= totalExtracted;
+            if (remaining > 0L && this.useExplicitControlPlane) {
+                List<ReachableNetworkInfo> reachable = collectControlPlaneReachableNetworksLocked(
+                        topo, net, de.mts.beyondstorage.core.routing.RoutePermissions.ITEM_PULL
+                );
+                if (reachable.size() > 1) {
+                    List<ReachableNetworkInfo> secondaries = new ArrayList<>(reachable.subList(1, reachable.size()));
+                    secondaries.sort(Comparator.comparingInt(info -> highestTierRank(info.network())));
+                    for (ReachableNetworkInfo info : secondaries) {
+                        if (remaining <= 0L) {
+                            break;
+                        }
+                        ManagedNetwork target = info.network();
+                        NetworkState targetState = target.getState();
+                        if (!targetState.getPowerGrid().isPowered() || targetState.hasPortDeficit()) {
+                            continue;
+                        }
+                        long taken = targetState.getStoragePool().extract(resourceKey, remaining, false);
+                        totalExtracted += taken;
+                        remaining -= taken;
+                    }
+                }
+            }
+            return totalExtracted;
         });
         if (extracted == null || extracted <= 0L) {
             return ItemStack.EMPTY;
@@ -3579,6 +3685,119 @@ public final class BeyondStorageRuntimeManager {
         );
     }
 
+    private record ReachableNetworkInfo(ManagedNetwork network, boolean localReach, int vlanId) {
+    }
+
+    private List<ReachableNetworkInfo> collectControlPlaneReachableNetworksLocked(
+            NetworkTopologyService topo,
+            ManagedNetwork primary,
+            int requiredPermBit
+    ) {
+        List<ReachableNetworkInfo> result = new ArrayList<>();
+        result.add(new ReachableNetworkInfo(primary, true, 0));
+        if (!this.useExplicitControlPlane) {
+            return result;
+        }
+        de.mts.beyondstorage.core.controlplane.CompiledControlPlaneSnapshot snap =
+                this.controlPlaneManager.getActiveSnapshot();
+        if (snap == null) {
+            return result;
+        }
+
+        Set<NodePos> primaryMembers = primary.getMemberNodes();
+        List<Long> sourceIds = new ArrayList<>();
+        java.util.Collection<de.mts.beyondstorage.core.controlplane.ControlPlaneDevice> allDevices =
+                this.controlPlaneManager.getDevices();
+        for (de.mts.beyondstorage.core.controlplane.ControlPlaneDevice dev : allDevices) {
+            NodePos devPos = this.controlPlaneManager.getDevicePosition(dev.deviceNodeId());
+            if (devPos == null) {
+                continue;
+            }
+            if (topo.getNetworkAt(devPos) == primary) {
+                sourceIds.add(dev.deviceNodeId());
+            } else if (dev.role() == de.mts.beyondstorage.core.controlplane.DeviceRole.TERMINAL
+                    || dev.role() == de.mts.beyondstorage.core.controlplane.DeviceRole.ACCESS_POINT) {
+                for (Direction dir : Direction.values()) {
+                    if (primaryMembers.contains(devPos.relative(dir))) {
+                        sourceIds.add(dev.deviceNodeId());
+                        break;
+                    }
+                }
+            }
+        }
+        if (sourceIds.isEmpty()) {
+            return result;
+        }
+
+        Map<Long, Integer> leaseVlanByDevice = new java.util.HashMap<>();
+        for (de.mts.beyondstorage.core.controlplane.CompiledIpLease lease : snap.getIpLeases()) {
+            if (lease.vlanId() > 0) {
+                leaseVlanByDevice.putIfAbsent(lease.deviceNodeId(), lease.vlanId());
+            }
+        }
+
+        long primaryId = primary.getNetworkId();
+        Map<Long, ReachableNetworkInfo> discovered = new LinkedHashMap<>();
+        for (de.mts.beyondstorage.core.controlplane.ControlPlaneDevice srvDev : allDevices) {
+            if (srvDev.role() != de.mts.beyondstorage.core.controlplane.DeviceRole.SERVER) {
+                continue;
+            }
+            NodePos srvPos = this.controlPlaneManager.getDevicePosition(srvDev.deviceNodeId());
+            ManagedNetwork targetNet = (srvPos != null) ? topo.getNetworkAt(srvPos) : null;
+            if (targetNet == null || targetNet.getNetworkId() == primaryId) {
+                continue;
+            }
+            boolean reachable = false;
+            boolean local = false;
+            for (long srcId : sourceIds) {
+                if (snap.canReachStorage(srcId, srvDev.deviceNodeId(), requiredPermBit, 0)) {
+                    reachable = true;
+                    if (snap.getReachabilityKind(srcId, srvDev.deviceNodeId())
+                            == de.mts.beyondstorage.core.controlplane.CompiledControlPlaneSnapshot.REACH_LOCAL) {
+                        local = true;
+                        break;
+                    }
+                }
+            }
+            if (!reachable) {
+                continue;
+            }
+            int dstVlan = leaseVlanByDevice.getOrDefault(srvDev.deviceNodeId(), 1);
+            long targetId = targetNet.getNetworkId();
+            ReachableNetworkInfo prev = discovered.get(targetId);
+            if (prev == null) {
+                discovered.put(targetId, new ReachableNetworkInfo(targetNet, local, dstVlan));
+            } else if (local && !prev.localReach()) {
+                discovered.put(targetId, new ReachableNetworkInfo(targetNet, true, prev.vlanId()));
+            }
+        }
+        result.addAll(discovered.values());
+        return result;
+    }
+
+    private static int highestTierRank(ManagedNetwork net) {
+        StoragePool pool = net.getState().getStoragePool();
+        int best = 3;
+        int partCount = pool.getPartitionCount();
+        for (int i = 0; i < partCount; i++) {
+            byte code = pool.getPartitionAt(i).getLayerRoleCode();
+            if (code >= 0 && code < best) {
+                best = code;
+                if (best == 0) {
+                    return 0;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static int computeFillPct(long used, long cap) {
+        if (cap <= 0L) {
+            return 0;
+        }
+        return (int) Math.clamp(Math.round((used * 100.0) / cap), 0L, 100L);
+    }
+
     private static de.mts.beyondstorage.neoforge.network.terminal.TerminalHeaderSnapshot buildTerminalHeader(
             @Nullable ManagedNetwork managed,
             boolean wireless,
@@ -3732,6 +3951,39 @@ public final class BeyondStorageRuntimeManager {
                 }
             }
 
+            long aggItemUsed = pool.getTotalUsed(ResourceKind.ITEM);
+            long aggItemCap = pool.getTotalCapacity(ResourceKind.ITEM);
+            long aggFluidUsed = pool.getTotalUsed(ResourceKind.FLUID);
+            long aggFluidCap = pool.getTotalCapacity(ResourceKind.FLUID);
+            if (this.useExplicitControlPlane) {
+                List<ReachableNetworkInfo> reachableNets = collectControlPlaneReachableNetworksLocked(
+                        topo, managed, de.mts.beyondstorage.core.routing.RoutePermissions.VIEW_STOCK
+                );
+                for (int ri = 1; ri < reachableNets.size(); ri++) {
+                    ReachableNetworkInfo rInfo = reachableNets.get(ri);
+                    StoragePool targetPool = rInfo.network().getState().getStoragePool();
+                    aggItemUsed += targetPool.getTotalUsed(ResourceKind.ITEM);
+                    aggItemCap += targetPool.getTotalCapacity(ResourceKind.ITEM);
+                    aggFluidUsed += targetPool.getTotalUsed(ResourceKind.FLUID);
+                    aggFluidCap += targetPool.getTotalCapacity(ResourceKind.FLUID);
+                    if (rInfo.localReach()) {
+                        targetPool.forEachEntry((byte) 0, (key, amount) -> {
+                            if (amount > 0L) {
+                                localAmounts.merge(key, amount, Long::sum);
+                            }
+                        });
+                    } else {
+                        int dstVlan = rInfo.vlanId();
+                        targetPool.forEachEntry((byte) 0, (key, amount) -> {
+                            if (amount > 0L) {
+                                localAmounts.merge(key, amount, Long::sum);
+                                routedVlanByKey.putIfAbsent(key, dstVlan);
+                            }
+                        });
+                    }
+                }
+            }
+
             // Collect keys from local stock, visible subnets, and craftable recipe outputs.
             Set<Long> allKeys = new LinkedHashSet<>(localAmounts.keySet());
             Map<Long, Long> subnetVisibleTotal = new LinkedHashMap<>();
@@ -3846,10 +4098,10 @@ public final class BeyondStorageRuntimeManager {
             return new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageDeltaPayload(
                     header,
                     entries,
-                    pool.getTotalUsed(ResourceKind.ITEM),
-                    pool.getTotalCapacity(ResourceKind.ITEM),
-                    pool.getTotalUsed(ResourceKind.FLUID),
-                    pool.getTotalCapacity(ResourceKind.FLUID),
+                    aggItemUsed,
+                    aggItemCap,
+                    aggFluidUsed,
+                    aggFluidCap,
                     effTotalBw,
                     maxBwCap,
                     recent,
@@ -4318,127 +4570,128 @@ public final class BeyondStorageRuntimeManager {
                         header, List.of(), List.of()
                 );
             }
-            syncNetworkHsmColumnIndices(managed);
-            NetworkState state = managed.getState();
-            var hsmCtrl = managed.getHsmController();
-            hsmCtrl.syncToNetwork(state, this.interner, ITEM_TAG_RESOLVER);
+            List<ReachableNetworkInfo> reachableNets = this.useExplicitControlPlane
+                    ? collectControlPlaneReachableNetworksLocked(
+                            topo, managed, de.mts.beyondstorage.core.routing.RoutePermissions.VIEW_STOCK)
+                    : List.of(new ReachableNetworkInfo(managed, true, 0));
 
-            var volSnaps = hsmCtrl.buildVolumeSnapshots(state);
-            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.VolumeView> vols =
-                    new ArrayList<>(volSnaps.size());
-            for (var vs : volSnaps) {
-                List<de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.ServerNodeView> srvs =
-                        new ArrayList<>(vs.servers().size());
-                for (var sn : vs.servers()) {
-                    NodePos rPos = topo.getRackPos(sn.rackId());
-                    BlockPos bp = (rPos != null) ? rPos.toBlockPos() : BlockPos.ZERO;
-                    Direction facing = (rPos != null) ? this.worldAccess.getRackFacing(rPos) : null;
-                    if (facing == null) {
-                        facing = Direction.NORTH;
-                    }
-                    RackState rack = state.getRack(sn.rackId());
-                    RackModuleSpec mod = (rack != null) ? rack.getModuleAtBaseU(sn.baseU()) : null;
-                    int heightU = (mod != null) ? mod.getHeightU() : sn.heightU();
-                    String customName = (mod != null) ? mod.getCustomName() : sn.customName();
-                    byte mediaCode = sn.mediaCode();
-                    String mediaSummary = sn.mediaSummary();
-                    String mediaDetail = sn.mediaDetail();
-                    String label = null;
-                    if (rPos != null && this.server.isSameThread()) {
-                        ServerLevel rLevel = this.server.getLevel(rPos.toDimensionKey());
-                        if (rLevel != null && rLevel.isLoaded(bp)
-                                && rLevel.getBlockEntity(bp) instanceof ServerRackBlockEntity rbe) {
-                            ItemStack modStack = rbe.peekModuleAt(sn.baseU());
-                            if (!modStack.isEmpty()) {
-                                ServerHardwareComponent hw = modStack.get(ModDataComponents.SERVER_HARDWARE.get());
-                                if (hw != null) {
-                                    if (!hw.customName().isEmpty()) {
-                                        customName = hw.customName();
-                                    }
-                                    HardwareLookup hwLookup = HardwareLookup.fromRegistry(rLevel.registryAccess());
-                                    int nvme = 0, sas = 0, sata = 0, hdd = 0;
-                                    for (ServerHardwareComponent.DriveRef ref : hw.drives()) {
-                                        var dDef = hwLookup.findByItem(ref.driveItemId()).orElse(null);
-                                        String ff = dDef != null ? dDef.compatibility().formFactor().orElse("") : "";
-                                        String iface = dDef != null ? dDef.compatibility().storageInterface().orElse("") : "";
-                                        byte m = de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.classifyDriveKey(
-                                                ref.driveItemId().getPath(), ff, iface);
-                                        switch (m) {
-                                            case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_NVME -> nvme++;
-                                            case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SAS -> sas++;
-                                            case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SATA -> sata++;
-                                            default -> hdd++;
-                                        }
-                                    }
-                                    var summary = de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.summarize(nvme, sas, sata, hdd);
-                                    mediaCode = summary.mediaCode();
-                                    mediaSummary = summary.badgeText();
-                                    mediaDetail = summary.detailText();
-                                }
-                                label = trimText(!customName.isEmpty() ? customName : modStack.getHoverName().getString(), 28);
-                            }
-                        }
-                    }
-                    if (label == null || label.isEmpty()) {
-                        if (!customName.isEmpty()) {
-                            label = trimText(customName, 28);
-                        } else {
-                            label = (mod != null)
-                                    ? formatServerUtilizationLabel(mod.getFrontVariant(), heightU, mod.isPulloutCapable())
-                                    : ("SRV #" + sn.serverModuleId());
-                        }
-                    }
-                    srvs.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.ServerNodeView(
-                            sn.serverModuleId(),
-                            sn.rackId(),
-                            bp,
-                            (byte) facing.get3DDataValue(),
-                            sn.baseU(),
-                            heightU,
-                            sn.volumeId(),
-                            sn.roleCode(),
-                            sn.manualOverride(),
-                            sn.used(),
-                            sn.capacity(),
-                            sn.partitionCount(),
-                            label,
-                            customName,
-                            sn.shortId(),
-                            mediaCode,
-                            mediaSummary,
-                            mediaDetail,
-                            sn.storageBwPerTick(),
-                            sn.currentHeatHu(),
-                            sn.maxHeatHu()
-                    ));
+            final class MergedVolume {
+                final int volumeId;
+                String name;
+                byte status;
+                int cacheHitRatePct;
+                long tier0Used;
+                long tier0Cap;
+                long tier1Used;
+                long tier1Cap;
+                long tier2Used;
+                long tier2Cap;
+                long destagingItemsPerSec;
+                long promotionsPerSec;
+                long bypassItemsPerSec;
+                int tier0HighPct;
+                int tier0LowPct;
+                int tier1HighPct;
+                int tier1LowPct;
+                int promotionHeatThreshold;
+                int decayIntervalTicks;
+                final List<de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.ServerNodeView> servers =
+                        new ArrayList<>();
+
+                MergedVolume(de.mts.beyondstorage.neoforge.hsm.HsmNetworkController.HsmVolumeSnapshot vs) {
+                    this.volumeId = vs.volumeId();
+                    this.name = vs.name();
+                    this.status = vs.status();
+                    this.cacheHitRatePct = vs.cacheHitRatePct();
+                    this.tier0Used = vs.tier0Used();
+                    this.tier0Cap = vs.tier0Cap();
+                    this.tier1Used = vs.tier1Used();
+                    this.tier1Cap = vs.tier1Cap();
+                    this.tier2Used = vs.tier2Used();
+                    this.tier2Cap = vs.tier2Cap();
+                    this.destagingItemsPerSec = vs.destagingItemsPerSec();
+                    this.promotionsPerSec = vs.promotionsPerSec();
+                    this.bypassItemsPerSec = vs.bypassItemsPerSec();
+                    this.tier0HighPct = vs.tier0HighPct();
+                    this.tier0LowPct = vs.tier0LowPct();
+                    this.tier1HighPct = vs.tier1HighPct();
+                    this.tier1LowPct = vs.tier1LowPct();
+                    this.promotionHeatThreshold = vs.promotionHeatThreshold();
+                    this.decayIntervalTicks = vs.decayIntervalTicks();
                 }
+
+                void merge(de.mts.beyondstorage.neoforge.hsm.HsmNetworkController.HsmVolumeSnapshot vs) {
+                    if ((this.name == null || this.name.isBlank()) && vs.name() != null && !vs.name().isBlank()) {
+                        this.name = vs.name();
+                    }
+                    if (vs.status() > this.status) {
+                        this.status = vs.status();
+                    }
+                    this.tier0Used += vs.tier0Used();
+                    this.tier0Cap += vs.tier0Cap();
+                    this.tier1Used += vs.tier1Used();
+                    this.tier1Cap += vs.tier1Cap();
+                    this.tier2Used += vs.tier2Used();
+                    this.tier2Cap += vs.tier2Cap();
+                    this.destagingItemsPerSec += vs.destagingItemsPerSec();
+                    this.promotionsPerSec += vs.promotionsPerSec();
+                    this.bypassItemsPerSec += vs.bypassItemsPerSec();
+                }
+            }
+
+            Map<Integer, MergedVolume> mergedVolumes = new LinkedHashMap<>();
+            for (ReachableNetworkInfo rInfo : reachableNets) {
+                ManagedNetwork targetNet = rInfo.network();
+                syncNetworkHsmColumnIndices(targetNet);
+                NetworkState targetState = targetNet.getState();
+                var targetHsmCtrl = targetNet.getHsmController();
+                targetHsmCtrl.syncToNetwork(targetState, this.interner, ITEM_TAG_RESOLVER);
+
+                var volSnaps = targetHsmCtrl.buildVolumeSnapshots(targetState);
+                for (var vs : volSnaps) {
+                    MergedVolume mv = mergedVolumes.get(vs.volumeId());
+                    if (mv == null) {
+                        mv = new MergedVolume(vs);
+                        mergedVolumes.put(vs.volumeId(), mv);
+                    } else {
+                        mv.merge(vs);
+                    }
+                    for (var sn : vs.servers()) {
+                        mv.servers.add(buildTreeServerNodeView(topo, targetState, sn));
+                    }
+                }
+            }
+
+            List<de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.VolumeView> vols =
+                    new ArrayList<>(mergedVolumes.size());
+            for (MergedVolume mv : mergedVolumes.values()) {
                 vols.add(new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.VolumeView(
-                        vs.volumeId(),
-                        vs.name(),
-                        vs.status(),
-                        vs.cacheHitRatePct(),
-                        vs.tier0FillPct(),
-                        vs.tier1FillPct(),
-                        vs.tier2FillPct(),
-                        vs.tier0Used(),
-                        vs.tier0Cap(),
-                        vs.tier1Used(),
-                        vs.tier1Cap(),
-                        vs.tier2Used(),
-                        vs.tier2Cap(),
-                        vs.destagingItemsPerSec(),
-                        vs.promotionsPerSec(),
-                        vs.bypassItemsPerSec(),
-                        vs.tier0HighPct(),
-                        vs.tier0LowPct(),
-                        vs.tier1HighPct(),
-                        vs.tier1LowPct(),
-                        vs.promotionHeatThreshold(),
-                        vs.decayIntervalTicks(),
-                        srvs
+                        mv.volumeId,
+                        mv.name,
+                        mv.status,
+                        mv.cacheHitRatePct,
+                        computeFillPct(mv.tier0Used, mv.tier0Cap),
+                        computeFillPct(mv.tier1Used, mv.tier1Cap),
+                        computeFillPct(mv.tier2Used, mv.tier2Cap),
+                        mv.tier0Used,
+                        mv.tier0Cap,
+                        mv.tier1Used,
+                        mv.tier1Cap,
+                        mv.tier2Used,
+                        mv.tier2Cap,
+                        mv.destagingItemsPerSec,
+                        mv.promotionsPerSec,
+                        mv.bypassItemsPerSec,
+                        mv.tier0HighPct,
+                        mv.tier0LowPct,
+                        mv.tier1HighPct,
+                        mv.tier1LowPct,
+                        mv.promotionHeatThreshold,
+                        mv.decayIntervalTicks,
+                        mv.servers
                 ));
             }
-            var rawPolicies = hsmCtrl.listPolicies();
+            var rawPolicies = managed.getHsmController().listPolicies();
             List<de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.PolicyView> pols =
                     new ArrayList<>(rawPolicies.size());
             for (var p : rawPolicies) {
@@ -4450,6 +4703,94 @@ public final class BeyondStorageRuntimeManager {
         return (payload != null) ? payload : new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload(
                 new de.mts.beyondstorage.neoforge.network.terminal.TerminalHeaderSnapshot(0L, false, false, false, false, wireless, apDist, apRange, 0L),
                 List.of(), List.of()
+        );
+    }
+
+    private de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.ServerNodeView buildTreeServerNodeView(
+            NetworkTopologyService topo,
+            NetworkState state,
+            de.mts.beyondstorage.neoforge.hsm.HsmNetworkController.HsmServerNode sn
+    ) {
+        NodePos rPos = topo.getRackPos(sn.rackId());
+        BlockPos bp = (rPos != null) ? rPos.toBlockPos() : BlockPos.ZERO;
+        Direction facing = (rPos != null) ? this.worldAccess.getRackFacing(rPos) : null;
+        if (facing == null) {
+            facing = Direction.NORTH;
+        }
+        RackState rack = state.getRack(sn.rackId());
+        RackModuleSpec mod = (rack != null) ? rack.getModuleAtBaseU(sn.baseU()) : null;
+        int heightU = (mod != null) ? mod.getHeightU() : sn.heightU();
+        String customName = (mod != null) ? mod.getCustomName() : sn.customName();
+        byte mediaCode = sn.mediaCode();
+        String mediaSummary = sn.mediaSummary();
+        String mediaDetail = sn.mediaDetail();
+        String label = null;
+        if (rPos != null && this.server.isSameThread()) {
+            ServerLevel rLevel = this.server.getLevel(rPos.toDimensionKey());
+            if (rLevel != null && rLevel.isLoaded(bp)
+                    && rLevel.getBlockEntity(bp) instanceof ServerRackBlockEntity rbe) {
+                ItemStack modStack = rbe.peekModuleAt(sn.baseU());
+                if (!modStack.isEmpty()) {
+                    ServerHardwareComponent hw = modStack.get(ModDataComponents.SERVER_HARDWARE.get());
+                    if (hw != null) {
+                        if (!hw.customName().isEmpty()) {
+                            customName = hw.customName();
+                        }
+                        HardwareLookup hwLookup = HardwareLookup.fromRegistry(rLevel.registryAccess());
+                        int nvme = 0, sas = 0, sata = 0, hdd = 0;
+                        for (ServerHardwareComponent.DriveRef ref : hw.drives()) {
+                            var dDef = hwLookup.findByItem(ref.driveItemId()).orElse(null);
+                            String ff = dDef != null ? dDef.compatibility().formFactor().orElse("") : "";
+                            String iface = dDef != null ? dDef.compatibility().storageInterface().orElse("") : "";
+                            byte m = de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.classifyDriveKey(
+                                    ref.driveItemId().getPath(), ff, iface);
+                            switch (m) {
+                                case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_NVME -> nvme++;
+                                case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SAS -> sas++;
+                                case de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.MEDIA_SATA -> sata++;
+                                default -> hdd++;
+                            }
+                        }
+                        var summary = de.mts.beyondstorage.core.storage.hsm.DriveMediaSummary.summarize(nvme, sas, sata, hdd);
+                        mediaCode = summary.mediaCode();
+                        mediaSummary = summary.badgeText();
+                        mediaDetail = summary.detailText();
+                    }
+                    label = trimText(!customName.isEmpty() ? customName : modStack.getHoverName().getString(), 28);
+                }
+            }
+        }
+        if (label == null || label.isEmpty()) {
+            if (!customName.isEmpty()) {
+                label = trimText(customName, 28);
+            } else {
+                label = (mod != null)
+                        ? formatServerUtilizationLabel(mod.getFrontVariant(), heightU, mod.isPulloutCapable())
+                        : ("SRV #" + sn.serverModuleId());
+            }
+        }
+        return new de.mts.beyondstorage.neoforge.network.terminal.TerminalStorageTreeDeltaPayload.ServerNodeView(
+                sn.serverModuleId(),
+                sn.rackId(),
+                bp,
+                (byte) facing.get3DDataValue(),
+                sn.baseU(),
+                heightU,
+                sn.volumeId(),
+                sn.roleCode(),
+                sn.manualOverride(),
+                sn.used(),
+                sn.capacity(),
+                sn.partitionCount(),
+                label,
+                customName,
+                sn.shortId(),
+                mediaCode,
+                mediaSummary,
+                mediaDetail,
+                sn.storageBwPerTick(),
+                sn.currentHeatHu(),
+                sn.maxHeatHu()
         );
     }
 

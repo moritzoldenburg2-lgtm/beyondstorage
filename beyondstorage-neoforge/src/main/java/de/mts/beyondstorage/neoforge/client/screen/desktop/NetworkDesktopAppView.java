@@ -70,14 +70,18 @@ public final class NetworkDesktopAppView {
     // Static toolbar and panel strings (zero render-time allocations).
     private static final String BTN_TOPO_FULL = "TOPOLOGY & PATCHING";
     private static final String BTN_TOPO_SHORT = "TOPO & PATCH";
+    private static final String BTN_TOPO_ULTRA_SHORT = "TOPO";
     private static final String BTN_DEV_FULL = "DEVICES & PORTS";
     private static final String BTN_DEV_SHORT = "DEVICES";
     private static final String BTN_PATCH_FULL = "PATCH MODE";
     private static final String BTN_PATCH_SHORT = "PATCH";
     private static final String BTN_FIT_FULL = "FIT VIEW";
     private static final String BTN_FIT_SHORT = "FIT";
+    private static final String BTN_VLAN_ALL_FULL = "VLAN: ALL";
+    private static final String BTN_VLAN_ALL_SHORT = "V:ALL";
     private static final String BTN_AUTO_FULL = "AUTO-PATCH FREE SERVERS";
     private static final String BTN_AUTO_SHORT = "AUTO-PATCH";
+    private static final String BTN_AUTO_ULTRA_SHORT = "AUTO";
     private static final String BTN_UNPATCH = "UNPATCH";
     private static final String BTN_DISCONNECT_PORT = "DISCONNECT PORT";
 
@@ -222,7 +226,8 @@ public final class NetworkDesktopAppView {
             List<PortConfigView> ports,
             int rackColumnIndex,
             long rackId,
-            String rackGroupLabel
+            String rackGroupLabel,
+            int displayBaseU
     ) {
         public DeviceView {
             name = name == null ? "" : name;
@@ -258,11 +263,42 @@ public final class NetworkDesktopAppView {
                 boolean poePowered,
                 int accentColor,
                 String cachedTooltip,
+                List<PortConfigView> ports,
+                int rackColumnIndex,
+                long rackId,
+                String rackGroupLabel
+        ) {
+            this(deviceNodeId, name, roleLabel, roleCode, layerTier, modelLabel, ipAddress, prefixLength,
+                    gateway, dhcpEnabled, vlanId, uplinkSummary, trafficSummary, trafficSortKey, heatHu,
+                    online, poePowered, accentColor, cachedTooltip, ports, rackColumnIndex, rackId,
+                    rackGroupLabel, -1);
+        }
+
+        public DeviceView(
+                long deviceNodeId,
+                String name,
+                String roleLabel,
+                byte roleCode,
+                int layerTier,
+                String modelLabel,
+                String ipAddress,
+                int prefixLength,
+                String gateway,
+                boolean dhcpEnabled,
+                int vlanId,
+                String uplinkSummary,
+                String trafficSummary,
+                long trafficSortKey,
+                int heatHu,
+                boolean online,
+                boolean poePowered,
+                int accentColor,
+                String cachedTooltip,
                 List<PortConfigView> ports
         ) {
             this(deviceNodeId, name, roleLabel, roleCode, layerTier, modelLabel, ipAddress, prefixLength,
                     gateway, dhcpEnabled, vlanId, uplinkSummary, trafficSummary, trafficSortKey, heatHu,
-                    online, poePowered, accentColor, cachedTooltip, ports, -1, -1L, "PERIPHERALS");
+                    online, poePowered, accentColor, cachedTooltip, ports, -1, -1L, "PERIPHERALS", -1);
         }
 
         public int usedPortCount() {
@@ -294,6 +330,25 @@ public final class NetworkDesktopAppView {
     ) {
         public LinkView {
             cachedLabel = cachedLabel == null ? "" : cachedLabel;
+        }
+    }
+
+    public record RackTrunkView(
+            String rackGroupA,
+            String rackGroupB,
+            String cableLabel,
+            long maxMbps,
+            int usedStrands,
+            int totalStrands,
+            boolean optical,
+            boolean copper,
+            String cachedTooltip
+    ) {
+        public RackTrunkView {
+            rackGroupA = rackGroupA == null ? "" : rackGroupA;
+            rackGroupB = rackGroupB == null ? "" : rackGroupB;
+            cableLabel = cableLabel == null ? "TRUNK" : cableLabel;
+            cachedTooltip = cachedTooltip == null ? "" : cachedTooltip;
         }
     }
 
@@ -344,12 +399,22 @@ public final class NetworkDesktopAppView {
     public record NetworkSnapshot(
             List<DeviceView> devices,
             List<LinkView> links,
-            List<MacFdbEntryView> fdbEntries
+            List<MacFdbEntryView> fdbEntries,
+            List<RackTrunkView> rackTrunks
     ) {
         public NetworkSnapshot {
             devices = devices == null ? List.of() : List.copyOf(devices);
             links = links == null ? List.of() : List.copyOf(links);
             fdbEntries = fdbEntries == null ? List.of() : List.copyOf(fdbEntries);
+            rackTrunks = rackTrunks == null ? List.of() : List.copyOf(rackTrunks);
+        }
+
+        public NetworkSnapshot(
+                List<DeviceView> devices,
+                List<LinkView> links,
+                List<MacFdbEntryView> fdbEntries
+        ) {
+            this(devices, links, fdbEntries, List.of());
         }
     }
 
@@ -459,6 +524,11 @@ public final class NetworkDesktopAppView {
     private final Map<Long, DeviceView> deviceById = new HashMap<>();
     private final List<LinkView> links = new ArrayList<>();
     private final List<MacFdbEntryView> fdbEntries = new ArrayList<>();
+    private final List<RackTrunkView> rackTrunks = new ArrayList<>();
+    private final List<Integer> activeVlans = new ArrayList<>();
+    private final List<String> activeVlanLabelsFull = new ArrayList<>();
+    private final List<String> activeVlanLabelsShort = new ArrayList<>();
+    private int selectedVlan;
 
     private long selectedDeviceId = -1L;
     private int selectedPortIndex = -1;
@@ -488,15 +558,17 @@ public final class NetworkDesktopAppView {
     private boolean draftUseStatic;
     private @Nullable Font cachedFont;
 
-    // Toolbar buttons (6)
+    // Toolbar buttons (7)
     private final FlatActionSlot btnTopo = new FlatActionSlot();
     private final FlatActionSlot btnDevices = new FlatActionSlot();
     private final FlatActionSlot btnPatchMode = new FlatActionSlot();
     private final FlatActionSlot btnFitView = new FlatActionSlot();
+    private final FlatActionSlot btnVlanFilter = new FlatActionSlot();
     private final FlatActionSlot btnAutoPatch = new FlatActionSlot();
     private final FlatActionSlot btnUnpatch = new FlatActionSlot();
     private final FlatActionSlot[] toolbarSlots = {
-            this.btnTopo, this.btnDevices, this.btnPatchMode, this.btnFitView, this.btnAutoPatch, this.btnUnpatch
+            this.btnTopo, this.btnDevices, this.btnPatchMode, this.btnFitView,
+            this.btnVlanFilter, this.btnAutoPatch, this.btnUnpatch
     };
 
     // Inspector Port Config buttons
@@ -535,6 +607,10 @@ public final class NetworkDesktopAppView {
     private int portLagLabelY;
 
     public NetworkDesktopAppView() {
+        this.activeVlans.add(0);
+        this.activeVlanLabelsFull.add(BTN_VLAN_ALL_FULL);
+        this.activeVlanLabelsShort.add(BTN_VLAN_ALL_SHORT);
+
         for (int i = 0; i < COMMON_VLANS.length; i++) {
             this.btnVlanChips[i] = new FlatActionSlot();
         }
@@ -699,16 +775,25 @@ public final class NetworkDesktopAppView {
 
     public void setData(NetworkSnapshot snapshot) {
         if (snapshot == null) {
-            setData(Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
+            setData(Collections.emptyList(), Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
             return;
         }
-        setData(snapshot.devices(), snapshot.links(), snapshot.fdbEntries());
+        setData(snapshot.devices(), snapshot.links(), snapshot.fdbEntries(), snapshot.rackTrunks());
     }
 
     public void setData(
             List<DeviceView> newDevices,
             List<LinkView> newLinks,
             List<MacFdbEntryView> newFdbEntries
+    ) {
+        setData(newDevices, newLinks, newFdbEntries, List.of());
+    }
+
+    public void setData(
+            List<DeviceView> newDevices,
+            List<LinkView> newLinks,
+            List<MacFdbEntryView> newFdbEntries,
+            List<RackTrunkView> newRackTrunks
     ) {
         this.devices.clear();
         this.deviceById.clear();
@@ -729,10 +814,22 @@ public final class NetworkDesktopAppView {
         if (newFdbEntries != null) {
             this.fdbEntries.addAll(newFdbEntries);
         }
+        this.rackTrunks.clear();
+        if (newRackTrunks != null) {
+            for (int i = 0; i < newRackTrunks.size(); i++) {
+                RackTrunkView t = newRackTrunks.get(i);
+                if (t != null) {
+                    this.rackTrunks.add(t);
+                }
+            }
+        }
 
-        // Preserve selection if still valid, otherwise select first router/switch/device.
+        rebuildActiveVlans();
+
+        // Preserve selection if still valid, otherwise select highest-priority device
+        // (Core Router -> Spine -> Leaf -> first device).
         if (!this.deviceById.containsKey(this.selectedDeviceId)) {
-            this.selectedDeviceId = this.devices.isEmpty() ? -1L : this.devices.get(0).deviceNodeId();
+            this.selectedDeviceId = pickDefaultDeviceId();
             this.selectedPortIndex = -1;
             this.syncIpBoxes = true;
         }
@@ -1067,6 +1164,10 @@ public final class NetworkDesktopAppView {
                 if (this.activeSubTab == SUB_TAB_TOPOLOGY) {
                     fitTopologyView();
                 }
+                return true;
+            }
+            if (this.btnVlanFilter.hit(mx, my)) {
+                cycleVlanFilter();
                 return true;
             }
             if (this.btnAutoPatch.hit(mx, my)) {
@@ -1405,7 +1506,7 @@ public final class NetworkDesktopAppView {
                     dev.dhcpEnabled(), dev.vlanId(), dev.uplinkSummary(), dev.trafficSummary(),
                     dev.trafficSortKey(), dev.heatHu(), dev.online(), dev.poePowered(),
                     dev.accentColor(), dev.cachedTooltip(), updatedPorts,
-                    dev.rackColumnIndex(), dev.rackId(), dev.rackGroupLabel()
+                    dev.rackColumnIndex(), dev.rackId(), dev.rackGroupLabel(), dev.displayBaseU()
             );
             this.deviceById.put(deviceNodeId, updatedDev);
             for (int i = 0; i < this.devices.size(); i++) {
@@ -1618,57 +1719,125 @@ public final class NetworkDesktopAppView {
     private void recomputeToolbarLayout() {
         DesktopViewportLayout.Rect tb = this.toolbarRect;
         boolean compact = tb.w() < COMPACT_TOOLBAR_BREAKPOINT;
+        boolean ultraCompact = tb.w() < 360;
+        int gap = ultraCompact ? 2 : TOOLBAR_GAP;
+        int padX = ultraCompact ? 6 : 10;
         int curX = tb.x() + 4;
         int by = tb.y() + (tb.h() - TOOLBAR_BTN_H) / 2;
 
-        String topoLbl = compact ? BTN_TOPO_SHORT : BTN_TOPO_FULL;
+        String topoLbl = ultraCompact ? BTN_TOPO_ULTRA_SHORT : (compact ? BTN_TOPO_SHORT : BTN_TOPO_FULL);
         String devLbl = compact ? BTN_DEV_SHORT : BTN_DEV_FULL;
         String patchLbl = compact ? BTN_PATCH_SHORT : BTN_PATCH_FULL;
         String fitLbl = compact ? BTN_FIT_SHORT : BTN_FIT_FULL;
-        String autoLbl = compact ? BTN_AUTO_SHORT : BTN_AUTO_FULL;
+        String vlanLbl = currentVlanFilterLabel(compact);
+        String autoLbl = ultraCompact ? BTN_AUTO_ULTRA_SHORT : (tb.w() >= 600 ? BTN_AUTO_FULL : BTN_AUTO_SHORT);
 
-        int wTopo = measureBtnW(topoLbl, compact ? 52 : 94);
-        int wDev = measureBtnW(devLbl, compact ? 42 : 76);
-        int wPatch = measureBtnW(patchLbl, compact ? 36 : 58);
-        int wFit = measureBtnW(fitLbl, compact ? 24 : 44);
-        int wAuto = measureBtnW(autoLbl, compact ? 54 : 112);
-        int wUnpatch = measureBtnW(BTN_UNPATCH, 42);
+        int wTopo = measureBtnW(topoLbl, ultraCompact ? 30 : (compact ? 52 : 94), padX);
+        int wDev = measureBtnW(devLbl, compact ? 40 : 76, padX);
+        int wPatch = measureBtnW(patchLbl, compact ? 32 : 58, padX);
+        int wFit = measureBtnW(fitLbl, compact ? 22 : 44, padX);
+        int wVlan = measureBtnW(vlanLbl, compact ? 32 : 54, padX);
+        int wAuto = measureBtnW(autoLbl, ultraCompact ? 28 : (tb.w() >= 600 ? 112 : 54), padX);
+        int wUnpatch = measureBtnW(BTN_UNPATCH, compact ? 38 : 42, padX);
 
         this.btnTopo.set(curX, by, wTopo, TOOLBAR_BTN_H, topoLbl, true, true,
                 this.activeSubTab == SUB_TAB_TOPOLOGY, BeyondDesktopTokens.BORDER_ACTIVE);
-        curX += wTopo + TOOLBAR_GAP;
+        curX += wTopo + gap;
 
         this.btnDevices.set(curX, by, wDev, TOOLBAR_BTN_H, devLbl, true, true,
                 this.activeSubTab == SUB_TAB_DEVICES, BeyondDesktopTokens.BORDER_ACTIVE);
-        curX += wDev + TOOLBAR_GAP + 3;
+        curX += wDev + gap + (ultraCompact ? 0 : 2);
 
         this.btnPatchMode.set(curX, by, wPatch, TOOLBAR_BTN_H, patchLbl, true, true,
                 this.patchMode, BeyondDesktopTokens.STATUS_HIGH_SPEED);
-        curX += wPatch + TOOLBAR_GAP;
+        curX += wPatch + gap;
 
         boolean fitEnabled = (this.activeSubTab == SUB_TAB_TOPOLOGY);
         this.btnFitView.set(curX, by, wFit, TOOLBAR_BTN_H, fitLbl, true, fitEnabled,
                 false, BeyondDesktopTokens.BORDER_ACTIVE);
-        curX += wFit + TOOLBAR_GAP;
+        curX += wFit + gap;
+
+        boolean vlanEnabled = (this.activeSubTab == SUB_TAB_TOPOLOGY) && this.activeVlans.size() > 1;
+        boolean vlanActive = this.selectedVlan > 0;
+        this.btnVlanFilter.set(curX, by, wVlan, TOOLBAR_BTN_H, vlanLbl, true, vlanEnabled,
+                vlanActive, BeyondDesktopTokens.STATUS_L3);
+        curX += wVlan + gap;
 
         this.btnAutoPatch.set(curX, by, wAuto, TOOLBAR_BTN_H, autoLbl, true, true,
                 false, BeyondDesktopTokens.STATUS_ONLINE);
-        curX += wAuto + TOOLBAR_GAP;
+        curX += wAuto + gap;
 
         boolean canUnpatch = (this.selectedLinkId != -1L) || isSelectedPortPatched();
         this.btnUnpatch.set(curX, by, wUnpatch, TOOLBAR_BTN_H, BTN_UNPATCH, true, canUnpatch,
                 false, BeyondDesktopTokens.STATUS_WARN);
     }
 
+    private void rebuildActiveVlans() {
+        this.activeVlans.clear();
+        this.activeVlanLabelsFull.clear();
+        this.activeVlanLabelsShort.clear();
+        this.activeVlans.add(0);
+        this.activeVlanLabelsFull.add(BTN_VLAN_ALL_FULL);
+        this.activeVlanLabelsShort.add(BTN_VLAN_ALL_SHORT);
+
+        List<Integer> discovered = new ArrayList<>();
+        for (int i = 0, n = this.devices.size(); i < n; i++) {
+            int v = this.devices.get(i).vlanId();
+            if (v > 0 && !discovered.contains(v)) {
+                discovered.add(v);
+            }
+        }
+        for (int i = 0, n = this.links.size(); i < n; i++) {
+            int v = this.links.get(i).vlanId();
+            if (v > 0 && !discovered.contains(v)) {
+                discovered.add(v);
+            }
+        }
+        Collections.sort(discovered);
+        for (int i = 0, n = discovered.size(); i < n; i++) {
+            int v = discovered.get(i);
+            String vs = vlanString(v);
+            this.activeVlans.add(v);
+            this.activeVlanLabelsFull.add("VLAN: " + vs);
+            this.activeVlanLabelsShort.add("V:" + vs);
+        }
+
+        if (!this.activeVlans.contains(this.selectedVlan)) {
+            this.selectedVlan = 0;
+        }
+        this.topologyCanvas.setHighlightedVlan(this.selectedVlan);
+    }
+
+    private void cycleVlanFilter() {
+        if (this.activeVlans.isEmpty()) {
+            this.selectedVlan = 0;
+            this.topologyCanvas.setHighlightedVlan(0);
+            return;
+        }
+        int idx = this.activeVlans.indexOf(this.selectedVlan);
+        int nextIdx = (idx + 1) % this.activeVlans.size();
+        this.selectedVlan = this.activeVlans.get(nextIdx);
+        this.topologyCanvas.setHighlightedVlan(this.selectedVlan);
+        refreshToolbarStates();
+    }
+
+    private String currentVlanFilterLabel(boolean compact) {
+        int idx = this.activeVlans.indexOf(this.selectedVlan);
+        if (idx < 0 || idx >= this.activeVlanLabelsFull.size()) {
+            idx = 0;
+        }
+        return compact ? this.activeVlanLabelsShort.get(idx) : this.activeVlanLabelsFull.get(idx);
+    }
+
     private void refreshToolbarStates() {
         recomputeToolbarLayout();
     }
 
-    private int measureBtnW(String label, int fallback) {
+    private int measureBtnW(String label, int fallback, int padX) {
         if (this.cachedFont == null) {
             return fallback;
         }
-        return this.cachedFont.width(label) + 10;
+        return this.cachedFont.width(label) + padX;
     }
 
     private void layoutInspectorControls() {
@@ -1832,7 +2001,8 @@ public final class NetworkDesktopAppView {
                     d.cachedTooltip(),
                     d.rackColumnIndex(),
                     d.rackId(),
-                    d.rackGroupLabel()
+                    d.rackGroupLabel(),
+                    d.displayBaseU()
             ));
         }
 
@@ -1856,8 +2026,25 @@ public final class NetworkDesktopAppView {
             ));
         }
 
-        this.topologyCanvas.setData(nodeViews, linkViews);
+        List<InteractiveTopologyCanvas.TopologyTrunkView> trunkViews = new ArrayList<>(this.rackTrunks.size());
+        for (int i = 0; i < this.rackTrunks.size(); i++) {
+            RackTrunkView t = this.rackTrunks.get(i);
+            trunkViews.add(new InteractiveTopologyCanvas.TopologyTrunkView(
+                    t.rackGroupA(),
+                    t.rackGroupB(),
+                    t.cableLabel(),
+                    t.maxMbps(),
+                    t.usedStrands(),
+                    t.totalStrands(),
+                    t.optical(),
+                    t.copper(),
+                    t.cachedTooltip()
+            ));
+        }
+
+        this.topologyCanvas.setData(nodeViews, linkViews, trunkViews, false);
         this.topologyCanvas.setSelectedNodeId(this.selectedDeviceId);
+        this.topologyCanvas.setHighlightedVlan(this.selectedVlan);
     }
 
     private void rebuildDeviceTableRows() {
@@ -2047,6 +2234,26 @@ public final class NetworkDesktopAppView {
         refreshSelectedPortStrings();
         layoutInspectorControls();
         refreshToolbarStates();
+    }
+
+    private long pickDefaultDeviceId() {
+        if (this.devices.isEmpty()) {
+            return -1L;
+        }
+        DeviceView best = this.devices.get(0);
+        int bestTier = clampInt(best.layerTier(), InteractiveTopologyCanvas.TIER_CORE_ROUTER, InteractiveTopologyCanvas.TIER_ENDPOINT);
+        for (int i = 1, n = this.devices.size(); i < n; i++) {
+            DeviceView d = this.devices.get(i);
+            int tier = clampInt(d.layerTier(), InteractiveTopologyCanvas.TIER_CORE_ROUTER, InteractiveTopologyCanvas.TIER_ENDPOINT);
+            if (tier < bestTier) {
+                best = d;
+                bestTier = tier;
+                if (bestTier == InteractiveTopologyCanvas.TIER_CORE_ROUTER) {
+                    break;
+                }
+            }
+        }
+        return best.deviceNodeId();
     }
 
     private @Nullable DeviceView getSelectedDevice() {

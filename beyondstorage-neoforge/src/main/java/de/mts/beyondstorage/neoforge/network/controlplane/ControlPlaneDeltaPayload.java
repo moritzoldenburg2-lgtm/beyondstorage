@@ -26,8 +26,11 @@ import de.mts.beyondstorage.core.routing.RouterAclRule;
 import de.mts.beyondstorage.neoforge.BeyondStorageMod;
 import de.mts.beyondstorage.neoforge.component.WirelessTerminalSessionComponent;
 import de.mts.beyondstorage.neoforge.controlplane.NetworkControlPlaneManager;
+import de.mts.beyondstorage.neoforge.controlplane.NetworkControlPlaneManager.PhysicalRackTrunkSummary;
 import de.mts.beyondstorage.neoforge.controlplane.NetworkControlPlaneManager.ScannedSsid;
 import de.mts.beyondstorage.neoforge.item.WirelessNetworkTerminalItem;
+import de.mts.beyondstorage.neoforge.runtime.BeyondStorageRuntimeManager;
+import de.mts.beyondstorage.neoforge.runtime.NodePos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -40,13 +43,15 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * S2C control-plane delta snapshot carrying compact UI DTO lists for devices, ports, physical links,
  * L2 switch port configurations and statuses, L3 subnets, router interfaces, static routes, ACL rules,
- * IPv4 leases, MAC FDB entries, wireless SSIDs/clients/scan results, PoE draw, and active session state.
+ * IPv4 leases, MAC FDB entries, wireless SSIDs/clients/scan results, PoE draw, physical inter-rack
+ * trunks, action feedback notices, and active session state.
  */
 public record ControlPlaneDeltaPayload(
         List<DeviceEntry> devices,
@@ -70,7 +75,10 @@ public record ControlPlaneDeltaPayload(
         int activeVlanId,
         int activeIpv4,
         int activeGatewayIpv4,
-        String activeSsidName
+        String activeSsidName,
+        List<RackTrunkEntry> rackTrunks,
+        String lastActionNotice,
+        boolean lastActionError
 ) implements CustomPacketPayload {
     public static final int MAX_LIST_ENTRIES = 16_384;
     public static final int MAX_STRING_LEN = 128;
@@ -111,7 +119,10 @@ public record ControlPlaneDeltaPayload(
             0,
             0,
             0,
-            ""
+            "",
+            List.of(),
+            "",
+            false
     );
 
     public ControlPlaneDeltaPayload {
@@ -135,6 +146,61 @@ public record ControlPlaneDeltaPayload(
         maxEdgeUtilPct = Math.clamp(maxEdgeUtilPct, 0, 100);
         activeVlanId = Math.clamp(activeVlanId, 0, SubnetDefinition.MAX_VLAN_ID);
         activeSsidName = clampString(activeSsidName);
+        rackTrunks = safeList(rackTrunks);
+        lastActionNotice = clampString(lastActionNotice);
+    }
+
+    public ControlPlaneDeltaPayload(
+            List<DeviceEntry> devices,
+            List<PortEntry> ports,
+            List<LinkEntry> links,
+            List<SwitchPortConfigDto> switchPortConfigs,
+            List<PortStatusEntry> portStatuses,
+            List<SubnetEntry> subnets,
+            List<RouterInterfaceEntry> routerInterfaces,
+            List<StaticRouteDto> staticRoutes,
+            List<AclRuleEntry> aclRules,
+            List<IpLeaseEntry> ipLeases,
+            List<MacFdbDto> macFdbEntries,
+            List<SsidEntry> ssids,
+            List<WirelessClientEntry> wirelessClients,
+            List<NearbySsidEntry> nearbySsids,
+            List<Long> nativeVlanMismatchLinkIds,
+            List<PoeUsageEntry> poeUsedBySwitch,
+            long totalAllocatedMbps,
+            int maxEdgeUtilPct,
+            int activeVlanId,
+            int activeIpv4,
+            int activeGatewayIpv4,
+            String activeSsidName
+    ) {
+        this(
+                devices,
+                ports,
+                links,
+                switchPortConfigs,
+                portStatuses,
+                subnets,
+                routerInterfaces,
+                staticRoutes,
+                aclRules,
+                ipLeases,
+                macFdbEntries,
+                ssids,
+                wirelessClients,
+                nearbySsids,
+                nativeVlanMismatchLinkIds,
+                poeUsedBySwitch,
+                totalAllocatedMbps,
+                maxEdgeUtilPct,
+                activeVlanId,
+                activeIpv4,
+                activeGatewayIpv4,
+                activeSsidName,
+                List.of(),
+                "",
+                false
+        );
     }
 
     // -------------------------------------------------------------------------
@@ -158,11 +224,53 @@ public record ControlPlaneDeltaPayload(
             long l3ThroughputMbps,
             int staticIpv4,
             int staticPrefixLen,
-            int staticGatewayIpv4
+            int staticGatewayIpv4,
+            int displayBaseU
     ) {
         public DeviceEntry {
             hostname = clampString(hostname);
             modelId = clampString(modelId);
+        }
+
+        public DeviceEntry(
+                long deviceNodeId,
+                byte roleOrdinal,
+                String hostname,
+                String modelId,
+                int rackColumnIndex,
+                long rackId,
+                int baseU,
+                boolean devicePowered,
+                boolean online,
+                boolean poePowered,
+                long poeBudgetFePerTick,
+                long poeDrawFePerTick,
+                long backplaneMbps,
+                long l3ThroughputMbps,
+                int staticIpv4,
+                int staticPrefixLen,
+                int staticGatewayIpv4
+        ) {
+            this(
+                    deviceNodeId,
+                    roleOrdinal,
+                    hostname,
+                    modelId,
+                    rackColumnIndex,
+                    rackId,
+                    baseU,
+                    devicePowered,
+                    online,
+                    poePowered,
+                    poeBudgetFePerTick,
+                    poeDrawFePerTick,
+                    backplaneMbps,
+                    l3ThroughputMbps,
+                    staticIpv4,
+                    staticPrefixLen,
+                    staticGatewayIpv4,
+                    baseU
+            );
         }
 
         public DeviceRole role() {
@@ -394,6 +502,41 @@ public record ControlPlaneDeltaPayload(
     ) {
     }
 
+    public record RackTrunkEntry(
+            int rackColumnA,
+            long rackIdA,
+            int rackColumnB,
+            long rackIdB,
+            String primaryCableSpecId,
+            long maxMbps,
+            int totalStrands,
+            int usedStrands,
+            boolean hasOptical,
+            boolean hasCopper
+    ) {
+        public RackTrunkEntry {
+            primaryCableSpecId = clampString(primaryCableSpecId);
+            maxMbps = Math.max(0L, maxMbps);
+            totalStrands = Math.max(0, totalStrands);
+            usedStrands = Math.max(0, usedStrands);
+        }
+
+        public static RackTrunkEntry fromSummary(PhysicalRackTrunkSummary s) {
+            return new RackTrunkEntry(
+                    s.rackColumnA(),
+                    s.rackIdA(),
+                    s.rackColumnB(),
+                    s.rackIdB(),
+                    s.primaryCableSpecId(),
+                    s.maxMbps(),
+                    s.totalStrands(),
+                    s.usedStrands(),
+                    s.hasOptical(),
+                    s.hasCopper()
+            );
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Builders & push helper
     // -------------------------------------------------------------------------
@@ -402,6 +545,16 @@ public record ControlPlaneDeltaPayload(
             NetworkControlPlaneManager manager,
             @Nullable ServerPlayer player,
             @Nullable List<NearbySsidEntry> overrideNearbySsids
+    ) {
+        return fromManager(manager, player, overrideNearbySsids, "", false);
+    }
+
+    public static ControlPlaneDeltaPayload fromManager(
+            NetworkControlPlaneManager manager,
+            @Nullable ServerPlayer player,
+            @Nullable List<NearbySsidEntry> overrideNearbySsids,
+            @Nullable String lastActionNotice,
+            boolean lastActionError
     ) {
         int activeVlanId = 0;
         int activeIpv4 = 0;
@@ -433,7 +586,10 @@ public record ControlPlaneDeltaPayload(
             }
         }
 
-        return fromManager(manager, nearby, activeVlanId, activeIpv4, activeGatewayIpv4, activeSsidName);
+        return fromManager(
+                manager, nearby, activeVlanId, activeIpv4, activeGatewayIpv4, activeSsidName,
+                lastActionNotice, lastActionError
+        );
     }
 
     public static ControlPlaneDeltaPayload fromManager(
@@ -444,14 +600,46 @@ public record ControlPlaneDeltaPayload(
             int activeGatewayIpv4,
             String activeSsidName
     ) {
+        return fromManager(manager, nearbySsids, activeVlanId, activeIpv4, activeGatewayIpv4, activeSsidName, "", false);
+    }
+
+    public static ControlPlaneDeltaPayload fromManager(
+            NetworkControlPlaneManager manager,
+            @Nullable List<NearbySsidEntry> nearbySsids,
+            int activeVlanId,
+            int activeIpv4,
+            int activeGatewayIpv4,
+            String activeSsidName,
+            @Nullable String lastActionNotice,
+            boolean lastActionError
+    ) {
         ControlPlaneInput input = manager.buildInput();
         CompiledControlPlaneSnapshot snap = manager.getActiveSnapshot();
+
+        Map<Integer, Integer> columnMinY = new HashMap<>();
+        for (ControlPlaneDevice d : input.devices()) {
+            int col = d.rackColumnIndex();
+            if (col >= 0 && d.baseU() >= 0) {
+                NodePos pos = manager.getDevicePosition(d.deviceNodeId());
+                if (pos != null) {
+                    columnMinY.merge(col, pos.y(), Math::min);
+                }
+            }
+        }
 
         List<DeviceEntry> deviceEntries = new ArrayList<>(input.devices().size());
         List<PortEntry> portEntries = new ArrayList<>();
         List<PoeUsageEntry> poeEntries = new ArrayList<>();
         for (ControlPlaneDevice d : input.devices()) {
             long devId = d.deviceNodeId();
+            int displayBaseU = d.baseU();
+            if (d.rackColumnIndex() >= 0 && d.baseU() >= 0) {
+                NodePos pos = manager.getDevicePosition(devId);
+                Integer minY = columnMinY.get(d.rackColumnIndex());
+                if (pos != null && minY != null) {
+                    displayBaseU = (pos.y() - minY) * 16 + d.baseU();
+                }
+            }
             deviceEntries.add(new DeviceEntry(
                     devId,
                     (byte) d.role().ordinal(),
@@ -469,7 +657,8 @@ public record ControlPlaneDeltaPayload(
                     d.l3ThroughputMbps(),
                     d.staticIpv4(),
                     d.staticPrefixLen(),
-                    d.staticGatewayIpv4()
+                    d.staticGatewayIpv4(),
+                    displayBaseU
             ));
             for (DevicePortDescriptor p : d.ports()) {
                 portEntries.add(new PortEntry(
@@ -670,6 +859,26 @@ public record ControlPlaneDeltaPayload(
         long totalMbps = fabric.getTotalAllocatedMbps();
         int maxUtilPct = (int) Math.round(Math.clamp(fabric.maxEdgeUtilization() * 100.0, 0.0, 100.0));
 
+        BeyondStorageRuntimeManager activeRuntime = BeyondStorageRuntimeManager.getActive();
+        List<PhysicalRackTrunkSummary> rawTrunks;
+        if (activeRuntime != null && activeRuntime.getControlPlaneManager() == manager) {
+            rawTrunks = manager.summarizePhysicalRackTrunks(
+                    activeRuntime.getWorldAccess(),
+                    activeRuntime.getConductorAccess()
+            );
+        } else {
+            rawTrunks = manager.summarizePhysicalRackTrunks(null, null);
+        }
+        List<RackTrunkEntry> trunkEntries;
+        if (rawTrunks.isEmpty()) {
+            trunkEntries = List.of();
+        } else {
+            trunkEntries = new ArrayList<>(rawTrunks.size());
+            for (PhysicalRackTrunkSummary summary : rawTrunks) {
+                trunkEntries.add(RackTrunkEntry.fromSummary(summary));
+            }
+        }
+
         return new ControlPlaneDeltaPayload(
                 deviceEntries,
                 portEntries,
@@ -692,7 +901,10 @@ public record ControlPlaneDeltaPayload(
                 activeVlanId,
                 activeIpv4,
                 activeGatewayIpv4,
-                activeSsidName
+                activeSsidName,
+                trunkEntries,
+                lastActionNotice == null ? "" : lastActionNotice,
+                lastActionError
         );
     }
 
@@ -702,6 +914,15 @@ public record ControlPlaneDeltaPayload(
             @Nullable List<NearbySsidEntry> overrideNearbySsids
     ) {
         PacketDistributor.sendToPlayer(player, fromManager(manager, player, overrideNearbySsids));
+    }
+
+    public static void sendToPlayerWithNotice(
+            ServerPlayer player,
+            NetworkControlPlaneManager manager,
+            String notice,
+            boolean isError
+    ) {
+        PacketDistributor.sendToPlayer(player, fromManager(manager, player, null, notice, isError));
     }
 
     static WirelessTerminalSessionComponent findActiveWirelessSession(ServerPlayer player) {
@@ -750,6 +971,7 @@ public record ControlPlaneDeltaPayload(
             b.writeInt(d.staticIpv4);
             ByteBufCodecs.VAR_INT.encode(b, d.staticPrefixLen);
             b.writeInt(d.staticGatewayIpv4);
+            ByteBufCodecs.VAR_INT.encode(b, d.displayBaseU);
         });
         writeList(buf, p.ports, (b, pt) -> {
             ByteBufCodecs.VAR_LONG.encode(b, pt.deviceNodeId);
@@ -890,6 +1112,20 @@ public record ControlPlaneDeltaPayload(
         buf.writeInt(p.activeIpv4);
         buf.writeInt(p.activeGatewayIpv4);
         ByteBufCodecs.STRING_UTF8.encode(buf, p.activeSsidName);
+        writeList(buf, p.rackTrunks, (b, t) -> {
+            ByteBufCodecs.VAR_INT.encode(b, t.rackColumnA);
+            ByteBufCodecs.VAR_LONG.encode(b, t.rackIdA);
+            ByteBufCodecs.VAR_INT.encode(b, t.rackColumnB);
+            ByteBufCodecs.VAR_LONG.encode(b, t.rackIdB);
+            ByteBufCodecs.STRING_UTF8.encode(b, t.primaryCableSpecId);
+            ByteBufCodecs.VAR_LONG.encode(b, t.maxMbps);
+            ByteBufCodecs.VAR_INT.encode(b, t.totalStrands);
+            ByteBufCodecs.VAR_INT.encode(b, t.usedStrands);
+            b.writeBoolean(t.hasOptical);
+            b.writeBoolean(t.hasCopper);
+        });
+        ByteBufCodecs.STRING_UTF8.encode(buf, p.lastActionNotice);
+        buf.writeBoolean(p.lastActionError);
     }
 
     public static ControlPlaneDeltaPayload decode(FriendlyByteBuf buf) {
@@ -910,7 +1146,8 @@ public record ControlPlaneDeltaPayload(
                 ByteBufCodecs.VAR_LONG.decode(b),
                 b.readInt(),
                 ByteBufCodecs.VAR_INT.decode(b),
-                b.readInt()
+                b.readInt(),
+                ByteBufCodecs.VAR_INT.decode(b)
         ));
         List<PortEntry> ports = readList(buf, b -> new PortEntry(
                 ByteBufCodecs.VAR_LONG.decode(b),
@@ -1051,6 +1288,20 @@ public record ControlPlaneDeltaPayload(
         int activeIpv4 = buf.readInt();
         int activeGatewayIpv4 = buf.readInt();
         String activeSsidName = ByteBufCodecs.STRING_UTF8.decode(buf);
+        List<RackTrunkEntry> rackTrunks = readList(buf, b -> new RackTrunkEntry(
+                ByteBufCodecs.VAR_INT.decode(b),
+                ByteBufCodecs.VAR_LONG.decode(b),
+                ByteBufCodecs.VAR_INT.decode(b),
+                ByteBufCodecs.VAR_LONG.decode(b),
+                ByteBufCodecs.STRING_UTF8.decode(b),
+                ByteBufCodecs.VAR_LONG.decode(b),
+                ByteBufCodecs.VAR_INT.decode(b),
+                ByteBufCodecs.VAR_INT.decode(b),
+                b.readBoolean(),
+                b.readBoolean()
+        ));
+        String lastActionNotice = ByteBufCodecs.STRING_UTF8.decode(buf);
+        boolean lastActionError = buf.readBoolean();
 
         return new ControlPlaneDeltaPayload(
                 devices,
@@ -1074,7 +1325,10 @@ public record ControlPlaneDeltaPayload(
                 activeVlanId,
                 activeIpv4,
                 activeGatewayIpv4,
-                activeSsidName
+                activeSsidName,
+                rackTrunks,
+                lastActionNotice,
+                lastActionError
         );
     }
 
